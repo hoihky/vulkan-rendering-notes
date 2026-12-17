@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>06 描述符集与统一缓冲 · 用 Vulkan 构建实时渲染器</title>
+  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <link rel="stylesheet" href="../assets/vendor/atom-one-dark.min.css">
+</head>
+<body>
+  <div class="site">
+    <header class="topbar">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation">☰</button>
+      <a href="../index.html" class="brand">用 Vulkan 构建实时渲染器</a>
+      <div class="search-wrap">
+        <input type="search" id="search" placeholder="Search docs…" autocomplete="off">
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar">
+        <nav class="nav" aria-label="Documentation">
+          <ul class="nav-list">
+            
+                        <li class="nav-item depth-0">
+                          
+                            <a href="../index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0">
+                          
+                            <a href="../README.html" class="nav-link">阅读说明</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 0 部分：附录</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/01-vulkan-lifecycle.html" class="nav-link">01 Vulkan 对象生命周期速查</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/02-scene-params-ref.html" class="nav-link">02 SceneRenderParams 字段参考</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/03-descriptor-map.html" class="nav-link">03 描述符绑定对照</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../appendix/05-component-ref.html" class="nav-link">05 组件速查</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 1 部分：Vulkan 启动</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/01-what-is-a-renderer.html" class="nav-link">01 什么是实时渲染引擎？</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/02-engine-architecture.html" class="nav-link">02 引擎架构一览</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/04-engine-loop.html" class="nav-link">04 引擎主循环</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/05-window-glfw.html" class="nav-link">05 用 GLFW 创建窗口</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/06-vulkan-instance.html" class="nav-link">06 Vulkan 实例与验证层</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/07-physical-logical-device.html" class="nav-link">07 物理设备与逻辑设备</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/08-swapchain.html" class="nav-link">08 交换链与呈现</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/09-device-context.html" class="nav-link">09 RenderDevice —— 集中掌管 GPU</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-01-vulkan-setup/10-frame-sync.html" class="nav-link">10 帧同步</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 2 部分：基础渲染管线</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/01-scene-render-params.html" class="nav-link">01 渲染数据契约</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/02-render-passes.html" class="nav-link">02 渲染通道与帧缓冲</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/03-graphics-pipeline.html" class="nav-link">03 图形管线基础</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/04-spirv-loading.html" class="nav-link">04 SPIR-V 着色器加载</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/05-vertex-index-buffers.html" class="nav-link">05 顶点缓冲与索引缓冲</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1 is-active">
+                          
+                            <a href="../part-02-basic-pipeline/06-descriptors-uniforms.html" class="nav-link">06 描述符集与统一缓冲</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/07-first-triangle.html" class="nav-link">07 画出第一个三角形</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/08-indexed-cube.html" class="nav-link">08 索引绘制——立方体与地面</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/09-vulkan-renderer-graph.html" class="nav-link">09 VulkanRenderer 帧图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/10-submitting-scene.html" class="nav-link">10 从代码提交场景</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-02-basic-pipeline/11-world-rendering-lit-submit.html" class="nav-link">11 WorldRendering 与光照场景提交</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 3 部分：着色器要点</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/01-shader-build.html" class="nav-link">01 着色器构建管线</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/02-vertex-shader.html" class="nav-link">02 顶点着色器基础</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/03-fragment-shader.html" class="nav-link">03 片元着色器基础</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/04-ubo-std140.html" class="nav-link">04 统一缓冲对象与 std140</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/05-push-constants.html" class="nav-link">05 推送常量</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/06-shader-includes.html" class="nav-link">06 着色器包含与共享代码</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/07-depth-culling.html" class="nav-link">07 深度测试与面剔除</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/08-blending.html" class="nav-link">08 混合与透明</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/09-shader-debug.html" class="nav-link">09 调试着色器</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-03-shaders/10-shader-roadmap.html" class="nav-link">10 着色器路线图与后续步骤</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 4 部分：纹理与光照</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/01-cpu-textures.html" class="nav-link">01 在 CPU 上加载纹理</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/02-gpu-upload.html" class="nav-link">02 GPU 纹理上传</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/03-binding-textures.html" class="nav-link">03 绑定纹理</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/04-uv-mapping.html" class="nav-link">04 UV 映射</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/05-color-space.html" class="nav-link">05 色彩空间</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/06-diffuse-lighting.html" class="nav-link">06 漫反射光照</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/07-light-types.html" class="nav-link">07 光源类型</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/08-gather-lights.html" class="nav-link">08 收集光源</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/09-clustered-lights.html" class="nav-link">09 分簇前向</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-04-textures-lighting/10-time-of-day.html" class="nav-link">10 光照配置档</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 5 部分：输入与摄像机</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/01-iinput.html" class="nav-link">01 输入抽象</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/02-glfw-input.html" class="nav-link">02 GlfwInput</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/03-input-loop.html" class="nav-link">03 循环中的输入</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/04-camera-math.html" class="nav-link">04 摄像机数学</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/05-fly-camera.html" class="nav-link">05 飞行摄像机</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/06-camera-follow.html" class="nav-link">06 摄像机跟随</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/07-character-camera.html" class="nav-link">07 角色摄像机装置</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/08-main-camera.html" class="nav-link">08 主摄像机解析</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/09-camera-2d.html" class="nav-link">09 二维摄像机</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-05-input-camera/10-camera-ubo.html" class="nav-link">10 摄像机写入 UBO</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 6 部分：模型与动画</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/01-mesh-data.html" class="nav-link">01 网格数据结构</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/02-load-obj.html" class="nav-link">02 加载 OBJ</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/03-load-gltf.html" class="nav-link">03 加载 glTF</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/04-asset-cache.html" class="nav-link">04 资源缓存</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/05-custom-mesh-pool.html" class="nav-link">05 自定义网格池</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/06-skeleton.html" class="nav-link">06 骨骼与关节</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/07-skinned-gltf.html" class="nav-link">07 蒙皮 glTF</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/08-animator.html" class="nav-link">08 动画片段</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/09-gpu-skinning.html" class="nav-link">09 GPU 蒙皮</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/10-locomotion-fsm.html" class="nav-link">10 移动状态机</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-06-models-animation/11-mesh-lod-and-instancing.html" class="nav-link">11 网格 LOD 与 GPU 实例化</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 7 部分：天空与材质</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/01-sky-modes.html" class="nav-link">01 天空渲染模式</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/02-sky-meshes.html" class="nav-link">02 天空几何</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/03-sky-pipeline.html" class="nav-link">03 天空管线分支</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/04-ibl-basics.html" class="nav-link">04 IBL 基础</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/05-material-component.html" class="nav-link">05 MaterialComponent</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/06-shading-models.html" class="nav-link">06 着色模型</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/07-normal-mapping.html" class="nav-link">07 法线贴图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/08-orm-textures.html" class="nav-link">08 ORM 贴图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/09-material-submit.html" class="nav-link">09 材质提交</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-07-sky-materials/10-material-showcase.html" class="nav-link">10 材质展示示例</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 8 部分：粒子</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/01-particle-arch.html" class="nav-link">01 粒子架构</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/02-emitter-params.html" class="nav-link">02 发射器参数</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/03-collect-particles.html" class="nav-link">03 收集粒子</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/04-particle-pass.html" class="nav-link">04 Vulkan 粒子通道</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/05-particle-shaders.html" class="nav-link">05 粒子着色器</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/06-blend-depth.html" class="nav-link">06 混合与深度状态</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/07-frame-graph.html" class="nav-link">07 帧图顺序</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/08-particle-demo.html" class="nav-link">08 粒子演示</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/09-perf-pooling.html" class="nav-link">09 性能与池化</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-08-particles/10-gpu-particles-roadmap.html" class="nav-link">10 GPU 粒子路线图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第 9 部分：阴影贴图</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/01-shadow-theory.html" class="nav-link">01 阴影贴图原理</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/02-directional-csm.html" class="nav-link">02 方向光 CSM</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/03-shadow-depth-shader.html" class="nav-link">03 阴影深度着色器</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/04-pcf-cascades.html" class="nav-link">04 PCF 与级联</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/05-punctual-shadows.html" class="nav-link">05 点状光阴影</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/06-shadow-flags.html" class="nav-link">06 投射与接收标志</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/07-skinned-shadows.html" class="nav-link">07 蒙皮网格阴影</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-09-shadows/08-shadow-tuning.html" class="nav-link">08 偏移与瑕疵</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十部分：HDR 与后处理</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/01-hdr-targets.html" class="nav-link">01 HDR 渲染目标</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/02-aces-tonemap.html" class="nav-link">02 ACES 色调映射</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/03-ssao.html" class="nav-link">03 屏幕空间环境光遮蔽</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/04-exposure-volumes.html" class="nav-link">04 曝光体积</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/05-fog.html" class="nav-link">05 雾体积</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-10-hdr-post/06-capture.html" class="nav-link">06 抓帧工具</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十一部分：二维渲染</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/01-sprites.html" class="nav-link">01 世界精灵</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/02-sprite-lighting.html" class="nav-link">02 二维光照</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/03-sprite-anim.html" class="nav-link">03 精灵动画</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/04-tilemaps.html" class="nav-link">04 瓦片地图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/05-render-layers.html" class="nav-link">05 渲染层</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/06-screen-ui.html" class="nav-link">06 屏幕 UI</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/07-imgui.html" class="nav-link">07 Dear ImGui</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-11-2d-rendering/08-platformer-2d.html" class="nav-link">08 二维游戏管线</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十二篇：地形与户外场景</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/01-heightfield.html" class="nav-link">01 高度场生成</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/02-terrain-component.html" class="nav-link">02 TerrainComponent</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/03-terrain-lighting.html" class="nav-link">03 场景通道里的地形</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/04-frustum-cull.html" class="nav-link">04 视锥剔除</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-12-terrain/05-open-world.html" class="nav-link">05 流式加载路线图</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十三篇：场景序列化与编辑器</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/01-scene-format.html" class="nav-link">01 场景文件格式</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/02-snapshots.html" class="nav-link">02 组件快照</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/03-async-load.html" class="nav-link">03 异步加载</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/04-editor-shell.html" class="nav-link">04 编辑器应用</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/05-editor-panels.html" class="nav-link">05 编辑器面板</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/06-scene-editor-demo.html" class="nav-link">06 场景编辑器 Demo</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-13-scene-editor/07-content-authoring-pipeline.html" class="nav-link">07 内容制作管线</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十四部分：物理接入</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-14-physics/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-14-physics/01-physics-2d.html" class="nav-link">01 二维物理</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-14-physics/02-physics-3d.html" class="nav-link">02 三维物理</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-14-physics/03-colliders.html" class="nav-link">03 碰撞体</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-14-physics/04-physics-render.html" class="nav-link">04 同步变换</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十五部分：音频、AI 与脚本</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-15-audio-ai-scripting/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-15-audio-ai-scripting/01-audio.html" class="nav-link">01 声音引擎</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-15-audio-ai-scripting/02-spatial-audio.html" class="nav-link">02 空间音频</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-15-audio-ai-scripting/03-ai-steering.html" class="nav-link">03 AI 转向</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-15-audio-ai-scripting/04-scripting.html" class="nav-link">04 C# 脚本</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-0 is-group">
+                          
+                            <span class="nav-group">第十六部分：上线加固</span>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/index.html" class="nav-link">目录</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/01-swapchain-recreate.html" class="nav-link">01 重建交换链</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/02-memory.html" class="nav-link">02 GPU 显存策略</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/03-async-assets.html" class="nav-link">03 异步资源</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/04-profiling.html" class="nav-link">04 性能分析</a>
+                            
+                        </li>
+                        
+                        <li class="nav-item depth-1">
+                          
+                            <a href="../part-16-production/05-shipping.html" class="nav-link">05 游戏模板</a>
+                            
+                        </li>
+                        
+          </ul>
+        </nav>
+      </aside>
+
+      <main class="content">
+        <article class="doc">
+          <header class="doc-header">
+            <h1>06 描述符集与统一缓冲</h1>
+          </header>
+          <div class="doc-body"><blockquote class="blockquote">
+<p><strong>跟着做的里程碑：</strong> 你能解释集合 0 绑定 0（<code>SceneUBO</code>）、每飞帧一份的统一缓冲，以及绘制前何时绑定描述符集。</p>
+</blockquote>
+<p><strong>你将学会：</strong></p>
+<ul>
+<li>创建与着色器 <code>set</code>、<code>binding</code> 声明一致的描述符集布局。</li>
+<li>为每一帧分配统一缓冲，并映射出来供 CPU 写入。</li>
+<li>更新描述符集，让它们指向缓冲和纹理。</li>
+</ul>
+<h2 id="section">1. 要解决的问题</h2>
+<p>着色器需要<strong>每帧</strong>数据（视图矩阵、灯光）和<strong>每次绘制</strong>数据（模型矩阵）。Vulkan 主要有两种机制：</p>
+<table class="table">
+<thead>
+<tr>
+<th>机制</th>
+<th>适合</th>
+<th>Spark 的用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>统一缓冲（UBO）</td>
+<td>小、经常变的帧数据</td>
+<td>集合 0 绑定 0 的 <code>SceneUBO</code></td>
+</tr>
+<tr>
+<td>推送常量</td>
+<td>小的每次绘制数据，延迟低</td>
+<td><code>scene.vert</code> 里的 <code>model</code> 矩阵</td>
+</tr>
+</tbody>
+</table>
+<p><strong>描述符集</strong>把 UBO、纹理数组和 SSBO 绑到着色器槽位上。本章讲 UBO 这条路——没有它，着色器读的是未初始化内存，画面全黑，或者出现洋红色的校验错误。</p>
+<h2 id="b.0">1b. 概念深入——场景描述符集 0</h2>
+<h3 id="glsl-0-sceneubo">布局镜像 GLSL 绑定——绑定 0 是 SceneUBO</h3>
+<p>Spark 的 <code>VulkanSceneDescriptors::CreateSetLayout</code> 声明 14 个绑定，与 <code>scene.vert</code> / <code>scene.frag</code> 一致。第 2 部分关注绑定 0——两个阶段都读的每帧统一缓冲：</p>
+<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
+void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
+    VkDescriptorSetLayoutBinding bindings[14]{};
+    bindings[0].binding = 0;
+    bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    bindings[0].descriptorCount = 1;
+    bindings[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    bindings[1].binding = 1;
+    bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    bindings[1].descriptorCount = 1;
+    bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    bindings[2].binding = 2;
+    bindings[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    bindings[2].descriptorCount = 1;
+    bindings[2].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+</code></pre>
+<table class="table">
+<thead>
+<tr>
+<th>绑定</th>
+<th>类型</th>
+<th>第 2 部分的角色</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>UBO</td>
+<td><code>viewProj</code>、灯光、相机、时间</td>
+</tr>
+<tr>
+<td>1</td>
+<td>组合图像采样器</td>
+<td>场景纹理数组（第 4 部分）</td>
+</tr>
+<tr>
+<td>2</td>
+<td>SSBO</td>
+<td>蒙皮关节调色板（第 6 部分）</td>
+</tr>
+<tr>
+<td>3–13</td>
+<td>混合</td>
+<td>灯光、阴影、IBL——后面的部分</td>
+</tr>
+</tbody>
+</table>
+<p>这个布局句柄在任何图形管线存在之前就传给 <code>vkCreatePipelineLayout</code>。</p>
+<h3 id="cpu-gpu">每飞帧一份统一缓冲——CPU 写的时候 GPU 还在读上一帧</h3>
+<p>两帧在飞时，Spark 为每个飞帧下标分配一块主机可见的 UBO。每块缓冲在创建时映射一次，等栅栏之后每帧 <code>memcpy</code>：</p>
+<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
+void VulkanSceneDescriptors::CreateUniformBuffers(
+        VkPhysicalDevice physicalDevice, VkDevice device, std::uint32_t framesInFlight) {
+    constexpr VkDeviceSize bufferSize = kSceneUniformGpuBytes;
+    for (std::size_t i = 0; i &lt; framesInFlight; ++i) {
+        VulkanRendererGpu::CreateBuffer(
+                physicalDevice, device, bufferSize,
+                VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                uniformBuffers[i], uniformBuffersMemory[i]);
+        vkMapMemory(device, uniformBuffersMemory[i], 0, bufferSize, 0, &amp;uniformBuffersMapped[i]);
+    }
+}
+</code></pre>
+<pre><code class="language-text">Frame 0: CPU writes uniformBuffersMapped[0]  →  GPU reads descriptor set 0 (flight 0)
+Frame 1: CPU writes uniformBuffersMapped[1]  →  GPU still reading flight 0 UBO — safe
+</code></pre>
+<h3 id="vulkansceneuniformwritercpu-std140">VulkanSceneUniformWriter——CPU 结构必须符合 std140</h3>
+<p><code>WriteUniformBuffer</code> 调用 <code>VulkanSceneUniformWriter::Write</code>，把 <code>SceneRenderParams</code> 和解析后的光照按 GPU 布局打包，并对每个字段偏移做静态断言：</p>
+<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
+void VulkanSceneUniformWriter::Write(
+        void* mappedUbo,
+        const SceneRenderParams&amp; scene,
+        const ResolvedSceneLighting&amp; lighting,
+        const VkExtent2D swapchainExtent,
+        /* ... */) const {
+    using Ubo = SceneUniformGpu;
+    static_assert(offsetof(Ubo, ambientSky) == 128);
+    static_assert(sizeof(Ubo) == 656);
+    std::memset(mappedUbo, 0, static_cast&lt;std::size_t&gt;(kSceneUniformGpuBytes));
+
+    SceneUniformGpu u{};
+    std::memcpy(u.viewProj, scene.viewProjection.m, sizeof(u.viewProj));
+    u.lightDir[0] = lightDir.x;
+    // ... shadow matrices, cluster grid, IBL — zeroed in Part II
+}
+</code></pre>
+<p>CPU 打包没对齐会造成隐蔽的 bug——光照方向错了，却没有校验错误。</p>
+<h3 id="section-1">绘制前绑定描述符集</h3>
+<p><code>VulkanSceneOpaquePass::Record</code> 每个通道绑定一次集合 0，然后用推送常量循环各次绘制，传递每个物体的数据：</p>
+<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
+vkCmdBindDescriptorSets(
+        commandBuffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        ctx.pipelineLayout,
+        0,
+        1,
+        &amp;ctx.descriptorSet,
+        0,
+        nullptr);
+</code></pre>
+<p>推送常量（<code>model</code> 矩阵、反照率）每次绘制更新，不必动描述符集。</p>
+<h2 id="section-2">2. 核心概念</h2>
+<h3 id="section-3">描述符集布局</h3>
+<p>着色器声明：</p>
+<pre><code class="language-glsl">// shaders/scene_ubo.glsl
+layout(std140, set = 0, binding = 0) uniform SceneUBO {
+    mat4 viewProj;
+    vec4 lightDir;
+    // ...
+} ubo;
+</code></pre>
+<p>CPU 创建匹配的 <code>VkDescriptorSetLayoutBinding</code>：</p>
+<table class="table">
+<thead>
+<tr>
+<th>binding</th>
+<th>类型</th>
+<th>阶段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>UNIFORM_BUFFER</code></td>
+<td>顶点 + 片元</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>COMBINED_IMAGE_SAMPLER</code></td>
+<td>片元（纹理——第 4 部分）</td>
+</tr>
+<tr>
+<td>...</td>
+<td>灯光、阴影</td>
+<td>后面的部分</td>
+</tr>
+</tbody>
+</table>
+<p>布局在创建<strong>管线布局</strong>时指定。</p>
+<h3 id="std140">std140 对齐</h3>
+<p>GLSL 的 <code>std140</code> 有严格的对齐规则：</p>
+<ul>
+<li><code>vec3</code> 从 16 字节边界开始</li>
+<li><code>mat4</code> 是 64 字节</li>
+<li>结构体数组的步长凑到 16 字节的倍数</li>
+</ul>
+<p><code>VulkanSceneUniformWriter</code> 里的 CPU 结构必须完全一致——用静态断言或生成的头文件。第 3 部分会展开对齐规则。</p>
+<h3 id="section-4">每飞帧的统一缓冲</h3>
+<p>两帧在飞时，你需要<strong>两块统一缓冲区域</strong>——CPU 写第 N 帧，GPU 还在读第 N-1 帧：</p>
+<pre><code class="language-text">uniformBuffers[0]  ← written when currentFrame == 0
+uniformBuffers[1]  ← written when currentFrame == 1
+</code></pre>
+<p>创建时映射一次（<code>HOST_VISIBLE</code>），等栅栏之后每帧 <code>memcpy</code>。</p>
+<h3 id="section-5">描述符池与集合</h3>
+<p><code>VkDescriptorPool</code> 按布局分配 <code>VkDescriptorSet</code> 句柄。Spark 为每个飞帧下标创建一个集合，纹理变化时再更新绑定（第 4 部分）。</p>
+<p>常见分配标志：<code>FREE_DESCRIPTOR_SET</code> 可选；池的大小要数上 UBO 和组合图像采样器槽位。</p>
+<h3 id="section-6">绘制前绑定</h3>
+<pre><code class="language-cpp">vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &amp;descriptorSet, 0, nullptr);
+</code></pre>
+<p>集合下标 <code>0</code> 对应 GLSL 里的 <code>set = 0</code>。推送常量另用 <code>vkCmdPushConstants</code>——不属于描述符集。</p>
+<h2 id="section-7">3. 设计决策</h2>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<h3 id="vulkanscenedescriptors">VulkanSceneDescriptors 拥有布局、池和集合</h3>
+<p><strong>概念：</strong> 描述符集布局</p>
+<p><strong>决策：</strong> 一个类创建布局、统一缓冲、池和每飞帧的集合</p>
+<p><strong>原因：</strong> 绑定槽 0–9 一起演化；拆开会让布局和更新对不上。</p>
+<p><strong>在 Spark 中：</strong> <code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code>。</p>
+<h3 id="sceneubo">第 2 部分只在绑定 0 放 SceneUBO 的必要字段</h3>
+<p><strong>概念：</strong> std140 UBO</p>
+<p><strong>决策：</strong> <code>VulkanSceneUniformWriter</code> 填写 viewProj、相机、方向光、环境光</p>
+<p><strong>原因：</strong> 这些数据足够第 2 部分的受光立方体；阴影和簇绑定以后按同一模式加上。</p>
+<p><strong>在 Spark 中：</strong> <code>VulkanSceneUniformWriter.cpp</code> 加上 <code>scene_ubo.glsl</code>。</p>
+<h3 id="section-8">映射好的统一内存</h3>
+<p><strong>概念：</strong> 每飞帧缓冲</p>
+<p><strong>决策：</strong> 初始化时 <code>vkMapMemory</code>；<code>UniformMapped(frameIndex)</code> 返回供 <code>memcpy</code> 的指针</p>
+<p><strong>原因：</strong> 避免每帧 <code>vkMapMemory</code>；一致的主机内存在写入后对 GPU 可见。</p>
+<p><strong>在 Spark 中：</strong> <code>VulkanSceneDescriptors::UniformMapped</code>。</p>
+<h3 id="section-9">描述符集在不透明通道里绑定</h3>
+<p><strong>概念：</strong> 绘制前绑定</p>
+<p><strong>决策：</strong> <code>VulkanSceneOpaquePass::Record</code> 绑定 <code>sceneDescriptors.DescriptorSet(frameIndex)</code></p>
+<p><strong>原因：</strong> 所有受光绘制共用这一帧的 UBO；每个物体的模型在绑定之后用推送常量。</p>
+<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.cpp</code>。</p>
+<h2 id="section-10">4. 实现走读</h2>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="spark">本章涉及的 Spark 文件</h3>
+<ul>
+<li><code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code></li>
+<li><code>shaders/scene_ubo.glsl</code></li>
+<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+</ul>
+<h3 id="ubo">步骤 1——着色器 UBO 块</h3>
+<pre><code class="language-glsl">// shaders/scene_ubo.glsl (lines 4–23, abbreviated)
+layout(std140, set = 0, binding = 0) uniform SceneUBO {
+    mat4 viewProj;
+    vec4 lightDir;
+    vec4 cameraPos;
+    vec4 lightColor;
+    vec4 ambientColor;
+    // shadow matrices, clusters, IBL — later chapters
+} ubo;
+</code></pre>
+<p>顶点着色器做乘法：<code>gl_Position = ubo.viewProj * worldPos</code>。</p>
+<h3 id="api">步骤 2——描述符类 API</h3>
+<pre><code class="language-cpp">// VulkanSceneDescriptors.hpp (abbreviated)
+class VulkanSceneDescriptors {
+public:
+    void CreateSetLayout(VkDevice device);
+    void CreateUniformBuffers(VkPhysicalDevice physicalDevice, VkDevice device, std::uint32_t framesInFlight);
+    void CreatePoolAndSets(VkDevice device, std::uint32_t framesInFlight, const BindingSources&amp; sources);
+
+    [[nodiscard]] VkDescriptorSet DescriptorSet(std::uint32_t frameIndex) const;
+    [[nodiscard]] void* UniformMapped(std::uint32_t frameIndex) const;
+};
+</code></pre>
+<h3 id="uniform">步骤 3——每帧写入 uniform</h3>
+<p><code>DrawFrame</code> 里 <code>WaitForCurrentFrameFence</code> 之后，Spark 调用 <code>WriteUniformBuffer(currentFrame)</code>，把解析后的光照和 <code>pendingScene.viewProjection</code> 拷进该飞帧下标对应的映射缓冲。</p>
+<p><strong>跟着做：</strong> 在 <code>VulkanRenderer.cpp</code> 里找到 <code>WriteUniformBuffer</code>，列出哪些 <code>SceneRenderParams</code> 字段喂给了 UBO。</p>
+<h3 id="section-11">步骤 4——在通道里绑定描述符集</h3>
+<pre><code class="language-cpp">// VulkanSceneOpaquePass.cpp (after pipeline bind)
+vkCmdBindDescriptorSets(
+        commandBuffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        ctx.pipelineLayout,
+        0,
+        1,
+        &amp;ctx.descriptorSet,
+        0,
+        nullptr);
+</code></pre>
+<h3 id="ubo-1">步骤 5——给你的三角形准备最小 UBO</h3>
+<p>第 7 章没有变换的三角形，可以用<strong>空的</strong>管线布局，不带描述符。等你要加 <code>viewProj</code> 矩阵去移动网格时，再加一个 UBO 绑定——不要一上来就跳到十个绑定。</p>
+<h2 id="section-12">5. 与引擎其余部分的关系</h2>
+<p><strong>第 3 部分</strong>深入 std140 和推送常量布局。<strong>第 4 部分</strong>在同一集合上增加绑定 1 的纹理数组。<strong>第 9 部分</strong>在更高的绑定上加阴影贴图采样器。</p>
+<p>描述符让帧级着色器输入可以扩展，又不必每次绘制都重编译管线。</p>
+<h2 id="section-13">6. 陷阱与调试</h2>
+<ul>
+<li><strong>布局不匹配</strong>——着色器绑定 0 是 UBO，布局绑定 1 却是 COMBINED_IMAGE_SAMPLER。</li>
+<li><strong>写错飞帧缓冲</strong>——灯光闪烁；只在等栅栏之后用 <code>currentFrame</code> 做下标。</li>
+<li><strong>std140 填充不对</strong>——矩阵列错位；在 RenderDoc 里对比 CPU/GPU 布局。</li>
+<li><strong>忘了绑定集合</strong>——垃圾数据，或默认的全零缓冲。</li>
+</ul>
+<h2 id="section-14">7. 练习</h2>
+<ol>
+<li>打开 RenderDoc，抓一帧，在某次绘制处查看描述符集 0 的内容。</li>
+<li>两帧在飞时，Spark 分配多少块统一缓冲？</li>
+<li>为什么 <code>model</code> 用推送常量，<code>viewProj</code> 不用？</li>
+<li>列出 <code>VulkanSceneDescriptors</code> 注释里的绑定 0–3——哪些属于第 2 部分，哪些属于第 4 部分？</li>
+</ol>
+<h2 id="section-15">小结</h2>
+<p>描述符集把 CPU 拥有的缓冲接到着色器绑定上。Spark 在集合 0 绑定 0 的 <code>SceneUBO</code> 携带每帧的视图和光照；每飞帧一块缓冲避免和 GPU 竞态。每个通道绑定一次描述符集，再用推送常量发出携带每个物体数据的绘制。</p>
+<hr>
+<p>下一章：<a href="07-first-triangle.html">画出第一个三角形</a>。</p>
+</div>
+          <footer class="doc-footer">
+            <p>由 <strong>hoihky</strong> 使用 <strong>MDWeb</strong> 生成，并借助 <strong>AI</strong> 协助</p>
+          </footer>
+        </article>
+
+        
+                <aside class="toc" aria-label="On this page">
+                  <p class="toc-title">On this page</p>
+                  <ul>
+                    
+                        <li class="toc-h2">
+                          <a href="#1">1. 要解决的问题</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#1b-0">1b. 概念深入——场景描述符集 0</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#glsl-0-sceneubo">布局镜像 GLSL 绑定——绑定 0 是 SceneUBO</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#cpu-gpu">每飞帧一份统一缓冲——CPU 写的时候 GPU 还在读上一帧</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#vulkansceneuniformwritercpu-std140">VulkanSceneUniformWriter——CPU 结构必须符合 std140</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">绘制前绑定描述符集</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#2">2. 核心概念</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">描述符集布局</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#std140">std140 对齐</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">每飞帧的统一缓冲</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">描述符池与集合</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">绘制前绑定</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#3">3. 设计决策</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#vulkanscenedescriptors">VulkanSceneDescriptors 拥有布局、池和集合</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#2-0-sceneubo">第 2 部分只在绑定 0 放 SceneUBO 的必要字段</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">映射好的统一内存</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#">描述符集在不透明通道里绑定</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#4">4. 实现走读</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#spark">本章涉及的 Spark 文件</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#1-ubo">步骤 1——着色器 UBO 块</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#2-api">步骤 2——描述符类 API</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#3-uniform">步骤 3——每帧写入 uniform</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#4">步骤 4——在通道里绑定描述符集</a>
+                        </li>
+                        
+                        <li class="toc-h3">
+                          <a href="#5-ubo">步骤 5——给你的三角形准备最小 UBO</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#5">5. 与引擎其余部分的关系</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#6">6. 陷阱与调试</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#7">7. 练习</a>
+                        </li>
+                        
+                        <li class="toc-h2">
+                          <a href="#">小结</a>
+                        </li>
+                        
+                  </ul>
+                </aside>
+                
+      </main>
+    </div>
+  </div>
+  <script src="../assets/vendor/mermaid.min.js"></script>
+  <script src="../assets/vendor/highlight.min.js"></script>
+  <script src="../assets/js/site.js"></script>
+</body>
+</html>

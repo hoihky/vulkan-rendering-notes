@@ -15,4 +15,4 @@ Requires a sibling [MDWeb](https://github.com/hoihky/MDWeb) checkout (override w
 npx serve site
 ```
 
-Output lands in `site/`. Set `OUT_DIR` to change the destination. Then open [http://localhost:3000](http://localhost:3000) (or the port `serve` prints).
+The English site lands in `site/`. The same command writes the separate Simplified Chinese site to `site-zh/`. Set `EN_OUT` or `ZH_OUT` to change either destination. Then open [http://localhost:3000](http://localhost:3000) (or the port `serve` prints).
