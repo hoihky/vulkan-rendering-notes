@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 ibl basics · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1061,7 +1061,7 @@
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Explain diffuse and specular IBL terms in Spark's ibl.glsl.</li>
+<li>Explain diffuse and specular IBL terms in Afire's ibl.glsl.</li>
 <li>Wire iblEnvironmentLayer from sky submit to scene UBO iblParams.</li>
 <li>Toggle IBL and observe metal vs dielectric response.</li>
 </ul>
@@ -1070,16 +1070,16 @@
 environment — ideally the same equirect visible as the sky — so specular reflections match the background.</p>
 <p>Build along: assign an equirect to sky MaterialComponent, let submit resolve <code>iblEnvironmentLayer</code>, and enable
 <code>ubo.iblParams.w</code> on a metallic test sphere.</p>
-<h2 id="b.concept-deep-dive-split-sum-ibl-in-spark">1b. Concept Deep Dive — Split-Sum IBL in Spark</h2>
+<h2 id="b.concept-deep-dive-split-sum-ibl-in-afire">1b. Concept Deep Dive — Split-Sum IBL in Afire</h2>
 <h3 id="what-ibl-approximates">What IBL approximates</h3>
-<p><strong>Image-based lighting</strong> replaces flat ambient with radiance sampled from an environment map. Spark implements the <strong>split-sum approximation</strong>:</p>
+<p><strong>Image-based lighting</strong> replaces flat ambient with radiance sampled from an environment map. Afire implements the <strong>split-sum approximation</strong>:</p>
 <pre><code class="language-text">Specular IBL ≈ prefiltered_env(N, R, roughness) × (F0 × brdf_lut.x + brdf_lut.y)
 Diffuse IBL  ≈ irradiance(N) × baseColor × (1 - metallic)
 </code></pre>
 <p>Diffuse samples the environment along the <strong>surface normal</strong>; specular along the <strong>reflection vector</strong> <code>R = reflect(-V, N)</code> with roughness-dependent blur.</p>
 <h3 id="ibl.glsl-entry-points">ibl.glsl entry points</h3>
 <pre><code class="language-glsl">// shaders/ibl.glsl (concept)
-vec3 sparkEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
+vec3 afireEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
         vec3 n, vec3 v, vec3 baseColor, float metallic, float roughness, float occlusion) {
     if (ubo.iblParams.w &lt; 0.5) return vec3(0.0);  // IBL disabled
     int layer = int(round(ubo.iblParams.x));
@@ -1088,13 +1088,13 @@ vec3 sparkEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
     return prefiltered * (f0 * brdf.x + brdf.y) * intensity * occlusion;
 }
 
-vec3 sparkEvalDiffuseIbl(...) {
-    vec3 irradiance = sparkSampleEnvironment(ldrTex, hdrTex, n, layer, ...);
+vec3 afireEvalDiffuseIbl(...) {
+    vec3 irradiance = afireSampleEnvironment(ldrTex, hdrTex, n, layer, ...);
     return irradiance * baseColor * (1.0 - metallic) * intensity * occlusion;
 }
 </code></pre>
 <h3 id="auto-resolve-environment-from-sky-draw">Auto-resolve environment from sky draw</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 126–147)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 126–147)
 void ResolveIblEnvironmentLayer(SceneRenderParams&amp; params) noexcept {
     if (params.iblEnvironmentLayer &gt;= 0) return;  // explicit override
     for (each draw d in params.draws) {
@@ -1110,7 +1110,7 @@ void ResolveIblEnvironmentLayer(SceneRenderParams&amp; params) noexcept {
 </code></pre>
 <p>Assign equirect once on sky <code>MaterialComponent</code> — metals on props automatically reflect the same HDR without duplicating layer setup.</p>
 <h3 id="ubo-packing-each-frame">UBO packing each frame</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (concept)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneUniformWriter.cpp (concept)
 u.iblParams[0] = (float)scene.iblEnvironmentLayer;
 u.iblParams[1] = scene.iblIntensity * (scene.iblEnvironmentIsHdr ? 0.4f : 1.0f);
 u.iblParams[2] = scene.iblEnvironmentIsHdr ? 1.0f : 0.0f;
@@ -1120,72 +1120,72 @@ u.iblParams[3] = scene.iblEnabled ? 1.0f : 0.0f;
 <p><code>VulkanIblBrdfLut</code> bakes a 512×512 Hammersley + GGX integration texture at init — fragment shader samples it for the <code>F0 × A + B</code> split-sum term without runtime Monte Carlo per pixel.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="split-sum-ibl-preview">Split-sum IBL preview</h3>
-<p><strong>Image-based lighting</strong> approximates infinite environment radiance from a texture. Spark's <code>ibl.glsl</code> implements diffuse irradiance via environment lookup along <strong>N</strong>, and specular via importance-sample prefilter + analytic BRDF approximation (split-sum).</p>
+<p><strong>Image-based lighting</strong> approximates infinite environment radiance from a texture. Afire's <code>ibl.glsl</code> implements diffuse irradiance via environment lookup along <strong>N</strong>, and specular via importance-sample prefilter + analytic BRDF approximation (split-sum).</p>
 <h3 id="equirect-in-texture-array">Equirect in texture array</h3>
-<p>Environment maps live in the same <code>sceneTextures</code> array as albedo. <code>sparkSampleEquirect</code> maps direction to <code>(phi, vEq)</code> — identical math to the sky equirect branch in <code>scene.frag</code>.</p>
+<p>Environment maps live in the same <code>sceneTextures</code> array as albedo. <code>afireSampleEquirect</code> maps direction to <code>(phi, vEq)</code> — identical math to the sky equirect branch in <code>scene.frag</code>.</p>
 <h3 id="procedural-fallback">Procedural fallback</h3>
-<p>When <code>layer &lt; 0</code>, <code>sparkSampleProceduralEnv</code> mixes <code>ubo.ambientColor</code> and <code>ubo.ambientSky</code> by direction Y — scenes without HDR files still get directionally varying indirect light.</p>
+<p>When <code>layer &lt; 0</code>, <code>afireSampleProceduralEnv</code> mixes <code>ubo.ambientColor</code> and <code>ubo.ambientSky</code> by direction Y — scenes without HDR files still get directionally varying indirect light.</p>
 <h3 id="iblparams-ubo-gate">iblParams UBO gate</h3>
 <p><code>ubo.iblParams.w</code> enables IBL; <code>.x</code> is environment layer index, <code>.y</code> intensity. Submit sets <code>iblEnvironmentLayer</code> from the first sky draw with a bound texture (<code>ResolveIblEnvironmentLayer</code>).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="shared-functions-in-scene.frag">Shared functions in scene.frag</h3>
 <p><strong>Concept:</strong> ibl.glsl include</p>
 <p><strong>Decision:</strong> Shared functions in scene.frag</p>
 <p><strong>Why:</strong> One implementation for sky sampling and material IBL; reduces drift between visible sky and lighting.</p>
-<p><strong>In Spark:</strong> <code>shaders/ibl.glsl</code></p>
+<p><strong>In Afire:</strong> <code>shaders/ibl.glsl</code></p>
 <h3 id="auto-bind-sky-equirect-for-ibl">Auto-bind sky equirect for IBL</h3>
 <p><strong>Concept:</strong> ResolveIblEnvironmentLayer</p>
 <p><strong>Decision:</strong> Auto-bind sky equirect for IBL</p>
 <p><strong>Why:</strong> Artists assign texture once on sky MaterialComponent; metals pick up matching reflections.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/SceneSubmitMaterial.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/SceneSubmitMaterial.cpp</code></p>
 <h3 id="mixambient-ibldiffuse-met-when-ibl-on">mix(ambient, iblDiffuse, met) when IBL on</h3>
 <p><strong>Concept:</strong> Replace part of hemispheric ambient</p>
 <p><strong>Decision:</strong> mix(ambient, iblDiffuse, met) when IBL on</p>
 <p><strong>Why:</strong> Avoid double-counting flat ambient and environment — metallic surfaces lean on IBL.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> IBL integration (~569–574)</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> IBL integration (~569–574)</p>
 <h3 id="kiblsamplecount-importance-ggx-loop">kIblSampleCount importance GGX loop</h3>
 <p><strong>Concept:</strong> 16-sample prefilter</p>
 <p><strong>Decision:</strong> kIblSampleCount importance GGX loop</p>
 <p><strong>Why:</strong> Runtime prefilter without offline mip chain — trade GPU for simpler asset pipeline early on.</p>
-<p><strong>In Spark:</strong> <code>ibl.glsl</code> sparkPrefilterEnvironment</p>
+<p><strong>In Afire:</strong> <code>ibl.glsl</code> afirePrefilterEnvironment</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/ibl.glsl</code></li>
 <li><code>shaders/scene.frag</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
 </ul>
 <h3 id="step-1-read-ibl.glsl-entry-points">Step 1 — Read ibl.glsl entry points</h3>
 <p><em>Equirect sampling and procedural environment fallback.</em></p>
 <pre><code class="language-glsl">// shaders/ibl.glsl (lines 10–30)
-vec3 sparkSampleEquirect(sampler2DArray tex, vec3 dir, int layer) {
-    float phi = atan(dir.z, dir.x) / (2.0 * SPARK_PI) + 0.5;
+vec3 afireSampleEquirect(sampler2DArray tex, vec3 dir, int layer) {
+    float phi = atan(dir.z, dir.x) / (2.0 * AFIRE_PI) + 0.5;
     phi = fract(phi);
-    float mu = acos(clamp(dir.y, -1.0, 1.0)) / SPARK_PI;
+    float mu = acos(clamp(dir.y, -1.0, 1.0)) / AFIRE_PI;
     float vEq = 1.0 - mu;
-    return sparkSrgbToLinear(textureLod(tex, vec3(phi, vEq, float(layer)), 0.0).rgb);
+    return afireSrgbToLinear(textureLod(tex, vec3(phi, vEq, float(layer)), 0.0).rgb);
 }
 
-vec3 sparkSampleProceduralEnv(vec3 dir) {
+vec3 afireSampleProceduralEnv(vec3 dir) {
     vec3 horizon = ubo.ambientColor.rgb;
     vec3 zenith = ubo.ambientSky.rgb;
     float t = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     return mix(horizon, zenith, pow(t, 0.65));
 }
 
-vec3 sparkSampleEnvironment(sampler2DArray tex, vec3 dir, int layer) {
+vec3 afireSampleEnvironment(sampler2DArray tex, vec3 dir, int layer) {
     if (layer &gt;= 0) {
-        return sparkSampleEquirect(tex, dir, layer);
+        return afireSampleEquirect(tex, dir, layer);
     }
-    return sparkSampleProceduralEnv(dir);
+    return afireSampleProceduralEnv(dir);
 }
 </code></pre>
-<p><em>sparkEvalSpecularIbl and sparkEvalDiffuseIbl gated by ubo.iblParams.w.</em></p>
+<p><em>afireEvalSpecularIbl and afireEvalDiffuseIbl gated by ubo.iblParams.w.</em></p>
 <pre><code class="language-glsl">// shaders/ibl.glsl (lines 78–112)
-vec3 sparkEvalSpecularIbl(
+vec3 afireEvalSpecularIbl(
         sampler2DArray tex,
         vec3 n,
         vec3 v,
@@ -1201,12 +1201,12 @@ vec3 sparkEvalSpecularIbl(
     vec3 f0 = mix(vec3(0.04), baseColor, metallic);
     vec3 r = reflect(-v, n);
     float nDotV = max(dot(n, v), 0.001);
-    vec3 prefiltered = sparkPrefilterEnvironment(tex, r, roughness, layer);
-    vec2 brdf = sparkEnvBrdfApprox(roughness, nDotV);
+    vec3 prefiltered = afirePrefilterEnvironment(tex, r, roughness, layer);
+    vec2 brdf = afireEnvBrdfApprox(roughness, nDotV);
     return prefiltered * (f0 * brdf.x + brdf.y) * intensity * occlusion;
 }
 
-vec3 sparkEvalDiffuseIbl(
+vec3 afireEvalDiffuseIbl(
         sampler2DArray tex,
         vec3 n,
         vec3 baseColor,
@@ -1217,13 +1217,13 @@ vec3 sparkEvalDiffuseIbl(
     }
     int layer = int(round(ubo.iblParams.x));
     float intensity = ubo.iblParams.y;
-    vec3 irradiance = sparkSampleEnvironment(tex, n, layer);
+    vec3 irradiance = afireSampleEnvironment(tex, n, layer);
     return irradiance * baseColor * (1.0 - metallic) * intensity * occlusion;
 }
 </code></pre>
 <h3 id="step-2-trace-environment-layer-resolve">Step 2 — Trace environment layer resolve</h3>
 <p><em>ResolveIblEnvironmentLayer — first sky draw with textureLayer wins.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitMaterial.cpp (lines 59–70)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitMaterial.cpp (lines 59–70)
 void ResolveIblEnvironmentLayer(SceneRenderParams&amp; params) noexcept {
     if (params.iblEnvironmentLayer &gt;= 0) {
         return;
@@ -1240,8 +1240,8 @@ void ResolveIblEnvironmentLayer(SceneRenderParams&amp; params) noexcept {
 <h3 id="step-3-see-ibl-added-in-lit-path">Step 3 — See IBL added in lit path</h3>
 <p><em>PBR path mixes iblDiffuse into ambient and adds iblSpecular.</em></p>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 569–574)
-vec3 iblSpecular = sparkEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
-vec3 iblDiffuse = sparkEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
+vec3 iblSpecular = afireEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
+vec3 iblDiffuse = afireEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
 if (ubo.iblParams.w &gt; 0.5) {
     ambient = mix(ambient, iblDiffuse, mix(0.55, 0.92, met));
     ambient *= mix(1.0, 0.12, met);
@@ -1260,7 +1260,7 @@ if (ubo.iblParams.w &gt; 0.5) {
 feeds split-sum specular. Part <strong>VI</strong> ambient UBO fields become procedural env when no texture is bound.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
-<li><strong>sRGB environment without linearize</strong> — dull metals; Spark uses sparkSrgbToLinear on sample.</li>
+<li><strong>sRGB environment without linearize</strong> — dull metals; Afire uses afireSrgbToLinear on sample.</li>
 <li><strong>IBL on + full ambient</strong> — blown HDR; scene.frag mixes down ambient when IBL active.</li>
 <li><strong>Layer index mismatch</strong> — iblParams.x must match sceneTextures index; rely on ResolveIblEnvironmentLayer.</li>
 <li><strong>No environment texture</strong> — procedural env still works; verify gradient matches sky tint art direction.</li>
@@ -1297,7 +1297,7 @@ feeds split-sum specular. Part <strong>VI</strong> ambient UBO fields become pro
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-split-sum-ibl-in-spark">1b. Concept Deep Dive — Split-Sum IBL in Spark</a>
+                          <a href="#1b-concept-deep-dive-split-sum-ibl-in-afire">1b. Concept Deep Dive — Split-Sum IBL in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1365,7 +1365,7 @@ feeds split-sum specular. Part <strong>VI</strong> ambient UBO fields become pro
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

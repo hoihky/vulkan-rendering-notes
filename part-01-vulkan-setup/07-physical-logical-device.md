@@ -1,6 +1,6 @@
 # Physical and Logical Device
 
-> **Build-Along Milestone:** You can explain how Spark picks a GPU, finds queue families, and creates a logical device with the swapchain extension.
+> **Build-Along Milestone:** You can explain how Afire picks a GPU, finds queue families, and creates a logical device with the swapchain extension.
 
 **You will learn:**
 
@@ -31,9 +31,9 @@ Graphics queue  → vkCmdDraw, render passes, compute shaders tied to graphics
 Present queue   → vkQueuePresentKHR (show image on monitor)
 ```
 
-Often both live in the **same queue family** (same index). Spark checks `vkGetPhysicalDeviceSurfaceSupportKHR` to ensure the chosen family can present to your GLFW window.
+Often both live in the **same queue family** (same index). Afire checks `vkGetPhysicalDeviceSurfaceSupportKHR` to ensure the chosen family can present to your GLFW window.
 
-**Step-by-step what Spark does:**
+**Step-by-step what Afire does:**
 
 1. `vkEnumeratePhysicalDevices` — list all GPUs.
 2. Score each GPU (discrete preferred, must support required extensions).
@@ -49,11 +49,11 @@ Until step 6 succeeds, you cannot create a swapchain. Until the swapchain exists
 
 ### Physical query, logical ownership
 
-Vulkan splits GPU access into two handles deliberately. `VkPhysicalDevice` is **read-only**: you query properties, memory heaps, queue families, and surface capabilities, but you never destroy it. `VkDevice` is your **logical** GPU — the handle you pass to `vkCreateBuffer`, `vkCreateSwapchainKHR`, and `vkQueueSubmit`. One physical device may be opened once per process (typically); Spark opens the first device that passes `IsDeviceSuitable`.
+Vulkan splits GPU access into two handles deliberately. `VkPhysicalDevice` is **read-only**: you query properties, memory heaps, queue families, and surface capabilities, but you never destroy it. `VkDevice` is your **logical** GPU — the handle you pass to `vkCreateBuffer`, `vkCreateSwapchainKHR`, and `vkQueueSubmit`. One physical device may be opened once per process (typically); Afire opens the first device that passes `IsDeviceSuitable`.
 
-Suitability is stricter than "has Vulkan support." Spark requires complete graphics **and** present queue families for the window surface, non-empty swapchain format and present-mode lists, and `VK_KHR_swapchain` at the **device** extension level (instance extensions are not enough). On Apple, `VK_KHR_portability_subset` must also be present for MoltenVK compliance.
+Suitability is stricter than "has Vulkan support." Afire requires complete graphics **and** present queue families for the window surface, non-empty swapchain format and present-mode lists, and `VK_KHR_swapchain` at the **device** extension level (instance extensions are not enough). On Apple, `VK_KHR_portability_subset` must also be present for MoltenVK compliance.
 
-Queue family indices drive logical device creation: when graphics and present share a family, one `VkDeviceQueueCreateInfo` suffices; when they differ (some laptops), Spark submits two create infos with `VK_SHARING_MODE_CONCURRENT` on the swapchain later so both queues can touch the same image without explicit ownership transfers every frame.
+Queue family indices drive logical device creation: when graphics and present share a family, one `VkDeviceQueueCreateInfo` suffices; when they differ (some laptops), Afire submits two create infos with `VK_SHARING_MODE_CONCURRENT` on the swapchain later so both queues can touch the same image without explicit ownership transfers every frame.
 
 ### Enumeration → device open
 
@@ -83,7 +83,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 ### Queue family search — graphics and present on same loop
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
+// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
     for (std::uint32_t i = 0; i < count; ++i) {
         if (props[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
             indices.graphicsFamily = i;
@@ -104,7 +104,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 ### Suitability ties queues to swapchain support
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
+// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
 bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface) {
     const QueueFamilyIndices queueFamilies = FindQueueFamilies(physicalDevice, surface);
     if (!queueFamilies.Complete()) {
@@ -124,7 +124,7 @@ bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, 
 ### Logical device — one or two queue create infos
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 164–187)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 164–187)
 void VulkanDeviceContext::CreateLogicalDevice() {
     Array<VkDeviceQueueCreateInfo> queueCreateInfos;
     constexpr float queuePriority = 1.0F;
@@ -140,7 +140,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
     }
 ```
 
-After `vkCreateDevice`, Spark stores both queue handles — acquire/submit uses graphics; present may use a different queue when families differ.
+After `vkCreateDevice`, Afire stores both queue handles — acquire/submit uses graphics; present may use a different queue when families differ.
 
 ## 2. Core Concepts
 
@@ -166,14 +166,14 @@ They may be the same index (common on discrete GPUs) or different (some laptops)
 
 ### Device suitability
 
-Spark's `IsDeviceSuitable` checks:
+Afire's `IsDeviceSuitable` checks:
 
 - Complete graphics + present queue families
 - Non-empty swapchain formats and present modes
 - `VK_KHR_swapchain` extension available
 - On Apple: `VK_KHR_portability_subset`
 
-Production engines also score VRAM, discrete vs integrated, and ray-tracing features. Spark picks the **first** suitable device — fine for learning; you may add GPU preference later.
+Production engines also score VRAM, discrete vs integrated, and ray-tracing features. Afire picks the **first** suitable device — fine for learning; you may add GPU preference later.
 
 ### Logical device creation
 
@@ -182,7 +182,7 @@ Production engines also score VRAM, discrete vs integrated, and ray-tracing feat
 - One or two `VkDeviceQueueCreateInfo` (same family → one create info; different → two)
 - Enabled device extensions (`VK_KHR_swapchain`)
 - Optional enabled layers (validation, mirroring instance)
-- `VkPhysicalDeviceFeatures` / feature chains (Spark enables extended dynamic state)
+- `VkPhysicalDeviceFeatures` / feature chains (Afire enables extended dynamic state)
 
 After creation:
 
@@ -193,7 +193,7 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### First suitable device wins
 
@@ -203,7 +203,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Predictable on dev machines with one GPU; avoids complex scoring until you need multi-GPU (Part XVI).
 
-**In Spark:** `VulkanDeviceContext::SelectPhysicalDevice`.
+**In Afire:** `VulkanDeviceContext::SelectPhysicalDevice`.
 
 ### Queue family helper struct
 
@@ -213,7 +213,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Centralizes the graphics+present check; swapchain creation reuses the same indices.
 
-**In Spark:** `VulkanGpuPhysicalDevice.hpp` — `FindQueueFamilies`.
+**In Afire:** `VulkanGpuPhysicalDevice.hpp` — `FindQueueFamilies`.
 
 ### Swapchain extension required at device level
 
@@ -223,7 +223,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Without it, `vkCreateSwapchainKHR` is unavailable even if instance created successfully.
 
-**In Spark:** `VulkanDeviceContext::CreateLogicalDevice` — `deviceExtensions` array.
+**In Afire:** `VulkanDeviceContext::CreateLogicalDevice` — `deviceExtensions` array.
 
 ### Duplicate queue create infos when families differ
 
@@ -233,17 +233,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Vulkan requires explicit queue creation per family used; `VK_SHARING_MODE_CONCURRENT` on swapchain handles cross-family images later.
 
-**In Spark:** `CreateLogicalDevice` branches on `graphicsFamily == presentFamily`.
+**In Afire:** `CreateLogicalDevice` branches on `graphicsFamily == presentFamily`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/gpu/VulkanGpuPhysicalDevice.hpp`
-- `src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp`
-- `src/spark/render/core/VulkanDeviceContext.cpp`
+- `include/afire/render/gpu/VulkanGpuPhysicalDevice.hpp`
+- `src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp`
+- `src/afire/render/core/VulkanDeviceContext.cpp`
 
 ### Step 1 — Enumerate physical devices
 
@@ -332,11 +332,11 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 }
 ```
 
-Spark also chains `VkPhysicalDeviceExtendedDynamicStateFeaturesEXT` for pipeline state flexibility in later parts.
+Afire also chains `VkPhysicalDeviceExtendedDynamicStateFeaturesEXT` for pipeline state flexibility in later parts.
 
 ### Step 5 — Verify queues
 
-After SparkDemo runs, you have a valid `VkDevice` even if you never see draws yet. Validation should stay silent through device creation on a supported GPU.
+After AfireDemo runs, you have a valid `VkDevice` even if you never see draws yet. Validation should stay silent through device creation on a supported GPU.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -353,14 +353,14 @@ If device creation fails, fix suitability before debugging swapchain code.
 
 ## 7. Exercises
 
-1. Print all physical device names before selection in a local Spark build.
+1. Print all physical device names before selection in a local Afire build.
 2. On your machine, are graphics and present the same family index?
 3. List swapchain formats with `vkGetPhysicalDeviceSurfaceFormatsKHR` in a test harness.
 4. What happens if you skip `VK_KHR_swapchain` in device extensions?
 
 ## Summary
 
-Pick a physical device that can render and present, record queue family indices, and create a logical device with swapchain support. Spark wraps enumeration and suitability in `VulkanGpuPhysicalDevice` and sequences creation in `VulkanDeviceContext` — the pattern every Vulkan app follows after instance and surface setup.
+Pick a physical device that can render and present, record queue family indices, and create a logical device with swapchain support. Afire wraps enumeration and suitability in `VulkanGpuPhysicalDevice` and sequences creation in `VulkanDeviceContext` — the pattern every Vulkan app follows after instance and surface setup.
 
 ---
 

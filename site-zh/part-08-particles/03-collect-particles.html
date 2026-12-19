@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 收集粒子 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 提交之后 <code>params.particles</code> 已填好，数量正确，摄像机 right / up 也正确。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 在 <strong><code>LitSceneSubmitOptions</code></strong> 里打开粒子后，粒子数组由 <strong><code>LitSceneSubmitter</code></strong> 在你调用 <strong><code>world.Rendering().SubmitLit</code></strong> 时填入。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是旧入口，跑的就是下面同一段收集循环。</p>
+<p><strong>Afire API 说明：</strong> 在 <strong><code>LitSceneSubmitOptions</code></strong> 里打开粒子后，粒子数组由 <strong><code>LitSceneSubmitter</code></strong> 在你调用 <strong><code>world.Rendering().SubmitLit</code></strong> 时填入。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是旧入口，跑的就是下面同一段收集循环。</p>
 <p><strong>你将学到：</strong></p>
 <ul>
 <li>实现 CollectInstances，导出活着的粒子，尺寸和颜色已插值。</li>
@@ -1070,7 +1070,7 @@
 <p>跟着做：UpdateGameObjects 之后，从每个活动的 ParticleEmitterComponent 填 <code>params.particles</code>。</p>
 <h2 id="b.collectinstances">1b. 概念深挖——CollectInstances 与场景提交接线</h2>
 <h3 id="cpu">导出循环：CPU 上按年龄插值</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
 void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const {
     for (std::uint32_t i = 0; i &lt; n; ++i) {
         const SimParticle&amp; p = slots[i];
@@ -1089,7 +1089,7 @@ void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&g
 </code></pre>
 <p>离开发射器的不是 ECS 指针，只有适合放进 <code>SceneRenderParams</code> 的普通结构体。</p>
 <h3 id="fillstandardlitscenefromworld">FillStandardLitSceneFromWorld：全局上限与摄像机基向量</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 524–547)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 524–547)
 params.particles.Clear();
 if (enableParticles) {
     params.particleCameraRight = particleCameraRight.Normalized();
@@ -1118,38 +1118,38 @@ if (enableParticles) {
 <h3 id="enableparticles">enableParticles 开关</h3>
 <p>2D 演示传 <code>enableParticles = false</code>，跳过收集开销；3D 粒子演示传 true，并用活动摄像机的 right / up。</p>
 <h2 id="section-3">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="const">const 方法，追加到调用方数组</h3>
 <p><strong>概念：</strong> CollectInstances 导出</p>
 <p><strong>决定：</strong> const 方法，追加到调用方数组</p>
 <p><strong>原因：</strong> 全局数组归提交所有；发射器只导出自己那一块，单独测试容易。</p>
-<p><strong>Spark 中：</strong> <code>ParticleEmitterComponent::CollectInstances</code></p>
+<p><strong>Afire 中：</strong> <code>ParticleEmitterComponent::CollectInstances</code></p>
 <h3 id="foreachactivegameobject">ForEachActiveGameObject 遍历</h3>
 <p><strong>概念：</strong> 提交集成</p>
 <p><strong>决定：</strong> ForEachActiveGameObject 遍历</p>
 <p><strong>原因：</strong> 和网格提交同一套活动层级规则：禁用的父对象会藏起子发射器。</p>
-<p><strong>Spark 中：</strong> <code>SceneSubmit.cpp</code> 的粒子块</p>
+<p><strong>Afire 中：</strong> <code>SceneSubmit.cpp</code> 的粒子块</p>
 <h3 id="record">提交和 Record 两处硬上限</h3>
 <p><strong>概念：</strong> 全局 MaxParticles 上限</p>
 <p><strong>决定：</strong> 提交和 Record 两处硬上限</p>
 <p><strong>原因：</strong> 防止 GPU 顶点缓冲溢出和帧时间失控；靠前的发射器可能丢掉尾部粒子。</p>
-<p><strong>Spark 中：</strong> <code>SceneRenderParams::MaxParticles</code></p>
+<p><strong>Afire 中：</strong> <code>SceneRenderParams::MaxParticles</code></p>
 <h3 id="fillstandardlitscenefromworld-1">FillStandardLitSceneFromWorld 上的布尔参数</h3>
 <p><strong>概念：</strong> enableParticles 开关</p>
 <p><strong>决定：</strong> FillStandardLitSceneFromWorld 上的布尔参数</p>
 <p><strong>原因：</strong> Platformer2D 跳过粒子；ParticleDemo 和 Maze3D 显式打开。</p>
-<p><strong>Spark 中：</strong> <code>SceneSubmit.hpp</code> 的 enableParticles 参数</p>
+<p><strong>Afire 中：</strong> <code>SceneSubmit.hpp</code> 的 enableParticles 参数</p>
 <h2 id="section-4">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/ParticleDemo.cpp</code></li>
+<li><code>src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/ParticleDemo.cpp</code></li>
 </ul>
 <h3 id="collectinstances-1">步骤 1——读 CollectInstances</h3>
 <p><em>按归一化年龄插值尺寸 / 颜色；压入 SceneParticleInstance。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
 void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const {
     if (slots.IsEmpty()) {
         return;
@@ -1173,7 +1173,7 @@ void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&g
 </code></pre>
 <h3 id="section-5">步骤 2——顺着提交收集循环</h3>
 <p><em>清空粒子，设置摄像机基向量，遍历发射器，在 MaxParticles 处封顶。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 373–396)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 373–396)
 params.particles.Clear();
 if (enableParticles) {
     params.particleCameraRight = particleCameraRight.Normalized();
@@ -1201,7 +1201,7 @@ if (enableParticles) {
 </code></pre>
 <h3 id="scene">步骤 3——读 Scene 辅助函数</h3>
 <p><em>ForEachParticleEmitter：在 FillStandardLitScene 之外手工建 params 时用。</em></p>
-<pre><code class="language-cpp">// include/spark/scene/Scene.hpp (lines 254–269)
+<pre><code class="language-cpp">// include/afire/scene/Scene.hpp (lines 254–269)
 /**
  * ParticleEmitterComponent on enabled objects. Use when building SceneRenderParams::particles
  * (after GameWorld::UpdateGameObjects so simulation is current).
@@ -1221,25 +1221,25 @@ void ForEachParticleEmitter(Fn&amp;&amp; fn) const {
 </code></pre>
 <h3 id="particledemo">步骤 4——手工收集（ParticleDemo 的模式）</h3>
 <p><em>算摄像机 right / up，清空粒子，ForEachParticleEmitter + CollectInstances。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (lines 247–261)
-const Spark::Vector3 u = Spark::Vector3::Cross(f, r).Normalized();
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (lines 247–261)
+const Afire::Vector3 u = Afire::Vector3::Cross(f, r).Normalized();
 params.particleCameraRight = r;
 params.particleCameraUp = u;
 
 params.particles.Clear();
-scene.ForEachParticleEmitter([&amp;params](const Spark::ParticleEmitterComponent&amp; pe,
-                                            const Spark::Matrix4&amp; /*world*/) {
-    Spark::Array&lt;Spark::SceneParticleInstance&gt; chunk;
+scene.ForEachParticleEmitter([&amp;params](const Afire::ParticleEmitterComponent&amp; pe,
+                                            const Afire::Matrix4&amp; /*world*/) {
+    Afire::Array&lt;Afire::SceneParticleInstance&gt; chunk;
     pe.CollectInstances(chunk);
     for (std::size_t ci = 0; ci &lt; chunk.GetSize(); ++ci) {
-        if (params.particles.GetSize() &gt;= Spark::SceneRenderParams::MaxParticles) {
+        if (params.particles.GetSize() &gt;= Afire::SceneRenderParams::MaxParticles) {
             return;
         }
         params.particles.PushBack(chunk[ci]);
     }
 </code></pre>
 <h3 id="section-6">步骤 5——通过标准提交打开</h3>
-<pre><code class="language-cpp">Spark::SubmitStandardLitSceneFromWorld(
+<pre><code class="language-cpp">Afire::SubmitStandardLitSceneFromWorld(
 world, context, viewProj, camPos,
 lightDir, lightColor, lightIntensity, ambient,
 /*enableParticles=*/ true,
@@ -1340,7 +1340,7 @@ camRight, camUp, sceneTime);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

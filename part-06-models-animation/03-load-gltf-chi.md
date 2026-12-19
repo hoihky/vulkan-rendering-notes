@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 带贴图的刚性 glTF 道具以正确的绕序和缩放画在地面上。
 
-**Spark API 说明：** 导入之后，网格经 **`world.Rendering().SubmitLit`** 到达 GPU，它通过 **`LitSceneSubmitter`** 遍历 ECS。**`FillStandardLitSceneFromWorld`** 是同一次每帧收集的旧名字。
+**Afire API 说明：** 导入之后，网格经 **`world.Rendering().SubmitLit`** 到达 GPU，它通过 **`LitSceneSubmitter`** 遍历 ECS。**`FillStandardLitSceneFromWorld`** 是同一次每帧收集的旧名字。
 
 **本章你会学会：**
 
@@ -30,9 +30,9 @@ glTF 是 PBR 道具和环境的交换格式。引擎必须把访问器解成程�
 | **节点** | 变换层级（父子） | 变成 `GameObject` 树 |
 | **场景** | 哪些节点是根 | 加载的入口 |
 
-你几乎不会手写 glTF。你是 **导入** 它。Spark 的工作是把 glTF 字节变成渲染器已经懂的引擎结构。
+你几乎不会手写 glTF。你是 **导入** 它。Afire 的工作是把 glTF 字节变成渲染器已经懂的引擎结构。
 
-### Spark 里的两条导入路径（该用哪条）
+### Afire 里的两条导入路径（该用哪条）
 
 **路径 A — 快速道具（`Mesh::TryLoadFromGltf`）：**
 
@@ -65,7 +65,7 @@ cgltf 建出内存里的树：网格、材质、指向原始字节缓冲的访�
 
 **步骤 2 — 对每个三角形图元读取属性**
 
-**访问器** 是 glTF 的说法：“从字节偏移 X、步长 Y 起，有 N 个 vec3 位置。” Spark 对每个顶点调用 `cgltf_accessor_read_float`：
+**访问器** 是 glTF 的说法：“从字节偏移 X、步长 Y 起，有 N 个 vec3 位置。” Afire 对每个顶点调用 `cgltf_accessor_read_float`：
 
 ```text
 For vertex i:
@@ -76,11 +76,11 @@ For vertex i:
 
 **步骤 3 — 用节点层级变换位置**
 
-glTF 节点有平移、旋转、缩放。Spark 用累积的 **世界矩阵** 去乘顶点。路径 A 可以把刚性导入折成一个网格；路径 B 则保留每个节点自己的变换。
+glTF 节点有平移、旋转、缩放。Afire 用累积的 **世界矩阵** 去乘顶点。路径 A 可以把刚性导入折成一个网格；路径 B 则保留每个节点自己的变换。
 
 **步骤 4 — 建索引缓冲**
 
-三角形是三个顶点索引。Spark 存 `uint32_t` 索引给 `vkCmdDrawIndexed`。如果 glTF 绕序和 Vulkan 剔除模式不一致，Spark 会交换每个三角形的两个索引（`ShouldFlipGltfTriangleWinding`）。
+三角形是三个顶点索引。Afire 存 `uint32_t` 索引给 `vkCmdDrawIndexed`。如果 glTF 绕序和 Vulkan 剔除模式不一致，Afire 会交换每个三角形的两个索引（`ShouldFlipGltfTriangleWinding`）。
 
 **步骤 5 — 记录子网格切片（仅路径 B）**
 
@@ -108,14 +108,14 @@ glTF 节点有平移、旋转、缩放。Spark 用累积的 **世界矩阵** 去
 
 你不会在一天里实现全部十步。第六到第七部分把它们拆进各章；这份清单是地图。
 
-## 1b. 概念深挖 — Spark 的刚性 glTF 管线
+## 1b. 概念深挖 — Afire 的刚性 glTF 管线
 
 ### 内容分类：刚性与蒙皮分流
 
-Spark 在选择加载器之前先探测每条 glTF 路径。蒙皮文件 **不能** 走 `GltfRigidLoader`，它们需要 `LoadSkinnedGltf`：
+Afire 在选择加载器之前先探测每条 glTF 路径。蒙皮文件 **不能** 走 `GltfRigidLoader`，它们需要 `LoadSkinnedGltf`：
 
 ```cpp
-// src/spark/scene/assets/GameWorldAssetCache.cpp (concept)
+// src/afire/scene/assets/GameWorldAssetCache.cpp (concept)
 const GltfContentClassifier::ProbeResult probe = GltfContentClassifier::ProbeFile(path);
 if (probe.parseOk && probe.kind == GltfContentKind::Skinned) {
     outcome.errorMessage = "glTF contains skinned mesh; use LoadSkinnedGltf";
@@ -128,7 +128,7 @@ if (probe.parseOk && probe.kind == GltfContentKind::Skinned) {
 `GltfRigidLoader` 递归走节点树。每个节点的局部 TRS 乘进一张 **世界矩阵**，导入时烘焙进顶点位置。`skin != nullptr` 的节点被跳过，那些属于蒙皮路径：
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfRigidLoader.cpp (lines 14–37)
+// src/afire/scene/assets/gltf/GltfRigidLoader.cpp (lines 14–37)
 bool VisitNode(cgltf_data* data, cgltf_node* node, const Matrix4& parentWorld, Mesh& outMesh, ...) {
     const Matrix4 local = GltfNodeTransforms::LocalTransform(node).ToMatrix4();
     const Matrix4 world = parentWorld * local;
@@ -151,7 +151,7 @@ bool VisitNode(cgltf_data* data, cgltf_node* node, const Matrix4& parentWorld, M
 ### GltfAsset — 一份缓存项里装网格、材质和变体
 
 ```cpp
-// include/spark/scene/assets/GameWorldAssetCache.hpp
+// include/afire/scene/assets/GameWorldAssetCache.hpp
 struct GltfAsset {
     SharedPtr<Mesh> mesh;
     Array<GltfMaterialDesc> materials;       // indexed by primitive material index
@@ -164,7 +164,7 @@ struct GltfAsset {
 ### 薄包装入口
 
 ```cpp
-// src/spark/scene/mesh/mesh_gltf.cpp
+// src/afire/scene/mesh/mesh_gltf.cpp
 bool Mesh::TryLoadFromGltf(const char* path, Mesh& outMesh, ...) {
     GltfRigidLoadResult result{};
     if (!GltfRigidLoader{}.LoadFromFile(path, result) || !result.mesh) {
@@ -180,7 +180,7 @@ bool Mesh::TryLoadFromGltf(const char* path, Mesh& outMesh, ...) {
 
 ### cgltf 解析管线
 
-Spark 用 **cgltf** 解析 `.gltf` / `.glb`，加载外部缓冲，再走场景节点。`TryLoadFromGltf` 把节点变换烘焙进顶点——输出是一份适合刚性 `MeshComponent` 绘制的世界空间网格。
+Afire 用 **cgltf** 解析 `.gltf` / `.glb`，加载外部缓冲，再走场景节点。`TryLoadFromGltf` 把节点变换烘焙进顶点——输出是一份适合刚性 `MeshComponent` 绘制的世界空间网格。
 
 ### 访问器 → 顶点属性
 
@@ -188,7 +188,7 @@ Spark 用 **cgltf** 解析 `.gltf` / `.glb`，加载外部缓冲，再走场景�
 
 ### 绕序校正
 
-glTF 正面是逆时针；Spark 内置几何为了 Vulkan 剔除用相反绕序。当烘焙矩阵行列式非负时，`ShouldFlipGltfTriangleWinding` 会镜像三角形的索引顺序。
+glTF 正面是逆时针；Afire 内置几何为了 Vulkan 剔除用相反绕序。当烘焙矩阵行列式非负时，`ShouldFlipGltfTriangleWinding` 会镜像三角形的索引顺序。
 
 ### 提取基础色贴图
 
@@ -196,11 +196,11 @@ glTF 正面是逆时针；Spark 内置几何为了 Vulkan 剔除用相反绕序�
 
 ### Y 轴向上、米制、烘焙变换
 
-glTF 是 Y 轴向上。Spark 为刚性导入把节点层级烘焙进顶点。玩法里如果再加根旋转，要记下来，这样动画和静态道具才对齐。
+glTF 是 Y 轴向上。Afire 为刚性导入把节点层级烘焙进顶点。玩法里如果再加根旋转，要记下来，这样动画和静态道具才对齐。
 
 ### 完整场景导入与单网格烘焙
 
-Spark 暴露 **两个** glTF 入口：
+Afire 暴露 **两个** glTF 入口：
 
 | 路径 | 用途 | 输出 |
 |------|----------|--------|
@@ -214,7 +214,7 @@ Spark 暴露 **两个** glTF 入口：
 网格子网格多于一个时，`GltfAssetBinder` 挂的是 `MultiMaterialComponent`，不是单个 `MaterialComponent`：
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfAssetBindings.cpp (lines 52–91)
+// src/afire/scene/assets/gltf/GltfAssetBindings.cpp (lines 52–91)
 [[nodiscard]] bool ShouldUseMultiMaterialComponent(const GltfAsset& asset) noexcept {
     return static_cast<bool>(asset.mesh) && asset.mesh->GetSubmeshes().GetSize() > 1U;
 }
@@ -256,7 +256,7 @@ void BindMaterials(GameObject& owner, const GltfAsset& asset, const char* gltfLi
 提交时，`PushRigidMeshDraws` 遍历子网格，用 `sm.ResolveMaterialIndex(activeVariant)` 解析材质槽：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 101–115)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 101–115)
     for (std::size_t si = 0; si < submeshes.GetSize(); ++si) {
         SceneDrawItem item = baseItem;
         item.submeshIndex = static_cast<std::uint32_t>(si);
@@ -275,7 +275,7 @@ GPU 上，`VulkanSceneOpaquePass` 在 `vkCmdDrawIndexed` 之前，把每条绘�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 用 cgltf 的 Mesh::TryLoadFromGltf
 
@@ -285,7 +285,7 @@ GPU 上，`VulkanSceneOpaquePass` 在 `vkCmdDrawIndexed` 之前，把每条绘�
 
 **原因：** `.glb` 和 `.gltf` 一个入口；和蒙皮导入器共用缓冲加载路径。
 
-**在 Spark 中：** `src/spark/scene/mesh_gltf.cpp`
+**在 Afire 中：** `src/afire/scene/mesh_gltf.cpp`
 
 ### 每个 cgltf_primitive 调用 AppendPrimitive
 
@@ -295,7 +295,7 @@ GPU 上，`VulkanSceneOpaquePass` 在 `vkCmdDrawIndexed` 之前，把每条绘�
 
 **原因：** 只收三角形图元；跳过线、点、条带，索引缓冲保持统一。
 
-**在 Spark 中：** `AppendPrimitive` — POSITION / NORMAL / TEXCOORD_0 循环
+**在 Afire 中：** `AppendPrimitive` — POSITION / NORMAL / TEXCOORD_0 循环
 
 ### 导入时按条件交换索引
 
@@ -305,7 +305,7 @@ GPU 上，`VulkanSceneOpaquePass` 在 `vkCmdDrawIndexed` 之前，把每条绘�
 
 **原因：** 避免 glTF 道具内外翻，又不必让美术重新导出绕序。
 
-**在 Spark 中：** `ShouldFlipGltfTriangleWinding` 加上 AddTriangle 的索引顺序
+**在 Afire 中：** `ShouldFlipGltfTriangleWinding` 加上 AddTriangle 的索引顺序
 
 ### TryLoadFirstBaseColorTexture 旁路
 
@@ -315,24 +315,24 @@ GPU 上，`VulkanSceneOpaquePass` 在 `vkCmdDrawIndexed` 之前，把每条绘�
 
 **原因：** GltfAsset 把网格和纹理打成一份缓存项；CharacterCameraDemo 的树走这条路。
 
-**在 Spark 中：** `GameWorldAssetCache::LoadGltf`
+**在 Afire 中：** `GameWorldAssetCache::LoadGltf`
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/mesh_gltf.cpp`
-- `src/spark/scene/GameWorldAssetCache.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
+- `src/afire/scene/mesh_gltf.cpp`
+- `src/afire/scene/GameWorldAssetCache.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
 
 ### 步骤 1 — 读 TryLoadFromGltf 入口
 
 *解析文件，访问场景根，累积顶点。*
 
 ```cpp
-// src/spark/scene/mesh_gltf.cpp (lines 236–265)
+// src/afire/scene/mesh_gltf.cpp (lines 236–265)
 bool Mesh::TryLoadFromGltf(const char* path, Mesh& outMesh, SharedPtr<Texture2D>* outBaseColor) {
     if (path == nullptr || path[0] == '\0') {
         return false;
@@ -372,7 +372,7 @@ bool Mesh::TryLoadFromGltf(const char* path, Mesh& outMesh, SharedPtr<Texture2D>
 **给初学者的逐行说明：**
 
 ```cpp
-// src/spark/scene/mesh_gltf.cpp — AppendPrimitive (excerpt)
+// src/afire/scene/mesh_gltf.cpp — AppendPrimitive (excerpt)
 void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& outMesh) {
 ```
 
@@ -381,7 +381,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& ou
 
 ```cpp
     if (prim == nullptr || prim->type != cgltf_primitive_type_triangles) {
-        return;  // Spark only supports triangles, not lines or points
+        return;  // Afire only supports triangles, not lines or points
     }
 ```
 
@@ -411,7 +411,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& ou
 完整参考实现：
 
 ```cpp
-// src/spark/scene/mesh_gltf.cpp (lines 48–90)
+// src/afire/scene/mesh_gltf.cpp (lines 48–90)
 void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& outMesh) {
     if (prim == nullptr || prim->type != cgltf_primitive_type_triangles) {
         return;
@@ -462,7 +462,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& ou
 *带索引的三角形，可选地镜像绕序。*
 
 ```cpp
-// src/spark/scene/mesh_gltf.cpp (lines 92–107)
+// src/afire/scene/mesh_gltf.cpp (lines 92–107)
     if (prim->indices != nullptr) {
         const cgltf_accessor* idx = prim->indices;
         const cgltf_size icount = idx->count;
@@ -486,7 +486,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4& world, Mesh& ou
 *LoadGltf：网格和 baseColorTexture 按路径缓存。*
 
 ```cpp
-// src/spark/scene/GameWorldAssetCache.cpp (lines 66–84)
+// src/afire/scene/GameWorldAssetCache.cpp (lines 66–84)
 GltfAsset GameWorldAssetCache::LoadGltf(const char* path) {
     GltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -513,19 +513,19 @@ GltfAsset GameWorldAssetCache::LoadGltf(const char* path) {
 *Transform、MeshComponent 的 Custom 槽，再加上带 baseColor 的 MaterialComponent。*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 91–103)
-    Spark::GameObject* tree = w.CreateGameObject();
-    tree->GetName() = Spark::Utf8String(name);
-    Spark::TransformComponent* tr = tree->AddComponent<Spark::TransformComponent>();
+// src/afire/demo/CharacterCameraDemo.cpp (lines 91–103)
+    Afire::GameObject* tree = w.CreateGameObject();
+    tree->GetName() = Afire::Utf8String(name);
+    Afire::TransformComponent* tr = tree->AddComponent<Afire::TransformComponent>();
     tr->SetUniformScale(uniformScale);
     tr->SetTranslation({
             placement.x,
             kCharGroundPlaneY - kTreeGroundAnchorLocalY * uniformScale,
             placement.z});
-    tr->SetRotation(Spark::Quaternion::FromAxisAngle(Spark::Vector3::UnitY, placement.yawRadians));
-    const Spark::Vector3 meshAlbedo =
-            asset.baseColorTexture ? Spark::Vector3::One : Spark::Vector3{0.42F, 0.68F, 0.34F};
-    tree->AddComponent<Spark::MeshComponent>(asset.mesh, Spark::SceneMeshSlot::Custom, meshAlbedo);
+    tr->SetRotation(Afire::Quaternion::FromAxisAngle(Afire::Vector3::UnitY, placement.yawRadians));
+    const Afire::Vector3 meshAlbedo =
+            asset.baseColorTexture ? Afire::Vector3::One : Afire::Vector3{0.42F, 0.68F, 0.34F};
+    tree->AddComponent<Afire::MeshComponent>(asset.mesh, Afire::SceneMeshSlot::Custom, meshAlbedo);
     if (asset.baseColorTexture) {
 ```
 
@@ -563,7 +563,7 @@ if (asset.mesh->TryComputeAxisAlignedBounds(bmin, bmax)) {
 1. 导入一个 glTF 立方体，把包围盒和 CreateUnitCube 比较。
 2. 在 RenderDoc 或 cgltf 检查工具里列出一棵树 glTF 图元的访问器类型。
 3. 关掉基础色贴图，确认平坦的反照率色调仍然能画出来。
-4. **初学者：** 用 [gltf-viewer](https://github.khronos.org/glTF-Sample-Viewer-Release/) 打开一个 `.glb`，数它有多少种材质，预测 Spark 会用 `MaterialComponent` 还是 `MultiMaterialComponent`。
+4. **初学者：** 用 [gltf-viewer](https://github.khronos.org/glTF-Sample-Viewer-Release/) 打开一个 `.glb`，数它有多少种材质，预测 Afire 会用 `MaterialComponent` 还是 `MultiMaterialComponent`。
 5. **初学者：** 在纸上画出 `assets/models/tree.glb` 到 `SceneDrawItem` 的数据流，第 1 节十步清单里每一步一个框。
 6. **中级：** 同一份资源分别走路径 A（`Mesh::TryLoadFromGltf`）和路径 B（`GltfSceneLoader`），比较子网格数量和材质分配。
 7. **调试：** 故意翻转绕序（关掉 `ShouldFlipGltfTriangleWinding`），在开启背面剔除时描述你看到的画面。

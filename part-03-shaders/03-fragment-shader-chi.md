@@ -13,7 +13,7 @@
 
 **片元着色器**对光栅化三角形生成的每个片元（覆盖样本）跑一次。它收到顶点着色器的**插值**值——位置、法线、UV——并必须产出写进颜色附件的颜色（可选地还有深度）。
 
-Spark 的 `scene.frag` 不是教程里的 `gl_FragColor = vec4(1,0,0,1)`——它实现了：
+Afire 的 `scene.frag` 不是教程里的 `gl_FragColor = vec4(1,0,0,1)`——它实现了：
 
 - 天空模式（程序化渐变、等距柱状纹理、地面）
 - 带 GGX 高光的金属-粗糙度 PBR
@@ -30,7 +30,7 @@ Spark 的 `scene.frag` 不是教程里的 `gl_FragColor = vec4(1,0,0,1)`——�
 
 > “这个像素应该是什么颜色？”
 
-对 Spark 里的受光网格，这包括：
+对 Afire 里的受光网格，这包括：
 
 1. **采样纹理**——在插值 UV 上取反照率、法线贴图、ORM。
 2. **建立表面坐标系**——法线、切线、副切线，用来定光照方向。
@@ -98,8 +98,8 @@ layout(set = 0, binding = 11) uniform sampler2DArray sceneHdrTextures;
 vec3 base = vAlbedo * vVertexColor.rgb;
 float alpha = push.albedoTint.a * vVertexColor.a;
 if (vTextureLayer >= 0) {
-    vec4 tex = texture(sceneTextures, vec3(sparkMapUv(0), float(layer)));
-    base *= sparkSrgbToLinear(tex.rgb);
+    vec4 tex = texture(sceneTextures, vec3(afireMapUv(0), float(layer)));
+    base *= afireSrgbToLinear(tex.rgb);
     alpha *= tex.a;
 }
 if (push.alphaCutoff > 0.0 && alpha < push.alphaCutoff) {
@@ -107,7 +107,7 @@ if (push.alphaCutoff > 0.0 && alpha < push.alphaCutoff) {
 }
 ```
 
-ORM 和法线贴图层使用单独的 `push.*MapLayer` 字段，以及 `gltf_map_uv.glsl` 里的 `sparkMapUv()` 辅助函数。
+ORM 和法线贴图层使用单独的 `push.*MapLayer` 字段，以及 `gltf_map_uv.glsl` 里的 `afireMapUv()` 辅助函数。
 
 ### 着色模型分发与 HDR 输出
 
@@ -145,7 +145,7 @@ Triangle (3 vertices)
 |----------|---------------|-----------------|
 | 调用次数 | 每个顶点一次 | 每个被覆盖样本一次 |
 | 输入 | 顶点属性 | 插值变量 + `gl_FragCoord` |
-| 输出 | `gl_Position`、插值变量 | `outColor`（Spark 默认不写 `gl_FragDepth`） |
+| 输出 | `gl_Position`、插值变量 | `outColor`（Afire 默认不写 `gl_FragDepth`） |
 | 导数 | 不适用 | 有 `dFdx`、`dFdy`，供选 mip |
 
 透视校正插值在光栅化时把插值变量除以 `w`，再乘回来——投影正确时，`vWorldPos` 在三角形上保持世界空间线性。
@@ -173,14 +173,14 @@ layout(set = 0, binding = 1) uniform sampler2DArray sceneTextures;
 |---------|------|-------------|
 | 0 | `SceneUBO`（std140） | 相机、灯光、阴影、簇 |
 | 1 | `sampler2DArray` | 反照率、法线、MR、自发光层 |
-| 2 | 蒙皮骨骼 SSBO | Spark 里仅顶点阶段 |
+| 2 | 蒙皮骨骼 SSBO | Afire 里仅顶点阶段 |
 | 3+ | 灯光 SSBO | 片元分簇查找 |
 
 片元着色器做重的纹理和光照工作——顶点着色器保持精简。
 
 ### 纹理数组层选择
 
-Spark 把许多材质纹理打进一张 `2DArray` 图像，减少描述符折腾：
+Afire 把许多材质纹理打进一张 `2DArray` 图像，减少描述符折腾：
 
 ```glsl
 int layer = clamp(vTextureLayer, 0, 15);
@@ -195,7 +195,7 @@ vec4 albedoTex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
 
 ### PBR 微表面模型（概览）
 
-Spark 的受光路径用带 GGX 法线分布的 Cook-Torrance 高光：
+Afire 的受光路径用带 GGX 法线分布的 Cook-Torrance 高光：
 
 ```glsl
 float D_GGX(float NdotH, float roughness) { /* ... */ }
@@ -245,7 +245,7 @@ vec3 dir = normalize(farW - cam);
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### sampler2DArray 图集
 
@@ -255,7 +255,7 @@ vec3 dir = normalize(farW - cam);
 
 **原因：** 描述符更新更少；纹理数组在 Vulkan 1.0 硬件上支持广泛。
 
-**在 Spark 中：** `scene.frag` 绑定 1；CPU 为每个 `SceneDrawItem` 赋 `textureLayer`。
+**在 Afire 中：** `scene.frag` 绑定 1；CPU 为每个 `SceneDrawItem` 赋 `textureLayer`。
 
 ### 灯光和 IBL 用包含文件
 
@@ -265,7 +265,7 @@ vec3 dir = normalize(farW - cam);
 
 **原因：** 让 `main()` 可读；与阴影通道共享代码；灯光结构布局只有一处来源。
 
-**在 Spark 中：** 第 6 章讲包含图；CMake DEPENDS 列出全部头文件。
+**在 Afire 中：** 第 6 章讲包含图；CMake DEPENDS 列出全部头文件。
 
 ### 着色模型用整数，不用超级着色器的 `#ifdef`
 
@@ -275,7 +275,7 @@ vec3 dir = normalize(farW - cam);
 
 **原因：** 一个 SPIR-V 模块，三条管线（不透明、透明、天空）——避免构建时的组合爆炸。
 
-**在 Spark 中：** `SceneShadingModel.hpp` 记录枚举值。
+**在 Afire 中：** `SceneShadingModel.hpp` 记录枚举值。
 
 ### 天空射线来自 invViewProj
 
@@ -285,7 +285,7 @@ vec3 dir = normalize(farW - cam);
 
 **原因：** 相机旋转时等距柱状保持稳定；用 `vWorldPos` 是已记录的真实 bug。
 
-**在 Spark 中：** `scene.frag` 第 383–423 行。
+**在 Afire 中：** `scene.frag` 第 383–423 行。
 
 ### 不手工输出深度
 
@@ -295,16 +295,16 @@ vec3 dir = normalize(farW - cam);
 
 **原因：** 更简单；透明通道设 `depthWriteEnable = false`，而不是在着色器里玩深度技巧。
 
-**在 Spark 中：** `VulkanScenePipeline` 的深度模板变体。
+**在 Afire 中：** `VulkanScenePipeline` 的深度模板变体。
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/scene.frag`
 - `shaders/scene.vert`（插值契约）
 - `shaders/clustered_lights.glsl`、`ibl.glsl`、`color_space.glsl`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`（混合/深度变体）
+- `src/afire/render/scene/VulkanScenePipeline.cpp`（混合/深度变体）
 
 ### 步骤 1——用插值变量输出纯色
 
@@ -340,7 +340,7 @@ outColor = vec4(col, 1.0);
 
 ### 步骤 4——加上高光项
 
-从 Spark 的辅助函数引入 `V`、`H` 和 `D_GGX`。在球上比较粗糙度 0.1 和 0.9。
+从 Afire 的辅助函数引入 `V`、`H` 和 `D_GGX`。在球上比较粗糙度 0.1 和 0.9。
 
 ### 步骤 5——逐步恢复包含
 
@@ -360,8 +360,8 @@ outColor = vec4(col, 1.0);
 
 - **网格是黑的**——绑错了描述符集，或 `textureLayer = -1` 且回退反照率路径坏了。
 - **光照呈刻面**——插值之后忘了 `normalize(vNormal)`；或法线贴图 TBN 没有正交化。
-- **萤火虫**——高光除法没有 `max(denom, 1e-6)` 保护；Spark 会钳制分母。
-- **伽马不对**——反照率纹理是 sRGB；光照之前用 `color_space.glsl` 里的 `sparkSrgbToLinear`。
+- **萤火虫**——高光除法没有 `max(denom, 1e-6)` 保护；Afire 会钳制分母。
+- **伽马不对**——反照率纹理是 sRGB；光照之前用 `color_space.glsl` 里的 `afireSrgbToLinear`。
 - **着色器链接错误**——顶点与片元的插值类型不匹配；检查 `vTextureLayer` 上的 `flat`。
 
 ## 7. 练习

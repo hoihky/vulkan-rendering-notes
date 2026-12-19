@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 engine loop · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="the-engine-loop">The Engine Loop</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can describe Spark's <code>Engine::Run</code> line-by-line and explain why <code>PresentFrame</code> comes after <code>OnRender</code>.</p>
+<p><strong>Build-Along Milestone:</strong> You can describe Afire's <code>Engine::Run</code> line-by-line and explain why <code>PresentFrame</code> comes after <code>OnRender</code>.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>The <strong>engine loop</strong> is the heartbeat of every real-time application. Games are not callback-driven like web pages — they run a <code>while</code> loop that advances simulation time and submits frames until the user closes the window.</p>
-<p>Get the order wrong and you get subtle bugs: input one frame late, GPU reading scene data before it is written, or swapchain images recreated mid-record. Spark's <code>Engine::Run</code> is the canonical reference. This chapter walks through it so your mini-engine matches the same shape before Part I adds more Vulkan objects.</p>
+<p>Get the order wrong and you get subtle bugs: input one frame late, GPU reading scene data before it is written, or swapchain images recreated mid-record. Afire's <code>Engine::Run</code> is the canonical reference. This chapter walks through it so your mini-engine matches the same shape before Part I adds more Vulkan objects.</p>
 <p>Open <code>src/Engine.cpp</code> and keep it visible.</p>
 <h3 id="the-game-loop-in-plain-english">The game loop in plain English</h3>
 <p>Every video game is a <code>while</code> loop:</p>
@@ -1080,12 +1080,12 @@
     show result on screen;
 }
 </code></pre>
-<p>That is <strong>all</strong> real-time rendering is at the application level. Vulkan code lives inside "tell GPU to draw it." Spark splits responsibilities:</p>
+<p>That is <strong>all</strong> real-time rendering is at the application level. Vulkan code lives inside "tell GPU to draw it." Afire splits responsibilities:</p>
 <table class="table">
 <thead>
 <tr>
 <th>Loop phase</th>
-<th>Spark function</th>
+<th>Afire function</th>
 <th>Layer</th>
 </tr>
 </thead>
@@ -1118,13 +1118,13 @@
 <p><code>dt</code> is seconds elapsed since the last frame. At 60 FPS, <code>dt ≈ 0.0167</code>. Use it to move objects at consistent speed regardless of frame rate:</p>
 <pre><code class="language-text">position += velocity * dt;   // meters per second, not per frame
 </code></pre>
-<p>Spark passes <code>FrameTiming</code> to <code>OnUpdate</code> so demos and gameplay systems share one clock.</p>
+<p>Afire passes <code>FrameTiming</code> to <code>OnUpdate</code> so demos and gameplay systems share one clock.</p>
 <h2 id="b.concept-deep-dive-phase-ordering-inside-enginerun">1b. Concept Deep Dive — Phase Ordering Inside <code>Engine::Run</code></h2>
 <h3 id="why-the-loop-order-is-a-contract-not-a-suggestion">Why the loop order is a contract, not a suggestion</h3>
 <p>The engine loop is deceptively simple: a <code>while</code> with half a dozen calls. Each call's position is load-bearing. <code>PollEvents</code> must run first so input reflects OS state before <code>BeginFrame</code> computes edge-triggered keys. <code>OnUpdate</code> must precede <code>OnRender</code> because the snapshot describes frame <em>N</em> after simulation for frame <em>N</em> has applied input. <code>PresentFrame</code> must be last because command recording reads the <code>SceneRenderParams</code> written during <code>OnRender</code> — calling present first would display stale geometry.</p>
-<p>Spark uses <code>std::chrono::steady_clock</code> for delta time because <code>system_clock</code> can jump when NTP adjusts wall time, exploding physics integrators. <code>FrameTiming</code> bundles <code>deltaTimeSeconds</code>, <code>totalTimeSeconds</code>, and <code>frameIndex</code> so every subsystem shares one clock instead of calling <code>glfwGetTime()</code> ad hoc.</p>
-<p>Resize is the subtle exception: GLFW may fire framebuffer callbacks off the main thread on some platforms, so Spark sets <code>framebufferResized = true</code> and recreates the swapchain at the <strong>start</strong> of the next <code>DrawFrame</code>, after fence waits — never inside the callback itself.</p>
-<h3 id="single-frame-timeline-spark">Single-frame timeline (Spark)</h3>
+<p>Afire uses <code>std::chrono::steady_clock</code> for delta time because <code>system_clock</code> can jump when NTP adjusts wall time, exploding physics integrators. <code>FrameTiming</code> bundles <code>deltaTimeSeconds</code>, <code>totalTimeSeconds</code>, and <code>frameIndex</code> so every subsystem shares one clock instead of calling <code>glfwGetTime()</code> ad hoc.</p>
+<p>Resize is the subtle exception: GLFW may fire framebuffer callbacks off the main thread on some platforms, so Afire sets <code>framebufferResized = true</code> and recreates the swapchain at the <strong>start</strong> of the next <code>DrawFrame</code>, after fence waits — never inside the callback itself.</p>
+<h3 id="single-frame-timeline-afire">Single-frame timeline (Afire)</h3>
 <pre><code class="language-text">time ─────────────────────────────────────────────────────────────►
 
 PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
@@ -1160,7 +1160,7 @@ PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
 </tbody>
 </table>
 <h3 id="frametiming-one-clock-for-the-whole-frame"><code>FrameTiming</code> — one clock for the whole frame</h3>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp (lines 7–11)
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1195,7 +1195,7 @@ while (!window.ShouldClose()) {
 }
 </code></pre>
 <h3 id="deferred-resize-flag-in-callback-recreate-in-drawframe">Deferred resize — flag in callback, recreate in <code>DrawFrame</code></h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 429–437)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 429–437)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1252,15 +1252,15 @@ void VulkanRenderer::DrawFrame() {
 </tr>
 </tbody>
 </table>
-<p>Spark calls <code>OnAttach</code> after <code>EngineContext</code> and renderer exist, so demos can query drawable size and register input.</p>
+<p>Afire calls <code>OnAttach</code> after <code>EngineContext</code> and renderer exist, so demos can query drawable size and register input.</p>
 <h3 id="resize-handling">Resize handling</h3>
-<p>GLFW fires <code>framebuffer size</code> callbacks on a different thread on some platforms. Spark sets a <strong>flag</strong> instead of recreating the swapchain inside the callback:</p>
+<p>GLFW fires <code>framebuffer size</code> callbacks on a different thread on some platforms. Afire sets a <strong>flag</strong> instead of recreating the swapchain inside the callback:</p>
 <pre><code class="language-text">GLFW resize callback → NotifySwapchainResize() → framebufferResized = true
 Next DrawFrame()     → RecreateSwapchain() if flag set
 </code></pre>
 <p>Recreating inside the callback risks deadlocking with the main thread mid-frame.</p>
 <h3 id="subsystem-hooks-in-the-loop">Subsystem hooks in the loop</h3>
-<p>Spark inserts fixed points for audio and UI without polluting game code:</p>
+<p>Afire inserts fixed points for audio and UI without polluting game code:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1294,43 +1294,43 @@ Next DrawFrame()     → RecreateSwapchain() if flag set
 </code></pre>
 <p>Use <code>deltaTimeSeconds</code> for movement (<code>position += velocity * dt</code>). Use <code>totalTimeSeconds</code> for periodic effects. Do <strong>not</strong> call <code>glfwGetTime()</code> inside random components — centralize time in the loop.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="single-while-loop-in-enginerun">Single while-loop in Engine::Run</h3>
 <p><strong>Concept:</strong> Canonical loop shape</p>
 <p><strong>Decision:</strong> One loop owns poll, update, render, present</p>
-<p><strong>Why:</strong> Multiple loops (e.g. fixed timestep inner + render outer) desync input sampling and present unless carefully designed. Spark uses variable timestep for simplicity in demos.</p>
-<p><strong>In Spark:</strong> <code>src/Engine.cpp</code> — <code>Impl::Run</code> while-loop.</p>
+<p><strong>Why:</strong> Multiple loops (e.g. fixed timestep inner + render outer) desync input sampling and present unless carefully designed. Afire uses variable timestep for simplicity in demos.</p>
+<p><strong>In Afire:</strong> <code>src/Engine.cpp</code> — <code>Impl::Run</code> while-loop.</p>
 <h3 id="virtual-hooks-on-igame">Virtual hooks on IGame</h3>
 <p><strong>Concept:</strong> IGame lifecycle</p>
 <p><strong>Decision:</strong> Demos override <code>IGame</code>, not <code>Engine</code></p>
 <p><strong>Why:</strong> <code>Engine</code> stays closed; new games ship as separate translation units. Tests can inject a mock <code>IGame</code>.</p>
-<p><strong>In Spark:</strong> <code>include/spark/engine/IGame.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/engine/IGame.hpp</code>.</p>
 <h3 id="callback-notifyswapchainresize">Callback → NotifySwapchainResize</h3>
 <p><strong>Concept:</strong> Resize handling</p>
 <p><strong>Decision:</strong> Defer recreate to next <code>DrawFrame</code></p>
 <p><strong>Why:</strong> Vulkan requires <code>vkDeviceWaitIdle</code> before swapchain destroy; safe point is start of frame after fence wait.</p>
-<p><strong>In Spark:</strong> <code>src/Engine.cpp</code> lines 110–112 — resize callback; <code>VulkanRenderer::DrawFrame</code> checks <code>framebufferResized</code>.</p>
+<p><strong>In Afire:</strong> <code>src/Engine.cpp</code> lines 110–112 — resize callback; <code>VulkanRenderer::DrawFrame</code> checks <code>framebufferResized</code>.</p>
 <h3 id="present-after-onrender">Present after OnRender</h3>
 <p><strong>Concept:</strong> Frame phases</p>
 <p><strong>Decision:</strong> <code>renderer-&gt;PresentFrame()</code> is last in the iteration</p>
 <p><strong>Why:</strong> <code>OnRender</code> must finish writing <code>SceneRenderParams</code> before GPU recording reads them.</p>
-<p><strong>In Spark:</strong> <code>src/Engine.cpp</code> — <code>OnRender</code> then <code>PresentFrame</code>.</p>
+<p><strong>In Afire:</strong> <code>src/Engine.cpp</code> — <code>OnRender</code> then <code>PresentFrame</code>.</p>
 <h3 id="steady-clock-for-dt">Steady clock for dt</h3>
 <p><strong>Concept:</strong> FrameTiming</p>
 <p><strong>Decision:</strong> <code>std::chrono::steady_clock</code> for delta</p>
 <p><strong>Why:</strong> Monotonic — NTP adjustments do not shrink or explode <code>dt</code>.</p>
-<p><strong>In Spark:</strong> <code>src/Engine.cpp</code> — <code>using Clock = std::chrono::steady_clock</code>.</p>
+<p><strong>In Afire:</strong> <code>src/Engine.cpp</code> — <code>using Clock = std::chrono::steady_clock</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>src/Engine.cpp</code></li>
-<li><code>include/spark/engine/IGame.hpp</code></li>
-<li><code>include/spark/engine/FrameTiming.hpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/engine/IGame.hpp</code></li>
+<li><code>include/afire/engine/FrameTiming.hpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
 </ul>
 <h3 id="step-1-read-the-full-loop-header">Step 1 — Read the full loop header</h3>
-<p>Before the <code>while</code>, Spark attaches the game and initializes timing state:</p>
+<p>Before the <code>while</code>, Afire attaches the game and initializes timing state:</p>
 <pre><code class="language-cpp">// src/Engine.cpp (lines 115–130)
 void Run() {
     if (!game) {
@@ -1402,7 +1402,7 @@ while (!window.ShouldClose()) {
     renderer.PresentFrame(); // no-op until Part I complete
 }
 </code></pre>
-<p>Match Spark's order before adding complexity.</p>
+<p>Match Afire's order before adding complexity.</p>
 <h3 id="step-5-measure-frame-time">Step 5 — Measure frame time</h3>
 <p>Log <code>timing.deltaTimeSeconds</code> every 60 frames. At 60 FPS, expect ~0.0167. Spikes above 0.033 mean you missed a v-sync period — start profiling <code>OnUpdate</code> vs <code>PresentFrame</code> early.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
@@ -1412,12 +1412,12 @@ while (!window.ShouldClose()) {
 <ul>
 <li><strong>Gameplay in GLFW callbacks</strong> — breaks order; queue events and handle in <code>OnUpdate</code>.</li>
 <li><strong>Double <code>PresentFrame</code></strong> — tears or validation errors; exactly one per loop iteration.</li>
-<li><strong>Zero delta first frame</strong> — guard division in physics if needed; Spark still passes small dt on frame 1.</li>
-<li><strong>Recreating swapchain in callback</strong> — use deferred flag pattern from Spark.</li>
+<li><strong>Zero delta first frame</strong> — guard division in physics if needed; Afire still passes small dt on frame 1.</li>
+<li><strong>Recreating swapchain in callback</strong> — use deferred flag pattern from Afire.</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Resize the window during SparkDemo — confirm no crash; explain the two-step flag path.</li>
+<li>Resize the window during AfireDemo — confirm no crash; explain the two-step flag path.</li>
 <li>Log <code>frameIndex</code> and verify it increments by 1 per frame.</li>
 <li>Temporarily swap <code>OnUpdate</code> and <code>OnRender</code> in a local build — describe what breaks visually.</li>
 <li>Find where <code>ISceneProvider</code> is used — which demos inherit it?</li>
@@ -1462,7 +1462,7 @@ while (!window.ShouldClose()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#single-frame-timeline-spark">Single-frame timeline (Spark)</a>
+                          <a href="#single-frame-timeline-afire">Single-frame timeline (Afire)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1530,7 +1530,7 @@ while (!window.ShouldClose()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

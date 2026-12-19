@@ -1,6 +1,6 @@
 # 摄像机跟随
 
-> **跟着做的里程碑：** 你理解 Spark 的三种跟随模式：编辑器在 `FlyCamera` 上环绕、ECS 的 `SpringArm3DComponent`，以及平滑的 `CameraFollow3DComponent`。
+> **跟着做的里程碑：** 你理解 Afire 的三种跟随模式：编辑器在 `FlyCamera` 上环绕、ECS 的 `SpringArm3DComponent`，以及平滑的 `CameraFollow3DComponent`。
 
 **本章你会学会：**
 
@@ -11,9 +11,9 @@
 
 ## 1. 要解决的问题
 
-自由飞行摄像机（第 5 章）不会跟着玩家。游戏需要 **跟踪目标** 的摄像机——平滑、带偏移，有时手臂会因碰撞缩短。Spark 在三个层次实现跟随：
+自由飞行摄像机（第 5 章）不会跟着玩家。游戏需要 **跟踪目标** 的摄像机——平滑、带偏移，有时手臂会因碰撞缩短。Afire 在三个层次实现跟随：
 
-| 模式 | 用途 | Spark 类型 |
+| 模式 | 用途 | Afire 类型 |
 |---------|----------|------------|
 | 环绕枢轴 | 场景编辑器、检视网格 | `OrbitFlyCameraAroundPivot` |
 | 弹簧臂 | 第三人称，在角色 ECS 后方 | `SpringArm3DComponent` |
@@ -50,7 +50,7 @@ camera.position = lerp(camera.position, target.position + offset, smoothness * d
 camera looks at target
 ```
 
-| 模式 | 谁在动？ | Spark |
+| 模式 | 谁在动？ | Afire |
 |---------|------------|-------|
 | 环绕 | 摄像机在球面上 | `OrbitFlyCameraAroundPivot` |
 | 弹簧臂 | 摄像机在 ECS 角色后方 | `SpringArm3DComponent` |
@@ -80,7 +80,7 @@ camera looks at target
 
 ### 何时选哪种模式
 
-| 需求 | Spark 类型 |
+| 需求 | Afire 类型 |
 |------|------------|
 | 在编辑器里检视静态网格 | `FlyCamera` 上的环绕 |
 | 带墙碰撞的动作第三人称 | `SpringArm3DComponent` |
@@ -187,7 +187,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 环绕作为 FlyCamera 辅助函数
 
@@ -197,7 +197,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 **原因：** 复用 `AddLook` / `Forward`；不重复偏航 / 俯仰状态。
 
-**Spark 中：** 内联辅助头文件。
+**Afire 中：** 内联辅助头文件。
 
 ### 弹簧臂作为 ECS 组件
 
@@ -207,7 +207,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 **原因：** 设计者在层级里放置手臂 + 摄像机物体；偏航来自输入系统。
 
-**Spark 中：** `SpringArm3DComponent.cpp`。
+**Afire 中：** `SpringArm3DComponent.cpp`。
 
 ### 指数平滑跟随
 
@@ -217,7 +217,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 **原因：** 与帧率无关的一阶滞后；调起来简单。
 
-**Spark 中：** `CameraFollow3DComponent::Tick`。
+**Afire 中：** `CameraFollow3DComponent::Tick`。
 
 ### 用四元数最短弧做 LookAt
 
@@ -227,7 +227,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 **原因：** 对齐 `CameraComponent` 的前方约定。
 
-**Spark 中：** `FromShortestArc({0,0,-1}, toTarget)`。
+**Afire 中：** `FromShortestArc({0,0,-1}, toTarget)`。
 
 ### 手臂上的地面探测
 
@@ -237,17 +237,17 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 **原因：** 减少摄像机穿进地形，而不必上完整碰撞求解器。
 
-**Spark 中：** `SpringArm3DComponent` 的探测逻辑。
+**Afire 中：** `SpringArm3DComponent` 的探测逻辑。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/demo/SceneEditor3DDemo_detail.hpp`
-- `include/spark/ecs/components/camera/SpringArm3DComponent.hpp`
-- `src/spark/ecs/components/camera/SpringArm3DComponent.cpp`
-- `include/spark/ecs/components/camera/CameraFollow3DComponent.hpp`
-- `src/spark/ecs/components/camera/CameraFollow3DComponent.cpp`
+- `include/afire/demo/SceneEditor3DDemo_detail.hpp`
+- `include/afire/ecs/components/camera/SpringArm3DComponent.hpp`
+- `src/afire/ecs/components/camera/SpringArm3DComponent.cpp`
+- `include/afire/ecs/components/camera/CameraFollow3DComponent.hpp`
+- `src/afire/ecs/components/camera/CameraFollow3DComponent.cpp`
 
 ### 步骤 1 — 编辑器环绕
 
@@ -293,7 +293,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 ## 小结
 
-Spark 用三种方式跟随目标：`FlyCamera` 上的编辑器环绕、给第三人称偏移和感知地面长度的 ECS `SpringArm3DComponent`，以及带可选朝向的平滑位置 `CameraFollow3DComponent`。每种模式都在 `CameraComponent` 建立视图矩阵之前更新位置（和旋转）。按你的控制方案和实体层级选择模式。
+Afire 用三种方式跟随目标：`FlyCamera` 上的编辑器环绕、给第三人称偏移和感知地面长度的 ECS `SpringArm3DComponent`，以及带可选朝向的平滑位置 `CameraFollow3DComponent`。每种模式都在 `CameraComponent` 建立视图矩阵之前更新位置（和旋转）。按你的控制方案和实体层级选择模式。
 
 ---
 

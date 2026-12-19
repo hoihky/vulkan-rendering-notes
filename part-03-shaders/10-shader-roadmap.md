@@ -1,16 +1,16 @@
 # Shader Roadmap and Next Steps
 
-> **Build-Along Milestone:** You can inventory Spark's shader passes, bindings, and plan the next features (textures, shadows, post) without shader architecture debt.
+> **Build-Along Milestone:** You can inventory Afire's shader passes, bindings, and plan the next features (textures, shadows, post) without shader architecture debt.
 
 **You will learn:**
 
-- Map Spark shader files to render passes and descriptor bindings.
+- Map Afire shader files to render passes and descriptor bindings.
 - Choose between shader variants, dynamic branches, and separate pipelines.
 - Plan the path from Part III forward shading to advanced topics in later parts.
 
 ## 1. The Problem We Are Solving
 
-Part III taught toolchain, vertex/fragment stages, UBOs, push constants, includes, depth, blend, and debugging. Your engine now draws lit meshes with transparency and sky — but Spark ships **many more passes**: shadows, particles, sprites, UI, tonemap, post.
+Part III taught toolchain, vertex/fragment stages, UBOs, push constants, includes, depth, blend, and debugging. Your engine now draws lit meshes with transparency and sky — but Afire ships **many more passes**: shadows, particles, sprites, UI, tonemap, post.
 
 Before diving into Part IV (textures and lighting depth), you need a **roadmap**: what exists, what binds where, and how to extend without combinatorial explosion. This chapter is the capstone inventory and forward plan.
 
@@ -35,7 +35,7 @@ Part III taught you to **author and wire shaders**. You now understand:
 
 **One shader pair (`scene.vert`/`scene.frag`) draws most 3D content.** Other `.spv` files are for specialized passes (shadow depth, particles, post). Do not create a new fragment shader per material — use push constant `textureLayer` and PBR scalars instead.
 
-**Extension rule:** add features as includes + UBO fields + push fields before forking entire shader files. Spark's `gltf_pbr_extensions.glsl` pattern scales KHR material features without duplicating `scene.frag`.
+**Extension rule:** add features as includes + UBO fields + push fields before forking entire shader files. Afire's `gltf_pbr_extensions.glsl` pattern scales KHR material features without duplicating `scene.frag`.
 
 ## 1b. Concept Deep Dive — Scene Shader Architecture and Extension Points
 
@@ -60,17 +60,17 @@ CMake lists both in `SHADER_SOURCES` and loads them via `VulkanSpvShaderLoader::
 | 3+ | Cluster / shadow SSBOs | FS | Per frame |
 | 11 | `sampler2DArray sceneHdrTextures` | FS | HDR env layers |
 
-Per-draw material selection uses push constants (`textureLayer`, map layers, `shadingModel`) — not extra descriptor slots. This is why Spark scales to hundreds of draws without hundreds of descriptor sets.
+Per-draw material selection uses push constants (`textureLayer`, map layers, `shadingModel`) — not extra descriptor slots. This is why Afire scales to hundreds of draws without hundreds of descriptor sets.
 
 ### Three specialization strategies in one pass
 
-| Technique | Spark example | When to choose |
+| Technique | Afire example | When to choose |
 |-----------|---------------|----------------|
 | Separate pipelines | lit / sky / transparent | Fixed-function state differs (depth, blend) |
 | Runtime branch | `push.shadingModel`, `push.skyMode` | Few modes, same SPIR-V |
 | Include modules | `gltf_pbr_extensions.glsl` | Feature grows but `main()` stays readable |
 
-Avoid compile-time `#define` permutations until profiling proves a branch is hot — Spark's production `scene.frag` is large but maintains one module per stage.
+Avoid compile-time `#define` permutations until profiling proves a branch is hot — Afire's production `scene.frag` is large but maintains one module per stage.
 
 ### Forward path for new features
 
@@ -82,11 +82,11 @@ When adding capability from later parts (shadows, IBL, new glTF extension):
 4. Extend `ModelPushConstants` or `SceneUniformGpu` with `static_assert` proofs
 5. Only fork a new `.frag` file if the render pass target or descriptor set layout fundamentally differs (e.g. `tonemap.frag` writing to swapchain)
 
-Part III infrastructure — CMake `SparkShaders`, shared includes, UBO/push contracts — is the foundation every later part extends without rewriting the scene pass from scratch.
+Part III infrastructure — CMake `AfireShaders`, shared includes, UBO/push contracts — is the foundation every later part extends without rewriting the scene pass from scratch.
 
 ## 2. Core Concepts
 
-### Spark shader pass inventory
+### Afire shader pass inventory
 
 | Pass / stage files | Purpose | Key bindings |
 |--------------------|---------|--------------|
@@ -112,11 +112,11 @@ Document and maintain a table like this in your engine wiki:
 | 2 | Storage buffer | VS | Skin bone palette |
 | 3+ | Storage buffers | FS | Cluster lights, shadow atlas data |
 
-Spark centralizes scene layout creation in descriptor setup code (see `VulkanSceneDescriptors` in Spark repo). When adding binding 4, update **layout, pool, writes, and all shaders** — validation catches misses, but only at first draw.
+Afire centralizes scene layout creation in descriptor setup code (see `VulkanSceneDescriptors` in Afire repo). When adding binding 4, update **layout, pool, writes, and all shaders** — validation catches misses, but only at first draw.
 
 ### Three ways to specialize shaders
 
-| Technique | When to use | Spark example |
+| Technique | When to use | Afire example |
 |-----------|-------------|---------------|
 | **Separate pipelines** | Fixed state differs (blend, depth) | lit / sky / transparent |
 | **Runtime branch** | Few modes, same pipeline | `shadingModel`, `skyMode` |
@@ -128,14 +128,14 @@ Avoid `#define` explosion:
 10 optional features → 2^10 = 1024 variants if combined blindly
 ```
 
-Spark prefers runtime branches for toon/PBR/unlit (3 modes) and separate pipelines for blend/depth — a pragmatic middle ground.
+Afire prefers runtime branches for toon/PBR/unlit (3 modes) and separate pipelines for blend/depth — a pragmatic middle ground.
 
 ### Shader variants build system (future)
 
 If you add compile-time variants:
 
 ```cmake
-# Conceptual — not in Spark baseline
+# Conceptual — not in Afire baseline
 foreach (DEF NORMAL_MAP ON OFF)
   glslang -DUSE_NORMAL_MAP=${DEF} ...
 endforeach()
@@ -151,7 +151,7 @@ Vulkan compute enables:
 - SSAO, blur passes
 - Texture mip generation
 
-Compute shares **descriptor sets** with graphics but uses `VkPipelineLayout` with `VK_SHADER_STAGE_COMPUTE_BIT`. Spark's clustered lighting may use CPU build today; moving cluster assignment to compute is a natural Part IX+ optimization.
+Compute shares **descriptor sets** with graphics but uses `VkPipelineLayout` with `VK_SHADER_STAGE_COMPUTE_BIT`. Afire's clustered lighting may use CPU build today; moving cluster assignment to compute is a natural Part IX+ optimization.
 
 ### Bindless and descriptor indexing (advanced)
 
@@ -160,7 +160,7 @@ When draw counts reach thousands and `textureLayer` push is insufficient:
 - `GL_EXT_descriptor_indexing` — non-uniform `sampler2D` array index
 - Bindless texture heap — single large descriptor array
 
-Spark stays with **texture2DArray + layer index** for portability. Document when your project outgrows it: typically open-world with hundreds of unique materials per frame.
+Afire stays with **texture2DArray + layer index** for portability. Document when your project outgrows it: typically open-world with hundreds of unique materials per frame.
 
 ### Forward vs deferred decision point
 
@@ -169,7 +169,7 @@ Part I previewed forward vs deferred. After Part III you have forward PBR workin
 - Dynamic light count exceeds clustered forward budget
 - Material decoupling from light count is worth G-buffer complexity
 
-Spark commits to **clustered forward** through Part VII — you should too until profiling proves otherwise.
+Afire commits to **clustered forward** through Part VII — you should too until profiling proves otherwise.
 
 ### Roadmap aligned to book parts
 
@@ -184,7 +184,7 @@ Spark commits to **clustered forward** through Part VII — you should too until
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Texture array over bindless (for now)
 
@@ -194,7 +194,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Vulkan 1.0 wide support; simpler descriptor model for book scope.
 
-**In Spark:** `scene.frag` binding 1.
+**In Afire:** `scene.frag` binding 1.
 
 ### Includes over monolith
 
@@ -204,7 +204,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Maintainability as `scene.frag` grows past 500 lines.
 
-**In Spark:** Chapter 6 include graph.
+**In Afire:** Chapter 6 include graph.
 
 ### Runtime shadingModel branch
 
@@ -214,7 +214,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Three modes do not justify 3× shader compile matrix.
 
-**In Spark:** `push.shadingModel` in `scene.frag`.
+**In Afire:** `push.shadingModel` in `scene.frag`.
 
 ### Separate post shader chain
 
@@ -224,9 +224,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Different render pass attachments; no risk of scene UBO mismatch in post.
 
-**In Spark:** Post passes in `src/spark/render/post/`.
+**In Afire:** Post passes in `src/afire/render/post/`.
 
-### CMake SparkShaders aggregate
+### CMake AfireShaders aggregate
 
 **Concept:** Variants build system
 
@@ -234,13 +234,13 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Engine link depends on all shaders; CI fails on any compile error.
 
-**In Spark:** Chapter 1.
+**In Afire:** Chapter 1.
 
 ## 4. Implementation Walkthrough
 
 ### Step 1 — Build binding spreadsheet
 
-From Spark source, list every `layout(set =` in `shaders/`. One row per binding per pass.
+From Afire source, list every `layout(set =` in `shaders/`. One row per binding per pass.
 
 ### Step 2 — Draw pass diagram
 
@@ -278,15 +278,15 @@ Revisit this chapter when adding a new pass — update inventory table before wr
 
 ## 7. Exercises
 
-1. Complete binding table for scene set 0 from Spark headers — verify against RenderDoc one capture.
+1. Complete binding table for scene set 0 from Afire headers — verify against RenderDoc one capture.
 2. Count lines of GLSL per pass — which pass deserves include split next?
-3. Propose one compile-time variant Spark might add (e.g. `NO_IBL`) — how many permutations?
+3. Propose one compile-time variant Afire might add (e.g. `NO_IBL`) — how many permutations?
 4. Sketch compute pass for cluster assignment — inputs, outputs, barrier with graphics.
 5. Write a one-paragraph "forward enough for our game" criteria for a hypothetical project.
 
 ## Summary
 
-Part III equipped you to author, compile, bind, and debug Spark-style forward shaders. Spark's pass inventory spans scene, shadow, 2D, UI, and post — each with its own pipeline layout. Extend via includes and curated variants; add bindless or deferred only when profiling and scope demand. Continue to [Part IV — Textures and Lighting](../part-04-textures-lighting/index.md) for material and light sampling depth.
+Part III equipped you to author, compile, bind, and debug Afire-style forward shaders. Afire's pass inventory spans scene, shadow, 2D, UI, and post — each with its own pipeline layout. Extend via includes and curated variants; add bindless or deferred only when profiling and scope demand. Continue to [Part IV — Textures and Lighting](../part-04-textures-lighting/index.md) for material and light sampling depth.
 
 ---
 

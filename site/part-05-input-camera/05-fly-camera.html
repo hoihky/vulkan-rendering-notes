@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 fly camera · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,14 +1067,14 @@
 <li>Integrate fly camera with <code>IInput</code> and the engine loop.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Editors, debug views, and early 3D demos need a <strong>free-flying camera</strong> — no physics, no target entity, immediate response. <code>FlyCamera</code> is Spark's minimal FPS rig: a struct with position, yaw, pitch, and speeds — not an ECS component.</p>
+<p>Editors, debug views, and early 3D demos need a <strong>free-flying camera</strong> — no physics, no target entity, immediate response. <code>FlyCamera</code> is Afire's minimal FPS rig: a struct with position, yaw, pitch, and speeds — not an ECS component.</p>
 <p>It expects:</p>
 <ul>
 <li><code>PollEvents</code> then <code>BeginFrame</code> before use (Chapter 3)</li>
 <li>Cursor captured for mouse look (optional but typical)</li>
 <li><code>PerspectiveVulkan</code> applied outside the struct (Chapter 4)</li>
 </ul>
-<p>This chapter implements movement, look, and view matrix — the pattern most students recognize from game dev tutorials, wired through Spark's <code>IInput</code> abstraction.</p>
+<p>This chapter implements movement, look, and view matrix — the pattern most students recognize from game dev tutorials, wired through Afire's <code>IInput</code> abstraction.</p>
 <h3 id="fly-camera-controls-explained-beginner">Fly camera controls explained (beginner)</h3>
 <p>A <strong>fly camera</strong> is like spectator mode in an editor — you are not walking on the ground mesh, you float through the world.</p>
 <p><strong>Yaw and pitch:</strong></p>
@@ -1095,7 +1095,7 @@ Space/Shift → up/down in world space (optional)
 <p><strong>F1 cursor capture:</strong> without capture, mouse hits screen edge and stops turning — capture hides cursor and re-centers each frame for infinite look.</p>
 <h2 id="b.concept-deep-dive-flycamera-movement-and-lookat">1b. Concept Deep Dive — FlyCamera Movement and LookAt</h2>
 <h3 id="struct-not-ecs-component">Struct, not ECS component</h3>
-<pre><code class="language-cpp">// include/spark/scene/camera/FlyCamera.hpp
+<pre><code class="language-cpp">// include/afire/scene/camera/FlyCamera.hpp
 struct FlyCamera {
     Vector3 position{0.0F, 4.2F, 16.0F};
     float yaw = 0.0F;
@@ -1108,7 +1108,7 @@ struct FlyCamera {
 </code></pre>
 <p>Demos keep a <code>FlyCamera</code> on the stack or in demo state — no <code>GameObject</code> required. Projection (FOV, aspect, clip planes) stays outside the struct.</p>
 <h3 id="yawpitch-forward-vector">Yaw/pitch forward vector</h3>
-<pre><code class="language-cpp">// src/spark/scene/camera/FlyCamera.cpp
+<pre><code class="language-cpp">// src/afire/scene/camera/FlyCamera.cpp
 Vector3 FlyCamera::Forward() const noexcept {
     const float cy = std::cos(yaw), sy = std::sin(yaw);
     const float cp = std::cos(pitch), sp = std::sin(pitch);
@@ -1169,7 +1169,7 @@ Vector3 FlyCamera::Forward() const noexcept {
     return f.Normalized();
 }
 </code></pre>
-<p>Spark forward: <strong>−Z</strong> at yaw=0, pitch=0 — matches camera and glTF conventions.</p>
+<p>Afire forward: <strong>−Z</strong> at yaw=0, pitch=0 — matches camera and glTF conventions.</p>
 <h3 id="addlook-mouse-integration">AddLook — mouse integration</h3>
 <pre><code class="language-cpp">void AddLook(float deltaX, float deltaY) {
     yaw += deltaX * mouseSensitivity * 0.01f;
@@ -1177,7 +1177,7 @@ Vector3 FlyCamera::Forward() const noexcept {
     pitch = clamp(pitch, -1.54f, 1.54f);  // ~±88°
 }
 </code></pre>
-<p>Pitch sign: moving mouse <strong>up</strong> decreases pitch in Spark's convention (look up). Tune <code>mouseSensitivity</code> per game feel.</p>
+<p>Pitch sign: moving mouse <strong>up</strong> decreases pitch in Afire's convention (look up). Tune <code>mouseSensitivity</code> per game feel.</p>
 <h3 id="processmovement-keyboard">ProcessMovement — keyboard</h3>
 <pre><code class="language-cpp">void FlyCamera::ProcessMovement(IInput&amp; input, float dt) {
     Vector3 forward = Forward();
@@ -1235,39 +1235,39 @@ params.cameraPositionWorld = camera.position;
 </code></pre>
 <p>Near/far and FOV are scene policy — not hardcoded in <code>FlyCamera</code>.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="struct-not-component">Struct not component</h3>
 <p><strong>Concept:</strong> FlyCamera state</p>
-<p><strong>Decision:</strong> Plain struct in <code>spark/scene/</code></p>
+<p><strong>Decision:</strong> Plain struct in <code>afire/scene/</code></p>
 <p><strong>Why:</strong> Demos/editors use without ECS overhead; copy into scene when needed.</p>
-<p><strong>In Spark:</strong> <code>FlyCamera.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>FlyCamera.hpp</code>.</p>
 <h3 id="yawpitch-not-quaternion">Yaw/pitch not quaternion</h3>
 <p><strong>Concept:</strong> Forward from yaw/pitch</p>
 <p><strong>Decision:</strong> Euler for fly cam only</p>
 <p><strong>Why:</strong> Intuitive mouse mapping; clamp pitch explicitly.</p>
-<p><strong>In Spark:</strong> <code>FlyCamera.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>FlyCamera.cpp</code>.</p>
 <h3 id="glfw-keys-in-processmovement">GLFW keys in ProcessMovement</h3>
 <p><strong>Concept:</strong> ProcessMovement</p>
 <p><strong>Decision:</strong> <code>FlyCamera.cpp</code> includes GLFW for key constants</p>
 <p><strong>Why:</strong> Movement binding is implementation detail; could move to key map later.</p>
-<p><strong>In Spark:</strong> Only <code>.cpp</code> includes GLFW, not header consumers.</p>
+<p><strong>In Afire:</strong> Only <code>.cpp</code> includes GLFW, not header consumers.</p>
 <h3 id="vertical-movement-on-world-y">Vertical movement on world Y</h3>
 <p><strong>Concept:</strong> Space/Shift</p>
 <p><strong>Decision:</strong> Not along camera up when pitched</p>
 <p><strong>Why:</strong> Editor-style "elevator" fly; differs from some FPS games — document for players.</p>
-<p><strong>In Spark:</strong> <code>ProcessMovement</code>.</p>
+<p><strong>In Afire:</strong> <code>ProcessMovement</code>.</p>
 <h3 id="alternate-up-in-lookat">Alternate up in LookAt</h3>
 <p><strong>Concept:</strong> ViewMatrix guard</p>
 <p><strong>Decision:</strong> Switch to UnitZ when forward ≈ ±Y</p>
 <p><strong>Why:</strong> Prevents horizon flip when looking at ground from steep angle.</p>
-<p><strong>In Spark:</strong> <code>ViewMatrix</code> comment block.</p>
+<p><strong>In Afire:</strong> <code>ViewMatrix</code> comment block.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/FlyCamera.hpp</code></li>
-<li><code>src/spark/scene/FlyCamera.cpp</code></li>
-<li><code>src/spark/demo/ThreeDDemo.cpp</code></li>
-<li><code>src/spark/demo/SceneEditor3DDemo.cpp</code> (orbit extensions)</li>
+<li><code>include/afire/scene/FlyCamera.hpp</code></li>
+<li><code>src/afire/scene/FlyCamera.cpp</code></li>
+<li><code>src/afire/demo/ThreeDDemo.cpp</code></li>
+<li><code>src/afire/demo/SceneEditor3DDemo.cpp</code> (orbit extensions)</li>
 </ul>
 <h3 id="step-1-static-camera">Step 1 — Static camera</h3>
 <p>Set position, <code>SnapLookAt(origin)</code>, render — verify framing before enabling movement.</p>
@@ -1288,7 +1288,7 @@ params.cameraPositionWorld = camera.position;
 <ul>
 <li><strong>No mouse look</strong> — capture off or frame 0 spike not guarded.</li>
 <li><strong>Inverted mouse Y</strong> — flip sign in <code>AddLook</code> if preferred.</li>
-<li><strong>Sliding diagonally faster</strong> — normalize combined WASD input if you add vector merge (Spark moves axis separately — slight diagonal speedup possible).</li>
+<li><strong>Sliding diagonally faster</strong> — normalize combined WASD input if you add vector merge (Afire moves axis separately — slight diagonal speedup possible).</li>
 <li><strong>GLFW in header</strong> — keep keys in <code>.cpp</code> only for module boundaries.</li>
 <li><strong>Wrong forward</strong> — verify <code>Forward()</code> matches <code>LookAt</code> target direction.</li>
 </ul>
@@ -1412,7 +1412,7 @@ params.cameraPositionWorld = camera.position;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

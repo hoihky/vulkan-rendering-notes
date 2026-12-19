@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 二维光照 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,10 +1066,10 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>横版和 ARPG 风格里，纯贴图看起来是平的。<strong>二维光照</strong> 用和三维场景相同的方向太阳、以及可选的点光源去调制精灵反照率，又不必为每块广告牌付完整 BRDF、法线贴图或阴影贴图比较的代价。</p>
-<p>Spark 在 <code>sprite.frag</code> 里做了五种模式，数据来自提交时从 <code>SpriteLighting2DComponent</code> 收集的逐实例字段。里程碑：跑 <code>RenderLayers2DDemo</code>，给角色图集打开受光模式，旋转太阳，直到精灵明暗符合预期。</p>
+<p>Afire 在 <code>sprite.frag</code> 里做了五种模式，数据来自提交时从 <code>SpriteLighting2DComponent</code> 收集的逐实例字段。里程碑：跑 <code>RenderLayers2DDemo</code>，给角色图集打开受光模式，旋转太阳，直到精灵明暗符合预期。</p>
 <h2 id="b">1b. 概念深挖 — 五种光照模式，一条实例化管线</h2>
 <h3 id="sprite.frag">模式整数在 sprite.frag 里分支，不拆管线</h3>
-<p>Spark 把每个精灵的着色编成实例记录上的 <code>lightingMode</code>。片元着色器对无光照（0）提早返回，再对受光、边缘光、脉冲和聚类点光源逐步加重计算，全在一条管线里：</p>
+<p>Afire 把每个精灵的着色编成实例记录上的 <code>lightingMode</code>。片元着色器对无光照（0）提早返回，再对受光、边缘光、脉冲和聚类点光源逐步加重计算，全在一条管线里：</p>
 <pre><code class="language-glsl">// shaders/sprite.frag (lines 41–54)
 if (vLightingMode == 0) {
     outColor = base;
@@ -1093,7 +1093,7 @@ if (vLightingMode == 1) {
 <p>美术在 <code>SpriteComponent</code> 旁边挂 <code>SpriteLighting2DComponent</code>。提交把模式和两块 <code>Vector4</code> 参数拷进 <code>SceneSpriteDraw::lightingParam0/1</code>，再由 <code>FillSpriteInstanceGpu</code> 打包给 GPU。要加模式 6，必须在同一次提交里更新 C++ 枚举、实例结构体和 GLSL 分支。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="spritelighting2dmode">SpriteLighting2DMode 的分类</h3>
-<p>Spark 把每个精灵的着色编在 <code>SpriteLighting2DMode</code> 里，存在 <code>SceneSpriteDraw::lightingMode</code> 上，再作为扁平 <code>int</code> varying 传给 GPU。<code>sprite.frag</code> 里的模式：</p>
+<p>Afire 把每个精灵的着色编在 <code>SpriteLighting2DMode</code> 里，存在 <code>SceneSpriteDraw::lightingMode</code> 上，再作为扁平 <code>int</code> varying 传给 GPU。<code>sprite.frag</code> 里的模式：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1132,7 +1132,7 @@ if (vLightingMode == 1) {
 </table>
 <p>模式 2 和 3 可以把 HDR 推过 1.0，色调映射（第十部分）会正确显示。模式 4 复用和 <code>scene.frag</code> 相同的聚类灯光缓冲，点光源只有一条上传路径。美术在 <code>SpriteComponent</code> 旁边挂 <code>SpriteLighting2DComponent</code>；提交把模式和两块 <code>Vector4</code> 参数拷进实例记录。</p>
 <p>模式整数必须在 C++ 的 SpriteLighting2DMode 枚举和 GLSL 分支之间保持同步。加模式 5 时要复查着色器和 FillSpriteInstanceGpu 的补齐。RenderLayers2DDemo 会循环预设；抄一种外观时，对比 param0 和 param1。</p>
-<p>以后加第六种光照模式时，把它当成 <strong>着色器契约的变更</strong>：同一次提交里更新 C++ 枚举、<code>FillSpriteInstanceGpu</code>、GLSL 分支，以及 ImGui 预设表。Spark 把模式做成连续整数，而不是位域，片元着色器可以提早返回，不必查表。在 <code>RenderLayers2DDemo</code> 里，每一排精灵用不同模式、共享图集 UV。在 RenderDoc 里对比实例缓冲，会看到只有 <code>lightingMode</code> 和参数向量变了，绘制签名不变。这就是风格化二维的模式：一条实例化管线，靠实例数据换很多外观。</p>
+<p>以后加第六种光照模式时，把它当成 <strong>着色器契约的变更</strong>：同一次提交里更新 C++ 枚举、<code>FillSpriteInstanceGpu</code>、GLSL 分支，以及 ImGui 预设表。Afire 把模式做成连续整数，而不是位域，片元着色器可以提早返回，不必查表。在 <code>RenderLayers2DDemo</code> 里，每一排精灵用不同模式、共享图集 UV。在 RenderDoc 里对比实例缓冲，会看到只有 <code>lightingMode</code> 和参数向量变了，绘制签名不变。这就是风格化二维的模式：一条实例化管线，靠实例数据换很多外观。</p>
 <h3 id="section-2">二维方向光的数学</h3>
 <p>受光模式（1）用单位四边形角点的 <code>vLocalXY</code> 和场景 UBO 的 <code>ubo.lightDir.xy</code>，把光照投到精灵的 <strong>广告牌平面</strong>：</p>
 <pre><code class="language-glsl">vec2 l2 = normalize(ubo.lightDir.xy);
@@ -1147,10 +1147,10 @@ vec3 lit = base.rgb * (amb + dif * ndl);
 <p><strong>边缘光模式（2）</strong> 在局部空间里量到四边形中心的距离：<code>length(vLocalXY) * 2.0</code>，再把 <code>(1 - r)</code> 按 <code>lightingParam0.w</code> 做幂。结果加上一圈有颜色的边：火把、魔法光晕、选中轮廓。<strong>脉冲模式（3）</strong> 调用 <code>pulse01(hz)</code>，用 <code>sin(ubo.timeGlobal.x * hz * 2π)</code>，并把 <code>lightingParam0.rgb</code> 的自发光混进去，还可以用 <code>lightingParam1.y</code> 让底色变暗。</p>
 <p>两种模式都在色调映射之前输出线性 HDR 辐射亮度。它们适合玩法反馈（受击闪、收集物闪光），不必另做动画帧。演示跑着的时候，在 ImGui（第 7 章）里调 <code>param0.w</code>（边缘光幂）和 <code>param1.x</code>（强度）。</p>
 <p>脉冲频率来自 param0.w，单位是赫兹。接近零时着色器仍会钳到 0.01。边缘光幂 param0.w 低于 0.05 时同样会钳。没有色调映射时，HDR 脉冲可以超出显示范围。始终在最终交换链图像上评估。</p>
-<p>边缘光把四边形当成局部空间里的 <strong>径向遮罩</strong>，不是物理光照响应。策略游戏的选中环和动作游戏的受击闪，都能干净地映射到模式 2 和 3，不必新纹理。若必须在受光之上再叠边缘光，Spark 选择单独的模式，而不是组合标志。需要边缘光加受光同时存在时，加一条专用模式分支，不要临时嵌套条件。按无障碍的光敏安全指南去看脉冲频率；大面积全屏精灵上 <code>param0.w</code> 超过 8 Hz 会分散注意力。若打开了很猛的泛光，在色调映射之前抓 HDR 值，确认脉冲峰值还在萤火虫钳制阈值之下。</p>
+<p>边缘光把四边形当成局部空间里的 <strong>径向遮罩</strong>，不是物理光照响应。策略游戏的选中环和动作游戏的受击闪，都能干净地映射到模式 2 和 3，不必新纹理。若必须在受光之上再叠边缘光，Afire 选择单独的模式，而不是组合标志。需要边缘光加受光同时存在时，加一条专用模式分支，不要临时嵌套条件。按无障碍的光敏安全指南去看脉冲频率；大面积全屏精灵上 <code>param0.w</code> 超过 8 Hz 会分散注意力。若打开了很猛的泛光，在色调映射之前抓 HDR 值，确认脉冲峰值还在萤火虫钳制阈值之下。</p>
 <h3 id="section-4">精灵上的聚类点光源</h3>
 <p>模式 4 在 <code>ubo.clusterDepth.w &gt;= 0.5</code> 时循环聚类点光源，门槛和 <code>scene.frag</code> 的点光源 PBR 相同。每个精灵累加：</p>
-<pre><code class="language-glsl">acc += base.rgb * lc * intens * sparkPointAttenuation(d, range) * difs;
+<pre><code class="language-glsl">acc += base.rgb * lc * intens * afirePointAttenuation(d, range) * difs;
 </code></pre>
 <p>精灵用 <strong>世界位置</strong>（<code>vWorldPos</code>）算距离，不用二维平面近似。角色附近的点光源因此能和邻近网格一致地影响多个精灵。模式 4 的代价是 O(灯光数 × 精灵数）。把整层瓦片都标成聚类受光之前先剖析。<code>RenderLayers2DDemo</code> 把多种预设并排摆出来。</p>
 <p>聚类模式尊重 clusterDepth.w 门槛。UBO 里关掉聚类后，模式 4 会表现得像只用 param0.x 的环境光。点光源数量用 min() 封顶循环，超出的灯会被静默截掉。</p>
@@ -1163,7 +1163,7 @@ vec3 lit = base.rgb * (amb + dif * ndl);
 </code></pre>
 <p>方向 <code>lightDir</code>、<code>lightColor</code>、与曝光相关的字段，以及聚类元数据，都从 <strong>集合 0 绑定 0</strong> 来，不必为二维再做一份 uniform 缓冲。在 ThreeDDemo 里旋转太阳时，受光精灵和网格响应同一个向量。sRGB 解码之后，光照数学保持在 <strong>线性空间</strong>；中间相乘不要套 gamma。显示编码归色调映射通道。</p>
 <p>精灵通道和场景用同一个 DescriptorSet。改 <code>scene_ubo.glsl</code> 的 UBO 布局时，精灵管线和场景管线要一起重建。timeGlobal.x 驱动脉冲，确认 WriteUniformBuffer 每帧都更新。</p>
-<p>再做一份二维 UBO 会把上传带宽翻倍，而且设计师在 ThreeDDemo 里调光时，太阳方向会对不齐。Spark 让 <code>sprite.frag</code> 的包含图有意镜像 <code>scene.frag</code> 的头文件，结构体布局一变，两个模块会一起在编译期失败。给 <code>scene_ubo.glsl</code> 加新字段时（风向、时间渐变），精灵着色器即使今天不用，也会免费继承。UBO 里的曝光和雾只通过色调映射和后处理间接影响精灵；基线片元路径不对精灵做雾。室外场景把地形雾（第十二部分）和前景精灵角色放在一起时，记住这层分离。</p>
+<p>再做一份二维 UBO 会把上传带宽翻倍，而且设计师在 ThreeDDemo 里调光时，太阳方向会对不齐。Afire 让 <code>sprite.frag</code> 的包含图有意镜像 <code>scene.frag</code> 的头文件，结构体布局一变，两个模块会一起在编译期失败。给 <code>scene_ubo.glsl</code> 加新字段时（风向、时间渐变），精灵着色器即使今天不用，也会免费继承。UBO 里的曝光和雾只通过色调映射和后处理间接影响精灵；基线片元路径不对精灵做雾。室外场景把地形雾（第十二部分）和前景精灵角色放在一起时，记住这层分离。</p>
 <h3 id="ecs">提交时的 ECS 接线</h3>
 <p><code>SpriteLighting2DComponent</code> 是可选的。<code>SceneSubmit</code> 期间如果存在，提交会拷贝：</p>
 <pre><code class="language-cpp">sd.lightingMode = lit-&gt;GetMode();
@@ -1172,52 +1172,52 @@ sd.lightingParam1 = lit-&gt;GetParam1();
 </code></pre>
 <p>没有的话，模式保持 <code>None</code>（无光照）。玩法可以在运行时改参数，例如无敌时加大脉冲强度。不要在 <code>sprite.frag</code> 里按玩法标志分支；可调量走参数向量，一个 SPIR-V 模块服务所有模式。只有剖析证明分支代价占主导之后，才按模式拆管线。</p>
 <p>没有 SpriteLighting2DComponent 的精灵默认是模式 None，GPU 上是零代价的提早返回。玩法中途加上组件不必重建管线，只改实例字段。</p>
-<p>提交时拷贝，让 <strong>玩法保持可变</strong>，而 GPU 快照在这一帧内不可变。无敌强化可以在 <code>OnUpdate</code> 里对 <code>lightingParam1.x</code> 的脉冲强度做 lerp；提交在 <code>PresentFrame</code> 之前把最终值写一次。不要把 <code>SpriteLighting2DComponent</code> 指针缓存在 <code>SceneRenderParams</code> 里。以后若多线程，实体可能在提交和录制之间消失。可选组件意味着无光照道具除了默认的模式零之外，不多付 SSBO 字节。为排序给精灵分批时，光照模式不影响排序键，除非你显式加材质桶。Spark 先按层、层内顺序和 Y 锚点排。</p>
+<p>提交时拷贝，让 <strong>玩法保持可变</strong>，而 GPU 快照在这一帧内不可变。无敌强化可以在 <code>OnUpdate</code> 里对 <code>lightingParam1.x</code> 的脉冲强度做 lerp；提交在 <code>PresentFrame</code> 之前把最终值写一次。不要把 <code>SpriteLighting2DComponent</code> 指针缓存在 <code>SceneRenderParams</code> 里。以后若多线程，实体可能在提交和录制之间消失。可选组件意味着无光照道具除了默认的模式零之外，不多付 SSBO 字节。为排序给精灵分批时，光照模式不影响排序键，除非你显式加材质桶。Afire 先按层、层内顺序和 Y 锚点排。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="ssbo">实例 SSBO 里的整数模式</h3>
 <p><strong>概念：</strong> SpriteLighting2DMode 的分类</p>
 <p><strong>决策：</strong> 实例 SSBO 里的整数模式</p>
 <p><strong>为什么：</strong> 一条绘制路径同时服务无光照的 HUD 式精灵和风格化受光角色，不必另做渲染器对象。</p>
-<p><strong>在 Spark 里：</strong> <code>shaders/sprite.frag</code>，模式分支第 41–93 行。</p>
+<p><strong>在 Afire 里：</strong> <code>shaders/sprite.frag</code>，模式分支第 41–93 行。</p>
 <h3 id="spritelighting2dcomponent-param0">SpriteLighting2DComponent 的 param0 环境与漫反射</h3>
 <p><strong>概念：</strong> 二维方向光的数学</p>
 <p><strong>决策：</strong> SpriteLighting2DComponent 的 param0 环境与漫反射</p>
 <p><strong>为什么：</strong> 美术调对比不必重编译着色器；提交原样转发参数。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp</code>。</p>
 <h3 id="ubo-timeglobal">时间来自场景 UBO 的 timeGlobal</h3>
 <p><strong>概念：</strong> 边缘光与脉冲</p>
 <p><strong>决策：</strong> 时间来自场景 UBO 的 timeGlobal</p>
 <p><strong>为什么：</strong> 脉冲和读同一时钟的玩法系统保持同步，不必再做一套计时器。</p>
-<p><strong>在 Spark 里：</strong> <code>sprite.frag</code> 的 <code>pulse01()</code> 第 30–33 行。</p>
+<p><strong>在 Afire 里：</strong> <code>sprite.frag</code> 的 <code>pulse01()</code> 第 30–33 行。</p>
 <h3 id="ssbo-1">共享的聚类 SSBO 绑定</h3>
 <p><strong>概念：</strong> 精灵上的聚类点光源</p>
 <p><strong>决策：</strong> 共享的聚类 SSBO 绑定</p>
 <p><strong>为什么：</strong> 一次灯光上传同时喂给网格和精灵；用 UBO 门槛关掉聚类，代价立刻归零。</p>
-<p><strong>在 Spark 里：</strong> sprite.frag 里的 <code>#include "clustered_lights.glsl"</code>。</p>
+<p><strong>在 Afire 里：</strong> sprite.frag 里的 <code>#include "clustered_lights.glsl"</code>。</p>
 <h3 id="section-6">和场景通道同一个描述符集</h3>
 <p><strong>概念：</strong> 复用场景 UBO 和头文件</p>
 <p><strong>决策：</strong> 和场景通道同一个描述符集</p>
 <p><strong>为什么：</strong> 精灵通道绑定 <code>sceneDescriptors.DescriptorSet(frameIndex)</code>，不必再分配一份 UBO。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer.cpp</code> 第 315–325 行的 <code>VulkanSpriteRecordContext</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer.cpp</code> 第 315–325 行的 <code>VulkanSpriteRecordContext</code>。</p>
 <h3 id="section-7">精灵实体上的可选组件</h3>
 <p><strong>概念：</strong> 提交时的 ECS 接线</p>
 <p><strong>决策：</strong> 精灵实体上的可选组件</p>
 <p><strong>为什么：</strong> 无光照精灵不多付组件内存；受光精灵显式加入。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneSubmit.cpp</code> 精灵循环第 360–364 行。</p>
+<p><strong>在 Afire 里：</strong> <code>SceneSubmit.cpp</code> 精灵循环第 360–364 行。</p>
 <h2 id="section-8">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>shaders/sprite.frag</code></li>
-<li><code>include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>include/spark/demo/RenderLayers2DDemo.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>include/afire/demo/RenderLayers2DDemo.hpp</code></li>
 </ul>
 <h3 id="spritelighting2dcomponent-1">步骤 1 — 读 SpriteLighting2DComponent</h3>
 <p>精灵实体上的可选受光模式。</p>
 <p><em>SpriteLighting2DComponent</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp (lines 13–37)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp (lines 13–37)
 class SpriteLighting2DComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::SpriteLighting2D;
@@ -1298,7 +1298,7 @@ if (vLightingMode == 4) {
             vec3 lc = clusterLights.pointColorIntensity[i].xyz;
             float intens = clusterLights.pointColorIntensity[i].w;
             float d = distance(vWorldPos, p);
-            float att = sparkPointAttenuation(d, range);
+            float att = afirePointAttenuation(d, range);
             acc += base.rgb * lc * intens * att * difs;
         }
     }
@@ -1309,7 +1309,7 @@ if (vLightingMode == 4) {
 <h3 id="section-11">步骤 4 — 顺着提交接线走</h3>
 <p>提交时拷贝光照字段。</p>
 <p><em>SpriteLighting2D 的提交</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 360–366)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 360–366)
 if (const SpriteLighting2DComponent* lit = o-&gt;GetComponent&lt;SpriteLighting2DComponent&gt;()) {
     sd.lightingMode = lit-&gt;GetMode();
     sd.lightingParam0 = lit-&gt;GetParam0();
@@ -1329,16 +1329,16 @@ params.sprites.PushBack(sd);
 <h2 id="section-15">5. 和引擎其余部分怎么接</h2>
 <p>二维光照读取第四部分的 <strong>场景 UBO</strong> 和 <strong>聚类 SSBO</strong>。<strong>HDR 色调映射</strong>（第十部分）显示超过 1.0 的自发光脉冲和边缘光。<strong>精灵动画</strong>（第 3 章）更新 UV 矩形，与光照模式无关。<strong>平台跳跃管线</strong>（第 8 章）把受光的玩家精灵和无光照 UI 放在一起。</p>
 <p><strong>帧图提醒：</strong> 模拟和组件更新发生在 <code>OnUpdate</code>；快照填充在 <code>OnRender</code> 或专门的提交里；GPU 工作在 <code>PresentFrame</code>。第十一部分和第十二部分没有任何一章从玩法里引入新的 Vulkan 调用，只是快照上的新数组，以及 <code>VulkanRenderer</code> 里的录制槽。每加一种绘制，都对照第十部分的 HDR 顺序：世界内容属于 HDR 子通道；显示 UI 属于色调映射之后。</p>
-<p>受光精灵的帧图提醒：基线 Spark 里阴影贴图（第九部分）可以排除精灵绘制，但场景 UBO 里的方向光向量仍驱动模式 1。色调映射（第十部分）是评估边缘光和脉冲 HDR 峰值的必看表面。若在分支里加带法线贴图的二维，做成新的光照模式，不要把模式 1 的平面点积撑变形，教学路径才能保持稳定。</p>
+<p>受光精灵的帧图提醒：基线 Afire 里阴影贴图（第九部分）可以排除精灵绘制，但场景 UBO 里的方向光向量仍驱动模式 1。色调映射（第十部分）是评估边缘光和脉冲 HDR 峰值的必看表面。若在分支里加带法线贴图的二维，做成新的光照模式，不要把模式 1 的平面点积撑变形，教学路径才能保持稳定。</p>
 <h2 id="section-16">6. 陷阱与调试</h2>
 <ul>
 <li><strong>把精灵当成三维网格</strong> — 基线 sprite.frag 没有切线空间法线贴图；用模式 1 的平面点积。</li>
-<li><strong>在 gamma 空间里做光照</strong> — 始终先用 <code>sparkSrgbToLinear</code> 解码 sRGB 反照率。</li>
+<li><strong>在 gamma 空间里做光照</strong> — 始终先用 <code>afireSrgbToLinear</code> 解码 sRGB 反照率。</li>
 <li><strong>每个背景瓦片都开模式 4</strong> — 每个精灵的聚类循环很贵；留给主角。</li>
 <li><strong>忘了 param0 的环境和漫反射默认值</strong> — 环境为零时，受光模式的背面会黑得很狠。</li>
 <li><strong>旋转了 lightDir 却没更新 UBO</strong> — 精灵和网格会对不上；WriteUniformBuffer 每帧上传一次。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
 <p>调试清单：(1) 确认实例 SSBO 里的 <code>lightingMode</code>，(2) 确认光照相乘之前做了 sRGB 解码，(3) 把 <code>ubo.lightDir.xy</code> 和网格着色对照，(4) 模式 4 只在主角精灵上剖析。校验很少抓住错误的模式整数。和 RenderLayers2DDemo 那一排做视觉对比更快。</p>
 <h2 id="section-17">7. 练习</h2>
 <ol>
@@ -1444,7 +1444,7 @@ params.sprites.PushBack(sd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

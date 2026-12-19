@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 分簇前向 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1061,13 +1061,13 @@
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>说明分簇前向着色相对暴力循环和延迟渲染的差别。</li>
-<li>在 CPU 上建立 Spark 的屏幕-深度三维簇网格。</li>
+<li>在 CPU 上建立 Afire 的屏幕-深度三维簇网格。</li>
 <li>把 <code>ClusterLightsGpu</code> 和 <code>ClusterGridGpu</code> 上传到 SSBO 绑定点 4 和 5。</li>
 <li>跟踪 <code>accumulatePunctualPbr</code> 里的局部光源循环。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>前向渲染若对 <strong>N 盏灯 × M 个像素</strong> 做朴素计算，代价是 O(光源 × 片元)。256 盏点光、一百万个片元，就会疼。<strong>分簇前向</strong>（也叫 forward+）把光源分配到屏幕空间的 <strong>三维簇</strong>（XY 瓦片 × 深度切片），于是每个片元只考虑与它所在簇重叠的光源。</p>
-<p>Spark 实现了 <strong>完整的 CPU 簇构建器</strong> 和 SSBO 基础设施——网格元数据在 UBO，光源在 SSBO 绑定点 4，索引在绑定点 5。当前 <code>scene.frag</code> 路径对每个片元 <strong>遍历全部局部光源</strong>（在 256+128 的上限下可以接受），并注明簇查找留给将来的分块路径。本章教的是 Spark 已有的架构，以及它今天实际跑的着色器循环。</p>
+<p>Afire 实现了 <strong>完整的 CPU 簇构建器</strong> 和 SSBO 基础设施——网格元数据在 UBO，光源在 SSBO 绑定点 4，索引在绑定点 5。当前 <code>scene.frag</code> 路径对每个片元 <strong>遍历全部局部光源</strong>（在 256+128 的上限下可以接受），并注明簇查找留给将来的分块路径。本章教的是 Afire 已有的架构，以及它今天实际跑的着色器循环。</p>
 <h3 id="section-1">为什么不在每个像素上循环全部 256 盏灯？（入门）</h3>
 <p>朴素前向着色：</p>
 <pre><code class="language-glsl">for (int i = 0; i &lt; pointLightCount; ++i)
@@ -1079,7 +1079,7 @@ color += shadePoint(params.pointLights[i]);
 Cluster (5,3,12) → lights [2, 7, 41]
 Pixel in that cluster → loop 3 lights, not 256
 </code></pre>
-<p><strong>Spark 今天：</strong> CPU 建立簇网格并上传 SSBO；在分块查找开启之前，<code>scene.frag</code> 仍可能循环全部局部光源——数据结构已经就绪。</p>
+<p><strong>Afire 今天：</strong> CPU 建立簇网格并上传 SSBO；在分块查找开启之前，<code>scene.frag</code> 仍可能循环全部局部光源——数据结构已经就绪。</p>
 <p><strong>入门心智模型：</strong></p>
 <table class="table">
 <thead>
@@ -1117,9 +1117,9 @@ float clusterDepth[4]{};  // z = spot count; w = clustered enabled flag
 </code></pre>
 <p>SSBO 绑定点 4 装着打包的 <code>ClusterLightsGpu</code> 记录；绑定点 5 装着逐簇索引列表（<code>ClusterGridGpu</code>）。着色器用 UBO 里的计数，从索引范围解码光源类型。</p>
 <h3 id="section-2">当前着色器路径与基础设施</h3>
-<p>Spark <strong>每帧都构建并上传</strong> 完整的簇网格。在分块查找开启之前，<code>scene.frag</code> 仍可能在 <code>accumulatePunctualPbr</code> 里遍历全部局部光源——SSBO 数据已经达到生产可用；内层循环是逐步优化。在 256+128 盏灯上做剖析时，簇查找才开始划算。</p>
+<p>Afire <strong>每帧都构建并上传</strong> 完整的簇网格。在分块查找开启之前，<code>scene.frag</code> 仍可能在 <code>accumulatePunctualPbr</code> 里遍历全部局部光源——SSBO 数据已经达到生产可用；内层循环是逐步优化。在 256+128 盏灯上做剖析时，簇查找才开始划算。</p>
 <h3 id="y">透视 Y 翻转对齐</h3>
-<p><code>NdcToScreenTile</code> 翻转裁剪空间的 Y，以对齐 <code>gl_FragCoord</code> 和 GLSL 里的 <code>sparkClusterIndex</code>——Y 约定对不上，光源会被分到错误的水平瓦片（症状：灯只出现在半边屏幕上）。</p>
+<p><code>NdcToScreenTile</code> 翻转裁剪空间的 Y，以对齐 <code>gl_FragCoord</code> 和 GLSL 里的 <code>afireClusterIndex</code>——Y 约定对不上，光源会被分到错误的水平瓦片（症状：灯只出现在半边屏幕上）。</p>
 <h2 id="section-3">2. 核心概念</h2>
 <h3 id="section-4">簇网格尺寸</h3>
 <pre><code class="language-cpp">constexpr uint32_t kClusterGridX = 16;
@@ -1239,38 +1239,38 @@ scene, resolvedLighting, viewProj, cameraPos, frameIndex);
 </ul>
 <p>描述符绑定点 4–5 每帧更新，或按在途帧使用持久映射缓冲。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-10">16³ 网格分辨率</h3>
 <p><strong>概念：</strong> 簇尺寸</p>
 <p><strong>决策：</strong> 4096 个簇，每簇最多 128 盏灯</p>
 <p><strong>原因：</strong> 在 CPU 构建代价和粒度之间取平衡；符合常见的 forward+ 文献。</p>
-<p><strong>Spark 中：</strong> <code>VulkanClusteredLightGpu.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanClusteredLightGpu.hpp</code>。</p>
 <h3 id="cpu-1">CPU 构建簇</h3>
 <p><strong>概念：</strong> 逐光源分配</p>
 <p><strong>决策：</strong> 每帧在 CPU 上构建，不用计算着色器</p>
 <p><strong>原因：</strong> 起步更简单；光源数量适合 CPU 循环；不必做异步计算同步。</p>
-<p><strong>Spark 中：</strong> <code>VulkanClusteredForwardLights.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanClusteredForwardLights.cpp</code>。</p>
 <h3 id="ssbo-1">片元着色器里直接扫描 SSBO</h3>
 <p><strong>概念：</strong> 当前评估路径</p>
 <p><strong>决策：</strong> 在簇查找落地之前循环全部光源</p>
 <p><strong>原因：</strong> 在当前上限下光照正确；第四部分可以先出版，不必等分块着色器。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 里的 <code>accumulatePunctualPbr</code>。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 里的 <code>accumulatePunctualPbr</code>。</p>
 <h3 id="clusterdepth.w">clusterDepth.w 作为开关</h3>
 <p><strong>概念：</strong> UBO 元数据</p>
 <p><strong>决策：</strong> 一个 float 切换局部光源路径</p>
 <p><strong>原因：</strong> 只有太阳的场景可以完全跳过 384 次迭代的循环。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneUniformWriter</code> + 着色器守卫。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneUniformWriter</code> + 着色器守卫。</p>
 <h3 id="section-11">共享的衰减辅助函数</h3>
 <p><strong>概念：</strong> SSBO 布局</p>
-<p><strong>决策：</strong> <code>sparkPointAttenuation</code>、<code>sparkSpotAngularAttenuation</code> 放在包含文件里</p>
+<p><strong>决策：</strong> <code>afirePointAttenuation</code>、<code>afireSpotAngularAttenuation</code> 放在包含文件里</p>
 <p><strong>原因：</strong> 精灵通道和场景通道共享数学。</p>
-<p><strong>Spark 中：</strong> <code>clustered_lights.glsl</code>。</p>
+<p><strong>Afire 中：</strong> <code>clustered_lights.glsl</code>。</p>
 <h2 id="section-12">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanClusteredForwardLights.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanClusteredForwardLights.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanClusteredLightGpu.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanClusteredForwardLights.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanClusteredForwardLights.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanClusteredLightGpu.hpp</code></li>
 <li><code>shaders/clustered_lights.glsl</code></li>
 <li><code>shaders/scene.frag</code>（<code>accumulatePunctualPbr</code>）</li>
 </ul>
@@ -1284,7 +1284,7 @@ scene, resolvedLighting, viewProj, cameraPos, frameIndex);
 <p>打印 <code>clusterCounts[i]</code> 的最大值——任何簇都不应超过 128（<code>kMaxLightsPerCluster</code>）。</p>
 <h3 id="section-16">步骤 5 — 将来簇查找的草图</h3>
 <p>分块路径的伪代码：</p>
-<pre><code class="language-glsl">uint clusterIdx = sparkClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
+<pre><code class="language-glsl">uint clusterIdx = afireClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
 uint offset = clusterGrid.clusterOffsets[clusterIdx];
 uint count = clusterGrid.clusterCounts[clusterIdx];
 for (uint j = 0; j &lt; count; ++j) {
@@ -1297,7 +1297,7 @@ for (uint j = 0; j &lt; count; ++j) {
 <p><code>accumulatePunctualToon</code> 用阶梯漫反射镜像 PBR 循环——同一份 SSBO 数据。</p>
 <h2 id="section-18">5. 与引擎其余部分的衔接</h2>
 <p>第 <strong>7–8</strong> 章填 SSBO 的源数据。第 <strong>6</strong> 章的 <code>evalBRDF</code> 评估每一次命中。第 <strong>五</strong> 部分在循环内部加上局部光源阴影采样。第 <strong>九</strong> 部分可能启用真正的簇查找，或把构建移到计算着色器。</p>
-<p>分簇前向是 Spark 的 <strong>可扩展性故事</strong>——基础设施现在就有，优化以后再做。</p>
+<p>分簇前向是 Afire 的 <strong>可扩展性故事</strong>——基础设施现在就有，优化以后再做。</p>
 <h2 id="section-19">6. 陷阱与调试</h2>
 <ul>
 <li><strong>有灯却没有局部光照</strong> — <code>clusterDepth.w == 0</code>，或 SSBO 没绑定。</li>
@@ -1315,7 +1315,7 @@ for (uint j = 0; j &lt; count; ++j) {
 <li>用一段话比较分簇前向和延迟渲染——各有什么取舍。</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>Spark 每帧在 CPU 上建立 16×16×16 的簇网格，把光源数据上传到 SSBO 绑定点 4，把簇索引上传到绑定点 5。UBO 字段 <code>clusterGrid</code> 和 <code>clusterDepth</code> 描述网格并开启局部光源着色。今天的 <code>scene.frag</code> 在开启时遍历全部点光和聚光——在 Spark 的上限下是正确的，簇查找则留给以后优化。</p>
+<p>Afire 每帧在 CPU 上建立 16×16×16 的簇网格，把光源数据上传到 SSBO 绑定点 4，把簇索引上传到绑定点 5。UBO 字段 <code>clusterGrid</code> 和 <code>clusterDepth</code> 描述网格并开启局部光源着色。今天的 <code>scene.frag</code> 在开启时遍历全部点光和聚光——在 Afire 的上限下是正确的，簇查找则留给以后优化。</p>
 <hr>
 <p>下一章：<a href="10-time-of-day.html">光照配置档</a>。</p>
 </div>
@@ -1426,7 +1426,7 @@ for (uint j = 0; j &lt; count; ++j) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

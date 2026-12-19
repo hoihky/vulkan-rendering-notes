@@ -1,6 +1,6 @@
 # Depth Testing and Face Culling
 
-> **Build-Along Milestone:** You can explain why Spark uses three scene pipelines (lit, sky, transparent) and how depth/cull state differs for each.
+> **Build-Along Milestone:** You can explain why Afire uses three scene pipelines (lit, sky, transparent) and how depth/cull state differs for each.
 
 **You will learn:**
 
@@ -18,7 +18,7 @@ After the vertex shader emits `gl_Position`, the GPU rasterizes triangles and ru
 
 Wrong settings produce classic bugs: everything invisible (cull wrong winding), z-fighting (depth precision), sky occluding geometry (depth test on sky), transparent objects blocking each other (depth write on glass).
 
-Spark encodes most depth/cull policy in `VulkanScenePipeline.cpp` with three pipeline variants and **dynamic** cull mode for per-draw overrides. Shaders influence depth only through `gl_Position` (sky Z nudge in `scene.vert`).
+Afire encodes most depth/cull policy in `VulkanScenePipeline.cpp` with three pipeline variants and **dynamic** cull mode for per-draw overrides. Shaders influence depth only through `gl_Position` (sky Z nudge in `scene.vert`).
 
 ### Depth buffer for beginners
 
@@ -47,7 +47,7 @@ Settings in `VkPipelineDepthStencilStateCreateInfo`:
 A triangle has two sides. **Back-face culling** skips triangles facing away from the camera — saves roughly half the fragment work for closed meshes.
 
 ```text
-Camera sees front face (CCW winding in Spark) → draw
+Camera sees front face (CCW winding in Afire) → draw
 Camera sees back face → cull (skip entirely)
 ```
 
@@ -70,7 +70,7 @@ if (push.skyMode != 0) {
 }
 ```
 
-After the GPU perspective divide, fragment depth comes from `gl_Position.z / gl_Position.w`. Spark does **not** write `gl_FragDepth` in `scene.frag` — depth policy is entirely fixed-function pipeline state plus this vertex-side sky nudge.
+After the GPU perspective divide, fragment depth comes from `gl_Position.z / gl_Position.w`. Afire does **not** write `gl_FragDepth` in `scene.frag` — depth policy is entirely fixed-function pipeline state plus this vertex-side sky nudge.
 
 ### Why sky needs a clip-space hack
 
@@ -92,7 +92,7 @@ Opaque and transparent pipelines re-enable depth test with `VK_COMPARE_OP_LESS` 
 
 ### Culling vs shader winding
 
-Face culling is **not** decided in GLSL. Spark defaults to `VK_CULL_MODE_BACK_BIT` with `VK_FRONT_FACE_CLOCKWISE` to match glTF imports after index reordering. If culling hides a mesh, verify winding in RenderDoc (triangle order) before editing `scene.vert` — the shader cannot fix inverted index buffers.
+Face culling is **not** decided in GLSL. Afire defaults to `VK_CULL_MODE_BACK_BIT` with `VK_FRONT_FACE_CLOCKWISE` to match glTF imports after index reordering. If culling hides a mesh, verify winding in RenderDoc (triangle order) before editing `scene.vert` — the shader cannot fix inverted index buffers.
 
 ## 2. Core Concepts
 
@@ -110,7 +110,7 @@ Fragment depth  vs  Depth buffer at (x,y)
    fail → discard fragment
 ```
 
-Spark default for opaque meshes:
+Afire default for opaque meshes:
 
 | Field | Value | Meaning |
 |-------|-------|---------|
@@ -118,7 +118,7 @@ Spark default for opaque meshes:
 | `depthWriteEnable` | `TRUE` | Update buffer on pass |
 | `depthCompareOp` | `LESS` | Nearer wins (smaller Z) |
 
-### Three Spark scene pipelines
+### Three Afire scene pipelines
 
 | Pipeline | Depth test | Depth write | Cull | Blend |
 |----------|------------|-------------|------|-------|
@@ -162,7 +162,7 @@ Sky uses `CULL_MODE_NONE` — you are inside the dome; both faces may be visible
 
 ### Dynamic cull and front face
 
-Spark enables dynamic states:
+Afire enables dynamic states:
 
 ```cpp
 dynamicStatesList.PushBack(VK_DYNAMIC_STATE_CULL_MODE);
@@ -183,35 +183,35 @@ If sky ever shares a pipeline with depth on, this keeps sky at the far plane. Fr
 
 ### Depth format and precision
 
-Depth attachment format (typically `D32_SFLOAT` or `D24_UNORM_S8_UINT`) affects z-fighting on large outdoor scenes. Spark's shadow and scene passes use formats chosen in render pass creation (Part II). **Logarithmic depth** and **reversed-Z** are engine-wide policy decisions — Spark uses classic LESS with cleared 1.0 far.
+Depth attachment format (typically `D32_SFLOAT` or `D24_UNORM_S8_UINT`) affects z-fighting on large outdoor scenes. Afire's shadow and scene passes use formats chosen in render pass creation (Part II). **Logarithmic depth** and **reversed-Z** are engine-wide policy decisions — Afire uses classic LESS with cleared 1.0 far.
 
-### Stencil (Spark default off)
+### Stencil (Afire default off)
 
 `stencilTestEnable = VK_FALSE` on all three pipelines. Stencil masking appears in UI or special effects later — not scene opaque pass.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Pipeline variants not shader variants
 
-**Concept:** Three Spark scene pipelines
+**Concept:** Three Afire scene pipelines
 
 **Decision:** Separate `VkPipeline` for opaque, sky, transparent — same SPIR-V modules
 
 **Why:** Depth/blend/raster fixed state is immutable per pipeline; cheaper than dynamic depth enable (not universally dynamic).
 
-**In Spark:** `VulkanScenePipeline::CreateGraphicsPipeline` three `vkCreateGraphicsPipelines` calls.
+**In Afire:** `VulkanScenePipeline::CreateGraphicsPipeline` three `vkCreateGraphicsPipelines` calls.
 
 ### LESS compare, clear 1.0
 
 **Concept:** Depth buffer recap
 
-**Decision:** Standard forward depth; no reversed-Z in Spark baseline
+**Decision:** Standard forward depth; no reversed-Z in Afire baseline
 
 **Why:** Simpler mental model for book readers; works with default projection matrices.
 
-**In Spark:** Render pass clear depth `1.0f`; `VK_COMPARE_OP_LESS`.
+**In Afire:** Render pass clear depth `1.0f`; `VK_COMPARE_OP_LESS`.
 
 ### Transparent: test on, write off
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Standard alpha blend pass; avoids punching holes in depth for overlapping glass.
 
-**In Spark:** `depthStencilTransparent`.
+**In Afire:** `depthStencilTransparent`.
 
 ### Dynamic cull per draw
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids doubling pipeline count for every material flag.
 
-**In Spark:** `VulkanSceneApplyRasterState` in opaque pass record.
+**In Afire:** `VulkanSceneApplyRasterState` in opaque pass record.
 
 ### Sky: no depth, no cull
 
@@ -241,15 +241,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Interior sky dome; depth test would fight with scene geometry at infinity.
 
-**In Spark:** `VulkanSceneOpaquePass` pipeline switch around line 62–72.
+**In Afire:** `VulkanSceneOpaquePass` pipeline switch around line 62–72.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/scene/VulkanScenePipeline.cpp` (depth, raster, blend)
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp` (pipeline bind order)
-- `src/spark/render/scene/VulkanSceneRaster.cpp` (dynamic cull)
+- `src/afire/render/scene/VulkanScenePipeline.cpp` (depth, raster, blend)
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp` (pipeline bind order)
+- `src/afire/render/scene/VulkanSceneRaster.cpp` (dynamic cull)
 - `shaders/scene.vert` (sky `gl_Position` hack)
 
 ### Step 1 — Confirm depth clear
@@ -274,7 +274,7 @@ Bind sky mesh with `pipelineSky`. Verify depth test disabled in RenderDoc pipeli
 
 ### Step 6 — Z-fighting experiment
 
-Place two coplanar quads. Observe flicker. Mitigations: slight offset, different materials, or polygon offset (`VkPipelineRasterizationStateCreateInfo::depthBias*` — Spark uses selectively in shadow passes).
+Place two coplanar quads. Observe flicker. Mitigations: slight offset, different materials, or polygon offset (`VkPipelineRasterizationStateCreateInfo::depthBias*` — Afire uses selectively in shadow passes).
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -300,7 +300,7 @@ Depth and cull are **pipeline state** — changing them requires new `VkPipeline
 
 ## Summary
 
-Spark opaque meshes use depth test LESS with read/write, back-face cull, and clockwise front face. Sky disables depth and culling; transparent keeps depth test but disables depth write and enables alpha blend. Per-draw cull overrides use dynamic state. Coordinate pipeline setup with asset winding and render pass clear values.
+Afire opaque meshes use depth test LESS with read/write, back-face cull, and clockwise front face. Sky disables depth and culling; transparent keeps depth test but disables depth write and enables alpha blend. Per-draw cull overrides use dynamic state. Coordinate pipeline setup with asset winding and render pass clear values.
 
 ---
 

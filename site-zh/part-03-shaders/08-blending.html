@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 混合与透明 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>08 混合与透明</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你理解 <code>pipelineLitTransparent</code> 的混合因子，以及 Spark 为什么把透明绘制和不透明分开排序。</p>
+<p><strong>跟着做的里程碑：</strong> 你理解 <code>pipelineLitTransparent</code> 的混合因子，以及 Afire 为什么把透明绘制和不透明分开排序。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1081,10 +1081,10 @@
 <ol>
 <li><strong>顺序有意义</strong>——先画远的玻璃再画近的墙，混合到的背景是错的。</li>
 <li><strong>深度写入</strong>——透明像素如果写深度，会错误地挡住后面的物体。</li>
-<li><strong>单独的管线</strong>——Spark 用 <code>pipelineLitTransparent</code>，混合开、深度写入关。</li>
+<li><strong>单独的管线</strong>——Afire 用 <code>pipelineLitTransparent</code>，混合开、深度写入关。</li>
 </ol>
-<p>当 <code>SceneRenderParams::transparentSortMode</code> 为 <code>BackToFrontByDepth</code>（默认）时，Spark 在录制前把 <code>transparentDraws</code> <strong>从远到近</strong>排序。<strong><code>SceneDrawListSorter</code></strong> 用透明度、<code>alphaBlend</code> 和 glTF 透射，从合并后的刚体+蒙皮列表划分绘制——不只是 <code>opacity &lt; 1</code>。不透明绘制用另一套稳定排序，包括 <code>renderQueue</code> 和 <code>drawableSort</code>（第 2 部分第 11 章 / 第 11 部分）。</p>
-<p><strong>HDR 恢复通道（第 10 部分）：</strong> 只要存在任何透明网格，Spark 就先拷贝不透明 HDR 颜色，让透射着色器能折射——这是进阶情况，但上面的混合规则仍然适用。</p>
+<p>当 <code>SceneRenderParams::transparentSortMode</code> 为 <code>BackToFrontByDepth</code>（默认）时，Afire 在录制前把 <code>transparentDraws</code> <strong>从远到近</strong>排序。<strong><code>SceneDrawListSorter</code></strong> 用透明度、<code>alphaBlend</code> 和 glTF 透射，从合并后的刚体+蒙皮列表划分绘制——不只是 <code>opacity &lt; 1</code>。不透明绘制用另一套稳定排序，包括 <code>renderQueue</code> 和 <code>drawableSort</code>（第 2 部分第 11 章 / 第 11 部分）。</p>
+<p><strong>HDR 恢复通道（第 10 部分）：</strong> 只要存在任何透明网格，Afire 就先拷贝不透明 HDR 颜色，让透射着色器能折射——这是进阶情况，但上面的混合规则仍然适用。</p>
 <h2 id="b.scene.frag-alpha">1b. 概念深入——scene.frag 里的 Alpha 与透明管线对</h2>
 <h3 id="alpha">片元 alpha 来自推送色调、顶点颜色和纹理</h3>
 <p>透明混合使用 <code>scene.frag</code> 在光照之前算出的 alpha 通道：</p>
@@ -1092,8 +1092,8 @@
 vec3 base = vAlbedo * vVertexColor.rgb;
 float alpha = push.albedoTint.a * vVertexColor.a;
 if (vTextureLayer &gt;= 0) {
-    vec4 tex = texture(sceneTextures, vec3(sparkMapUv(0), float(layer)));
-    base *= sparkSrgbToLinear(tex.rgb);
+    vec4 tex = texture(sceneTextures, vec3(afireMapUv(0), float(layer)));
+    base *= afireSrgbToLinear(tex.rgb);
     alpha *= tex.a;
 }
 if (push.alphaCutoff &gt; 0.0) {
@@ -1116,17 +1116,17 @@ outColor = vec4(color, alpha);
 <h3 id="spir-v">同一对 SPIR-V，不同的固定功能状态</h3>
 <p><code>pipelineLitTransparent</code> 与不透明管线共享 <code>scene.vert.spv</code> 和 <code>scene.frag.spv</code>。差别只在 <code>VkPipelineColorBlendAttachmentState</code> 和 <code>depthWriteEnable</code>。推送常量和描述符相同——透明绘制单独收集，从相机从远到近排序，并在不透明工作完成后于 <code>RecordTransparent</code> 里录制。</p>
 <h3 id="alpha-1">透射与进阶 alpha（预告）</h3>
-<p><code>main()</code> 末尾的 <code>sparkApplyTransmission</code> 可以为 glTF 透射扩展同时修改 <code>color</code> 和 <code>alpha</code>。那条路径期望不透明几何已经在 HDR 缓冲里（第 10 部分恢复通道）。上面的混合规则仍然适用——透射是同一份 alpha 契约的扩展，不是单独的着色器模块。</p>
+<p><code>main()</code> 末尾的 <code>afireApplyTransmission</code> 可以为 glTF 透射扩展同时修改 <code>color</code> 和 <code>alpha</code>。那条路径期望不透明几何已经在 HDR 缓冲里（第 10 部分恢复通道）。上面的混合规则仍然适用——透射是同一份 alpha 契约的扩展，不是单独的着色器模块。</p>
 <h2 id="section-2">2. 核心概念</h2>
 <p>Vulkan 不会替你给片元排序。<strong>混合单元</strong>在片元着色器（以及深度测试）之后运行，因子在管线里配置。因子错了会产生暗晕、看不见的玻璃，或预乘 alpha 的 bug。</p>
-<p>Spark 用一条专用的<strong>受光透明管线</strong>，和不完全透明共用同一对着色器，但打开混合、关掉深度写入。透明的 <code>SceneDrawItem</code> 被收集起来，在不透明工作之后于 <code>RecordTransparent</code> 里录制。</p>
+<p>Afire 用一条专用的<strong>受光透明管线</strong>，和不完全透明共用同一对着色器，但打开混合、关掉深度写入。透明的 <code>SceneDrawItem</code> 被收集起来，在不透明工作之后于 <code>RecordTransparent</code> 里录制。</p>
 <h2 id="section-3">2. 核心概念</h2>
 <h3 id="section-4">固定功能混合方程</h3>
 <p>对每个颜色附件，Vulkan 应用：</p>
 <pre><code class="language-text">color = (srcColor * srcColorFactor) OP (dstColor * dstColorFactor)
 alpha = (srcAlpha * srcAlphaFactor) OP (dstAlpha * dstAlphaFactor)
 </code></pre>
-<p>Spark 的透明附件：</p>
+<p>Afire 的透明附件：</p>
 <pre><code class="language-cpp">transparentBlendAttachment.blendEnable = VK_TRUE;
 transparentBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
 transparentBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -1157,11 +1157,11 @@ transparentBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 <h3 id="section-5">颜色写入掩码</h3>
 <pre><code class="language-cpp">colorWriteMask = R | G | B | A;
 </code></pre>
-<p>混合只影响启用的通道。目标 alpha 不用时，关掉 alpha 写入、只混合 RGB 是合法的（Spark 的 HDR 颜色格式仍可能存 alpha 供合成）。</p>
+<p>混合只影响启用的通道。目标 alpha 不用时，关掉 alpha 写入、只混合 RGB 是合法的（Afire 的 HDR 颜色格式仍可能存 alpha 供合成）。</p>
 <h3 id="section-6">混合状态住在管线里</h3>
-<p>和某些路径上的动态深度偏移不同，在 Vulkan 1.0 核心里，<strong>混合开关和因子在创建管线时就固定</strong>。Spark 需要 <code>pipelineLit</code> 和 <code>pipelineLitTransparent</code>——不能用一次动态调用切换 <code>blendEnable</code>（Vulkan 1.3+ 有有限扩展；Spark 保持可移植）。</p>
+<p>和某些路径上的动态深度偏移不同，在 Vulkan 1.0 核心里，<strong>混合开关和因子在创建管线时就固定</strong>。Afire 需要 <code>pipelineLit</code> 和 <code>pipelineLitTransparent</code>——不能用一次动态调用切换 <code>blendEnable</code>（Vulkan 1.3+ 有有限扩展；Afire 保持可移植）。</p>
 <h3 id="section-7">与深度的相互作用</h3>
-<p>Spark 的透明管线：</p>
+<p>Afire 的透明管线：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1187,8 +1187,8 @@ transparentBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 <pre><code class="language-text">Opaque pass:     depth write ON,  blend OFF
 Transparent pass: depth write OFF, blend ON
 </code></pre>
-<p>透明的绘制顺序：<strong>从后到前</strong>在深度写入关闭时近似正确合成。Spark 在 <code>RecordTransparent</code> 里打包透明切片并按深度启发式排序——对相交的 alpha 网格不完美，对植被和玻璃板可以接受。</p>
-<h3 id="spark-alpha">Spark 里 alpha 的来源</h3>
+<p>透明的绘制顺序：<strong>从后到前</strong>在深度写入关闭时近似正确合成。Afire 在 <code>RecordTransparent</code> 里打包透明切片并按深度启发式排序——对相交的 alpha 网格不完美，对植被和玻璃板可以接受。</p>
+<h3 id="afire-alpha">Afire 里 alpha 的来源</h3>
 <p>每次绘制的不透明度经推送常量流动：</p>
 <pre><code class="language-cpp">push.albedo[3] = d.opacity &gt; 0.0F ? d.opacity : 1.0F;
 </code></pre>
@@ -1215,7 +1215,7 @@ Transparent pass: depth write OFF, blend ON
 </tr>
 </tbody>
 </table>
-<p>混用约定会在镂空纹理上产生暗边。Spark 纹理在标准材质路径上是直通 alpha；镂空叶子可以在着色器里用 alpha 测试式的 <code>discard</code>（硬边），而不是真透明。</p>
+<p>混用约定会在镂空纹理上产生暗边。Afire 纹理在标准材质路径上是直通 alpha；镂空叶子可以在着色器里用 alpha 测试式的 <code>discard</code>（硬边），而不是真透明。</p>
 <h3 id="hdr">HDR 与混合</h3>
 <p>场景通道的目标是<strong>线性 HDR</strong> 浮点缓冲。混合发生在线性空间——对基于物理的透明是对的。色调映射稍后运行；不要在显示伽马空间里混合。</p>
 <h3 id="section-8">不透明用单独的混合附件</h3>
@@ -1224,37 +1224,37 @@ Transparent pass: depth write OFF, blend ON
 </code></pre>
 <p>片元输出在深度测试通过后完全替换目标颜色。混合关闭时不需要 <code>ONE, ZERO</code> 因子。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="section-10">第二条管线，同一对着色器</h3>
 <p><strong>概念：</strong> 管线里的混合状态</p>
 <p><strong>决策：</strong> <code>pipelineLitTransparent</code> 复制创建信息，换一份混合附件</p>
 <p><strong>原因：</strong> Vulkan 1.0 要求分开的管线；避免维护两份 SPIR-V 模块。</p>
-<p><strong>在 Spark 中：</strong> 天空变体之后的第三次 <code>vkCreateGraphicsPipelines</code> 调用。</p>
+<p><strong>在 Afire 中：</strong> 天空变体之后的第三次 <code>vkCreateGraphicsPipelines</code> 调用。</p>
 <h3 id="src_alpha-over">SRC_ALPHA 的 over 混合</h3>
 <p><strong>概念：</strong> 直通 alpha</p>
 <p><strong>决策：</strong> RGB 用标准 Porter-Duff “over”</p>
 <p><strong>原因：</strong> 匹配以直通 alpha PNG 制作的美术；对美术友好。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanScenePipeline.cpp</code> 里 <code>transparentBlendAttachment</code> 的因子。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanScenePipeline.cpp</code> 里 <code>transparentBlendAttachment</code> 的因子。</p>
 <h3 id="recordtransparent">RecordTransparent 拆分</h3>
 <p><strong>概念：</strong> 绘制顺序</p>
 <p><strong>决策：</strong> 先 <code>Record</code> 不透明，再用打包的绘制列表 <code>RecordTransparent</code></p>
 <p><strong>原因：</strong> 保证不透明先填深度缓冲，透明再读它；只对透明子集做排序。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass::RecordTransparent</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass::RecordTransparent</code>。</p>
 <h3 id="section-11">透明关掉深度写入</h3>
 <p><strong>概念：</strong> 与深度的相互作用</p>
 <p><strong>决策：</strong> 保留深度测试，关掉写入</p>
 <p><strong>原因：</strong> 标准前向透明；多层都可以贡献颜色。</p>
-<p><strong>在 Spark 中：</strong> <code>depthStencilTransparent</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>depthStencilTransparent</code>。</p>
 <h3 id="alpha-vec4">Alpha 放在反照率推送 vec4 里</h3>
 <p><strong>概念：</strong> Alpha 来源</p>
 <p><strong>决策：</strong> 不透明度存在 <code>push.albedo[3]</code> / <code>albedoTint.a</code></p>
 <p><strong>原因：</strong> 复用已经为色调 RGB 推送的 vec4；片元着色器只有一个色调来源。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.cpp</code> 第 97–100 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass.cpp</code> 第 97–100 行。</p>
 <h2 id="section-12">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code>（混合附件）</li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code>（<code>RecordTransparent</code>）</li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code>（混合附件）</li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code>（<code>RecordTransparent</code>）</li>
 <li><code>shaders/scene.frag</code>（<code>outColor</code> 里的 alpha）</li>
 </ul>
 <h3 id="section-13">步骤 1——不透明基线</h3>
@@ -1289,7 +1289,7 @@ Transparent pass: depth write OFF, blend ON
 <li>对 alpha 小于 0.5 的镂空实现 <code>discard</code>——它需要透明管线吗？</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>Spark 在 <code>pipelineLitTransparent</code> 上用 <code>SRC_ALPHA</code> 和 <code>ONE_MINUS_SRC_ALPHA</code> 启用标准直通 alpha 混合，不透明几何则关掉混合。透明绘制关掉深度写入但保留深度测试，并在不透明通道之后、按近似的从远到近排序来录制。让美术、着色器输出和混合因子的 alpha 约定一致。</p>
+<p>Afire 在 <code>pipelineLitTransparent</code> 上用 <code>SRC_ALPHA</code> 和 <code>ONE_MINUS_SRC_ALPHA</code> 启用标准直通 alpha 混合，不透明几何则关掉混合。透明绘制关掉深度写入但保留深度测试，并在不透明通道之后、按近似的从远到近排序来录制。让美术、着色器输出和混合因子的 alpha 约定一致。</p>
 <hr>
 <p>下一章：<a href="09-shader-debug.html">调试着色器</a>。</p>
 </div>
@@ -1356,7 +1356,7 @@ Transparent pass: depth write OFF, blend ON
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-alpha">Spark 里 alpha 的来源</a>
+                          <a href="#afire-alpha">Afire 里 alpha 的来源</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1400,7 +1400,7 @@ Transparent pass: depth write OFF, blend ON
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

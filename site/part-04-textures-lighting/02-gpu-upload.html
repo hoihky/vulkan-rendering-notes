@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 gpu upload · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1074,7 +1074,7 @@
 <li><strong>Layout transitions</strong> (UNDEFINED → TRANSFER_DST → SHADER_READ_ONLY)</li>
 <li>A <strong>sampler</strong> + <strong>image view</strong> for shader binding</li>
 </ol>
-<p>Spark wraps this in <code>VulkanSceneTextureUploader</code> — one 2D array atlas, 16 layers, 512×512 texels each, single mip level. This chapter walks creation, per-frame dirty tracking, and command buffer recording.</p>
+<p>Afire wraps this in <code>VulkanSceneTextureUploader</code> — one 2D array atlas, 16 layers, 512×512 texels each, single mip level. This chapter walks creation, per-frame dirty tracking, and command buffer recording.</p>
 <h3 id="getting-pixels-onto-the-gpu-beginner">Getting pixels onto the GPU (beginner)</h3>
 <p>The CPU has <code>Texture2D</code> bytes in RAM. The GPU texture unit reads from <strong>VRAM</strong> on the graphics card. You cannot <code>memcpy</code> directly — Vulkan requires an explicit upload path:</p>
 <pre><code class="language-text">1. Create VkImage (GPU memory, device-local)
@@ -1109,11 +1109,11 @@
 </tbody>
 </table>
 <p>A <strong>barrier</strong> (<code>vkCmdPipelineBarrier</code>) tells the driver to finish copies before shaders sample — skipping it causes validation errors or garbage texels.</p>
-<p>Spark batches uploads in <code>deferredUploadBatch.Record</code> <strong>before</strong> scene draws each frame — only <strong>dirty</strong> layers (content fingerprint changed) copy again.</p>
+<p>Afire batches uploads in <code>deferredUploadBatch.Record</code> <strong>before</strong> scene draws each frame — only <strong>dirty</strong> layers (content fingerprint changed) copy again.</p>
 <h2 id="b.concept-deep-dive-vulkanscenetextureuploader-lifecycle">1b. Concept Deep Dive — VulkanSceneTextureUploader Lifecycle</h2>
 <h3 id="fixed-atlas-dimensions">Fixed atlas dimensions</h3>
-<p>Spark packs all scene materials into one device-local 2D array:</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneTextureUploader.hpp
+<p>Afire packs all scene materials into one device-local 2D array:</p>
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneTextureUploader.hpp
 class VulkanSceneTextureUploader {
 public:
     static constexpr std::uint32_t kLayerSize = 1024;
@@ -1159,7 +1159,7 @@ bool pendingLayerDirty[kLayerCount]{};
 <p><code>Sampler()</code> is trilinear for PBR materials; <code>SpriteSampler()</code> is nearest for crisp 2D/UI layers bound through the same array view. Descriptor binding 1 uses the PBR sampler; sprite passes may override per draw.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="why-a-2d-texture-array">Why a 2D texture array</h3>
-<p>Instead of 16 separate <code>VkImage</code> objects and 16 descriptor bindings, Spark packs materials into <strong>one array image</strong>:</p>
+<p>Instead of 16 separate <code>VkImage</code> objects and 16 descriptor bindings, Afire packs materials into <strong>one array image</strong>:</p>
 <pre><code class="language-text">sceneTextures CPU[0..15]  →  GPU array layers 0..15
 same width, height, format
 </code></pre>
@@ -1226,13 +1226,13 @@ stagingSize = layerPitch * 16 = 16 MB
 <p><code>PrepareUploads</code> memcpy each resampled layer to <code>stagingMapped + i * layerPitch</code>. <code>RecordUploads</code> issues one <code>VkBufferImageCopy</code> per layer with matching <code>bufferOffset</code>.</p>
 <h3 id="layout-transitions-barriers">Layout transitions (barriers)</h3>
 <p>Vulkan images have a <strong>layout</strong> state machine. Sampling requires <code>SHADER_READ_ONLY_OPTIMAL</code>; copies require <code>TRANSFER_DST_OPTIMAL</code>.</p>
-<p>Spark uses <code>VulkanRendererGpu::SceneTexBarrier</code> — a helper emitting <code>vkCmdPipelineBarrier</code> with correct <code>VkImageMemoryBarrier</code> for all array layers:</p>
+<p>Afire uses <code>VulkanRendererGpu::SceneTexBarrier</code> — a helper emitting <code>vkCmdPipelineBarrier</code> with correct <code>VkImageMemoryBarrier</code> for all array layers:</p>
 <pre><code class="language-text">Initial create:  UNDEFINED → TRANSFER_DST  (first white fill)
 Per-frame upload: SHADER_READ_ONLY → TRANSFER_DST → SHADER_READ_ONLY
 </code></pre>
 <p>Wrong layout → validation error or corrupted sampling.</p>
 <h3 id="no-gpu-mipmaps">No GPU mipmaps</h3>
-<p>Spark does <strong>not</strong> call <code>vkCmdBlitImage</code> or generate mips. Sampler uses <code>minLod = maxLod = 0</code>. Distance shimmering is mitigated by:</p>
+<p>Afire does <strong>not</strong> call <code>vkCmdBlitImage</code> or generate mips. Sampler uses <code>minLod = maxLod = 0</code>. Distance shimmering is mitigated by:</p>
 <ul>
 <li>512² atlas resolution (adequate for mid-distance props)</li>
 <li>Linear filtering on the single mip</li>
@@ -1262,39 +1262,39 @@ Draw:
 </code></pre>
 <p><code>VulkanDeferredUploadBatch</code> calls <code>PrepareUploads</code> early, <code>RecordUploads</code> inside the frame's command buffer before render pass.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="fixed-5122-atlas-layers">Fixed 512² atlas layers</h3>
 <p><strong>Concept:</strong> 2D texture array</p>
 <p><strong>Decision:</strong> <code>kLayerSize = 512</code>, <code>kLayerCount = 16</code></p>
 <p><strong>Why:</strong> Predictable VRAM (16 MB color + overhead); simple shader <code>clamp(layer, 0, 15)</code>; matches mobile budget teaching.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneTextureUploader.hpp</code> constants.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneTextureUploader.hpp</code> constants.</p>
 <h3 id="unorm-not-srgb-format">UNORM not SRGB format</h3>
 <p><strong>Concept:</strong> Image creation parameters</p>
 <p><strong>Decision:</strong> <code>VK_FORMAT_R8G8B8A8_UNORM</code> storage; sRGB decode in shader</p>
 <p><strong>Why:</strong> Same format for albedo, normal, ORM data textures; only albedo needs gamma decode (Chapter 5).</p>
-<p><strong>In Spark:</strong> Comment in uploader header; <code>sparkSrgbToLinear</code> in fragment shader.</p>
+<p><strong>In Afire:</strong> Comment in uploader header; <code>afireSrgbToLinear</code> in fragment shader.</p>
 <h3 id="single-staging-buffer-all-layers">Single staging buffer, all layers</h3>
 <p><strong>Concept:</strong> Staging buffer layout</p>
 <p><strong>Decision:</strong> One 16 MB mapped buffer for entire atlas</p>
 <p><strong>Why:</strong> One allocation; sequential copies in one <code>RecordUploads</code> pass.</p>
-<p><strong>In Spark:</strong> <code>CreateResources</code> in <code>VulkanSceneTextureUploader.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>CreateResources</code> in <code>VulkanSceneTextureUploader.cpp</code>.</p>
 <h3 id="nearest-cpu-resample">Nearest CPU resample</h3>
 <p><strong>Concept:</strong> No GPU mipmaps</p>
 <p><strong>Decision:</strong> <code>Texture2D::ResampleNearest(512, 512)</code> in <code>PrepareUploads</code></p>
 <p><strong>Why:</strong> Fast; sharp pixels for stylized art; bilinear available if switched.</p>
-<p><strong>In Spark:</strong> <code>PrepareUploads</code> loop.</p>
+<p><strong>In Afire:</strong> <code>PrepareUploads</code> loop.</p>
 <h3 id="white-initial-fill">White initial fill</h3>
 <p><strong>Concept:</strong> Layout transitions</p>
 <p><strong>Decision:</strong> memset staging 255, upload all layers at <code>CreateResources</code></p>
 <p><strong>Why:</strong> Unassigned layers sample white (neutral multiply) instead of black or garbage.</p>
-<p><strong>In Spark:</strong> <code>CreateResources</code> one-time command buffer.</p>
+<p><strong>In Afire:</strong> <code>CreateResources</code> one-time command buffer.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneTextureUploader.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneTextureUploader.cpp</code></li>
-<li><code>include/spark/render/gpu/VulkanGpuBufferImage.hpp</code> (helpers)</li>
-<li><code>src/spark/render/scene/VulkanDeferredUploadBatch.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneTextureUploader.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneTextureUploader.cpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuBufferImage.hpp</code> (helpers)</li>
+<li><code>src/afire/render/scene/VulkanDeferredUploadBatch.cpp</code></li>
 </ul>
 <h3 id="step-1-create-resources-at-init">Step 1 — Create resources at init</h3>
 <p>After <code>VkDevice</code> is ready:</p>
@@ -1330,7 +1330,7 @@ Draw:
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Calculate exact VRAM for the array image (512×512×16×4 bytes) plus staging (host).</li>
-<li>Change one layer's pixels — confirm all 16 layers copy (current Spark behavior).</li>
+<li>Change one layer's pixels — confirm all 16 layers copy (current Afire behavior).</li>
 <li>Add logging in <code>NeedsUpload</code> listing which layer index changed fingerprint.</li>
 <li>Sketch barrier <code>srcStageMask</code>/<code>dstStageMask</code> for <code>SceneTexBarrier</code> (transfer vs fragment shader).</li>
 <li>Compare visual quality: nearest vs bilinear resample to 512² on a high-res photo.</li>
@@ -1443,7 +1443,7 @@ Draw:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

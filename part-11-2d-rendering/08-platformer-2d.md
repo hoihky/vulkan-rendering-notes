@@ -2,17 +2,17 @@
 
 > **Build-Along Milestone:** TilemapShowcase2DDemo or Platformer2DDemo runs end-to-end with HUD, animation, and correct pass order.
 
-**Spark API note:** 2D integration demos call **`world.Rendering().SubmitLitWithCamera`** or **`SubmitLit`** with sprite sort options in **`LitSceneSubmitOptions`**. Free functions such as **`SubmitStandardLitSceneFromWorld`** and **`FillStandardLitSceneFromWorld`** forward to the same **`LitSceneSubmitter`** fill.
+**Afire API note:** 2D integration demos call **`world.Rendering().SubmitLitWithCamera`** or **`SubmitLit`** with sprite sort options in **`LitSceneSubmitOptions`**. Free functions such as **`SubmitStandardLitSceneFromWorld`** and **`FillStandardLitSceneFromWorld`** forward to the same **`LitSceneSubmitter`** fill.
 
 **You will learn:**
 
 - Assemble tilemap, sprites, animation, layers, particles, and screen UI in one demo loop.
 - Submit a complete 2D snapshot via `world.Rendering().SubmitLitWithCamera` without Vulkan in gameplay.
-- Use Spark showcase and platformer demos as integration regression targets.
+- Use Afire showcase and platformer demos as integration regression targets.
 
 ## 1. The Problem We Are Solving
 
-Individual Part XI features work in isolation until you **integrate** them: one update order, one submit function, one HDR→tonemap→UI present chain. This chapter is the **integration milestone** — not new GPU code, but the production-shaped loop that ships in Spark's 2D demos.
+Individual Part XI features work in isolation until you **integrate** them: one update order, one submit function, one HDR→tonemap→UI present chain. This chapter is the **integration milestone** — not new GPU code, but the production-shaped loop that ships in Afire's 2D demos.
 
 Build along: run `TilemapShowcase2DDemo`, trace its `Render` submit call, then replicate the loop in your engine with your own map and player entity.
 
@@ -20,10 +20,10 @@ Build along: run `TilemapShowcase2DDemo`, trace its `Render` submit call, then r
 
 ### world.Rendering().SubmitLit is the integration hub
 
-The 2D game pipeline is not a separate renderer — it assembles prior chapters into one `SceneRenderParams` fill and the existing HDR frame graph. Spark demos call **`WorldRendering`** submit that gathers camera, lights, meshes, culled sprites, tilemaps, particles, and screen UI:
+The 2D game pipeline is not a separate renderer — it assembles prior chapters into one `SceneRenderParams` fill and the existing HDR frame graph. Afire demos call **`WorldRendering`** submit that gathers camera, lights, meshes, culled sprites, tilemaps, particles, and screen UI:
 
 ```cpp
-// src/spark/demo/TilemapShowcase2DDemo.cpp (concept)
+// src/afire/demo/TilemapShowcase2DDemo.cpp (concept)
 LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(lightDir, lightColor, lightIntensity)
     .WithSpriteSortMode(SceneSpriteSortMode::SortOrderThenWorldY)
@@ -78,7 +78,7 @@ Version your snapshot struct layout when adding fields — mismatched sizes betw
 
 ### Demo reference loops
 
-Spark ships vertical slices:
+Afire ships vertical slices:
 
 | Demo | Highlights |
 |------|------------|
@@ -116,7 +116,7 @@ enableParticles false skips emitter collection — Platformer2D enables for expl
 
 Part XI integrates flags from earlier parts: **HDR** (X), **textures** (IV), **particles** (VIII), **shadows on 3D** (IX), **frustum cull** (XII ch4). Centralize toggles in demo params or ImGui rather than scattering `#ifdef` in submit code. Disabling particles should skip both submit collection and record — not just GPU skip. Document default flag combinations for "2D only" vs "2.5D with terrain" test scenes so QA reproduces artist setups.
 
-Central `DemoParams` or `EngineToggles` struct prevents fifty bools scattered in globals — mirror Spark demo header patterns. Disabling HDR while leaving sprite sRGB decode on still works but changes artist tuning baseline — document flag combinations for QA test matrices. Frustum cull disable flag helps isolate popping bugs vs sort bugs during integration triage.
+Central `DemoParams` or `EngineToggles` struct prevents fifty bools scattered in globals — mirror Afire demo header patterns. Disabling HDR while leaving sprite sRGB decode on still works but changes artist tuning baseline — document flag combinations for QA test matrices. Frustum cull disable flag helps isolate popping bugs vs sort bugs during integration triage.
 
 
 ### Collision vs render separation
@@ -156,7 +156,7 @@ Ten-minute soak test catches memory leaks in snapshot arrays if PushBack without
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### SubmitStandardLitSceneFromWorld entry
 
@@ -166,7 +166,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One function signature covers 2D and 3D demos — reduces duplicate submit code paths.
 
-**In Spark:** `src/spark/scene/SceneSubmit.cpp` — sprite/tilemap blocks lines 329–371.
+**In Afire:** `src/afire/scene/SceneSubmit.cpp` — sprite/tilemap blocks lines 329–371.
 
 ### Shell demo mode switching
 
@@ -176,7 +176,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Isolated Load/Simulate/Render per demo — clean regression matrix.
 
-**In Spark:** `SparkShellDemo.cpp` EnterTilemapShowcase2DDemo / EnterPlatformer2DDemo.
+**In Afire:** `AfireShellDemo.cpp` EnterTilemapShowcase2DDemo / EnterPlatformer2DDemo.
 
 ### ViewProjection from 2D camera helper
 
@@ -186,7 +186,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Centralizes ortho math — submit and cull share identical matrix.
 
-**In Spark:** `TilemapShowcase2DDemo::Render` lines 647–677.
+**In Afire:** `TilemapShowcase2DDemo::Render` lines 647–677.
 
 ### enableParticles param
 
@@ -196,7 +196,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Platformer2D uses particles; pure tile showcase skips collection overhead.
 
-**In Spark:** `LitSceneSubmitOptions` + `WorldRendering::SubmitLitWithCamera` (legacy `FillStandardLitSceneFromWorld` for particle flag).
+**In Afire:** `LitSceneSubmitOptions` + `WorldRendering::SubmitLitWithCamera` (legacy `FillStandardLitSceneFromWorld` for particle flag).
 
 ### Tile definitions own collision shape
 
@@ -206,7 +206,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Art pipeline marks walls vs decor — one tileset drives both physics and UVs.
 
-**In Spark:** `TilemapShowcase2DDemo` tileset setup lines 76–88.
+**In Afire:** `TilemapShowcase2DDemo` tileset setup lines 76–88.
 
 ### Document milestone gates
 
@@ -216,19 +216,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Prevents shipping partial 2D stack with broken sort or wrong pass target.
 
-**In Spark:** Part XI summary milestone list.
+**In Afire:** Part XI summary milestone list.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/demo/TilemapShowcase2DDemo.cpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/demo/TilemapShowcase2DDemo.cpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### Step 1 — Run TilemapShowcase2DDemo end-to-end
 
@@ -241,11 +241,11 @@ Ortho viewProj and sort mode.
 *Render submit*
 
 ```cpp
-// src/spark/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
+// src/afire/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
 void TilemapShowcase2DDemo::Render(
-        Spark::Scene& /*scene*/,
-        Spark::GameWorld& world,
-        Spark::IEngineContext& context) {
+        Afire::Scene& /*scene*/,
+        Afire::GameWorld& world,
+        Afire::IEngineContext& context) {
     int fbW = 0;
     int fbH = 0;
     context.GetFramebufferSize(fbW, fbH);
@@ -255,19 +255,19 @@ void TilemapShowcase2DDemo::Render(
     if (fbH <= 0) {
         fbH = 1;
     }
-    const Spark::Matrix4 viewProj = camera.ViewProjection(static_cast<float>(fbW), static_cast<float>(fbH));
-    Spark::Vector3 pr{};
-    Spark::Vector3 pu{};
+    const Afire::Matrix4 viewProj = camera.ViewProjection(static_cast<float>(fbW), static_cast<float>(fbH));
+    Afire::Vector3 pr{};
+    Afire::Vector3 pu{};
     camera.BillboardBasisWorld(pr, pu);
-    Spark::SubmitStandardLitSceneFromWorld(
+    Afire::SubmitStandardLitSceneFromWorld(
             world,
             context,
             viewProj,
             camera.position,
-            Spark::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
-            Spark::Vector3{0.94F, 0.97F, 1.0F},
+            Afire::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
+            Afire::Vector3{0.94F, 0.97F, 1.0F},
             0.75F,
-            Spark::Vector3{0.06F, 0.09F, 0.12F},
+            Afire::Vector3{0.06F, 0.09F, 0.12F},
             false,
             pr,
             pu,
@@ -282,16 +282,16 @@ WithCamera variant.
 *Platformer Render*
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp (lines 485–496)
-void Platformer2DDemo::Render(Spark::Scene& /*scene*/, Spark::GameWorld& world, Spark::IEngineContext& context)
+// src/afire/demo/Platformer2DDemo.cpp (lines 485–496)
+void Platformer2DDemo::Render(Afire::Scene& /*scene*/, Afire::GameWorld& world, Afire::IEngineContext& context)
 {
-    (void)Spark::SubmitStandardLitSceneFromWorldWithCamera(
+    (void)Afire::SubmitStandardLitSceneFromWorldWithCamera(
             world,
             context,
-            Spark::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
-            Spark::Vector3{1.0F, 1.0F, 1.0F},
+            Afire::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
+            Afire::Vector3{1.0F, 1.0F, 1.0F},
             0.9F,
-            Spark::Vector3{0.18F, 0.20F, 0.26F},
+            Afire::Vector3{0.18F, 0.20F, 0.26F},
             false,
             sceneTime);
 }
@@ -304,7 +304,7 @@ Cull, sort, push 2D draws.
 *sprite tile submit*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 329–371)
+// src/afire/scene/SceneSubmit.cpp (lines 329–371)
     const SceneSpriteTileCull spriteTileCull(viewProjection);
     const SceneTilemapSubmitter tilemapSubmitter{};
 
@@ -382,7 +382,7 @@ Full integration touches IV (textures/lights), V (camera), VIII (particles), IX 
 - **Submit viewProj != cull matrix** — pop-in or over-cull at screen edges.
 - **Skipping tonemap when judging look** — always evaluate final swapchain after post chain.
 
-**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
+**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
 
 Most integration bugs are empty snapshot arrays or stale sort after spawn — log at submit boundary. Never call Vulkan from gameplay update loops.
 

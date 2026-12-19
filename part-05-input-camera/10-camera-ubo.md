@@ -57,7 +57,7 @@ Part V ends here: input → camera matrices → UBO → Part III shaders draw th
 ### std140 layout (656 bytes)
 
 ```cpp
-// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -76,7 +76,7 @@ Binding 0 in scene descriptor set 0 — updated every frame per swapchain image 
 ### Writer copies from SceneRenderParams
 
 ```cpp
-// src/spark/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
+// src/afire/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
 std::memcpy(u.viewProj, scene.viewProjection.m, sizeof(u.viewProj));
 u.cameraPos[0] = scene.cameraPositionWorld.x;
 u.cameraPos[1] = scene.cameraPositionWorld.y;
@@ -231,7 +231,7 @@ Orthographic `viewProj` uploads identically — sprite shaders multiply same `ub
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### viewProj on snapshot not UBO-only
 
@@ -241,7 +241,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shadow/cluster CPU passes read same matrix before GPU upload.
 
-**In Spark:** `SceneRenderParams.hpp`.
+**In Afire:** `SceneRenderParams.hpp`.
 
 ### cameraPos separate field
 
@@ -251,7 +251,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** View is inverse camera transform; eye in world is translation column of **camera world** matrix, not trivial from view.
 
-**In Spark:** All demo fill paths set both.
+**In Afire:** All demo fill paths set both.
 
 ### invViewProj at upload time
 
@@ -261,7 +261,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoid stale inverse if only viewProj cached; handle singular fail.
 
-**In Spark:** `VulkanSceneUniformWriter.cpp`.
+**In Afire:** `VulkanSceneUniformWriter.cpp`.
 
 ### viewportSize in same UBO
 
@@ -271,7 +271,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `gl_FragCoord` / drawable size needed with `invViewProj` for per-pixel rays.
 
-**In Spark:** `scene.frag` sky block.
+**In Afire:** `scene.frag` sky block.
 
 ### One UBO for all scene draws
 
@@ -281,15 +281,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** All meshes share one camera per frame — forward renderer baseline.
 
-**In Spark:** `VulkanSceneDescriptors`.
+**In Afire:** `VulkanSceneDescriptors`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/scene/VulkanSceneUniformGpu.hpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/scene/VulkanSceneUniformGpu.hpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 - `shaders/scene_ubo.glsl`
 - `shaders/scene.vert`, `shaders/scene.frag`
 
@@ -337,7 +337,7 @@ Camera mistakes surface in **every** shader using UBO — verify upload early wi
 2. Prove with math that view matrix translation column ≠ camera world position.
 3. Trace `CharacterCameraDemo` from `ViewMatrix()` to UBO bytes in one diagram.
 4. Measure cost of `TryInvert` 4×4 per frame — negligible?
-5. List all Spark shaders reading `ubo.viewProj` or `ubo.cameraPos` (grep).
+5. List all Afire shaders reading `ubo.viewProj` or `ubo.cameraPos` (grep).
 
 ## Summary
 

@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Skinned character loops walk animation with smooth clip crossfade on manual switch.
 
-**Spark API note:** Joint palettes must be finalized in **`OnUpdate` before** **`world.Rendering().SubmitLit`** runs in **`OnRender`**. Legacy docs say “before `FillStandardLitSceneFromWorld`” — that name delegates to the same **`LitSceneSubmitter`** gather.
+**Afire API note:** Joint palettes must be finalized in **`OnUpdate` before** **`world.Rendering().SubmitLit`** runs in **`OnRender`**. Legacy docs say “before `FillStandardLitSceneFromWorld`” — that name delegates to the same **`LitSceneSubmitter`** gather.
 
 **You will learn:**
 
@@ -49,7 +49,7 @@ pose = lerp(poseWalk, poseRun, blendFactor)
 ### Update priority: FSM before Animator
 
 ```cpp
-// include/spark/ecs/GameComponent.hpp (concept)
+// include/afire/ecs/GameComponent.hpp (concept)
 ComponentUpdatePriority::AnimationDriver = 100;   // Character3DAnimFsm
 ComponentUpdatePriority::AnimatorPlayback = 200;    // AnimatorComponent
 ```
@@ -59,7 +59,7 @@ FSM selects clip index on frame N; Animator advances time and samples keys **aft
 ### ComputeJointPalette — crossfade blends two poses
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t paletteMax) const {
     if (crossfade.active && crossfade.duration > 1.0e-4F) {
         const float blend = crossfade.elapsed / crossfade.duration;
@@ -79,7 +79,7 @@ void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t p
 ### SkinnedMeshPalette at submit — animator or bind pose
 
 ```cpp
-// src/spark/scene/submit/detail/SkinnedMeshPalette.cpp
+// src/afire/scene/submit/detail/SkinnedMeshPalette.cpp
 bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
     if (animator != nullptr && animator->GetSkeleton()) {
         animator->ComputeJointPalette(outPalette, paletteMax);
@@ -98,7 +98,7 @@ Static props with skinned mesh but no animation still render correctly in bind p
 ### AnimLoopMode controls time at end of clip
 
 ```cpp
-// include/spark/animation/AnimLoopMode.hpp
+// include/afire/animation/AnimLoopMode.hpp
 enum class AnimLoopMode : std::uint8_t {
     Loop = 0,   // wrap time with fmod
     Once = 1,   // clamp at duration, IsClipFinished() returns true
@@ -136,7 +136,7 @@ Skeleton exposes exact and case-insensitive name search — FSM and tooling reso
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### AnimatorComponent with speed + loop mode
 
@@ -146,7 +146,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Separates **time advancement** from **clip selection** (FSM's job).
 
-**In Spark:** `include/spark/ecs/components/animation/AnimatorComponent.hpp`
+**In Afire:** `include/afire/ecs/components/animation/AnimatorComponent.hpp`
 
 ### SetClipIndexWithCrossfade
 
@@ -156,7 +156,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Default 0.2s blend; FSM sets crossfade duration per character weight.
 
-**In Spark:** `AnimatorComponent.cpp` — CrossfadeState + ComputeBlendedPalette
+**In Afire:** `AnimatorComponent.cpp` — CrossfadeState + ComputeBlendedPalette
 
 ### Public palette API for submit
 
@@ -166,7 +166,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scene code stays thin — one call fills SceneDrawItem.jointPalette array.
 
-**In Spark:** `AnimatorComponent::ComputeJointPalette`
+**In Afire:** `AnimatorComponent::ComputeJointPalette`
 
 ### Model swap without respawning entity
 
@@ -176,25 +176,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Preserves GameObject hierarchy; updates skeleton pointer and clip index.
 
-**In Spark:** `CharacterCameraDemo::ApplyAvatarModel` — RetargetSkeleton call
+**In Afire:** `CharacterCameraDemo::ApplyAvatarModel` — RetargetSkeleton call
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/animation/AnimatorComponent.hpp`
-- `src/spark/ecs/components/animation/AnimatorComponent.cpp`
-- `include/spark/animation/Skeleton.hpp`
+- `include/afire/ecs/components/animation/AnimatorComponent.hpp`
+- `src/afire/ecs/components/animation/AnimatorComponent.cpp`
+- `include/afire/animation/Skeleton.hpp`
 
 ### Step 1 — Read AnimatorComponent API
 
 *OnUpdate, crossfade, ComputeJointPalette, clip queries.*
 
 ```cpp
-// include/spark/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
+// include/afire/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
 class AnimatorComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Animator;
@@ -240,7 +240,7 @@ public:
 *OnUpdate — AdvanceCrossfade + AdvancePrimaryTime.*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
 void AnimatorComponent::OnUpdate(const FrameTiming& timing, GameObject& /*owner*/, IEngineContext& /*context*/) {
     if (!skeleton || skeleton->GetClipCount() == 0) {
         return;
@@ -271,7 +271,7 @@ void AnimatorComponent::AdvanceCrossfade_(const float deltaSeconds) {
 *SetClipIndexWithCrossfade — captures fromClip/fromTime.*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
 void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const float crossfadeDurationSec) {
     if (!skeleton || c >= skeleton->GetClipCount()) {
         SetClipIndex(c);
@@ -295,7 +295,7 @@ void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const f
 *Crossfade branch vs SampleClipPose + BuildPaletteFromPose.*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, const std::uint32_t paletteMax) const {
     if (outPalette == nullptr || !skeleton || skeleton->GetJointCount() == 0) {
         return;
@@ -357,7 +357,7 @@ from jointPalette each draw. **Skeleton** owns clip data imported from glTF.
 
 ## 6. Pitfalls and Debugging
 
-- **Euler interpolation** — Spark slerps quaternions on rotation channels; do not lerp Euler keys manually.
+- **Euler interpolation** — Afire slerps quaternions on rotation channels; do not lerp Euler keys manually.
 - **Instant clip switches** — use crossfade for locomotion changes.
 - **Sampling before clip assigned** — invalid clip index → bind pose flash; validate clip count on spawn.
 - **Tick after submit** — palette one frame stale; respect UpdatePriority ordering.

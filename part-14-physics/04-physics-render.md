@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Player sprite and debug collider align same frame with no visible physics lag.
 
-**Spark API note:** Scene gather must run **after** physics **`Simulate`** — production code calls **`world.Rendering().SubmitLit`** in **`OnRender`**. **`FillStandardLitSceneFromWorld`** is the legacy name for that same **`LitSceneSubmitter`** step.
+**Afire API note:** Scene gather must run **after** physics **`Simulate`** — production code calls **`world.Rendering().SubmitLit`** in **`OnRender`**. **`FillStandardLitSceneFromWorld`** is the legacy name for that same **`LitSceneSubmitter`** step.
 
 **You will learn:**
 
@@ -13,7 +13,7 @@
 
 ## 1. The Problem We Are Solving
 
-Physics and rendering share **TransformComponent** as the bridge. If Simulate runs after snapshot build, players see one-frame lag. If gameplay and physics both write transforms without rules, entities jitter. Spark writes transforms inside Simulate integrators — your responsibility is **Update ordering** and kinematic/dynamic policy across 2D, 3D, and editor modes.
+Physics and rendering share **TransformComponent** as the bridge. If Simulate runs after snapshot build, players see one-frame lag. If gameplay and physics both write transforms without rules, entities jitter. Afire writes transforms inside Simulate integrators — your responsibility is **Update ordering** and kinematic/dynamic policy across 2D, 3D, and editor modes.
 
 Milestone: log transform Y immediately after Simulate2D and at SceneSubmit entry — values must match same frame.
 
@@ -21,7 +21,7 @@ Milestone: log transform Y immediately after Simulate2D and at SceneSubmit entry
 
 ### Implicit sync inside Simulate
 
-Spark does not expose separate SyncToPhysics / SyncFromPhysics passes. Integrators write `TransformComponent` directly after updating body state:
+Afire does not expose separate SyncToPhysics / SyncFromPhysics passes. Integrators write `TransformComponent` directly after updating body state:
 
 ```text
 RigidbodyIntegrator2D::Integrate
@@ -68,9 +68,9 @@ PhysicsBallThrow3DDemo: camera input → throw velocity → `Simulate3D` → aud
 | Physics | Simulate2D | Simulate3D | skip |
 | Submit | sprite gather | FillStandardLit | FillStandardLit |
 
-### Spark's implicit sync model
+### Afire's implicit sync model
 
-Some engines expose explicit SyncToPhysics / SyncFromPhysics. Spark integrates sync **inside** Simulate: integrators and resolvers write `TransformComponent` directly after updating body state. There is no separate sync pass if you respect Update ordering — Transform is authoritative for rendering that frame once Simulate returns.
+Some engines expose explicit SyncToPhysics / SyncFromPhysics. Afire integrates sync **inside** Simulate: integrators and resolvers write `TransformComponent` directly after updating body state. There is no separate sync pass if you respect Update ordering — Transform is authoritative for rendering that frame once Simulate returns.
 
 Rigidbody2DComponent holds velocity and grounded state; TransformComponent holds pose for rendering. Gameplay reads velocity from Rigidbody for animation; render reads Transform for matrices.
 
@@ -88,7 +88,7 @@ Log transform Y in same frame immediately after Simulate and at start of submit 
 
 ### Render interpolation (advanced)
 
-Fixed physics timestep with variable render rate can stutter without **interpolation**: store previous and current physics transforms, blend for render alpha between steps. Spark baseline uses latest transform — acceptable at 60fps variable dt; add interp if you adopt aggressive fixed substeps.
+Fixed physics timestep with variable render rate can stutter without **interpolation**: store previous and current physics transforms, blend for render alpha between steps. Afire baseline uses latest transform — acceptable at 60fps variable dt; add interp if you adopt aggressive fixed substeps.
 
 ### Editor and paused simulation
 
@@ -96,7 +96,7 @@ Part XIII editor may skip Simulate while authoring — inspector edits Transform
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Engine tick owns ordering contract
 
@@ -106,17 +106,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos document order in OnUpdate; custom games copy Platformer2DDemo pattern.
 
-**In Spark:** `Platformer2DDemo` Update before submit
+**In Afire:** `Platformer2DDemo` Update before submit
 
 ### Transform write inside integrator/resolver
 
-**Concept:** Spark's implicit sync model
+**Concept:** Afire's implicit sync model
 
 **Decision:** Transform write inside integrator/resolver
 
 **Why:** No separate sync API — reduces duplicate state bugs.
 
-**In Spark:** `RigidbodyIntegrator2D` SetTranslation
+**In Afire:** `RigidbodyIntegrator2D` SetTranslation
 
 ### RigidbodyBodyType enum on components
 
@@ -126,7 +126,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Moving platforms kinematic; player dynamic.
 
-**In Spark:** `Rigidbody2DComponent` body type
+**In Afire:** `Rigidbody2DComponent` body type
 
 ### Simulate before world.Rendering().SubmitLit
 
@@ -136,7 +136,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** EditorApplication and demos gather scene after physics when simulate enabled.
 
-**In Spark:** Compare Platformer2DDemo vs misordered stub
+**In Afire:** Compare Platformer2DDemo vs misordered stub
 
 ### Optional prev/current transform buffers
 
@@ -144,9 +144,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Optional prev/current transform buffers
 
-**Why:** Spark baseline: latest transform only; document extension point.
+**Why:** Afire baseline: latest transform only; document extension point.
 
-**In Spark:** Future PhysicsInterpolationComponent pattern
+**In Afire:** Future PhysicsInterpolationComponent pattern
 
 ### Gate Simulate when !editorSimulate
 
@@ -156,19 +156,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Author transforms without physics fighting inspector.
 
-**In Spark:** SceneEditor3DDemo simulate flag
+**In Afire:** SceneEditor3DDemo simulate flag
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/physics/PhysicsSubsystem.cpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
-- `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `src/afire/physics/PhysicsSubsystem.cpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
+- `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### Step 1 — Audit Platformer2DDemo Update order
 
@@ -177,8 +177,8 @@ Input and velocity setup, then Simulate2D, then gameplay/combat — physics befo
 *Simulate2D after input velocity*
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-        Spark::Vector2 v = playerRb->GetVelocity();
+// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+        Afire::Vector2 v = playerRb->GetVelocity();
         v.x = run * 10.0F;
         const bool jumpPressed = playerRb->IsGrounded() && in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
         if (jumpPressed) {
@@ -196,7 +196,7 @@ Simulate2D forwards to world2D — call site must precede scene fill in your eng
 *Simulate2D entry point*
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp (lines 12–15)
+// src/afire/physics/PhysicsSubsystem.cpp (lines 12–15)
 void PhysicsSubsystem::Simulate2D(GameWorld& world, const FrameTiming& timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -218,7 +218,7 @@ PhysicsBallThrow3DDemo::Simulate runs before render in demo tick — same contra
 *Simulate3D in demo Simulate hook*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
         PhysicsWorld3DSettings& phys = physics.GetWorld3D().GetSettings();
         phys.gravityY = guiGravityY;
         phys.substeps = 3;
@@ -269,7 +269,7 @@ SceneSubmit caching between frames without invalidating after Simulate reproduce
 
 ## Summary
 
-Physics must complete before SceneSubmit each frame. Spark updates TransformComponent during Simulate — enforce ordering in the engine loop and respect kinematic vs dynamic roles.
+Physics must complete before SceneSubmit each frame. Afire updates TransformComponent during Simulate — enforce ordering in the engine loop and respect kinematic vs dynamic roles.
 
 ---
 

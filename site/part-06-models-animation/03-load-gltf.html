@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 load gltf · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> Textured rigid glTF prop renders with correct winding and scale on the ground.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> After import, meshes reach the GPU through <strong><code>world.Rendering().SubmitLit</code></strong>, which walks ECS via <strong><code>LitSceneSubmitter</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for that same per-frame gather.</p>
+<p><strong>Afire API note:</strong> After import, meshes reach the GPU through <strong><code>world.Rendering().SubmitLit</code></strong>, which walks ECS via <strong><code>LitSceneSubmitter</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for that same per-frame gather.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Trace cgltf parse → AppendPrimitive → Mesh for rigid glTF.</li>
@@ -1109,8 +1109,8 @@
 </tr>
 </tbody>
 </table>
-<p>You almost never hand-author glTF in a text editor. You <strong>import</strong> it. Spark's job is to turn glTF bytes into engine-native structures the renderer already understands.</p>
-<h3 id="the-two-import-paths-in-spark-which-one-to-use">The two import paths in Spark (which one to use)</h3>
+<p>You almost never hand-author glTF in a text editor. You <strong>import</strong> it. Afire's job is to turn glTF bytes into engine-native structures the renderer already understands.</p>
+<h3 id="the-two-import-paths-in-afire-which-one-to-use">The two import paths in Afire (which one to use)</h3>
 <p><strong>Path A — Quick prop (<code>Mesh::TryLoadFromGltf</code>):</strong></p>
 <ul>
 <li>Merges the whole scene into <strong>one</strong> <code>Mesh</code>.</li>
@@ -1134,16 +1134,16 @@ cgltf_load_buffers(&amp;options, data, path);  // load .bin + images into memory
 </code></pre>
 <p>cgltf builds an in-memory tree: meshes, materials, accessors pointing at raw byte buffers.</p>
 <p><strong>Step 2 — For each triangle primitive, read attributes</strong></p>
-<p>An <strong>accessor</strong> is glTF's way of saying "there are N vec3 positions starting at byte offset X with stride Y." Spark calls <code>cgltf_accessor_read_float</code> for each vertex:</p>
+<p>An <strong>accessor</strong> is glTF's way of saying "there are N vec3 positions starting at byte offset X with stride Y." Afire calls <code>cgltf_accessor_read_float</code> for each vertex:</p>
 <pre><code class="language-text">For vertex i:
 read POSITION  → Vector3 position (object space)
 read NORMAL    → Vector3 normal (optional but needed for lighting)
 read TEXCOORD_0 → Vector2 uv (needed for textures)
 </code></pre>
 <p><strong>Step 3 — Transform positions by node hierarchy</strong></p>
-<p>glTF nodes have translation, rotation, scale. Spark multiplies vertices by the accumulated <strong>world matrix</strong> so rigid imports can collapse to one mesh in Path A, or keep per-node transforms in Path B.</p>
+<p>glTF nodes have translation, rotation, scale. Afire multiplies vertices by the accumulated <strong>world matrix</strong> so rigid imports can collapse to one mesh in Path A, or keep per-node transforms in Path B.</p>
 <p><strong>Step 4 — Build index buffer</strong></p>
-<p>Triangles are triplets of vertex indices. Spark stores <code>uint32_t</code> indices for <code>vkCmdDrawIndexed</code>. If glTF winding does not match Vulkan's cull mode, Spark swaps two indices per triangle (<code>ShouldFlipGltfTriangleWinding</code>).</p>
+<p>Triangles are triplets of vertex indices. Afire stores <code>uint32_t</code> indices for <code>vkCmdDrawIndexed</code>. If glTF winding does not match Vulkan's cull mode, Afire swaps two indices per triangle (<code>ShouldFlipGltfTriangleWinding</code>).</p>
 <p><strong>Step 5 — Record submesh slices (Path B only)</strong></p>
 <p>Each primitive appends a <code>MeshSubmesh</code> with <code>indexOffset</code>, <code>indexCount</code>, <code>materialIndex</code>. This tells the renderer "indices 0–599 use material 0, indices 600–1200 use material 1" without duplicating vertices.</p>
 <p><strong>Step 6 — Decode materials (still CPU)</strong></p>
@@ -1157,10 +1157,10 @@ read TEXCOORD_0 → Vector2 uv (needed for textures)
 <p><strong>Step 10 — Draw</strong></p>
 <p><code>VulkanSceneOpaquePass::Record</code> binds pipeline, descriptors, buffers, push constants, <code>vkCmdDrawIndexed</code>.</p>
 <p>You will not implement all ten steps in one day. Parts VI–VII split them across chapters; this list is the map.</p>
-<h2 id="b.concept-deep-dive-sparks-rigid-gltf-pipeline">1b. Concept Deep Dive — Spark's Rigid glTF Pipeline</h2>
+<h2 id="b.concept-deep-dive-afires-rigid-gltf-pipeline">1b. Concept Deep Dive — Afire's Rigid glTF Pipeline</h2>
 <h3 id="content-classifier-rigid-vs-skinned-routing">Content classifier: rigid vs skinned routing</h3>
-<p>Spark probes every glTF path before choosing a loader. Skinned files must <strong>not</strong> go through <code>GltfRigidLoader</code> — they need <code>LoadSkinnedGltf</code>:</p>
-<pre><code class="language-cpp">// src/spark/scene/assets/GameWorldAssetCache.cpp (concept)
+<p>Afire probes every glTF path before choosing a loader. Skinned files must <strong>not</strong> go through <code>GltfRigidLoader</code> — they need <code>LoadSkinnedGltf</code>:</p>
+<pre><code class="language-cpp">// src/afire/scene/assets/GameWorldAssetCache.cpp (concept)
 const GltfContentClassifier::ProbeResult probe = GltfContentClassifier::ProbeFile(path);
 if (probe.parseOk &amp;&amp; probe.kind == GltfContentKind::Skinned) {
     outcome.errorMessage = "glTF contains skinned mesh; use LoadSkinnedGltf";
@@ -1169,7 +1169,7 @@ if (probe.parseOk &amp;&amp; probe.kind == GltfContentKind::Skinned) {
 </code></pre>
 <h3 id="scene-graph-traversal-bakes-transforms-skips-skinned-nodes">Scene graph traversal bakes transforms, skips skinned nodes</h3>
 <p><code>GltfRigidLoader</code> walks the node tree recursively. Each node's local TRS multiplies into a <strong>world matrix</strong> that is baked into vertex positions at import time. Nodes with <code>skin != nullptr</code> are skipped — those belong to the skinned path:</p>
-<pre><code class="language-cpp">// src/spark/scene/assets/gltf/GltfRigidLoader.cpp (lines 14–37)
+<pre><code class="language-cpp">// src/afire/scene/assets/gltf/GltfRigidLoader.cpp (lines 14–37)
 bool VisitNode(cgltf_data* data, cgltf_node* node, const Matrix4&amp; parentWorld, Mesh&amp; outMesh, ...) {
     const Matrix4 local = GltfNodeTransforms::LocalTransform(node).ToMatrix4();
     const Matrix4 world = parentWorld * local;
@@ -1188,7 +1188,7 @@ bool VisitNode(cgltf_data* data, cgltf_node* node, const Matrix4&amp; parentWorl
 </code></pre>
 <p><strong>Why bake transforms?</strong> Rigid props import as one <code>Mesh</code> in model space; the entity's <code>TransformComponent</code> places them in the world. Skinned characters keep vertices in bind pose and animate joints instead.</p>
 <h3 id="gltfasset-mesh-materials-variants-in-one-cache-entry">GltfAsset — mesh + materials + variants in one cache entry</h3>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetCache.hpp
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetCache.hpp
 struct GltfAsset {
     SharedPtr&lt;Mesh&gt; mesh;
     Array&lt;GltfMaterialDesc&gt; materials;       // indexed by primitive material index
@@ -1197,7 +1197,7 @@ struct GltfAsset {
 </code></pre>
 <p><code>Mesh::TryLoadFromGltf</code> is a thin wrapper over <code>GltfRigidLoader</code> that copies mesh + primary material into caller out-params — demos often use <code>GameWorld::LoadGltf</code> instead for the full <code>GltfAsset</code>.</p>
 <h3 id="thin-wrapper-entry-point">Thin wrapper entry point</h3>
-<pre><code class="language-cpp">// src/spark/scene/mesh/mesh_gltf.cpp
+<pre><code class="language-cpp">// src/afire/scene/mesh/mesh_gltf.cpp
 bool Mesh::TryLoadFromGltf(const char* path, Mesh&amp; outMesh, ...) {
     GltfRigidLoadResult result{};
     if (!GltfRigidLoader{}.LoadFromFile(path, result) || !result.mesh) {
@@ -1210,17 +1210,17 @@ bool Mesh::TryLoadFromGltf(const char* path, Mesh&amp; outMesh, ...) {
 </code></pre>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="cgltf-parse-pipeline">cgltf parse pipeline</h3>
-<p>Spark uses <strong>cgltf</strong> to parse <code>.gltf</code>/<code>.glb</code>, load external buffers, then walk scene nodes. <code>TryLoadFromGltf</code> bakes node transforms into vertices — output is one world-space mesh suitable for rigid <code>MeshComponent</code> drawing.</p>
+<p>Afire uses <strong>cgltf</strong> to parse <code>.gltf</code>/<code>.glb</code>, load external buffers, then walk scene nodes. <code>TryLoadFromGltf</code> bakes node transforms into vertices — output is one world-space mesh suitable for rigid <code>MeshComponent</code> drawing.</p>
 <h3 id="accessor-vertex-attributes">Accessor → vertex attributes</h3>
 <p>Each primitive reads POSITION (required), NORMAL, TEXCOORD_0 via <code>cgltf_accessor_read_float</code>. Indices come from the primitive's index accessor or generate sequential triplets when absent.</p>
 <h3 id="winding-correction">Winding correction</h3>
-<p>glTF front faces are CCW; Spark built-ins use opposite winding for Vulkan culling. <code>ShouldFlipGltfTriangleWinding</code> mirrors triangle index order when the bake matrix determinant is non-negative.</p>
+<p>glTF front faces are CCW; Afire built-ins use opposite winding for Vulkan culling. <code>ShouldFlipGltfTriangleWinding</code> mirrors triangle index order when the bake matrix determinant is non-negative.</p>
 <h3 id="base-color-texture-extraction">Base color texture extraction</h3>
 <p>First usable PBR <code>baseColorTexture</code> (PNG/JPEG from buffer or URI) decodes into <code>SharedPtr&lt;Texture2D&gt;</code>. Materials become ECS <code>MaterialComponent</code> data later — not GPU objects inside the loader.</p>
 <h3 id="y-up-meters-baked-transforms">Y-up, meters, baked transforms</h3>
-<p>glTF is Y-up. Spark bakes node hierarchy into vertices for rigid import — document any extra root rotation you apply in gameplay so animation and static props stay aligned.</p>
+<p>glTF is Y-up. Afire bakes node hierarchy into vertices for rigid import — document any extra root rotation you apply in gameplay so animation and static props stay aligned.</p>
 <h3 id="full-scene-import-vs-single-mesh-bake">Full scene import vs single-mesh bake</h3>
-<p>Spark exposes <strong>two</strong> glTF entry points:</p>
+<p>Afire exposes <strong>two</strong> glTF entry points:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1245,7 +1245,7 @@ bool Mesh::TryLoadFromGltf(const char* path, Mesh&amp; outMesh, ...) {
 <p>For production assets with <strong>multiple materials per mesh</strong>, prefer the scene loader. <code>GltfMeshBuilder::BuildFromCgltfMesh</code> walks each primitive, appends geometry, and records a <code>MeshSubmesh</code> per primitive with its glTF <code>materialIndex</code>. Materials decode separately via <code>GltfMaterialLoader::LoadAll</code> into <code>GltfMaterialDesc</code> entries (base color, normal, ORM merge, emissive, KHR extensions).</p>
 <h3 id="multi-material-ecs-binding">Multi-material ECS binding</h3>
 <p>When a mesh has more than one submesh, <code>GltfAssetBinder</code> attaches <code>MultiMaterialComponent</code> instead of a single <code>MaterialComponent</code>:</p>
-<pre><code class="language-cpp">// src/spark/scene/assets/gltf/GltfAssetBindings.cpp (lines 52–91)
+<pre><code class="language-cpp">// src/afire/scene/assets/gltf/GltfAssetBindings.cpp (lines 52–91)
 [[nodiscard]] bool ShouldUseMultiMaterialComponent(const GltfAsset&amp; asset) noexcept {
     return static_cast&lt;bool&gt;(asset.mesh) &amp;&amp; asset.mesh-&gt;GetSubmeshes().GetSize() &gt; 1U;
 }
@@ -1279,7 +1279,7 @@ void BindMaterials(GameObject&amp; owner, const GltfAsset&amp; asset, const char
 → scene.frag — sample sceneTextures[layer], ORM, normal map
 </code></pre>
 <p>At submit, <code>PushRigidMeshDraws</code> loops submeshes and resolves the material slot by <code>sm.ResolveMaterialIndex(activeVariant)</code>:</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 101–115)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 101–115)
 for (std::size_t si = 0; si &lt; submeshes.GetSize(); ++si) {
     SceneDrawItem item = baseItem;
     item.submeshIndex = static_cast&lt;std::uint32_t&gt;(si);
@@ -1295,39 +1295,39 @@ for (std::size_t si = 0; si &lt; submeshes.GetSize(); ++si) {
 </code></pre>
 <p>On the GPU, <code>VulkanSceneOpaquePass</code> copies each draw's layer indices into push constants (<code>textureLayer</code>, <code>normalMapLayer</code>, <code>metallicRoughnessMapLayer</code>) before <code>vkCmdDrawIndexed</code>. The fragment shader samples <code>sceneTextures</code> and <code>sceneHdrTextures</code> by layer — no per-material descriptor sets.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="meshtryloadfromgltf-with-cgltf">Mesh::TryLoadFromGltf with cgltf</h3>
 <p><strong>Concept:</strong> cgltf parse pipeline</p>
 <p><strong>Decision:</strong> Mesh::TryLoadFromGltf with cgltf</p>
 <p><strong>Why:</strong> One entry point for .glb and .gltf; shares buffer load path with skinned importer.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/mesh_gltf.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/mesh_gltf.cpp</code></p>
 <h3 id="appendprimitive-per-cgltf_primitive">AppendPrimitive per cgltf_primitive</h3>
 <p><strong>Concept:</strong> Accessor → vertex attributes</p>
 <p><strong>Decision:</strong> AppendPrimitive per cgltf_primitive</p>
 <p><strong>Why:</strong> Triangular primitives only; skips lines/points/strips to keep index buffer uniform.</p>
-<p><strong>In Spark:</strong> <code>AppendPrimitive</code> — POSITION/NORMAL/TEXCOORD_0 loop</p>
+<p><strong>In Afire:</strong> <code>AppendPrimitive</code> — POSITION/NORMAL/TEXCOORD_0 loop</p>
 <h3 id="conditional-index-swap-on-import">Conditional index swap on import</h3>
 <p><strong>Concept:</strong> Winding correction</p>
 <p><strong>Decision:</strong> Conditional index swap on import</p>
 <p><strong>Why:</strong> Prevents inside-out glTF props without forcing artists to re-export winding.</p>
-<p><strong>In Spark:</strong> <code>ShouldFlipGltfTriangleWinding</code> + AddTriangle index order</p>
+<p><strong>In Afire:</strong> <code>ShouldFlipGltfTriangleWinding</code> + AddTriangle index order</p>
 <h3 id="tryloadfirstbasecolortexture-side-channel">TryLoadFirstBaseColorTexture side channel</h3>
 <p><strong>Concept:</strong> Base color texture extraction</p>
 <p><strong>Decision:</strong> TryLoadFirstBaseColorTexture side channel</p>
 <p><strong>Why:</strong> GltfAsset bundles mesh + texture for one cache entry; CharacterCameraDemo trees use this path.</p>
-<p><strong>In Spark:</strong> <code>GameWorldAssetCache::LoadGltf</code></p>
+<p><strong>In Afire:</strong> <code>GameWorldAssetCache::LoadGltf</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/mesh_gltf.cpp</code></li>
-<li><code>src/spark/scene/GameWorldAssetCache.cpp</code></li>
-<li><code>src/spark/demo/CharacterCameraDemo.cpp</code></li>
+<li><code>src/afire/scene/mesh_gltf.cpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetCache.cpp</code></li>
+<li><code>src/afire/demo/CharacterCameraDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-tryloadfromgltf-entry">Step 1 — Read TryLoadFromGltf entry</h3>
 <p><em>Parse file, visit scene roots, accumulate vertices.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/mesh_gltf.cpp (lines 236–265)
+<pre><code class="language-cpp">// src/afire/scene/mesh_gltf.cpp (lines 236–265)
 bool Mesh::TryLoadFromGltf(const char* path, Mesh&amp; outMesh, SharedPtr&lt;Texture2D&gt;* outBaseColor) {
     if (path == nullptr || path[0] == '\0') {
         return false;
@@ -1362,7 +1362,7 @@ bool Mesh::TryLoadFromGltf(const char* path, Mesh&amp; outMesh, SharedPtr&lt;Tex
 <h3 id="step-2-study-appendprimitive-attribute-read">Step 2 — Study AppendPrimitive attribute read</h3>
 <p><em>POSITION/NORMAL/UV accessors → Mesh::Vertex in baked world space.</em></p>
 <p><strong>Line-by-line for beginners:</strong></p>
-<pre><code class="language-cpp">// src/spark/scene/mesh_gltf.cpp — AppendPrimitive (excerpt)
+<pre><code class="language-cpp">// src/afire/scene/mesh_gltf.cpp — AppendPrimitive (excerpt)
 void AppendPrimitive(const cgltf_primitive* prim, const Matrix4&amp; world, Mesh&amp; outMesh) {
 </code></pre>
 <ul>
@@ -1370,7 +1370,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4&amp; world, Mesh
 <li><code>world</code> — accumulated transform from parent nodes (position/rotation/scale baked into this matrix).</li>
 </ul>
 <pre><code class="language-cpp">    if (prim == nullptr || prim-&gt;type != cgltf_primitive_type_triangles) {
-    return;  // Spark only supports triangles, not lines or points
+    return;  // Afire only supports triangles, not lines or points
 }
 </code></pre>
 <pre><code class="language-cpp">    // Find POSITION, NORMAL, TEXCOORD_0 accessors by scanning attributes
@@ -1389,7 +1389,7 @@ const Vector3 pw = world.TransformPoint({p[0], p[1], p[2]});  // bake transform
 </code></pre>
 <p>After this loop, every vertex is in <strong>world space</strong> (for Path A) or mesh space with node transform applied (Path B).</p>
 <p>Full reference implementation:</p>
-<pre><code class="language-cpp">// src/spark/scene/mesh_gltf.cpp (lines 48–90)
+<pre><code class="language-cpp">// src/afire/scene/mesh_gltf.cpp (lines 48–90)
 void AppendPrimitive(const cgltf_primitive* prim, const Matrix4&amp; world, Mesh&amp; outMesh) {
     if (prim == nullptr || prim-&gt;type != cgltf_primitive_type_triangles) {
         return;
@@ -1436,7 +1436,7 @@ void AppendPrimitive(const cgltf_primitive* prim, const Matrix4&amp; world, Mesh
 </code></pre>
 <h3 id="step-3-follow-index-triangulation-winding-flip">Step 3 — Follow index triangulation + winding flip</h3>
 <p><em>Indexed triangles with optional winding mirror.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/mesh_gltf.cpp (lines 92–107)
+<pre><code class="language-cpp">// src/afire/scene/mesh_gltf.cpp (lines 92–107)
 if (prim-&gt;indices != nullptr) {
     const cgltf_accessor* idx = prim-&gt;indices;
     const cgltf_size icount = idx-&gt;count;
@@ -1456,7 +1456,7 @@ if (prim-&gt;indices != nullptr) {
 </code></pre>
 <h3 id="step-4-load-via-cache-as-gltfasset">Step 4 — Load via cache as GltfAsset</h3>
 <p><em>LoadGltf — mesh + baseColorTexture cached by path.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 66–84)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 66–84)
 GltfAsset GameWorldAssetCache::LoadGltf(const char* path) {
     GltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -1479,19 +1479,19 @@ GltfAsset GameWorldAssetCache::LoadGltf(const char* path) {
 </code></pre>
 <h3 id="step-5-spawn-a-gltf-tree-like-charactercamerademo">Step 5 — Spawn a glTF tree like CharacterCameraDemo</h3>
 <p><em>Transform + MeshComponent Custom slot + MaterialComponent with baseColor.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 91–103)
-Spark::GameObject* tree = w.CreateGameObject();
-tree-&gt;GetName() = Spark::Utf8String(name);
-Spark::TransformComponent* tr = tree-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 91–103)
+Afire::GameObject* tree = w.CreateGameObject();
+tree-&gt;GetName() = Afire::Utf8String(name);
+Afire::TransformComponent* tr = tree-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
 tr-&gt;SetUniformScale(uniformScale);
 tr-&gt;SetTranslation({
         placement.x,
         kCharGroundPlaneY - kTreeGroundAnchorLocalY * uniformScale,
         placement.z});
-tr-&gt;SetRotation(Spark::Quaternion::FromAxisAngle(Spark::Vector3::UnitY, placement.yawRadians));
-const Spark::Vector3 meshAlbedo =
-        asset.baseColorTexture ? Spark::Vector3::One : Spark::Vector3{0.42F, 0.68F, 0.34F};
-tree-&gt;AddComponent&lt;Spark::MeshComponent&gt;(asset.mesh, Spark::SceneMeshSlot::Custom, meshAlbedo);
+tr-&gt;SetRotation(Afire::Quaternion::FromAxisAngle(Afire::Vector3::UnitY, placement.yawRadians));
+const Afire::Vector3 meshAlbedo =
+        asset.baseColorTexture ? Afire::Vector3::One : Afire::Vector3{0.42F, 0.68F, 0.34F};
+tree-&gt;AddComponent&lt;Afire::MeshComponent&gt;(asset.mesh, Afire::SceneMeshSlot::Custom, meshAlbedo);
 if (asset.baseColorTexture) {
 </code></pre>
 <h3 id="step-6-scale-using-bounds">Step 6 — Scale using bounds</h3>
@@ -1520,7 +1520,7 @@ Part VII <strong>MaterialComponent</strong> maps metallic/roughness from glTF ma
 <li>Import a glTF cube; compare bounds to CreateUnitCube.</li>
 <li>List accessor types for one Tree glTF primitive in RenderDoc or cgltf inspect tool.</li>
 <li>Disable baseColor texture; confirm flat albedo tint still draws.</li>
-<li><strong>Beginner:</strong> Open a <code>.glb</code> in <a href="https://github.khronos.org/glTF-Sample-Viewer-Release/">gltf-viewer</a> and count how many materials it has — predict whether Spark will use <code>MaterialComponent</code> or <code>MultiMaterialComponent</code>.</li>
+<li><strong>Beginner:</strong> Open a <code>.glb</code> in <a href="https://github.khronos.org/glTF-Sample-Viewer-Release/">gltf-viewer</a> and count how many materials it has — predict whether Afire will use <code>MaterialComponent</code> or <code>MultiMaterialComponent</code>.</li>
 <li><strong>Beginner:</strong> Draw the data flow from <code>assets/models/tree.glb</code> to <code>SceneDrawItem</code> on paper — one box per step from the ten-step list in Section 1.</li>
 <li><strong>Intermediate:</strong> Load the same asset via Path A (<code>Mesh::TryLoadFromGltf</code>) and Path B (<code>GltfSceneLoader</code>) — compare submesh count and material assignment.</li>
 <li><strong>Debug:</strong> Intentionally flip winding (disable <code>ShouldFlipGltfTriangleWinding</code>) — describe what you see with back-face culling enabled.</li>
@@ -1553,7 +1553,7 @@ Part VII <strong>MaterialComponent</strong> maps metallic/roughness from glTF ma
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#the-two-import-paths-in-spark-which-one-to-use">The two import paths in Spark (which one to use)</a>
+                          <a href="#the-two-import-paths-in-afire-which-one-to-use">The two import paths in Afire (which one to use)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1561,7 +1561,7 @@ Part VII <strong>MaterialComponent</strong> maps metallic/roughness from glTF ma
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparks-rigid-gltf-pipeline">1b. Concept Deep Dive — Spark's Rigid glTF Pipeline</a>
+                          <a href="#1b-concept-deep-dive-afires-rigid-gltf-pipeline">1b. Concept Deep Dive — Afire's Rigid glTF Pipeline</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1641,7 +1641,7 @@ Part VII <strong>MaterialComponent</strong> maps metallic/roughness from glTF ma
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

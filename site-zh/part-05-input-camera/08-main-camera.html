@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 主摄像机解析 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> <code>TryBuildSceneCameraMatrices</code> 选出优先级最高且已启用的 <code>CameraComponent</code> 或 <code>Camera2DComponent</code>，并为场景提交建立 <code>viewProj</code>。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> ECS 摄像机解析与 <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> 或手动建好矩阵之后的 <strong><code>SubmitLit</code></strong> 成对使用。旧辅助函数如 <strong><code>SubmitStandardLitSceneFromWorldWithCamera</code></strong> 和 <strong><code>FillStandardLitSceneFromWorld</code></strong> 委托给同一条 <strong><code>LitSceneSubmitter</code></strong> 管线。</p>
+<p><strong>Afire API 说明：</strong> ECS 摄像机解析与 <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> 或手动建好矩阵之后的 <strong><code>SubmitLit</code></strong> 成对使用。旧辅助函数如 <strong><code>SubmitStandardLitSceneFromWorldWithCamera</code></strong> 和 <strong><code>FillStandardLitSceneFromWorld</code></strong> 委托给同一条 <strong><code>LitSceneSubmitter</code></strong> 管线。</p>
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>把透视摄像机挂到 ECS <code>GameObject</code> 变换上。</li>
@@ -1067,7 +1067,7 @@
 <li>使用从世界填入 <code>SceneRenderParams</code> 的自动提交辅助函数。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>演示可以手动从 <code>FlyCamera</code> 或 <code>CharacterCameraRig</code> 赋值 <code>params.viewProjection</code>。生产场景把摄像机放在带变换、FOV、裁剪平面和 <strong>优先级</strong> 的实体上。提交时 Spark 必须回答：<strong>这一帧哪台摄像机在渲染？</strong></p>
+<p>演示可以手动从 <code>FlyCamera</code> 或 <code>CharacterCameraRig</code> 赋值 <code>params.viewProjection</code>。生产场景把摄像机放在带变换、FOV、裁剪平面和 <strong>优先级</strong> 的实体上。提交时 Afire 必须回答：<strong>这一帧哪台摄像机在渲染？</strong></p>
 <p><code>TryResolveMainCamera</code>、<code>TryResolveMainCamera2D</code> 和 <code>TryBuildSceneCameraMatrices</code> 实现这套策略。<code>SubmitStandardLitSceneFromWorldWithCamera</code> 把解析和网格 / 光源收集合在一起——<code>Platformer2DDemo</code> 和 ECS 三维场景走的就是这条路径。</p>
 <h3 id="section-1">哪台摄像机在渲染？（入门）</h3>
 <p>场景可以有 <strong>很多</strong> 摄像机——小地图摄像机、过场摄像机、玩家摄像机。每一帧只有 <strong>一台</strong> 提供 <code>viewProj</code>。</p>
@@ -1080,12 +1080,12 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 <li>取 <strong>优先级数字最高</strong> 的。</li>
 <li>用该实体的变换 + FOV / 正交设置建立 <code>viewProj</code>。</li>
 </ol>
-<p><strong>混合二维 / 三维：</strong> 两者都存在时，Spark 的解析器按场景模式选择——平台跳跃用 <code>Camera2DComponent</code>；三维世界用 <code>CameraComponent</code>。</p>
+<p><strong>混合二维 / 三维：</strong> 两者都存在时，Afire 的解析器按场景模式选择——平台跳跃用 <code>Camera2DComponent</code>；三维世界用 <code>CameraComponent</code>。</p>
 <p><strong>手动路径（早期演示）：</strong> <code>FlyCamera</code> 直接填 <code>params.viewProjection</code>——没有 ECS。生产路径：把摄像机挂到 <code>GameObject</code> 上，让 <code>TryBuildSceneCameraMatrices</code> 在提交时找到它。</p>
 <p><strong>调试：</strong> 打印解析到的摄像机实体名——赢的摄像机不对，就查 <code>priority</code> 和 <code>enabled</code> 标志。</p>
 <h2 id="b.trybuildscenecameramatrices">1b. 概念深入 — TryBuildSceneCameraMatrices 的解析</h2>
 <h3 id="ecs-cameracomponent">ECS CameraComponent 字段</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/camera/CameraComponent.hpp
+<pre><code class="language-cpp">// include/afire/ecs/components/camera/CameraComponent.hpp
 class CameraComponent final : public GameComponent {
     CameraProjectionMode projectionMode = CameraProjectionMode::Perspective;
     float fovYDegrees = 60.0F;
@@ -1098,7 +1098,7 @@ class CameraComponent final : public GameComponent {
 </code></pre>
 <p>多台已启用摄像机存在时，更高的 <code>priority</code> 胜出。世界姿态来自所属物体的 <code>TransformComponent</code>——组件只存投影参数。</p>
 <h3 id="trybuildscenecameramatrices">TryBuildSceneCameraMatrices</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp
 bool TryFillSceneCameraFromWorld(
         const GameWorld&amp; world, float fbW, float fbH, SceneRenderParams&amp; outParams) {
     SceneCameraMatrices cam{};
@@ -1200,7 +1200,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 // Legacy one-shot (still LitSceneSubmitter inside):
 // SubmitStandardLitSceneFromWorldWithCamera(world, context, ...);
 </code></pre>
-<p>解析摄像机 → 建立绘制 → 发布快照。当前 Spark 里 <code>Platformer2DDemo::OnRender</code> 走 <code>WorldRendering</code> 路径。</p>
+<p>解析摄像机 → 建立绘制 → 发布快照。当前 Afire 里 <code>Platformer2DDemo::OnRender</code> 走 <code>WorldRendering</code> 路径。</p>
 <h3 id="section-7">手动路径与自动路径</h3>
 <table class="table">
 <thead>
@@ -1226,40 +1226,40 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 </table>
 <p>两者都落到同样的 <code>SceneRenderParams</code> 字段——GPU 路径相同（第 10 章）。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-9">优先级，而不是标签</h3>
 <p><strong>概念：</strong> 三维解析</p>
 <p><strong>决策：</strong> 整数优先级，更高者胜</p>
 <p><strong>原因：</strong> 将来分屏很简单：把玩法摄像机优先级抬到调试摄像机之上。</p>
-<p><strong>Spark 中：</strong> <code>TryResolveMainCamera</code>。</p>
+<p><strong>Afire 中：</strong> <code>TryResolveMainCamera</code>。</p>
 <h3 id="section-10">视图 = 世界矩阵的逆</h3>
 <p><strong>概念：</strong> CameraComponent 视图</p>
 <p><strong>决策：</strong> 不另存一份视图</p>
 <p><strong>原因：</strong> 变换是装置和动画的事实来源。</p>
-<p><strong>Spark 中：</strong> <code>CameraComponent::ViewMatrix</code>。</p>
+<p><strong>Afire 中：</strong> <code>CameraComponent::ViewMatrix</code>。</p>
 <h3 id="section-11">二维 / 三维显式仲裁</h3>
 <p><strong>概念：</strong> 混合场景</p>
 <p><strong>决策：</strong> 跨类型比较优先级</p>
 <p><strong>原因：</strong> 关卡不小心两者都有时，避免未定义行为。</p>
-<p><strong>Spark 中：</strong> <code>TryBuildSceneCameraMatrices</code>。</p>
+<p><strong>Afire 中：</strong> <code>TryBuildSceneCameraMatrices</code>。</p>
 <h3 id="section-12">每个组件一个启用标志</h3>
 <p><strong>概念：</strong> 多台摄像机</p>
 <p><strong>决策：</strong> 扫描时跳过禁用的摄像机</p>
 <p><strong>原因：</strong> 过场摄像机实体可以存在，触发之前保持关闭。</p>
-<p><strong>Spark 中：</strong> <code>IsEnabled()</code> 检查。</p>
+<p><strong>Afire 中：</strong> <code>IsEnabled()</code> 检查。</p>
 <h3 id="section-13">解析时带上广告牌基</h3>
 <p><strong>概念：</strong> SceneCameraMatrices</p>
 <p><strong>决策：</strong> 组件上的 <code>BillboardBasisWorld</code></p>
 <p><strong>原因：</strong> 粒子 / 精灵需要摄像机右方 / 上方，不必重算矩阵。</p>
-<p><strong>Spark 中：</strong> <code>Camera.cpp</code> 的输出字段。</p>
+<p><strong>Afire 中：</strong> <code>Camera.cpp</code> 的输出字段。</p>
 <h2 id="section-14">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/camera/CameraComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/camera/CameraComponent.cpp</code></li>
-<li><code>include/spark/scene/Camera.hpp</code></li>
-<li><code>src/spark/scene/Camera.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code>（<code>SubmitStandardLitSceneFromWorldWithCamera</code>）</li>
+<li><code>include/afire/ecs/components/camera/CameraComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/camera/CameraComponent.cpp</code></li>
+<li><code>include/afire/scene/Camera.hpp</code></li>
+<li><code>src/afire/scene/Camera.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code>（<code>SubmitStandardLitSceneFromWorldWithCamera</code>）</li>
 </ul>
 <h3 id="section-15">步骤 1 — 单个摄像机实体</h3>
 <p>空场景 + 位于 (0,2,5)、看向原点的摄像机 GO——解析成功。</p>
@@ -1291,7 +1291,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 <li>设计优先级方案：玩法 = 100，UI 调试 = 50，过场 = 200。</li>
 </ol>
 <h2 id="section-23">小结</h2>
-<p>Spark 扫描已启用的 <code>CameraComponent</code> 和 <code>Camera2DComponent</code> 实体，选优先级最高的作为主摄像机，并显式仲裁二维与三维。<code>CameraComponent</code> 从世界矩阵的逆建立视图，从 FOV 或正交设置建立投影。<code>TryFillSceneCameraFromWorld</code> 和提交辅助函数为标准渲染路径填入 <code>SceneRenderParams</code>。</p>
+<p>Afire 扫描已启用的 <code>CameraComponent</code> 和 <code>Camera2DComponent</code> 实体，选优先级最高的作为主摄像机，并显式仲裁二维与三维。<code>CameraComponent</code> 从世界矩阵的逆建立视图，从 FOV 或正交设置建立投影。<code>TryFillSceneCameraFromWorld</code> 和提交辅助函数为标准渲染路径填入 <code>SceneRenderParams</code>。</p>
 <hr>
 <p>下一章：<a href="09-camera-2d.html">二维摄像机</a>。</p>
 </div>
@@ -1398,7 +1398,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

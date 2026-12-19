@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 场景通道里的地形 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1078,7 +1078,7 @@
 <h3 id="csmssao">CSM、雾、SSAO 和色调映射都不需要地形变体</h3>
 <p>第九篇的级联阴影调制坡面上的太阳。第十篇的雾（在 <code>scene.frag</code> 里前向计算）把远处山丘溶进地平线颜色，和第七篇的天空对齐。SSAO 压暗接地处。朝阳坡面的线性值会超过 1.0，色调映射再压回显示范围。</p>
 <h3 id="uv-materialcomponent">高度场 UV 上的平铺 MaterialComponent</h3>
-<p>生成器设置 <code>v.texCoord = { x / uvRepeat, z / uvRepeat }</code>。通过 <code>MaterialComponent</code> 指定草地 ORM，法线贴图会在山坡上露出切线细节。陡崖可能把 UV 拉变形；三平面映射是 Spark 基线之外的正式扩展。</p>
+<p>生成器设置 <code>v.texCoord = { x / uvRepeat, z / uvRepeat }</code>。通过 <code>MaterialComponent</code> 指定草地 ORM，法线贴图会在山坡上露出切线细节。陡崖可能把 UV 拉变形；三平面映射是 Afire 基线之外的正式扩展。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="section-2">没有专门的地形渲染器</h3>
 <p>地形是一块 <strong>很大的自定义不透明网格</strong>。它使用 <code>VulkanSceneOpaquePass</code>、受光管线、场景 UBO、材质 push 常量和纹理数组，和任何 <code>MeshComponent</code> 绘制一样。没有 <code>TerrainRenderer</code> 单例。提交把地形打进 <code>SceneDrawItem</code>，<code>mesh = Custom</code>，阴影标志打开。</p>
@@ -1093,7 +1093,7 @@
 <p>生成器的平面 UV 随世界 XZ 缩放：</p>
 <pre><code class="language-cpp">v.texCoord = { x / uvRepeat, z / uvRepeat };
 </code></pre>
-<p><strong>MaterialComponent</strong> 打开法线贴图后，坡面会显示第七篇 ORM 流程里的切线空间细节。陡崖可能沿世界竖直轴把 UV 拉长；正式项目的悬崖可以考虑悬崖混合材质或三平面扩展（Spark 基线之外）。</p>
+<p><strong>MaterialComponent</strong> 打开法线贴图后，坡面会显示第七篇 ORM 流程里的切线空间细节。陡崖可能沿世界竖直轴把 UV 拉长；正式项目的悬崖可以考虑悬崖混合材质或三平面扩展（Afire 基线之外）。</p>
 <p>TerrainDemo 加载一张泥土纹理，经 <code>MaterialComponent</code> 赋上去。生成器本身不设金属度或粗糙度。</p>
 <h3 id="csm">和 CSM 阴影的关系</h3>
 <p>大户外世界需要调好 <strong>级联分割</strong>（第九篇）：近级联覆盖相机脚下的地面细节，远级联覆盖地平线。地形默认绘制标志既 <strong>投射</strong> 也 <strong>接收</strong> 阴影。地上的道具有接触阴影，山丘会把影子投进山谷。</p>
@@ -1105,49 +1105,49 @@
 <p>精灵和瓦片地图（第十一篇）以更高的渲染层装饰户外场景。绘制顺序是通道级的（HDR 2D 在不透明地形之后），再加上精灵排序键。透视地形上叠正交 2D，需要故意定好深度和排序策略。</p>
 <p><code>composite2D</code> 里的精灵画在不透明地形 <strong>之后</strong>，并做深度测试。精灵锚点 Y 和从高度场采样的物理地面高度一致时，角色视觉上就能顺着山坡走。</p>
 <h2 id="section-4">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="scenemeshslotcustom">SceneMeshSlot::Custom 的不透明绘制</h3>
 <p><strong>概念：</strong> 没有专门的地形渲染器</p>
 <p><strong>决策：</strong> 用 SceneMeshSlot::Custom 做不透明绘制</p>
 <p><strong>原因：</strong> 只维护一条受光管线，网格上的改进会自动惠及地形。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmit 里带 Custom 槽的刚体网格路径。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmit 里带 Custom 槽的刚体网格路径。</p>
 <h3 id="sceneopaquepass.record">sceneOpaquePass.Record</h3>
 <p><strong>概念：</strong> 接入 HDR 场景通道</p>
 <p><strong>决策：</strong> sceneOpaquePass.Record</p>
 <p><strong>原因：</strong> 地形和道具排在同一次不透明排序里，深度遮挡正确。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer.cpp</code> 第 269–300 行。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer.cpp</code> 第 269–300 行。</p>
 <h3 id="materialcomponent">地形实体上的 MaterialComponent</h3>
 <p><strong>概念：</strong> 坡面上的平铺材质</p>
 <p><strong>决策：</strong> 地形实体上挂 MaterialComponent</p>
 <p><strong>原因：</strong> 着色和高度生成拆开，换生物群落不用重建拓扑。</p>
-<p><strong>在 Spark 里：</strong> TerrainDemo 的材质设置。</p>
+<p><strong>在 Afire 里：</strong> TerrainDemo 的材质设置。</p>
 <h3 id="section-5">默认投射/接收阴影标志</h3>
 <p><strong>概念：</strong> 和 CSM 阴影的关系</p>
 <p><strong>决策：</strong> 默认打开投射/接收阴影标志</p>
 <p><strong>原因：</strong> 户外接地需要地形接收阴影，标志由提交写到 SceneDrawItem 上。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmitDetail 里第九篇的阴影标志。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmitDetail 里第九篇的阴影标志。</p>
 <h3 id="scenerenderparams">SceneRenderParams 的后处理开关</h3>
 <p><strong>概念：</strong> 雾与 SSAO 接触</p>
 <p><strong>决策：</strong> 用 SceneRenderParams 的后处理开关</p>
 <p><strong>原因：</strong> 和 ThreeDDemo 同一条 SSAO/雾路径，户外接入由参数驱动。</p>
-<p><strong>在 Spark 里：</strong> TerrainDemo 和其他户外演示一样打开 SSAO 和雾。</p>
+<p><strong>在 Afire 里：</strong> TerrainDemo 和其他户外演示一样打开 SSAO 和雾。</p>
 <h3 id="composite2d">不透明之后单独的 composite2D</h3>
 <p><strong>概念：</strong> 和第十一篇的 2.5D 混合</p>
 <p><strong>决策：</strong> 不透明之后单独做 composite2D</p>
 <p><strong>原因：</strong> 通道边界清楚，地形不会混进精灵实例化路径。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer.cpp</code> 第 303–327 行。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer.cpp</code> 第 303–327 行。</p>
 <h2 id="section-6">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="terraindemo">步骤 1 — 抓 TerrainDemo 的不透明通道</h3>
 <p>地形在 HDR 不透明通道里。</p>
 <p><em>不透明录制</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 269–300)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 269–300)
 vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
 if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
@@ -1207,7 +1207,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
 <li><strong>笔刷之后跳过法线重算</strong> — 坡面着色会错，直到 RegenerateMesh。</li>
 <li><strong>CSM 分割太粗</strong> — 近处地面阴影发糊，调级联，不要改材质。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
 <h2 id="section-12">7. 练习</h2>
 <ol>
 <li>截 TerrainDemo，对比 SSAO 开和关。</li>
@@ -1217,7 +1217,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
 <li>确认地形用的是 <code>scene.vert</code> / <code>scene.frag</code>，没有分叉出地形着色器。</li>
 </ol>
 <h2 id="section-13">小结</h2>
-<p>地形作为自定义不透明网格，走标准光照和后处理。Spark 在 TerrainDemo 上集成户外效果：阴影、雾、SSAO、色调映射，没有单独的地形渲染器。</p>
+<p>地形作为自定义不透明网格，走标准光照和后处理。Afire 在 TerrainDemo 上集成户外效果：阴影、雾、SSAO、色调映射，没有单独的地形渲染器。</p>
 <hr>
 <p>下一章：<a href="04-frustum-cull.html">视锥剔除</a>。</p>
 </div>
@@ -1312,7 +1312,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

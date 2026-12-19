@@ -12,9 +12,9 @@
 
 从第 II 部分起，`SceneRenderParams` 是模拟和 GPU 之间的**通用语言**。查 bug 时你需要一张地图：哪个数组喂给哪条通道，哪个组件填哪个字段——不必把前面每一部分重读一遍。
 
-Spark 的头文件是事实来源；你的引擎可以改类型名，但应当保留这里记录的**角色**。
+Afire 的头文件是事实来源；你的引擎可以改类型名，但应当保留这里记录的**角色**。
 
-附录第 2 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。
+附录第 2 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。
 
 任何改动 `SceneSubmit`、描述符布局或 `RecreateSwapchain` 的 PR 之后，安排 30 分钟刷新附录。
 
@@ -59,7 +59,7 @@ ECS + simulation  →  SceneSubmit Fill*  →  SceneRenderParams  →  VulkanRen
 
 排序策略（`SceneSpriteSortMode`、`SceneTransparentSortMode`、每条绘制的 `drawableSort` / `SceneRenderQueue`）活在参数上——提交在录制之前排序。
 
-### 受光提交 API（Spark 主分支）
+### 受光提交 API（Afire 主分支）
 
 | 调用 | 何时 |
 |------|------|
@@ -68,7 +68,7 @@ ECS + simulation  →  SceneSubmit Fill*  →  SceneRenderParams  →  VulkanRen
 | `world.Rendering().FillLit` | 编辑器：收集之后再补 `SceneRenderParams` |
 | `FillStandardLitSceneFromWorld` | 遗留；内部与 `FillLit` 相同 |
 
-见第 II 部分第 11 章，以及 Spark 的 `docs/LIT_RENDER_API.md`。
+见第 II 部分第 11 章，以及 Afire 的 `docs/LIT_RENDER_API.md`。
 
 ### 纹理数组打包
 
@@ -184,7 +184,7 @@ kSceneTransparent  = 1 << 2
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### SceneRenderParams.hpp 单头文件
 
@@ -194,7 +194,7 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 所有快照类型一个搜索目标——SceneDrawItem、SceneSpriteDraw、光源。
 
-**在 Spark 里：** `include/spark/engine/SceneRenderParams.hpp`。
+**在 Afire 里：** `include/afire/engine/SceneRenderParams.hpp`。
 
 ### SceneSubmit 的 Fill* 模块
 
@@ -204,7 +204,7 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 每个子系统收集进参数——渲染器保持 O(绘制数)，而不是 O(实体数)。
 
-**在 Spark 里：** `src/spark/scene/SceneSubmit.cpp`。
+**在 Afire 里：** `src/afire/scene/SceneSubmit.cpp`。
 
 ### TryFillSceneCameraFromWorld
 
@@ -214,7 +214,7 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 集中解析相机——避免每个示例重复视图 / 投影数学。
 
-**在 Spark 里：** 在标准受光填充的开头调用。
+**在 Afire 里：** 在标准受光填充的开头调用。
 
 ### FindOrAddSceneTexture
 
@@ -224,7 +224,7 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 一帧内各次绘制的层索引稳定——无绑定风格的数组需要这个。
 
-**在 Spark 里：** SceneSubmit.cpp 里的 lambda `findOrAddTexture`。
+**在 Afire 里：** SceneSubmit.cpp 里的 lambda `findOrAddTexture`。
 
 ### 快照里没有 GPU 句柄
 
@@ -234,7 +234,7 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 参数可以序列化，便于回放调试，以及以后的网络快照实验。
 
-**在 Spark 里：** 第 XIII 部分序列化的是组件，不是参数。
+**在 Afire 里：** 第 XIII 部分序列化的是组件，不是参数。
 
 ### PR 规则：加参数字段时更新表
 
@@ -244,17 +244,17 @@ kSceneTransparent  = 1 << 2
 
 **原因：** 过期的附录比没有附录更糟——字段表和 SceneSubmit 放在同一个 PR。
 
-**在 Spark 里：** include/spark/scene/SceneRenderParams.hpp。
+**在 Afire 里：** include/afire/scene/SceneRenderParams.hpp。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 
 ### 第 1 步 —— 扫一眼 SceneRenderParams 顶层结构体
 
@@ -263,7 +263,7 @@ kSceneTransparent  = 1 << 2
 *SceneRenderParams 的核心字段，以及阴影 / SSAO 开关*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 299–340)
+// include/afire/engine/SceneRenderParams.hpp (lines 299–340)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
     /** Must match GPU clustered lights SSBO capacity. */
@@ -315,7 +315,7 @@ struct SceneRenderParams {
 *光源、粒子、精灵绘制结构体*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 62–128)
+// include/afire/engine/SceneRenderParams.hpp (lines 62–128)
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -392,7 +392,7 @@ struct SceneSpriteDraw {
 *网格收集与视锥剔除区域*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+// src/afire/scene/SceneSubmit.cpp (lines 242–260)
     Array<SceneDrawItem> drawList;
     drawList.Reserve(48);
 
@@ -471,7 +471,7 @@ LOG("draws=%zu sprites=%zu lights=%zu",
 
 ## 小结
 
-SceneRenderParams 每一帧装着相机、绘制、光源、粒子、二维、UI 和后处理开关。先在这里扩展，再 SceneSubmit，再 GPU——用 Spark 头文件作参照。SceneDrawItem 和光照优先级表，和绘制数组、纹理打包规则一起，把参数参考补全。
+SceneRenderParams 每一帧装着相机、绘制、光源、粒子、二维、UI 和后处理开关。先在这里扩展，再 SceneSubmit，再 GPU——用 Afire 头文件作参照。SceneDrawItem 和光照优先级表，和绘制数组、纹理打包规则一起，把参数参考补全。
 
 ---
 

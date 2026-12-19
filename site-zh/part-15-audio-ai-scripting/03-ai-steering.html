@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 AI 转向 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,12 +1066,12 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>滑过去的敌人看起来像机器。<strong>转向行为</strong>用简单规则算出方向：寻向玩家、受威胁时逃离、抵达时不要冲过头，再把它们加成加速度。</p>
-<p>Spark 把行为放在 <code>ISteeringBehavior</code> 后面，共用挂在 <code>AiAgentComponent</code> 上的 <code>AiBlackboard</code>。你会在 SceneSubmit <strong>之前</strong>，用合成出的加速度去驱动 Transform 或刚体速度，并可以按需把速度接到第十一部分的精灵状态机上。</p>
+<p>Afire 把行为放在 <code>ISteeringBehavior</code> 后面，共用挂在 <code>AiAgentComponent</code> 上的 <code>AiBlackboard</code>。你会在 SceneSubmit <strong>之前</strong>，用合成出的加速度去驱动 Transform 或刚体速度，并可以按需把速度接到第十一部分的精灵状态机上。</p>
 <p>里程碑：SteeringShowcase3DDemo 里的敌人用 Arrive 减速追向玩家，在 0.5 米内停住，不再来回振荡。</p>
 <h2 id="b.steeringcomposer">1b. 概念深挖 — SteeringComposer 的权重</h2>
 <h3 id="section-1">行为返回的是加速度，不是速度</h3>
 <p>每个 <code>ISteeringBehavior</code> 把代理状态加上黑板目标，映射成期望的<strong>加速度</strong>。<code>SteeringComposer</code> 把加权输出加起来：</p>
-<pre><code class="language-cpp">// include/spark/ai/steering/SteeringBehaviors.hpp
+<pre><code class="language-cpp">// include/afire/ai/steering/SteeringBehaviors.hpp
 class SteeringComposer final {
     void AddBehavior(const ISteeringBehavior&amp; behavior, const float weight);
     [[nodiscard]] Vector2 Compose(
@@ -1115,7 +1115,7 @@ class SteeringComposer final {
 </tr>
 </tbody>
 </table>
-<p>Spark 的二维行为实现 <code>ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)</code>。<strong>SteeringComposer</strong> 把加权输出加起来。加新行为时不必改 Seek 的代码。</p>
+<p>Afire 的二维行为实现 <code>ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)</code>。<strong>SteeringComposer</strong> 把加权输出加起来。加新行为时不必改 Seek 的代码。</p>
 <h3 id="aiblackboard">AiBlackboard 的槽位约定</h3>
 <p>行为从 <strong>AiBlackboard</strong> 的浮点和整数槽读目标：</p>
 <pre><code class="language-text">Seek/Arrive: float(0)=targetX, float(1)=targetZ
@@ -1150,7 +1150,7 @@ Wander:      int(0)=RNG seed scratch
 desired = normalize(offset) * speed
 accel = (desired - velocity) * weight
 </code></pre>
-<p><code>slowRadius</code> 要相对代理最大速度来调。Spark 在 <code>SteeringArrive</code> 里用 <code>br &gt; 0.05</code> 做保护。</p>
+<p><code>slowRadius</code> 要相对代理最大速度来调。Afire 在 <code>SteeringArrive</code> 里用 <code>br &gt; 0.05</code> 做保护。</p>
 <h3 id="aiagentcomponent-ai">AiAgentComponent 是 AI 的枢纽</h3>
 <p>转向之外，<code>AiAgentComponent</code> 还可以挂状态机、GOAP 库、模糊模块、路径折线，各自有启用标志。本章只看：</p>
 <pre><code class="language-text">blackboard + steeringComposer + maxSpeed + steeringPlane
@@ -1163,49 +1163,49 @@ blackboard combat int → hurt/attack overlay clip
 </code></pre>
 <p>AI 子系统写速度；动画读状态。不要用动画计时器去驱动转向。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="isteeringbehavior-steeringcomposer">ISteeringBehavior 加 SteeringComposer</h3>
 <p><strong>概念：</strong> 转向是加速度的合成</p>
 <p><strong>决策：</strong> ISteeringBehavior 加 SteeringComposer</p>
 <p><strong>原因：</strong> 加权求和可以扩展。加 Flee 时不必改 Seek 的源码。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/ai/steering/SteeringBehaviors.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/ai/steering/SteeringBehaviors.hpp</code>。</p>
 <h3 id="seek-arrive">浮点槽 0–2 给二维 Seek / Arrive</h3>
 <p><strong>概念：</strong> AiBlackboard 的槽位约定</p>
 <p><strong>决策：</strong> 浮点槽 0–2 给二维 Seek / Arrive</p>
 <p><strong>原因：</strong> 行为实现保持无状态，各个演示都能复用。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/ai/steering/SteeringBehaviors.cpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/ai/steering/SteeringBehaviors.cpp</code>。</p>
 <h3 id="aiagentcomponent">AiAgentComponent 上的枚举</h3>
 <p><strong>概念：</strong> AiSteeringPlane</p>
 <p><strong>决策：</strong> AiAgentComponent 上的枚举</p>
 <p><strong>原因：</strong> 一条代理代码路径同时服务二维物理和三维 XZ 行走。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/ecs/components/ai/AiAgentComponent.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/ecs/components/ai/AiAgentComponent.hpp</code>。</p>
 <h3 id="steeringarrive">SteeringArrive 使用减速半径槽</h3>
 <p><strong>概念：</strong> Arrive 和 Seek 的稳定性</p>
 <p><strong>决策：</strong> SteeringArrive 使用减速半径槽</p>
 <p><strong>原因：</strong> 教的是稳定追击，玩法里不必手调速度钳制。</p>
-<p><strong>在 Spark 中：</strong> SteeringBehaviors.cpp 第 34–51 行。</p>
+<p><strong>在 Afire 中：</strong> SteeringBehaviors.cpp 第 34–51 行。</p>
 <h3 id="kaiblackboardintsprite2dcombatcommand">kAiBlackboardIntSprite2DCombatCommand</h3>
 <p><strong>概念：</strong> 把运动接到动画上</p>
 <p><strong>决策：</strong> kAiBlackboardIntSprite2DCombatCommand</p>
 <p><strong>原因：</strong> 给状态机写明跨系统槽位，AI 和动画模块之间不必硬包含。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/ai/AiBlackboardSprite2DAnim.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/ai/AiBlackboardSprite2DAnim.hpp</code>。</p>
 <h3 id="gameaisubsystemsimulategameai">GameAiSubsystem::SimulateGameAi</h3>
 <p><strong>概念：</strong> AiAgentComponent 是 AI 的枢纽</p>
 <p><strong>决策：</strong> GameAiSubsystem::SimulateGameAi</p>
 <p><strong>原因：</strong> 导航、感知和代理子系统的集中节拍，C++ 和互操作共用这个入口。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/ai/GameAiSubsystem.cpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/ai/GameAiSubsystem.cpp</code>。</p>
 <h2 id="section-6">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/ai/steering/SteeringBehaviors.cpp</code></li>
-<li><code>include/spark/ai/steering/SteeringBehaviors.hpp</code></li>
-<li><code>include/spark/ecs/components/ai/AiAgentComponent.hpp</code></li>
-<li><code>src/spark/ai/GameAiSubsystem.cpp</code></li>
+<li><code>src/afire/ai/steering/SteeringBehaviors.cpp</code></li>
+<li><code>include/afire/ai/steering/SteeringBehaviors.hpp</code></li>
+<li><code>include/afire/ecs/components/ai/AiAgentComponent.hpp</code></li>
+<li><code>src/afire/ai/GameAiSubsystem.cpp</code></li>
 </ul>
 <h3 id="section-7">第 1 步 — 浏览转向头文件</h3>
 <p><em>Seek、Arrive、SteeringComposer</em></p>
-<pre><code class="language-cpp">// include/spark/ai/steering/SteeringBehaviors.hpp (lines 8–80)
+<pre><code class="language-cpp">// include/afire/ai/steering/SteeringBehaviors.hpp (lines 8–80)
 class SteeringSeek final : public ISteeringBehavior {
 public:
     Vector2 ComputeAcceleration(
@@ -1227,7 +1227,7 @@ public:
 </code></pre>
 <h3 id="seek-arrive-1">第 2 步 — 读 Seek 和 Arrive 的实现</h3>
 <p><em>Seek 和 Arrive 的加速度</em></p>
-<pre><code class="language-cpp">// src/spark/ai/steering/SteeringBehaviors.cpp (lines 9–51)
+<pre><code class="language-cpp">// src/afire/ai/steering/SteeringBehaviors.cpp (lines 9–51)
 Vector2 SteeringSeek::ComputeAcceleration(
         const Vector2&amp; positionXZ, const Vector2&amp; /*velocityXZ*/, AiBlackboard&amp; board) const {
     const Vector2 target{board.GetFloat(0), board.GetFloat(1)};
@@ -1273,7 +1273,7 @@ velocity += accel * dt;
 <h3 id="arrive-1">第 8 步 — 里程碑：Arrive 不再振荡</h3>
 <p>敌人在玩家 0.5 米内停住，连续 3 秒不反向。</p>
 <h2 id="section-9">5. 和引擎其余部分的关系</h2>
-<p><strong>第十一部分</strong>的精灵状态机读速度和黑板里的战斗整数。<strong>第十四部分</strong>的物理可以把代理速度放在 <code>Rigidbody2DComponent</code> 上。第 4 章暴露 <code>spark_world_simulate_game_ai</code>，让托管端和原生端对齐。</p>
+<p><strong>第十一部分</strong>的精灵状态机读速度和黑板里的战斗整数。<strong>第十四部分</strong>的物理可以把代理速度放在 <code>Rigidbody2DComponent</code> 上。第 4 章暴露 <code>afire_world_simulate_game_ai</code>，让托管端和原生端对齐。</p>
 <p>演示 <strong>14</strong> 验证三维转向。横版敌人可以用更简单的追逐，不必上完整代理栈。复杂度按游戏类型来缩。</p>
 <h2 id="section-10">6. 易错点与调试</h2>
 <ul>
@@ -1292,7 +1292,7 @@ velocity += accel * dt;
 <li>玩家移动时每帧记录黑板浮点 0 和 1，确认没有过期值。</li>
 </ol>
 <h2 id="section-12">小结</h2>
-<p>AI 转向在 AiBlackboard 的数据上合成 ISteeringBehavior 的加速度，再用 AiSteeringPlane 选择二维还是 XZ 世界。Spark 把行为数学、ECS 运动积分和动画状态机拆开。</p>
+<p>AI 转向在 AiBlackboard 的数据上合成 ISteeringBehavior 的加速度，再用 AiSteeringPlane 选择二维还是 XZ 世界。Afire 把行为数学、ECS 运动积分和动画状态机拆开。</p>
 <hr>
 <p>下一章：<a href="04-scripting.html">C# 脚本</a>。</p>
 </div>
@@ -1387,7 +1387,7 @@ velocity += accel * dt;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

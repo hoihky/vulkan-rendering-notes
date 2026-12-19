@@ -42,7 +42,7 @@ Vertex on elbow influenced 70% by "Forearm" bone, 30% by "UpperArm"
 
 **Palette:** each frame, compute one 4×4 matrix per joint → upload to GPU (Chapter 9).
 
-**MaxJoints limit (128 in Spark):** glTF with more than 128 joints fails import — check `Skeleton::MaxJoints` and `VulkanSceneDescriptors::kMaxSkinJoints` when import errors mention joint count.
+**MaxJoints limit (128 in Afire):** glTF with more than 128 joints fails import — check `Skeleton::MaxJoints` and `VulkanSceneDescriptors::kMaxSkinJoints` when import errors mention joint count.
 
 ## 1b. Concept Deep Dive — Bind Pose, Animation, and the Skin Matrix
 
@@ -54,7 +54,7 @@ When an artist rigs a character in Blender, vertices are stored in **bind pose**
 2. Apply the **animated joint transform** (`worldJoint`)
 3. Apply any **scene-graph correction** (`jointGlobalPrefix` — glTF armature offset)
 
-Spark combines these into one palette matrix per joint:
+Afire combines these into one palette matrix per joint:
 
 ```text
 palette[j] = jointGlobalPrefix[j] × worldJoint[j] × inverseBind[j]
@@ -64,10 +64,10 @@ The vertex shader then blends four such matrices by weight — **linear blend sk
 
 ### jointGlobalPrefix — the glTF armature gotcha
 
-glTF skins often live under a scene node with non-identity transform. Spark bakes that into `inverseBind` at import (`GltfSkinNodeLoader`) and may also store `jointGlobalPrefix` so animation clips authored in joint-local space still align with the mesh in world space:
+glTF skins often live under a scene node with non-identity transform. Afire bakes that into `inverseBind` at import (`GltfSkinNodeLoader`) and may also store `jointGlobalPrefix` so animation clips authored in joint-local space still align with the mesh in world space:
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
+// src/afire/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
     cgltf_node_transform_world(skinNode, wm);
     const Matrix4 bakeWorld = Matrix4FromCgltf(wm);
     Matrix4 invBake{};
@@ -81,10 +81,10 @@ Without this bake, characters appear offset, scaled, or rotated relative to thei
 
 ### BuildPaletteFromPose — the CPU heart of skinning
 
-Every frame (or bind pose), Spark converts joint **local poses** → **world matrices** → **skin palette**:
+Every frame (or bind pose), Afire converts joint **local poses** → **world matrices** → **skin palette**:
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 255–276)
+// src/afire/animation/Skeleton.cpp (lines 255–276)
 void Skeleton::BuildPaletteFromPose(
         const Array<Transform>& pose,
         Matrix4* outPalette,
@@ -132,7 +132,7 @@ GPU palette entry: `skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * inver
 
 ### Topological evaluation
 
-`ComputeJointWorldMatrices` resolves parent chains — parents must be ready before children. Spark uses iterative `SolveWorldMatrix` with a done[] guard for out-of-order joint lists.
+`ComputeJointWorldMatrices` resolves parent chains — parents must be ready before children. Afire uses iterative `SolveWorldMatrix` with a done[] guard for out-of-order joint lists.
 
 
 ### MaxJoints = 128
@@ -146,7 +146,7 @@ GPU palette entry: `skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * inver
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Skeleton class with jointParents + inverseBind
 
@@ -156,7 +156,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single CPU type holds hierarchy, clips, and palette builders — Animator reads SharedPtr<Skeleton>.
 
-**In Spark:** `include/spark/animation/Skeleton.hpp`
+**In Afire:** `include/afire/animation/Skeleton.hpp`
 
 ### BuildPaletteFromPose
 
@@ -166,7 +166,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Centralizes bind-space correction via jointGlobalPrefix from glTF scene graph.
 
-**In Spark:** `Skeleton::BuildPaletteFromPose` — Skeleton.cpp
+**In Afire:** `Skeleton::BuildPaletteFromPose` — Skeleton.cpp
 
 ### ComputeJointWorldMatrices
 
@@ -176,7 +176,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Handles unsorted glTF joint arrays without requiring strict topological import order.
 
-**In Spark:** `Skeleton.cpp` — SolveWorldMatrix helper
+**In Afire:** `Skeleton.cpp` — SolveWorldMatrix helper
 
 ### Static cap at import and GPU
 
@@ -186,25 +186,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches skin SSBO sizing and scene.vert jointCount guard.
 
-**In Spark:** `Skeleton::MaxJoints` + skinned_mesh_gltf jointCount check
+**In Afire:** `Skeleton::MaxJoints` + skinned_mesh_gltf jointCount check
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/animation/Skeleton.hpp`
-- `src/spark/animation/Skeleton.cpp`
-- `src/spark/scene/skinned_mesh_gltf.cpp`
+- `include/afire/animation/Skeleton.hpp`
+- `src/afire/animation/Skeleton.cpp`
+- `src/afire/scene/skinned_mesh_gltf.cpp`
 
 ### Step 1 — Read Skeleton public API
 
 *MaxJoints, clip queries, SampleClipPose, BuildPaletteFromPose.*
 
 ```cpp
-// include/spark/animation/Skeleton.hpp (lines 18–50)
+// include/afire/animation/Skeleton.hpp (lines 18–50)
 /**
  * Joint hierarchy + inverse bind matrices + sampled glTF animations.
  * Palettes are computed in bind/character space for the vertex shader (world = model * skinnedPos).
@@ -245,7 +245,7 @@ public:
 *Rest pose + translation/scale/rotation channel sampling.*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 208–244)
+// src/afire/animation/Skeleton.cpp (lines 208–244)
 void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array<Transform>& outPose) const {
     if (jointCount == 0 || clipIndex >= clips.GetSize()) {
         outPose.Clear();
@@ -290,7 +290,7 @@ void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array<Tran
 *ComputeJointWorldMatrices — parent chain resolution.*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 189–206)
+// src/afire/animation/Skeleton.cpp (lines 189–206)
 void Skeleton::ComputeJointWorldMatrices(
         std::uint32_t jc,
         const Array<std::int32_t>& parents,
@@ -316,7 +316,7 @@ void Skeleton::ComputeJointWorldMatrices(
 *locals → world → prefix * world * inverseBind.*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 248–269)
+// src/afire/animation/Skeleton.cpp (lines 248–269)
 void Skeleton::BuildPaletteFromPose(
         const Array<Transform>& pose,
         Matrix4* outPalette,
@@ -346,7 +346,7 @@ void Skeleton::BuildPaletteFromPose(
 *Reject skins with zero or > MaxJoints joints.*
 
 ```cpp
-// src/spark/scene/skinned_mesh_gltf.cpp (lines 541–546)
+// src/afire/scene/skinned_mesh_gltf.cpp (lines 541–546)
     cgltf_skin* skin = skinNode->skin;
     const std::uint32_t jointCount = static_cast<std::uint32_t>(skin->joints_count);
     if (jointCount == 0 || jointCount > Skeleton::MaxJoints) {
@@ -373,7 +373,7 @@ local pose then calls BuildPaletteFromPose. **GPU Skinning** consumes the palett
 - **Wrong joint order** — parent indices must match glTF skin.joints array order.
 - **Missing inverse bind** — mesh collapses or explodes; verify inverseBindMatrices accessor loaded.
 - **>128 joints** — import fails; simplify skeleton or raise cap coherently in C++, SSBO size, and GLSL.
-- **Euler rotation keys** — Spark slerps quaternions; ensure glTF rotations are quaternion channels.
+- **Euler rotation keys** — Afire slerps quaternions; ensure glTF rotations are quaternion channels.
 
 ## 7. Exercises
 

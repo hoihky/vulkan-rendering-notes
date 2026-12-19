@@ -1,6 +1,6 @@
 # Input in the Loop
 
-> **Build-Along Milestone:** You can diagram Spark's frame order from `PollEvents` through `OnUpdate` to `PresentFrame` and locate where input is snapshotted.
+> **Build-Along Milestone:** You can diagram Afire's frame order from `PollEvents` through `OnUpdate` to `PresentFrame` and locate where input is snapshotted.
 
 **You will learn:**
 
@@ -13,7 +13,7 @@
 
 Input is not a background service — it is **synchronized to frames**. If you read keys before polling events, you see stale state. If UI reads input before the game consumes capture, focus fights erupt. If render runs before update, you display last frame's world with this frame's camera.
 
-Spark's `Engine::Run` loop fixes a canonical order used across all demos. This chapter is the **temporal contract** every camera and controller in Part V assumes.
+Afire's `Engine::Run` loop fixes a canonical order used across all demos. This chapter is the **temporal contract** every camera and controller in Part V assumes.
 
 ### Frame order cheat sheet (beginner)
 
@@ -46,7 +46,7 @@ while (running) {
 
 ### Canonical loop in Engine.cpp
 
-Spark's production loop fixes input timing for every demo:
+Afire's production loop fixes input timing for every demo:
 
 ```cpp
 // src/Engine.cpp (simplified)
@@ -178,7 +178,7 @@ Loop condition `!window.ShouldClose()` — ESC or window close sets flag via GLF
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Poll then BeginFrame strictly
 
@@ -188,7 +188,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Edge detection and mouse delta depend on fresh poll.
 
-**In Spark:** `Engine.cpp` while loop top.
+**In Afire:** `Engine.cpp` while loop top.
 
 ### Update before render
 
@@ -198,7 +198,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Render snapshot reflects post-simulation transforms and camera.
 
-**In Spark:** All demos.
+**In Afire:** All demos.
 
 ### UI after game update
 
@@ -208,7 +208,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Gameplay capture priority; UI still receives events when uncaptured.
 
-**In Spark:** `UiSystem.cpp` hook.
+**In Afire:** `UiSystem.cpp` hook.
 
 ### Context bundles input
 
@@ -218,7 +218,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single injection point for games; no global.
 
-**In Spark:** `EngineContext.hpp`.
+**In Afire:** `EngineContext.hpp`.
 
 ### frameIndex for first-frame guards
 
@@ -228,17 +228,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Skip spurious mouse delta on capture enable frame.
 
-**In Spark:** `ThreeDDemo`, `CharacterCameraDemo`.
+**In Afire:** `ThreeDDemo`, `CharacterCameraDemo`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `src/Engine.cpp`
-- `include/spark/engine/Engine.hpp`
-- `include/spark/engine/IGame.hpp`
-- `include/spark/engine/FrameTiming.hpp`
-- `src/spark/ui/runtime/UiSystem.cpp`
+- `include/afire/engine/Engine.hpp`
+- `include/afire/engine/IGame.hpp`
+- `include/afire/engine/FrameTiming.hpp`
+- `src/afire/ui/runtime/UiSystem.cpp`
 
 ### Step 1 — Trace one iteration
 
@@ -276,7 +276,7 @@ The loop order is **infrastructure** — changing it breaks every camera chapter
 
 ## 7. Exercises
 
-1. Draw ASCII timeline of Spark frame with your game's extra systems added.
+1. Draw ASCII timeline of Afire frame with your game's extra systems added.
 2. Add engine hotkey F5 to reload shaders — where in loop should it go?
 3. Why is audio `PumpFrame` after update, not before?
 4. Implement frame time graph using `FrameTiming` only in update.
@@ -284,7 +284,7 @@ The loop order is **infrastructure** — changing it breaks every camera chapter
 
 ## Summary
 
-Spark's main loop polls GLFW events, snapshots input with `BeginFrame`, runs engine hotkeys, updates the game with `FrameTiming` and `IEngineContext`, pumps audio, processes UI input, renders, and presents. Games read input only in `OnUpdate` after `BeginFrame`. Preserve this order when adding cameras, physics, or networking.
+Afire's main loop polls GLFW events, snapshots input with `BeginFrame`, runs engine hotkeys, updates the game with `FrameTiming` and `IEngineContext`, pumps audio, processes UI input, renders, and presents. Games read input only in `OnUpdate` after `BeginFrame`. Preserve this order when adding cameras, physics, or networking.
 
 ---
 

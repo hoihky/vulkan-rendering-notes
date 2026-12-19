@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 推送常量 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1097,14 +1097,14 @@
 </tr>
 </tbody>
 </table>
-<p>Spark 每次绘制推送 <strong>192 字节</strong>：模型矩阵、反照率色调、纹理层、PBR 因子、着色标志、阴影标志。这舒适地落在 Vulkan 最小推送常量范围之内（保证至少 128 字节，Spark 目标是 256）。</p>
+<p>Afire 每次绘制推送 <strong>192 字节</strong>：模型矩阵、反照率色调、纹理层、PBR 因子、着色标志、阴影标志。这舒适地落在 Vulkan 最小推送常量范围之内（保证至少 128 字节，Afire 目标是 256）。</p>
 <p>本章讲的是<strong>契约</strong>：C++ 和两个着色器阶段的结构布局相同，管线布局声明区间，命令缓冲更新。</p>
 <h3 id="section-1">给初学者的推送常量</h3>
 <p><strong>推送常量</strong>是一小块数据（大约最多 128–256 字节），你在<strong>每次绘制之前立刻</strong>上传，不必绑定单独的缓冲：</p>
 <pre><code class="language-cpp">vkCmdPushConstants(cmd, layout, stages, offset, size, &amp;push);
 vkCmdDrawIndexed(cmd, ...);
 </code></pre>
-<p>Spark 的 <code>ModelPushConstants</code> 装着每次绘制都会变的每个物体数据：</p>
+<p>Afire 的 <code>ModelPushConstants</code> 装着每次绘制都会变的每个物体数据：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1149,7 +1149,7 @@ vkCmdDrawIndexed(cmd, ...);
     // ...
 } push;
 </code></pre>
-<p>顺序相同、大小相同、填充规则相同。Spark 对 sizeof 做 <code>static_assert</code>。只在一边加字段，颜色和变换会静默搅乱。</p>
+<p>顺序相同、大小相同、填充规则相同。Afire 对 sizeof 做 <code>static_assert</code>。只在一边加字段，颜色和变换会静默搅乱。</p>
 <h2 id="b.scene_push.glsl-modelpushconstants">1b. 概念深入——scene_push.glsl 与 ModelPushConstants</h2>
 <h3 id="section-2">两个着色器阶段共享的推送块</h3>
 <p><code>scene_push.glsl</code> 定义两个阶段都包含的每次绘制 uniform：</p>
@@ -1176,7 +1176,7 @@ layout(push_constant) uniform Push {
 </code></pre>
 <p>顶点代码读 <code>push.model</code>、<code>push.useSkinning</code>、<code>push.jointCount</code> 和材质插值。片元代码读贴图层、<code>push.shadingModel</code>、<code>push.shadowFlags</code> 和 <code>push.alphaCutoff</code>。两个阶段布局必须相同——Vulkan 按管线链接推送区间，不是按阶段。</p>
 <h3 id="c">带偏移证明的 C++ 结构</h3>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
 struct ModelPushConstants {
     float model[16]{};
     float albedo[4]{1, 1, 1, 1};
@@ -1191,7 +1191,7 @@ struct ModelPushConstants {
     // normalMapLayer, mapUvScale[5], clearcoat, transmission ...
 };
 </code></pre>
-<p>Spark 在 <code>VulkanSceneOpaquePass.cpp</code> 里证明布局：</p>
+<p>Afire 在 <code>VulkanSceneOpaquePass.cpp</code> 里证明布局：</p>
 <pre><code class="language-cpp">static_assert(sizeof(ModelPushConstants) == 348);
 static_assert(offsetof(ModelPushConstants, mapUvScale) == 176);
 static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
@@ -1235,7 +1235,7 @@ static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
 <tr>
 <td><code>mapUvScale</code>、<code>mapTexCoordSet</code></td>
 <td>glTF 扩展</td>
-<td>片元里的 <code>sparkMapUv()</code></td>
+<td>片元里的 <code>afireMapUv()</code></td>
 </tr>
 </tbody>
 </table>
@@ -1247,7 +1247,7 @@ static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
 → visible in shader as layout(push_constant) uniform Push { ... }
 </code></pre>
 <p>和描述符集不同，推送常量不需要绑定调用——每次推送都会覆盖。<code>vkCmdDraw</code> 之前的最后一次推送生效。</p>
-<h3 id="spark-modelpushconstants-c">Spark 的 ModelPushConstants 布局（C++）</h3>
+<h3 id="afire-modelpushconstants-c">Afire 的 ModelPushConstants 布局（C++）</h3>
 <pre><code class="language-cpp">struct ModelPushConstants {
     float model[16]{};              // 0, 64 bytes
     float albedo[4]{1,1,1,1};       // 64
@@ -1299,7 +1299,7 @@ pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAG
 pushConstantRange.offset = 0;
 pushConstantRange.size = sizeof(VulkanSceneOpaquePass::ModelPushConstants);
 </code></pre>
-<p>两个阶段读同一块——顶点用 <code>model</code> 和蒙皮标志；片元用材质和 <code>shadingModel</code>。另一种做法：超出限制时用不同偏移拆成多个区间（Spark 不需要）。</p>
+<p>两个阶段读同一块——顶点用 <code>model</code> 和蒙皮标志；片元用材质和 <code>shadingModel</code>。另一种做法：超出限制时用不同偏移拆成多个区间（Afire 不需要）。</p>
 <h3 id="section-6">在绘制循环里录制</h3>
 <pre><code class="language-cpp">std::memcpy(push.model, d.model.m, sizeof(push.model));
 push.textureLayer = d.textureLayer;
@@ -1343,45 +1343,45 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 </tr>
 </tbody>
 </table>
-<p>Spark 用推送传递每次绘制的材质；管线变体（不透明/透明/天空）处理混合和深度——不用特化。</p>
+<p>Afire 用推送传递每次绘制的材质；管线变体（不透明/透明/天空）处理混合和深度——不用特化。</p>
 <h3 id="section-8">设备限制</h3>
 <p>查询：</p>
 <pre><code class="language-cpp">props.limits.maxPushConstantsSize  // often 128 or 256
 </code></pre>
 <p>192 字节的块要求 ≥ 192。主流桌面 GPU 都满足。移动端：尽早验证。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="section-10">192 字节的统一推送块</h3>
-<p><strong>概念：</strong> Spark 的 ModelPushConstants 布局</p>
+<p><strong>概念：</strong> Afire 的 ModelPushConstants 布局</p>
 <p><strong>决策：</strong> 顶点和片元的材质/变换数据用一个结构</p>
 <p><strong>原因：</strong> 每次绘制一次 <code>vkCmdPushConstants</code>；RenderDoc 显示一整块；避免跨区间做偏移算术。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.hpp</code>，GLSL 里重复的 <code>Push</code> 块。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass.hpp</code>，GLSL 里重复的 <code>Push</code> 块。</p>
 <h3 id="glsl-1">顶点与片元里重复 GLSL</h3>
 <p><strong>概念：</strong> GLSL 推送块</p>
 <p><strong>决策：</strong> 把 <code>layout(push_constant)</code> 复制粘贴进两个着色器文件</p>
-<p><strong>原因：</strong> glslang 分开编译各阶段；推送块用包含文件也可以，但 Spark 内联在使用处旁边，更清楚。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.vert</code> 和 <code>scene.frag</code> 里相同的 <code>Push</code> 声明——必须手工保持同步。</p>
+<p><strong>原因：</strong> glslang 分开编译各阶段；推送块用包含文件也可以，但 Afire 内联在使用处旁边，更清楚。</p>
+<p><strong>在 Afire 中：</strong> <code>scene.vert</code> 和 <code>scene.frag</code> 里相同的 <code>Push</code> 声明——必须手工保持同步。</p>
 <h3 id="section-11">区间上两个阶段标志都开</h3>
 <p><strong>概念：</strong> 管线布局推送区间</p>
 <p><strong>决策：</strong> 一个区间上 <code>VERTEX_BIT | FRAGMENT_BIT</code></p>
 <p><strong>原因：</strong> 片元需要 <code>shadingModel</code>、<code>textureLayer</code>；顶点需要 <code>model</code>、<code>useSkinning</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanScenePipeline.cpp</code> 第 189–192 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanScenePipeline.cpp</code> 第 189–192 行。</p>
 <h3 id="skymode-ubo">skyMode 在推送里，不在 UBO 里</h3>
 <p><strong>概念：</strong> 在绘制循环里录制</p>
 <p><strong>决策：</strong> 每次绘制的 <code>skyMode</code> 选择管线分支和着色器路径</p>
 <p><strong>原因：</strong> 天空和网格绘制在同一通道里交错；帧 UBO 分不出每个物体。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass</code> 在 <code>pipelineSky</code> 和 <code>pipelineLit</code> 之间切换。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass</code> 在 <code>pipelineSky</code> 和 <code>pipelineLit</code> 之间切换。</p>
 <h3 id="section-12">为对齐准备的填充字段</h3>
 <p><strong>概念：</strong> C++ static_assert</p>
 <p><strong>决策：</strong> <code>pbrPad0</code>、<code>std430PadEmissive</code> 把大小垫到稳定的 192 字节</p>
 <p><strong>原因：</strong> 以后加字段不必重排整个着色器布局；混合 int/float 时符合类似 std140 的 GPU 规则。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.cpp</code> 顶部的 offsetof 断言。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass.cpp</code> 顶部的 offsetof 断言。</p>
 <h2 id="section-13">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneOpaquePass.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneOpaquePass.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
 <li><code>shaders/scene.vert</code>、<code>shaders/scene.frag</code>（<code>Push</code> 块）</li>
 </ul>
 <h3 id="section-14">步骤 1——最小推送：只有模型矩阵</h3>
@@ -1416,7 +1416,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 <li>把 <code>sizeof</code> 断言弄偏 4 字节——读校验错误并修好填充。</li>
 </ol>
 <h2 id="section-22">小结</h2>
-<p>Spark 通过顶点和片元着色器共享的 192 字节推送常量块，交付每次绘制的变换和材质数据。为两个阶段声明 <code>VkPushConstantRange</code>，从每个 <code>SceneDrawItem</code> 填写 <code>ModelPushConstants</code>，并在每次绘制之前立刻调用 <code>vkCmdPushConstants</code>。用 <code>static_assert</code> 让 C++ 和 GLSL 布局保持一致——GPU 不会原谅漂移。</p>
+<p>Afire 通过顶点和片元着色器共享的 192 字节推送常量块，交付每次绘制的变换和材质数据。为两个阶段声明 <code>VkPushConstantRange</code>，从每个 <code>SceneDrawItem</code> 填写 <code>ModelPushConstants</code>，并在每次绘制之前立刻调用 <code>vkCmdPushConstants</code>。用 <code>static_assert</code> 让 C++ 和 GLSL 布局保持一致——GPU 不会原谅漂移。</p>
 <hr>
 <p>下一章：<a href="06-shader-includes.html">着色器包含与共享代码</a>。</p>
 </div>
@@ -1467,7 +1467,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-modelpushconstants-c">Spark 的 ModelPushConstants 布局（C++）</a>
+                          <a href="#afire-modelpushconstants-c">Afire 的 ModelPushConstants 布局（C++）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1519,7 +1519,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

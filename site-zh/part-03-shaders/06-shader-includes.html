@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 着色器包含与共享代码 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>真实着色器很快就会超出单个文件。阴影通道需要和场景通道相同的 UBO 布局。片元光照和后处理的颜色变换共享 BRDF 辅助函数。把 <code>struct Light</code> 复制粘贴进五个文件，一周之内就会漂移。</p>
-<p>Spark 用<strong>GLSL 包含</strong>，目录是扁平的 <code>shaders/</code>，并用 CMake 跟踪依赖。本章讲包含机制、Spark 各文件的角色，以及构建卫生——让多通道渲染器还能维护的胶水。</p>
+<p>Afire 用<strong>GLSL 包含</strong>，目录是扁平的 <code>shaders/</code>，并用 CMake 跟踪依赖。本章讲包含机制、Afire 各文件的角色，以及构建卫生——让多通道渲染器还能维护的胶水。</p>
 <h3 id="section-1">为什么把着色器拆成多个文件？（入门）</h3>
 <p>想象 <code>scene.frag</code> 长到 5000 行——光照、阴影、天空、glTF 扩展、雾，全在一个文件里。改太阳颜色就要翻过粒子数学。<strong>包含</strong>让你像 C++ 头文件那样组织：</p>
 <pre><code class="language-text">scene.frag
@@ -1090,7 +1090,7 @@
 ├── scene_ubo.glsl      → layout(set=0,binding=0) SceneUBO ubo
 └── scene_push.glsl     → layout(push_constant) Push push
 </code></pre>
-<p>两个文件都用包含守卫（<code>SPARK_SCENE_UBO_GLSL</code>、<code>SPARK_SCENE_PUSH_GLSL</code>），嵌套头重复包含时不会重新定义绑定。</p>
+<p>两个文件都用包含守卫（<code>AFIRE_SCENE_UBO_GLSL</code>、<code>AFIRE_SCENE_PUSH_GLSL</code>），嵌套头重复包含时不会重新定义绑定。</p>
 <h3 id="scene.frag">scene.frag——分层的包含栈</h3>
 <p>片元阶段先拉共享布局，再拉功能模块：</p>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 19–29)
@@ -1103,7 +1103,7 @@
 </code></pre>
 <p>嵌套包含还会继续展开——<code>clustered_lights.glsl</code> 期望 UBO 头里的 <code>ubo.clusterGrid</code>；<code>ibl.glsl</code> 读 <code>ubo.iblParams</code> 和主文件里声明的采样器。顺序重要：任何引用 <code>ubo</code> 或 <code>push</code> 的文件之前，必须先有 UBO 和推送。</p>
 <h3 id="cmake-depends">CMake DEPENDS 镜像传递图</h3>
-<p>Spark 在每条自定义命令上列出共享头，这样任何修改都会使依赖的 SPIR-V 失效：</p>
+<p>Afire 在每条自定义命令上列出共享头，这样任何修改都会使依赖的 SPIR-V 失效：</p>
 <pre><code class="language-cmake"># CMakeLists.txt (line 436)
 DEPENDS ${SHADER}
         ${SHADER_DIR}/clustered_lights.glsl
@@ -1126,19 +1126,19 @@ DEPENDS ${SHADER}
 
 #include "scene_ubo.glsl"
 </code></pre>
-<p><code>glslangValidator</code> 相对 <code>-I</code> 目录解析路径。Spark 在 CMake 里传 <code>-Ishaders</code>：</p>
+<p><code>glslangValidator</code> 相对 <code>-I</code> 目录解析路径。Afire 在 CMake 里传 <code>-Ishaders</code>：</p>
 <pre><code class="language-cmake">${GLSLANG_VALIDATOR} -V --target-env vulkan1.0 -I${SHADER_DIR} ${SHADER} -o ${SPV}
 </code></pre>
 <p>没有扩展和 <code>-I</code>，<code>#include</code> 会在编译时以“打不开包含文件”失败。</p>
 <h3 id="section-4">包含守卫</h3>
 <p>共享头使用 ifndef 守卫：</p>
-<pre><code class="language-glsl">#ifndef SPARK_SCENE_UBO_GLSL
-#define SPARK_SCENE_UBO_GLSL
+<pre><code class="language-glsl">#ifndef AFIRE_SCENE_UBO_GLSL
+#define AFIRE_SCENE_UBO_GLSL
 layout(std140, set = 0, binding = 0) uniform SceneUBO { ... } ubo;
 #endif
 </code></pre>
 <p>在一个翻译单元里把同一个 UBO 包含两次会是重定义错误。守卫让包含顺序更宽容。</p>
-<h3 id="spark">Spark 的包含图（场景通道）</h3>
+<h3 id="afire">Afire 的包含图（场景通道）</h3>
 <pre><code class="language-text">scene.vert
   └── scene_ubo.glsl
 
@@ -1197,9 +1197,9 @@ tonemap.frag
 <p><code>shadow_depth.vert</code> 包含 <code>scene_ubo.glsl</code> 时，描述符集 0 的 <code>set</code> 和 <code>binding</code> 编号<strong>必须</strong>与 <code>scene.vert</code> 相同。阴影通道的描述符布局只需要绑定 0（UBO），不需要绑定 1（纹理）——但 UBO 块定义必须逐字节一致。</p>
 <p>不匹配的症状：阴影贴图深度错了，颜色通道看起来却正常——只有阴影着色器用了另一份头拷贝时，<code>viewProj</code> 或 <code>worldToShadowClip</code> 才会在错误偏移上被读取。</p>
 <h3 id="section-6">包含文件里的函数与内联代码</h3>
-<p>Spark 把<strong>可复用函数</strong>放进包含：</p>
+<p>Afire 把<strong>可复用函数</strong>放进包含：</p>
 <pre><code class="language-glsl">// color_space.glsl (conceptual)
-vec3 sparkSrgbToLinear(vec3 c) { ... }
+vec3 afireSrgbToLinear(vec3 c) { ... }
 </code></pre>
 <p>主着色器文件保留<strong>编排</strong>——<code>main()</code> 调用 <code>evaluateClusteredLights()</code>、<code>sampleIbl()</code> 等。经验法则：两个 <code>.frag</code> 文件都需要它，就挪到 <code>.glsl</code> 包含里。</p>
 <h3 id="cmake-depends-spir-v">CMake DEPENDS 与过期的 SPIR-V</h3>
@@ -1212,36 +1212,36 @@ vec3 sparkSrgbToLinear(vec3 c) { ... }
 <pre><code class="language-text">a.glsl includes b.glsl
 b.glsl includes a.glsl  // error
 </code></pre>
-<p>Spark 保持 <strong>DAG</strong>：叶子头（<code>scene_ubo.glsl</code>）没有包含；中层（<code>clustered_lights.glsl</code>）可以包含 UBO；顶层 <code>.frag</code> 包含中层。</p>
+<p>Afire 保持 <strong>DAG</strong>：叶子头（<code>scene_ubo.glsl</code>）没有包含；中层（<code>clustered_lights.glsl</code>）可以包含 UBO；顶层 <code>.frag</code> 包含中层。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="shaders">扁平的 shaders/ 目录</h3>
 <p><strong>概念：</strong> <code>-Ishaders</code> 解析</p>
 <p><strong>决策：</strong> 所有包含和阶段文件放在一起，没有嵌套的 <code>shaders/common/</code></p>
 <p><strong>原因：</strong> CMake DEPENDS 的通配简单；包含路径短，写成 <code>"scene_ubo.glsl"</code>。</p>
-<p><strong>在 Spark 中：</strong> 仓库的 <code>shaders/</code> 根。</p>
+<p><strong>在 Afire 中：</strong> 仓库的 <code>shaders/</code> 根。</p>
 <h3 id="scene_ubo.glsl-ubo">scene_ubo.glsl 作为唯一的 UBO 来源</h3>
 <p><strong>概念：</strong> 跨通道共享绑定</p>
 <p><strong>决策：</strong> 从不在阶段文件里内联重新声明 <code>SceneUBO</code></p>
 <p><strong>原因：</strong> 更新 656 字节布局只有一处；所有通道保持对齐。</p>
-<p><strong>在 Spark 中：</strong> 被场景、阴影及相关阶段包含。</p>
+<p><strong>在 Afire 中：</strong> 被场景、阴影及相关阶段包含。</p>
 <h3 id="ibl">把光照拆成簇 + ibl + 阴影</h3>
 <p><strong>概念：</strong> 函数与内联</p>
 <p><strong>决策：</strong> 按功能域拆文件，不按着色器阶段拆</p>
 <p><strong>原因：</strong> 改 IBL 不必编辑簇迭代；审阅者更快找到代码。</p>
-<p><strong>在 Spark 中：</strong> <code>clustered_lights.glsl</code>、<code>ibl.glsl</code>、<code>punctual_shadows.glsl</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>clustered_lights.glsl</code>、<code>ibl.glsl</code>、<code>punctual_shadows.glsl</code>。</p>
 <h3 id="depends">显式 DEPENDS 列表，不用通配</h3>
 <p><strong>概念：</strong> CMake DEPENDS</p>
 <p><strong>决策：</strong> 在 CMake 的 foreach 循环里手写包含列表</p>
 <p><strong>原因：</strong> <code>file(GLOB)</code> 在重新配置之前会漏掉新文件；显式列表在加包含时会让审阅失败，从而被发现。</p>
-<p><strong>在 Spark 中：</strong> <code>CMakeLists.txt</code> 的着色器自定义命令块。</p>
+<p><strong>在 Afire 中：</strong> <code>CMakeLists.txt</code> 的着色器自定义命令块。</p>
 <h3 id="sprite_instance.glsl">二维通道用 sprite_instance.glsl</h3>
 <p><strong>概念：</strong> 包含图</p>
 <p><strong>决策：</strong> 二维精灵着色器包含与场景 UBO 分开的实例布局头</p>
 <p><strong>原因：</strong> 管线布局不同——把多种布局混进一个巨型头会造成绑定混乱。</p>
-<p><strong>在 Spark 中：</strong> <code>sprite_instance.glsl</code> 只被精灵的 vert/frag 使用。</p>
+<p><strong>在 Afire 中：</strong> <code>sprite_instance.glsl</code> 只被精灵的 vert/frag 使用。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<h3 id="spark-1">本章涉及的 Spark 文件</h3>
+<h3 id="afire-1">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/*.glsl</code>（全部包含头）</li>
 <li><code>shaders/scene.frag</code>（包含链的顶端）</li>
@@ -1250,8 +1250,8 @@ b.glsl includes a.glsl  // error
 </ul>
 <h3 id="section-10">步骤 1——抽出一个辅助函数</h3>
 <p>把 <code>scene.frag</code> 里的一个函数挪到新的 <code>my_debug.glsl</code>：</p>
-<pre><code class="language-glsl">#ifndef SPARK_MY_DEBUG_GLSL
-#define SPARK_MY_DEBUG_GLSL
+<pre><code class="language-glsl">#ifndef AFIRE_MY_DEBUG_GLSL
+#define AFIRE_MY_DEBUG_GLSL
 vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
 #endif
 </code></pre>
@@ -1272,19 +1272,19 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
 <li><strong>找不到包含</strong>——<code>-I</code> 路径不对；用 <code>-Ishaders</code> 手工跑 glslang。</li>
 <li><strong>SPIR-V 过期</strong>——缺 CMake DEPENDS；<code>touch scene.frag</code> 是强制重编的权宜之计。</li>
 <li><strong>两个头里的 UBO 不同</strong>——永远不要分叉 <code>scene_ubo.glsl</code>；扩展原件。</li>
-<li><strong>宏泄漏</strong>——在包含里 <code>#define</code> 却没有守卫命名空间；优先用带前缀的名字 <code>SPARK_*</code>。</li>
+<li><strong>宏泄漏</strong>——在包含里 <code>#define</code> 却没有守卫命名空间；优先用带前缀的名字 <code>AFIRE_*</code>。</li>
 <li><strong>MoltenVK 包含路径</strong>——路径里的空格会弄坏某些工具链；着色器目录保持简单。</li>
 </ul>
 <h2 id="section-17">7. 练习</h2>
 <ol>
-<li>列出所有包含 <code>scene_ubo.glsl</code> 的文件（在 Spark 仓库里 grep）。</li>
+<li>列出所有包含 <code>scene_ubo.glsl</code> 的文件（在 Afire 仓库里 grep）。</li>
 <li>加一个共享的 <code>constants.glsl</code>，里面放 <code>const float PI</code>——从 <code>scene.frag</code> 去掉重复。</li>
 <li>去掉一条 DEPENDS，改头文件，确认过期行为，再修好。</li>
 <li>做最小的 <code>debug_flat.frag</code>，只包含 <code>color_space.glsl</code>，输出线性灰。</li>
 <li>比较编译时间：单体 <code>scene.frag</code> 与当前包含结构（预期相近；包含只在编译时发生）。</li>
 </ol>
 <h2 id="section-18">小结</h2>
-<p>Spark 通过带守卫的 <code>.glsl</code> 头，从阶段文件包含，共享 UBO 布局、光照、色彩空间和 IBL。启用 <code>GL_GOOGLE_include_directive</code>，给 glslang 传 <code>-Ishaders</code>，并在 CMake DEPENDS 里列出每个头。把包含图当成 API 契约的一部分——纪律和 C++ 头文件一样。</p>
+<p>Afire 通过带守卫的 <code>.glsl</code> 头，从阶段文件包含，共享 UBO 布局、光照、色彩空间和 IBL。启用 <code>GL_GOOGLE_include_directive</code>，给 glslang 传 <code>-Ishaders</code>，并在 CMake DEPENDS 里列出每个头。把包含图当成 API 契约的一部分——纪律和 C++ 头文件一样。</p>
 <hr>
 <p>下一章：<a href="07-depth-culling.html">深度测试与面剔除</a>。</p>
 </div>
@@ -1339,7 +1339,7 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的包含图（场景通道）</a>
+                          <a href="#afire">Afire 的包含图（场景通道）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1387,7 +1387,7 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

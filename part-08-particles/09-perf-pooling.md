@@ -16,10 +16,10 @@ Build along: profile `ParticleDemo` at max settings and document headroom agains
 
 ## 1b. Concept Deep Dive — Budget Constants and Pool Mechanics
 
-### Hard caps in Spark
+### Hard caps in Afire
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 static constexpr std::uint32_t MaxParticles = 8192;
 
 // VulkanParticlePass.cpp
@@ -73,7 +73,7 @@ Upper bound memcpy: `8192 × 6 verts × 10 floats × 4 bytes ≈ 1.9 MB` per fra
 
 ### Host-visible tradeoff
 
-Spark maps a host-coherent vertex buffer and `memcpy`s expanded quads each frame — simple for teaching, but ties expansion to the record thread. Production may switch to `DEVICE_LOCAL` + staging ring buffer.
+Afire maps a host-coherent vertex buffer and `memcpy`s expanded quads each frame — simple for teaching, but ties expansion to the record thread. Production may switch to `DEVICE_LOCAL` + staging ring buffer.
 
 ### Overdraw and fill rate
 
@@ -85,7 +85,7 @@ When global cap is hit, emitters later in `ForEachActiveGameObject` order lose t
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Fixed Array<SimParticle>
 
@@ -95,7 +95,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Predictable worst-case CPU and memory; dead slots are O(1) reuse.
 
-**In Spark:** `EnsureSlotCapacity` + `SpawnOne`
+**In Afire:** `EnsureSlotCapacity` + `SpawnOne`
 
 ### MaxParticles at submit and Record
 
@@ -105,7 +105,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fail gracefully under load — drop tail particles instead of validation errors or buffer overrun.
 
-**In Spark:** `SceneRenderParams::MaxParticles`, `Record` clamp
+**In Afire:** `SceneRenderParams::MaxParticles`, `Record` clamp
 
 ### 10 MB mapped VB
 
@@ -115,7 +115,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Good teaching scale; GPU roadmap moves to SSBO + procedural VS.
 
-**In Spark:** `VulkanParticlePass::CreateGpuResources`
+**In Afire:** `VulkanParticlePass::CreateGpuResources`
 
 ### Art-side limits via presets
 
@@ -125,15 +125,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Designers tune preset tables, not C++, for ship builds.
 
-**In Spark:** `ParticleDemoDetail.hpp`
+**In Afire:** `ParticleDemoDetail.hpp`
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 
 ### Step 1 — Profile live slot usage
 
@@ -156,7 +156,7 @@ Log at peak — compare to `vertexCapacityBytes`.
 ### Step 3 — Read Record clamp
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp
+// src/afire/render/sprites2d/VulkanParticlePass.cpp
     const std::size_t maxByBuffer =
             static_cast<std::size_t>(vertexCapacityBytes / (sizeof(float) * kParticleFloatsPerVertex)) / 4U;
     std::size_t nPart = scene.particles.GetSize();
@@ -201,7 +201,7 @@ Halve `maxParticles` and `emissionRate` on smoke preset — measure frame time d
 
 ## Summary
 
-Spark pools `SimParticle` slots, caps at `MaxParticles`, clamps GPU upload by VB size — profile emission rate and size to control CPU `memcpy` and fill rate.
+Afire pools `SimParticle` slots, caps at `MaxParticles`, clamps GPU upload by VB size — profile emission rate and size to control CPU `memcpy` and fill rate.
 
 ---
 

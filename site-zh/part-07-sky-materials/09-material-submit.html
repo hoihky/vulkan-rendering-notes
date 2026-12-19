@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 材质提交 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 示例走标准提交；绘制数量和纹理层数量在帧与帧之间稳定。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 生产示例调用 <strong><code>world.Rendering().SubmitLit</code></strong>，并带上 <strong><code>LitSceneSubmitOptions</code></strong>（第二部分第 11 章）。旧的自由函数 <strong><code>FillStandardLitSceneFromWorld</code></strong> 仍然存在，并转到同一个 <strong><code>LitSceneSubmitter</code></strong> 收集。下面追内部步骤时，片段仍用那个旧名字。</p>
+<p><strong>Afire API 说明：</strong> 生产示例调用 <strong><code>world.Rendering().SubmitLit</code></strong>，并带上 <strong><code>LitSceneSubmitOptions</code></strong>（第二部分第 11 章）。旧的自由函数 <strong><code>FillStandardLitSceneFromWorld</code></strong> 仍然存在，并转到同一个 <strong><code>LitSceneSubmitter</code></strong> 收集。下面追内部步骤时，片段仍用那个旧名字。</p>
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>调用光照场景提交，把 ECS 网格和材质摊平（示例里是 <code>world.Rendering().SubmitLit</code>）。</li>
@@ -1075,7 +1075,7 @@
 <li>绑定的管线、描述符集、顶点缓冲</li>
 <li>带矩阵和材质下标的推送常量</li>
 </ul>
-<p><strong>提交</strong> 就是翻译层。每帧一次，Spark 遍历 ECS，建出一个平坦、对 GPU 友好的结构：<code>SceneRenderParams</code>。</p>
+<p><strong>提交</strong> 就是翻译层。每帧一次，Afire 遍历 ECS，建出一个平坦、对 GPU 友好的结构：<code>SceneRenderParams</code>。</p>
 <pre><code class="language-text">GameWorld (ECS)  ──submit──►  SceneRenderParams  ──record──►  Vulkan commands
 OOP, components              plain structs, arrays           vkCmd*
 </code></pre>
@@ -1113,7 +1113,7 @@ world.Rendering().SubmitLit(context, viewProjection, cameraPositionWorld, opts);
 <p>玩法代码不必手工调用这些步骤。一个函数完成遍历。你要加新的可绘制类型时，扩展处理它的 sink，不要绕过提交。</p>
 <h2 id="b.findoraddscenetexture">1b. 概念深挖 — FindOrAddSceneTexture 与天空提交</h2>
 <h3 id="section-2">按指针身份去重纹理</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
 std::int32_t FindOrAddSceneTexture(SceneRenderParams&amp; params, const SharedPtr&lt;Texture2D&gt;&amp; tex, ...) {
     if (!tex) return -1;
     SharedPtr&lt;Texture2D&gt; resolved = tex-&gt;ResolveAtlasUv(uvScale, uvOffset);
@@ -1128,7 +1128,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams&amp; params, const SharedPt
             return static_cast&lt;std::int32_t&gt;(i);  // dedupe hit
     }
     if (targetArray.GetSize() &gt;= maxLayers) {
-        std::fprintf(stderr, "Spark: scene texture limit reached\n");
+        std::fprintf(stderr, "Afire: scene texture limit reached\n");
         return -1;
     }
     const std::int32_t layer = static_cast&lt;std::int32_t&gt;(targetArray.GetSize());
@@ -1138,7 +1138,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams&amp; params, const SharedPt
 </code></pre>
 <p>同一 <code>SharedPtr</code> 地址 → 这一帧所有绘制用同一个层下标。HDR 浮点像素走 <code>sceneHdrTextures</code>（绑定 11）；LDR sRGB 走 <code>sceneTextures</code>（绑定 1）。</p>
 <h3 id="populateskydrawitem">PopulateSkyDrawItem — 和标准材质路径分开</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 void PopulateSkyDrawItem(SceneDrawItem&amp; item, const SkyComponent&amp; sky,
         const MaterialComponent* mat, const Matrix4&amp; world, SceneRenderParams&amp; params) {
     item.skyMode = sky.GetSkyMode();
@@ -1153,7 +1153,7 @@ void PopulateSkyDrawItem(SceneDrawItem&amp; item, const SkyComponent&amp; sky,
 </code></pre>
 <p>天空色调在片元着色器里乘等距柱状采样；天空绘制没有金属度和粗糙度。</p>
 <h3 id="fillstandardlitscenefromworld-1">FillStandardLitSceneFromWorld 的编排</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (concept)
 sceneForCulling-&gt;ForEachSky([&amp;](..., const SkyComponent&amp; sk, ...) {
     SceneDrawItem item{};
     PopulateSkyDrawItem(item, sk, mc, mat, world, params);
@@ -1184,7 +1184,7 @@ layout(push_constant) uniform Push {
 <p>绘制收齐之后，提交扫描第一张带纹理的天空绘制，设置 IBL 环境下标。</p>
 <h3 id="section-6">多材质提交：一个实体，多条绘制</h3>
 <p><code>PushRigidMeshDraws</code> 把 <code>MultiMaterialComponent</code> 加 <code>MeshSubmesh</code> 接到平坦的 <code>SceneDrawItem</code> 数组：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 77–115)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 77–115)
 void PushRigidMeshDraws(
         Array&lt;SceneDrawItem&gt;&amp; drawList,
         SceneDrawItem baseItem,
@@ -1217,7 +1217,7 @@ void PushRigidMeshDraws(
 <p><code>ApplyMultiMaterialSlotToSceneDrawItem</code> 拷贝金属度、粗糙度、自发光、着色模型、glTF 扩展因子，并经 <code>FindOrAddSceneTexture</code> 把法线 / ORM / 自发光图登记进 <code>params.sceneTextures</code>。每个不重复的 <code>SharedPtr&lt;Texture2D&gt;</code> 在绘制前上传的 <code>sampler2DArray</code> 里得到稳定的 <strong>层下标</strong>。</p>
 <h3 id="gpu">GPU 录制：推送常量携带材质状态</h3>
 <p>Vulkan 通道不会按材质重新绑定描述符。<code>VulkanSceneOpaquePass::Record</code> 为每次绘制写一个 <code>ModelPushConstants</code>：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
 push.textureLayer = d.textureLayer;
 push.metallic = d.metallic;
 push.roughness = d.roughness;
@@ -1241,38 +1241,38 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 → HDR RGBA16F attachment (Part X)
 </code></pre>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-8">单一收集入口</h3>
 <p><strong>概念：</strong> FillStandardLitSceneFromWorld</p>
 <p><strong>决策：</strong> 单一收集入口</p>
 <p><strong>原因：</strong> 示例在填完相机之后调用一个函数，避免把 ECS 遍历复制多份。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/scene/SceneSubmit.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/scene/SceneSubmit.cpp</code></p>
 <h3 id="sharedptr">SharedPtr 上的指针相等</h3>
 <p><strong>概念：</strong> FindOrAddSceneTexture 去重</p>
 <p><strong>决策：</strong> SharedPtr 上的指针相等</p>
 <p><strong>原因：</strong> 同一纹理用在很多绘制上时层下标稳定；同时遵守 MaxSceneTextures 上限。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmitMaterial.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmitMaterial.cpp</code></p>
 <h3 id="section-9">先天空，再拆透明</h3>
 <p><strong>概念：</strong> StableSortDrawItems 然后分区</p>
 <p><strong>决策：</strong> 先天空，再拆透明</p>
 <p><strong>原因：</strong> 不透明通道拿到排好序的绘制；透明拷进单独数组并按深度排序。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmitDrawPartition.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmitDrawPartition.cpp</code></p>
 <h3 id="section-10">每个可见网格一个回调</h3>
 <p><strong>概念：</strong> RigidDrawableSubmitSink</p>
 <p><strong>决策：</strong> 每个可见网格一个回调</p>
 <p><strong>原因：</strong> 视锥剔除复用同一套 sink 接口，被剔除路径上的材质应用也一样。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmit.cpp</code> 的 RigidDrawableSubmitSink</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmit.cpp</code> 的 RigidDrawableSubmitSink</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
-<li><code>include/spark/scene/SceneSubmit.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>include/afire/scene/SceneSubmit.hpp</code></li>
 </ul>
 <h3 id="applymaterialcomponenttoscenedrawitem-1">步骤 1 — 打开 ApplyMaterialComponentToSceneDrawItem</h3>
 <p><em>拷贝标量，并为法线 / ORM / 自发光登记纹理层。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitMaterial.cpp (lines 14–95)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitMaterial.cpp (lines 14–95)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const MaterialComponent* mat) noexcept {
     if (mat == nullptr) {
         return;
@@ -1309,7 +1309,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams&amp; params, const SharedPt
     if (params.sceneTextures.GetSize() &gt;= SceneRenderParams::MaxSceneTextures) {
         std::fprintf(
                 stderr,
-                "Spark: scene texture limit (%u) reached; dropping \"%s\"\n",
+                "Afire: scene texture limit (%u) reached; dropping \"%s\"\n",
                 SceneRenderParams::MaxSceneTextures,
                 tex-&gt;GetName().CStr());
         return -1;
@@ -1358,7 +1358,7 @@ void ApplyMaterialComponentToSceneDrawItem(
 </code></pre>
 <h3 id="section-12">步骤 2 — 追网格加材质的收集</h3>
 <p><em>RigidDrawableSubmitSink：天空分支对比标准材质配对。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 64–108)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 64–108)
 void OnDrawable(
         GameObject* o,
         const MeshComponent&amp; mc,
@@ -1537,7 +1537,7 @@ world.Rendering().SubmitLit(context, viewProj, camPos, opts);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

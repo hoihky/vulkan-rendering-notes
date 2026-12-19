@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 hdr targets · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1063,13 +1063,13 @@
 <ul>
 <li>Allocate float color and depth attachments for the main scene pass.</li>
 <li>Wire scene, sprite, and particle passes into the same HDR subpass.</li>
-<li>Trace Spark's HDR render pass owned by VulkanHdrTonemapPass.</li>
+<li>Trace Afire's HDR render pass owned by VulkanHdrTonemapPass.</li>
 <li>Recreate HDR targets when swapchain extent changes.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>If your scene pass writes <strong>UNORM8</strong> swapchain colors, lighting saturates at 1.0 before exposure or artistic grading. A sun disk, emissive panel, or specular highlight needs <strong>headroom above 1.0</strong> in linear space so post can compress dynamic range without clipping.</p>
 <p>Production engines render into <strong>floating-point offscreen color</strong> with depth, accumulate lighting in <strong>linear space</strong>, then <strong>tonemap</strong> to the display-referred swapchain. Part X builds that pipeline on top of everything from Parts IV–IX.</p>
-<p>Spark already routes world drawing through <code>VulkanHdrTonemapPass</code>'s HDR target. You will trace render pass creation, follow scene recording into the HDR framebuffer, and verify the migration checklist in RenderDoc before mirroring the pattern in your engine.</p>
+<p>Afire already routes world drawing through <code>VulkanHdrTonemapPass</code>'s HDR target. You will trace render pass creation, follow scene recording into the HDR framebuffer, and verify the migration checklist in RenderDoc before mirroring the pattern in your engine.</p>
 <h3 id="why-monitors-cannot-display-real-light-beginner">Why monitors cannot display "real" light (beginner)</h3>
 <p>Your monitor displays values roughly between <strong>0 (black)</strong> and <strong>1 (white)</strong> per channel. Real-world lighting is not limited to that range:</p>
 <ul>
@@ -1080,7 +1080,7 @@
 <p>If you render directly to an 8-bit swapchain and add sun + sky + headlights, everything <strong>clips to white</strong> — you lose detail in bright areas ("blown highlights").</p>
 <p><strong>HDR rendering</strong> solves this in two steps:</p>
 <ol>
-<li><strong>Render the scene into a floating-point buffer</strong> that can store values &gt; 1.0 (Spark: <code>R16G16B16A16_SFLOAT</code>).</li>
+<li><strong>Render the scene into a floating-point buffer</strong> that can store values &gt; 1.0 (Afire: <code>R16G16B16A16_SFLOAT</code>).</li>
 <li><strong>Tonemap</strong> that buffer down to 0–1 for the monitor (Part X Chapter 2).</li>
 </ol>
 <pre><code class="language-text">Analogy: HDR buffer = photographer's RAW file (wide dynamic range)
@@ -1091,7 +1091,7 @@ Tonemap      = export to JPEG for sharing (compressed range)
 <p>Before HDR (tutorial path):</p>
 <pre><code class="language-text">Scene pass → swapchain image (UNORM8) → monitor
 </code></pre>
-<p>After HDR (Spark path):</p>
+<p>After HDR (Afire path):</p>
 <pre><code class="language-text">Scene pass → HDR offscreen (RGBA16F) → tonemap pass → swapchain → monitor
 </code></pre>
 <p>Every pass that used to target the swapchain must now target the <strong>HDR framebuffer</strong> instead. That includes:</p>
@@ -1099,13 +1099,13 @@ Tonemap      = export to JPEG for sharing (compressed range)
 <li>Opaque meshes</li>
 <li>Sky</li>
 <li>Transparent objects</li>
-<li>Sprites and particles (in Spark)</li>
+<li>Sprites and particles (in Afire)</li>
 </ul>
 <p>Shadow maps are <strong>not</strong> HDR color — they are separate depth passes that run <strong>before</strong> the HDR scene pass.</p>
 <h2 id="b.concept-deep-dive-post-module-owns-the-scene-target">1b. Concept Deep Dive — Post Module Owns the Scene Target</h2>
 <h3 id="rgba16f-is-the-contract-every-world-pass-must-target">RGBA16F is the contract every world pass must target</h3>
-<p>Spark centralizes HDR format in one constant — half-float color with enough mantissa for sun + emissive before tonemap:</p>
-<pre><code class="language-cpp">// include/spark/render/post/VulkanHdrTonemapPass.hpp (lines 14–17)
+<p>Afire centralizes HDR format in one constant — half-float color with enough mantissa for sun + emissive before tonemap:</p>
+<pre><code class="language-cpp">// include/afire/render/post/VulkanHdrTonemapPass.hpp (lines 14–17)
 /** HDR offscreen targets (R16G16B16A16) and swapchain tonemap pass. */
 class VulkanHdrTonemapPass {
 public:
@@ -1122,7 +1122,7 @@ vkCmdEndRenderPass
   → TransitionColorToShaderRead  // SSAO + tonemap sample this image
 </code></pre>
 <h3 id="hdr-resume-pass-for-glass-and-transmission">HDR resume pass for glass and transmission</h3>
-<p>Transparent PBR cannot always share the initial CLEAR pass with opaque geometry. Spark ends the HDR pass after opaque + sky, copies color to <code>sceneOpaqueColor</code>, then begins <code>hdrResumeRenderPass</code> with LOAD on color and depth so transmission shaders sample the opaque world behind glass (binding 13 in <code>gltf_pbr_extensions.glsl</code>).</p>
+<p>Transparent PBR cannot always share the initial CLEAR pass with opaque geometry. Afire ends the HDR pass after opaque + sky, copies color to <code>sceneOpaqueColor</code>, then begins <code>hdrResumeRenderPass</code> with LOAD on color and depth so transmission shaders sample the opaque world behind glass (binding 13 in <code>gltf_pbr_extensions.glsl</code>).</p>
 <h3 id="recreate-hooks-on-swapchain-resize">Recreate hooks on swapchain resize</h3>
 <p>HDR extent must match swapchain every frame. <code>RecreateSwapchain</code> calls <code>RecreateHdrFlightTargets()</code> before pipelines that depend on render-pass compatibility rebuild — missing this step produces <code>VK_ERROR_INCOMPATIBLE_RENDER_PASS</code> or stretched post.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1152,10 +1152,10 @@ vkCmdEndRenderPass
 </tr>
 </tbody>
 </table>
-<p><strong>Albedo</strong> textures store sRGB-encoded values; decode to linear before BRDF (<code>sparkSrgbToLinear</code>). <strong>Lighting</strong> accumulates in linear space — emissive and specular highlights may exceed 1.0. <strong>Tonemap</strong> (Chapter 2) compresses dynamic range; <strong>gamma encode</strong> prepares UNORM swapchain images for human perception.</p>
+<p><strong>Albedo</strong> textures store sRGB-encoded values; decode to linear before BRDF (<code>afireSrgbToLinear</code>). <strong>Lighting</strong> accumulates in linear space — emissive and specular highlights may exceed 1.0. <strong>Tonemap</strong> (Chapter 2) compresses dynamic range; <strong>gamma encode</strong> prepares UNORM swapchain images for human perception.</p>
 <pre><code class="language-text">sRGB albedo → linear BRDF → HDR buffer (RGBA16F) → tonemap → gamma → swapchain
 </code></pre>
-<p>Clamping in <code>scene.frag</code> destroys headroom for exposure volumes and bloom-style effects. Spark outputs unclamped linear radiance and defers range compression to post.</p>
+<p>Clamping in <code>scene.frag</code> destroys headroom for exposure volumes and bloom-style effects. Afire outputs unclamped linear radiance and defers range compression to post.</p>
 <h3 id="hdr-attachment-pairing">HDR attachment pairing</h3>
 <p>The main world pass targets an <strong>offscreen framebuffer</strong> with float color and depth:</p>
 <pre><code class="language-text">HDR framebuffer (per frame-in-flight):
@@ -1186,7 +1186,7 @@ depth:  D32_SFLOAT             DEPTH_STENCIL_ATTACHMENT
 </table>
 <p>The <strong>swapchain image is untouched</strong> until the tonemap pass. Pipelines for scene, sky, transparent, tilemap, sprite, and particle passes must all declare compatibility with <code>hdrRenderPass</code> — not the present pass handle from Part I.</p>
 <h3 id="shared-hdr-subpass">Shared HDR subpass</h3>
-<p>Spark records <strong>one</strong> <code>vkCmdBeginRenderPass</code> for the entire world draw sequence:</p>
+<p>Afire records <strong>one</strong> <code>vkCmdBeginRenderPass</code> for the entire world draw sequence:</p>
 <pre><code class="language-text">vkCmdBeginRenderPass (HDR)
   → sceneOpaquePass (sky, opaque, transparent)
   → composite2DPass (tilemap + sprite)
@@ -1195,7 +1195,7 @@ vkCmdEndRenderPass
 </code></pre>
 <p>Depth buffer persistence matters: Part VIII particles rely on depth testing against opaque geometry drawn earlier in the <strong>same subpass</strong>. Splitting sprites into a separate render pass would require depth resolve or re-load — expensive and error-prone.</p>
 <h3 id="hdr-resume-pass-for-transparent-materials">HDR resume pass for transparent materials</h3>
-<p>Transparent PBR draws (opacity &lt; 1, alpha blend, or glTF transmission) cannot always share the same render-pass begin as opaque geometry. Spark <strong>ends</strong> the HDR pass after opaque + sky, copies the opaque color to <code>sceneOpaqueColor</code>, then begins a <strong>resume</strong> render pass with <code>LOAD</code> on color and depth:</p>
+<p>Transparent PBR draws (opacity &lt; 1, alpha blend, or glTF transmission) cannot always share the same render-pass begin as opaque geometry. Afire <strong>ends</strong> the HDR pass after opaque + sky, copies the opaque color to <code>sceneOpaqueColor</code>, then begins a <strong>resume</strong> render pass with <code>LOAD</code> on color and depth:</p>
 <pre><code class="language-text">hdrRenderPass         — CLEAR color + depth (opaque + sky)
   → [end pass]
   → RecordCopyFromHdrColor → opaqueBackground texture
@@ -1244,7 +1244,7 @@ hdrResumeRenderPass   — LOAD color + depth (transparent + 2D + particles)
 → scene pipelines recreate     // render pass compatibility
 → SSAO / tonemap pipelines
 </code></pre>
-<p>Mismatch between HDR extent and <code>vkCmdSetViewport</code> extent produces validation errors or stretched post. Spark hooks <code>RecreateHdrFlightTargets</code> from the renderer's swapchain path (line 119) so HDR images rebuild <strong>before</strong> pipelines that depend on them.</p>
+<p>Mismatch between HDR extent and <code>vkCmdSetViewport</code> extent produces validation errors or stretched post. Afire hooks <code>RecreateHdrFlightTargets</code> from the renderer's swapchain path (line 119) so HDR images rebuild <strong>before</strong> pipelines that depend on them.</p>
 <p>Frame-in-flight: each flight index gets its own HDR color image — the CPU writes UBO while GPU may still read last frame's HDR for post.</p>
 <h3 id="hdr-migration-checklist">HDR migration checklist</h3>
 <p>Moving from direct swapchain rendering requires touching every pass that drew the world:</p>
@@ -1281,20 +1281,20 @@ hdrResumeRenderPass   — LOAD color + depth (transparent + 2D + particles)
 <p>Verify in RenderDoc: scene draws show <strong>RGBA16F</strong> color attachment, not <code>B8G8R8A8_UNORM</code>. Sun-facing pixels should exceed 1.0 in HDR before tonemap crushes them.</p>
 <h3 id="linear-workflow-audit">Linear workflow audit</h3>
 <p>Trace one texel from albedo file to monitor:</p>
-<pre><code class="language-text">sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+<pre><code class="language-text">sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 </code></pre>
 <p>Any extra <code>pow(..., 2.2)</code> or missing decode step washes out contrast. HDR headroom only helps if sun values <strong>exceed 1.0</strong> in the float buffer before tonemap — verify in RenderDoc texture inspect.</p>
 <h3 id="post-pass-isolation">Post pass isolation</h3>
 <p>Tonemap and SSAO share the <strong>fullscreen triangle</strong> pattern but target different render passes and input views. Keeping them in separate classes prevents scene code from accidentally binding swapchain during world draw. Each post pass owns its push constants — exposure vs ssaoRadius — avoiding UBO reallocation per frame.</p>
 <h3 id="operational-depth-and-demo-validation">Operational depth and demo validation</h3>
 <h3 id="operational-depth">Operational depth</h3>
-<p>Spark's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
-<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
+<p>Afire's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
+<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
 <p><strong>Frame-in-flight indexing</strong> must stay consistent: CPU writes UBO slot <em>i</em> while GPU may read slot <em>i</em> from the previous frame's submit. Shadow matrices uploaded in <code>WriteUniformBuffer(frameIndex)</code> must match the <code>frameIndex</code> passed to <code>RecordShadowMapPass</code> and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.</p>
-<p>When extending Spark's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
+<p>When extending Afire's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
 <h3 id="rgba16f-precision">RGBA16F precision</h3>
 <p>Half float has <strong>10-bit mantissa</strong> — sufficient for HDR scene radiance before tonemap. Sun values ~10–20 remain distinguishable; after ACES they map to display range. Use RGBA32F only if scientific HDR or aggressive GPU bloom headroom is required — doubles bandwidth.</p>
-<p>Verify extreme emissive does not Inf/NaN — fire particles with additive stacking can overflow if not clamped before store (Spark particles use moderated emissive factors).</p>
+<p>Verify extreme emissive does not Inf/NaN — fire particles with additive stacking can overflow if not clamped before store (Afire particles use moderated emissive factors).</p>
 <h3 id="depth-sharing-across-passes">Depth sharing across passes</h3>
 <p>Tilemap, sprite, and particle passes read the same depth buffer written by opaque scene geometry. <strong>LoadOp CLEAR</strong> at HDR pass start resets depth; opaque draws first establish occlusion. Particles with additive blending still depth-test against opaque depth — Part VIII relies on this ordering.</p>
 <h3 id="recreate-dependency-graph">Recreate dependency graph</h3>
@@ -1319,52 +1319,52 @@ hdrResumeRenderPass   — LOAD color + depth (transparent + 2D + particles)
 </code></pre>
 <p>Violating order 4 with UI before tonemap makes widgets exposure-scaled. Violating order 2 causes validation errors when SSAO or tonemap sample HDR.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="no-clamp-in-scene.frag">No clamp in scene.frag</h3>
 <p><strong>Concept:</strong> Linear vs display-referred color</p>
 <p><strong>Decision:</strong> No clamp in scene.frag</p>
 <p><strong>Why:</strong> Scene shaders output unclamped linear radiance; tonemap handles display compression. Clamping early makes exposure tuning and emissive highlights impossible.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> HDR output near end of main — values may exceed 1.0.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> HDR output near end of main — values may exceed 1.0.</p>
 <h3 id="vulkanhdrtonemappass-owns-hdr-render-pass">VulkanHdrTonemapPass owns HDR render pass</h3>
 <p><strong>Concept:</strong> HDR attachment pairing</p>
 <p><strong>Decision:</strong> VulkanHdrTonemapPass owns HDR render pass</p>
 <p><strong>Why:</strong> One module defines RGBA16F + D32 attachment descriptions, subpass dependencies, and per-flight framebuffers — scene code consumes handles rather than duplicating attachment specs.</p>
-<p><strong>In Spark:</strong> <code>VulkanHdrTonemapPass::CreateRenderPass</code> lines 10–68.</p>
+<p><strong>In Afire:</strong> <code>VulkanHdrTonemapPass::CreateRenderPass</code> lines 10–68.</p>
 <h3 id="single-render-pass-for-world-draws">Single render pass for world draws</h3>
 <p><strong>Concept:</strong> Shared HDR subpass</p>
 <p><strong>Decision:</strong> Single render pass for world draws</p>
 <p><strong>Why:</strong> Opaque meshes, 2D composite, and particles share depth for occlusion. One begin/end pair minimizes layout transitions and matches forward-renderer compositing models.</p>
-<p><strong>In Spark:</strong> <code>RecordSceneCommandBuffer</code> lines 269–330 — one HDR subpass.</p>
+<p><strong>In Afire:</strong> <code>RecordSceneCommandBuffer</code> lines 269–330 — one HDR subpass.</p>
 <h3 id="post-module-creates-scene-module-consumes">Post module creates, scene module consumes</h3>
 <p><strong>Concept:</strong> Render pass ownership</p>
 <p><strong>Decision:</strong> Post module creates, scene module consumes</p>
 <p><strong>Why:</strong> When display format or HDR precision changes, one edit point propagates. Scene pipeline create receives <code>hdrTonemapPass.HdrRenderPass()</code>.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code>.</p>
 <h3 id="recreatehdrflighttargets-hook">RecreateHdrFlightTargets hook</h3>
 <p><strong>Concept:</strong> Recreate on resize</p>
 <p><strong>Decision:</strong> RecreateHdrFlightTargets hook</p>
 <p><strong>Why:</strong> HDR images match swapchain extent after every resize. Called from <code>RecreateSwapchain</code> before dependent pipeline rebuild.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::RecreateSwapchain</code> → <code>RecreateHdrFlightTargets()</code> at line 119.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::RecreateSwapchain</code> → <code>RecreateHdrFlightTargets()</code> at line 119.</p>
 <h3 id="transitioncolortoshaderread-after-scene-pass">TransitionColorToShaderRead after scene pass</h3>
 <p><strong>Concept:</strong> HDR migration checklist</p>
 <p><strong>Decision:</strong> TransitionColorToShaderRead after scene pass</p>
 <p><strong>Why:</strong> Explicit barrier after <code>vkCmdEndRenderPass</code> puts HDR color in <code>SHADER_READ_ONLY_OPTIMAL</code> for SSAO/tonemap sampling without validation hazards.</p>
-<p><strong>In Spark:</strong> <code>hdrTonemapPass.TransitionColorToShaderRead</code> at line 332.</p>
+<p><strong>In Afire:</strong> <code>hdrTonemapPass.TransitionColorToShaderRead</code> at line 332.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/post/VulkanHdrTonemapPass.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/post/VulkanHdrTonemapPass.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="step-1-read-hdr-render-pass-creation">Step 1 — Read HDR render pass creation</h3>
 <p><code>CreateRenderPass</code> pairs float16 color with D32 depth. Note color <code>finalLayout = SHADER_READ_ONLY_OPTIMAL</code> — post passes sample this attachment without an extra copy.</p>
 <p><em>HDR render pass with color and depth attachments</em></p>
-<pre><code class="language-cpp">// src/spark/render/post/VulkanHdrTonemapPass.cpp (lines 10–68)
+<pre><code class="language-cpp">// src/afire/render/post/VulkanHdrTonemapPass.cpp (lines 10–68)
 void VulkanHdrTonemapPass::CreateRenderPass(VkDevice device, VkFormat depthFormat) {
     DestroyRenderPass(device);
 
@@ -1428,7 +1428,7 @@ void VulkanHdrTonemapPass::CreateRenderPass(VkDevice device, VkFormat depthForma
 <h3 id="step-2-follow-scene-recording-into-hdr">Step 2 — Follow scene recording into HDR</h3>
 <p>After shadow passes, the renderer clears HDR color and depth, records opaque scene, 2D composite, and particles inside <strong>one</strong> subpass, then ends the pass.</p>
 <p><em>HDR subpass: scene, 2D composite, particles</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 255–330)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 255–330)
 VkRenderPassBeginInfo renderPassBeginInfo{};
 renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 if (!hdrTonemapPass.HasFlight(frameIndex) ||
@@ -1507,9 +1507,9 @@ particlePass.Record(commandBuffer, frameIndex, presentSwapchain().extent, pendin
 vkCmdEndRenderPass(commandBuffer);
 </code></pre>
 <h3 id="step-3-transition-hdr-to-shader-read">Step 3 — Transition HDR to shader read</h3>
-<p>Immediately after <code>vkCmdEndRenderPass</code>, Spark transitions the HDR color image for post sampling. SSAO and tonemap depend on this layout.</p>
+<p>Immediately after <code>vkCmdEndRenderPass</code>, Afire transitions the HDR color image for post sampling. SSAO and tonemap depend on this layout.</p>
 <p><em>Post-scene HDR layout transition</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 330–333)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 330–333)
 vkCmdEndRenderPass(commandBuffer);
 
 hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
@@ -1518,7 +1518,7 @@ hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
 <h3 id="step-4-trace-swapchain-recreate-path">Step 4 — Trace swapchain recreate path</h3>
 <p>When the window resizes, HDR flight targets rebuild alongside presentation resources. Confirm your engine calls the equivalent <strong>before</strong> recreating scene pipelines.</p>
 <p><em>HDR targets recreated with swapchain</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 112–119)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 112–119)
 frameCapture.RecreateSwapchainResources(
         physicalDevice(), device(), presentSwapchain().imageFormat, presentSwapchain().extent);
 
@@ -1554,7 +1554,7 @@ RecreateHdrFlightTargets();
 <li>Document load/store ops on HDR color and depth attachments.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>HDR render targets are float color plus depth offscreen images. Spark routes all world drawing through one HDR subpass owned by VulkanHdrTonemapPass, transitions color to shader-read after the pass, then samples it for SSAO and tonemap.</p>
+<p>HDR render targets are float color plus depth offscreen images. Afire routes all world drawing through one HDR subpass owned by VulkanHdrTonemapPass, transitions color to shader-read after the pass, then samples it for SSAO and tonemap.</p>
 <hr>
 <p>Next: <a href="02-aces-tonemap.html">ACES Tonemapping</a>.</p>
 </div>
@@ -1705,7 +1705,7 @@ RecreateHdrFlightTargets();
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

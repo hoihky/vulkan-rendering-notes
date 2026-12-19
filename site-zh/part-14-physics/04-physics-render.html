@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 同步变换 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 同一帧里角色精灵和调试碰撞体对齐，看不出物理滞后。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 场景收集必须在物理 <strong><code>Simulate</code></strong> <strong>之后</strong>。正式代码在 <strong><code>OnRender</code></strong> 里调用 <strong><code>world.Rendering().SubmitLit</code></strong>。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是同一次 <strong><code>LitSceneSubmitter</code></strong> 步骤的旧名字。</p>
+<p><strong>Afire API 说明：</strong> 场景收集必须在物理 <strong><code>Simulate</code></strong> <strong>之后</strong>。正式代码在 <strong><code>OnRender</code></strong> 里调用 <strong><code>world.Rendering().SubmitLit</code></strong>。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是同一次 <strong><code>LitSceneSubmitter</code></strong> 步骤的旧名字。</p>
 <p><strong>本节你会学到：</strong></p>
 <ul>
 <li>在引擎节拍里强制“先物理、后提交”。</li>
@@ -1067,11 +1067,11 @@
 <li>在编辑器和游玩模式里适当地开关模拟。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>物理和渲染共用 <strong>TransformComponent</strong> 这座桥。Simulate 若跑在快照构建之后，玩家会看到落后一帧。玩法和物理若没有规则地一起写变换，实体就会抖。Spark 在 Simulate 的积分器里写变换。你要负责的是 <strong>Update 顺序</strong>，以及二维、三维和编辑器模式下的运动学 / 动力学策略。</p>
+<p>物理和渲染共用 <strong>TransformComponent</strong> 这座桥。Simulate 若跑在快照构建之后，玩家会看到落后一帧。玩法和物理若没有规则地一起写变换，实体就会抖。Afire 在 Simulate 的积分器里写变换。你要负责的是 <strong>Update 顺序</strong>，以及二维、三维和编辑器模式下的运动学 / 动力学策略。</p>
 <p>里程碑：Simulate2D 刚结束时和进入 SceneSubmit 时各记一次变换 Y。同一帧里这两个值必须相同。</p>
 <h2 id="b">1b. 概念深挖 — 变换就是那座桥</h2>
 <h3 id="simulate">同步藏在 Simulate 里面</h3>
-<p>Spark 不单独暴露 SyncToPhysics / SyncFromPhysics。积分器更新刚体状态之后，直接写 <code>TransformComponent</code>：</p>
+<p>Afire 不单独暴露 SyncToPhysics / SyncFromPhysics。积分器更新刚体状态之后，直接写 <code>TransformComponent</code>：</p>
 <pre><code class="language-text">RigidbodyIntegrator2D::Integrate
   → read Rigidbody2DComponent velocity
   → integrate position
@@ -1125,8 +1125,8 @@ ContactResolver2D::Resolve
 </tr>
 </tbody>
 </table>
-<h3 id="spark">Spark 的隐式同步</h3>
-<p>有的引擎单独暴露 SyncToPhysics / SyncFromPhysics。Spark 把同步做在 Simulate <strong>内部</strong>：积分器和求解器更新刚体状态之后，直接写 <code>TransformComponent</code>。只要 Update 顺序对，就不需要单独的同步遍。Simulate 返回之后，这一帧的渲染以 Transform 为准。</p>
+<h3 id="afire">Afire 的隐式同步</h3>
+<p>有的引擎单独暴露 SyncToPhysics / SyncFromPhysics。Afire 把同步做在 Simulate <strong>内部</strong>：积分器和求解器更新刚体状态之后，直接写 <code>TransformComponent</code>。只要 Update 顺序对，就不需要单独的同步遍。Simulate 返回之后，这一帧的渲染以 Transform 为准。</p>
 <p>Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给渲染用的姿态。玩法从刚体读速度做动画；渲染从 Transform 读矩阵。</p>
 <h3 id="section-4">运动学刚体和动力学刚体</h3>
 <p><strong>动力学</strong>刚体：物理驱动变换（重力、接触）。<strong>运动学</strong>刚体：玩法每帧设置变换；物理让碰撞体跟着刚体走以便交互，但不积分速度。横版里的移动平台常常是运动学的：脚本规定路径，角色由接触求解器带着走。</p>
@@ -1135,55 +1135,55 @@ ContactResolver2D::Resolve
 <p>画面若正好比物理晚一帧，就查调用顺序：Simulate 多半跑在 FillSceneFromWorld / SetSceneRenderParams <strong>之后</strong>。把 Simulate 在 Update 里提前，或者去掉别处重复的变换写入。</p>
 <p>同一帧里，Simulate 刚结束时和提交开始时各记一次变换 Y。两个值必须相同。</p>
 <h3 id="section-6">渲染插值（进阶）</h3>
-<p>固定物理步长配可变渲染帧率时，如果没有<strong>插值</strong>，画面会顿。做法是保存上一份和当前的物理变换，按渲染 alpha 在两步之间混合。Spark 的基线直接用最新变换。60 帧、可变 dt 时这样够用；如果你采用很激进的固定子步，再加插值。</p>
+<p>固定物理步长配可变渲染帧率时，如果没有<strong>插值</strong>，画面会顿。做法是保存上一份和当前的物理变换，按渲染 alpha 在两步之间混合。Afire 的基线直接用最新变换。60 帧、可变 dt 时这样够用；如果你采用很激进的固定子步，再加插值。</p>
 <h3 id="section-7">编辑器和暂停的模拟</h3>
 <p>第十三部分的编辑器在制作时可以跳过 Simulate。检查器直接改 Transform，提交立刻显示修改。不要在同一帧、同一个动力学实体上既跑 Simulate 又让检查器直接写变换，位置会抢。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-9">引擎节拍拥有顺序约定</h3>
 <p><strong>概念：</strong> 标准的 Update 顺序</p>
 <p><strong>决策：</strong> 引擎节拍拥有顺序约定</p>
 <p><strong>原因：</strong> 演示在 OnUpdate 里写明顺序；自研游戏照抄 Platformer2DDemo 的模式。</p>
-<p><strong>在 Spark 中：</strong> <code>Platformer2DDemo</code> 在提交之前的 Update</p>
+<p><strong>在 Afire 中：</strong> <code>Platformer2DDemo</code> 在提交之前的 Update</p>
 <h3 id="section-10">变换写在积分器 / 求解器内部</h3>
-<p><strong>概念：</strong> Spark 的隐式同步</p>
+<p><strong>概念：</strong> Afire 的隐式同步</p>
 <p><strong>决策：</strong> 变换写在积分器 / 求解器内部</p>
 <p><strong>原因：</strong> 没有单独的同步 API，重复状态的 bug 更少。</p>
-<p><strong>在 Spark 中：</strong> <code>RigidbodyIntegrator2D</code> 的 SetTranslation</p>
+<p><strong>在 Afire 中：</strong> <code>RigidbodyIntegrator2D</code> 的 SetTranslation</p>
 <h3 id="rigidbodybodytype">组件上的 RigidbodyBodyType 枚举</h3>
 <p><strong>概念：</strong> 运动学刚体和动力学刚体</p>
 <p><strong>决策：</strong> 组件上的 RigidbodyBodyType 枚举</p>
 <p><strong>原因：</strong> 移动平台用运动学；角色用动力学。</p>
-<p><strong>在 Spark 中：</strong> <code>Rigidbody2DComponent</code> 的刚体类型</p>
+<p><strong>在 Afire 中：</strong> <code>Rigidbody2DComponent</code> 的刚体类型</p>
 <h3 id="simulate-world.rendering.submitlit">Simulate 排在 world.Rendering().SubmitLit 之前</h3>
 <p><strong>概念：</strong> 诊断落后一帧</p>
 <p><strong>决策：</strong> Simulate 排在 <code>world.Rendering().SubmitLit</code> 之前（旧名 <code>FillStandardLitSceneFromWorld</code>）</p>
 <p><strong>原因：</strong> 开启模拟时，EditorApplication 和各个演示都在物理之后收集场景。</p>
-<p><strong>在 Spark 中：</strong> 对比 Platformer2DDemo 和顺序写反的桩代码</p>
+<p><strong>在 Afire 中：</strong> 对比 Platformer2DDemo 和顺序写反的桩代码</p>
 <h3 id="section-11">可选的上一份 / 当前变换缓冲</h3>
 <p><strong>概念：</strong> 渲染插值（进阶）</p>
 <p><strong>决策：</strong> 可选的上一份 / 当前变换缓冲</p>
-<p><strong>原因：</strong> Spark 基线只用最新变换；这里标出扩展点。</p>
-<p><strong>在 Spark 中：</strong> 将来的 PhysicsInterpolationComponent 模式</p>
+<p><strong>原因：</strong> Afire 基线只用最新变换；这里标出扩展点。</p>
+<p><strong>在 Afire 中：</strong> 将来的 PhysicsInterpolationComponent 模式</p>
 <h3 id="editorsimulate-simulate">在 !editorSimulate 时关掉 Simulate</h3>
 <p><strong>概念：</strong> 编辑器和暂停的模拟</p>
 <p><strong>决策：</strong> 在 !editorSimulate 时关掉 Simulate</p>
 <p><strong>原因：</strong> 制作变换时，物理不要和检查器打架。</p>
-<p><strong>在 Spark 中：</strong> SceneEditor3DDemo 的模拟开关</p>
+<p><strong>在 Afire 中：</strong> SceneEditor3DDemo 的模拟开关</p>
 <h2 id="section-12">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/physics/PhysicsSubsystem.cpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
-<li><code>src/spark/demo/PhysicsBallThrow3DDemo.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/physics/PhysicsSubsystem.cpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
+<li><code>src/afire/demo/PhysicsBallThrow3DDemo.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
 </ul>
 <h3 id="platformer2ddemo-update">第 1 步 — 审计 Platformer2DDemo 的 Update 顺序</h3>
 <p>先处理输入和速度，再 Simulate2D，然后才是玩法和战斗。物理在渲染收集之前。</p>
 <p><em>输入速度之后再 Simulate2D</em></p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-Spark::Vector2 v = playerRb-&gt;GetVelocity();
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+Afire::Vector2 v = playerRb-&gt;GetVelocity();
 v.x = run * 10.0F;
 const bool jumpPressed = playerRb-&gt;IsGrounded() &amp;&amp; in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
 if (jumpPressed) {
@@ -1196,7 +1196,7 @@ physics.Simulate2D(world, timing);
 <h3 id="physicssubsystem">第 2 步 — 确认 PhysicsSubsystem 入口</h3>
 <p>Simulate2D 转发给 world2D。调用点必须在你的引擎循环里、场景填充之前。</p>
 <p><em>Simulate2D 入口</em></p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsSubsystem.cpp (lines 12–15)
+<pre><code class="language-cpp">// src/afire/physics/PhysicsSubsystem.cpp (lines 12–15)
 void PhysicsSubsystem::Simulate2D(GameWorld&amp; world, const FrameTiming&amp; timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -1209,7 +1209,7 @@ void PhysicsSubsystem::Simulate2D(GameWorld&amp; world, const FrameTiming&amp; t
 <h3 id="section-15">第 5 步 — 三维投掷演示的顺序</h3>
 <p>PhysicsBallThrow3DDemo::Simulate 在演示节拍里排在渲染之前，约定和二维相同。</p>
 <p><em>演示 Simulate 钩子里的 Simulate3D</em></p>
-<pre><code class="language-cpp">// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
+<pre><code class="language-cpp">// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
 PhysicsWorld3DSettings&amp; phys = physics.GetWorld3D().GetSettings();
 phys.gravityY = guiGravityY;
 phys.substeps = 3;
@@ -1246,7 +1246,7 @@ physics.Simulate3D(world, timing);
 <li>在 Simulate 和 Submit 周围加带范围的计时标签，把帧图截进实验笔记。</li>
 </ol>
 <h2 id="section-22">小结</h2>
-<p>每一帧都必须先跑完物理，再做 SceneSubmit。Spark 在 Simulate 期间更新 TransformComponent。在引擎循环里守住顺序，并分清运动学和动力学各自的职责。</p>
+<p>每一帧都必须先跑完物理，再做 SceneSubmit。Afire 在 Simulate 期间更新 TransformComponent。在引擎循环里守住顺序，并分清运动学和动力学各自的职责。</p>
 <hr>
 <p>下一篇：<a href="../part-15-audio-ai-scripting/index.html">第十五部分 — 音频、AI 与脚本</a>。</p>
 </div>
@@ -1289,7 +1289,7 @@ physics.Simulate3D(world, timing);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的隐式同步</a>
+                          <a href="#afire">Afire 的隐式同步</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1341,7 +1341,7 @@ physics.Simulate3D(world, timing);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

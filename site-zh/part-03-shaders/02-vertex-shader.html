@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 顶点着色器基础 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1068,7 +1068,7 @@
 <h2 id="section">1. 要解决的问题</h2>
 <p>第 2 部分创建了图形管线并画出了几何。<strong>顶点着色器</strong>是第一个可编程阶段——它每个顶点跑一次，决定这个顶点落在屏幕何处，以及<strong>片元着色器</strong>经插值收到什么数据。</p>
 <p>GLSL 里的顶点 location 和 C++ 顶点布局不一致时，校验可能通过，网格却炸开或塌掉。矩阵乘法顺序错了，物体会转错或滑走。用法线乘模型矩阵而不是它的逆转置，光照会看起来平或者反了。</p>
-<p>Spark 的 <code>scene.vert</code> 是生产级例子：六个顶点属性、每帧 UBO、每次绘制的推送常量、可选蒙皮，以及九路插值输出。本章逐行走过，让你跟着做的引擎能对齐 Spark 的契约。</p>
+<p>Afire 的 <code>scene.vert</code> 是生产级例子：六个顶点属性、每帧 UBO、每次绘制的推送常量、可选蒙皮，以及九路插值输出。本章逐行走过，让你跟着做的引擎能对齐 Afire 的契约。</p>
 <h3 id="section-1">顶点着色器实际做什么（一段话）</h3>
 <p>对正在绘制的<strong>每个三角形</strong>的<strong>每个顶点</strong>，GPU 把 <code>scene.vert</code> 跑一次。这个程序：</p>
 <ol>
@@ -1080,7 +1080,7 @@
 </ol>
 <p>片元着色器<strong>不知道</strong>单个顶点——它只看到三角形内部插值出来的值。</p>
 <h3 id="bug">矩阵乘法顺序（头号入门 bug）</h3>
-<p>Spark 用与 GLSL 一致的列主序矩阵：</p>
+<p>Afire 用与 GLSL 一致的列主序矩阵：</p>
 <pre><code class="language-glsl">vec4 worldPos = push.model * vec4(inPosition, 1.0);
 gl_Position = ubo.viewProj * worldPos;
 </code></pre>
@@ -1120,7 +1120,7 @@ in vec2 vTexCoord;  // smooth blend between three corner UVs
 <p>顶点上的 <code>vTexCoord</code> 错了，纹理会在表面上漂。先修顶点布局和 location，再去调试片元着色器里的 <code>texture()</code>。</p>
 <h2 id="b.scene.vert">1b. 概念深入——scene.vert 的输入、蒙皮与裁剪输出</h2>
 <h3 id="location-07">顶点属性契约（location 0–7）</h3>
-<p>Spark 的正式顶点着色器绑定一条交错流，与 <code>VulkanSceneVertexLayout</code> 一致：</p>
+<p>Afire 的正式顶点着色器绑定一条交错流，与 <code>VulkanSceneVertexLayout</code> 一致：</p>
 <pre><code class="language-glsl">// shaders/scene.vert (lines 4–11)
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
@@ -1192,7 +1192,7 @@ model         (combined in viewProj)      ÷w    viewport
 <tr>
 <th>空间</th>
 <th>含义</th>
-<th>Spark 来源</th>
+<th>Afire 来源</th>
 </tr>
 </thead>
 <tbody>
@@ -1223,7 +1223,7 @@ model         (combined in viewProj)      ÷w    viewport
 </tr>
 </tbody>
 </table>
-<p>Spark 在 CPU 上把视图 × 投影预乘进 <code>ubo.viewProj</code>。顶点着色器<strong>不</strong>分别乘视图和投影——uniform 更少，每个顶点少一次矩阵乘法。</p>
+<p>Afire 在 CPU 上把视图 × 投影预乘进 <code>ubo.viewProj</code>。顶点着色器<strong>不</strong>分别乘视图和投影——uniform 更少，每个顶点少一次矩阵乘法。</p>
 <h3 id="layoutlocation-n">顶点输入与 <code>layout(location = N)</code></h3>
 <p>Vulkan 把顶点缓冲绑到 GLSL 声明的 <strong>location</strong> 上：</p>
 <pre><code class="language-glsl">layout(location = 0) in vec3 inPosition;
@@ -1233,7 +1233,7 @@ layout(location = 3) in vec4 inTangent;
 layout(location = 4) in vec4 inJointsPacked;
 layout(location = 5) in vec4 inWeights;
 </code></pre>
-<p>每个 <code>location</code> 必须匹配 <code>VulkanScenePipeline.cpp</code> 里的 <code>VkVertexInputAttributeDescription::location</code>。Spark 用一个绑定（绑定 0），步长 <strong>80 字节</strong>（20 个浮点）：</p>
+<p>每个 <code>location</code> 必须匹配 <code>VulkanScenePipeline.cpp</code> 里的 <code>VkVertexInputAttributeDescription::location</code>。Afire 用一个绑定（绑定 0），步长 <strong>80 字节</strong>（20 个浮点）：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1380,7 +1380,7 @@ mat3 nMat = transpose(inverse(R));
 vec3 nW = nMat * inNormal;
 vNormal = normalize(nW);
 </code></pre>
-<p>均匀缩放与法线变换可交换；非均匀缩放（被拉长的网格）需要逆转置，否则光照会坏。Spark 用行列式检查接近奇异的矩阵，并回退到 <code>(0, 1, 0)</code>。</p>
+<p>均匀缩放与法线变换可交换；非均匀缩放（被拉长的网格）需要逆转置，否则光照会坏。Afire 用行列式检查接近奇异的矩阵，并回退到 <code>(0, 1, 0)</code>。</p>
 <p>切线用模型矩阵的线性部分变换（蒙皮网格则用混合后的蒙皮矩阵），以便在 <code>scene.frag</code> 里建 TBN 基。</p>
 <h3 id="gpu">GPU 蒙皮</h3>
 <p><code>push.useSkinning != 0</code> 时，最多四个骨骼影响混合：</p>
@@ -1395,7 +1395,7 @@ vNormal = normalize(nW);
 <p>关节索引存成<strong>浮点位模式</strong>（<code>floatBitsToUint</code>），因为某些 MoltenVK 路径对整数顶点属性有问题——这是着色器头里写明的可移植性决定。</p>
 <p>CPU 在每次绘制时把关节调色板上传到 SSBO（<code>VulkanSceneOpaquePass.cpp</code> 把数据 memcpy 进映射的 SSBO 内存），然后再 <code>vkCmdPushConstants</code> 和 <code>vkCmdDrawIndexed</code>。</p>
 <h3 id="section-8">天空模式的裁剪空间技巧</h3>
-<p>天空几何必须画在一切后面。Spark 的天空管线关掉深度测试，顶点着色器还会推动裁剪 Z：</p>
+<p>天空几何必须画在一切后面。Afire 的天空管线关掉深度测试，顶点着色器还会推动裁剪 Z：</p>
 <pre><code class="language-glsl">if (push.skyMode != 0) {
     float zw = max(clip.w, 1e-5);
     gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
@@ -1403,41 +1403,41 @@ vNormal = normalize(nW);
 </code></pre>
 <p>这把 NDC 深度稍微推到 1.0（远平面）之下，这样其他通道打开深度时天空像素仍能赢。片元着色器随后用 <code>invViewProj</code> 重建视线，而不是相信插值的 <code>vWorldPos</code> 来做等距柱状天空——避免漂动伪影。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="section-10">交错的 20 浮点顶点</h3>
 <p><strong>概念：</strong> 顶点输入与 location</p>
 <p><strong>决策：</strong> 单个绑定，80 字节步长，全部属性交错</p>
 <p><strong>原因：</strong> 符合 glTF 风格的打包；每个网格批次一次 <code>vkCmdBindVertexBuffers</code>；位置在前，对缓存友好。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneVertexLayout.hpp</code>，<code>VulkanScenePipeline.cpp</code> 第 71–102 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneVertexLayout.hpp</code>，<code>VulkanScenePipeline.cpp</code> 第 71–102 行。</p>
 <h3 id="ubo-viewproj">UBO 里用合并的 viewProj</h3>
 <p><strong>概念：</strong> 坐标空间</p>
 <p><strong>决策：</strong> CPU 把视图 × 投影乘一次；着色器用单个 <code>mat4</code></p>
 <p><strong>原因：</strong> 每帧省一次 <code>mat4</code> 乘法和一次 uniform 更新；前向渲染器的常规做法。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneUniformWriter::Write</code> → <code>u.viewProj</code>；<code>scene_ubo.glsl</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneUniformWriter::Write</code> → <code>u.viewProj</code>；<code>scene_ubo.glsl</code>。</p>
 <h3 id="section-11">模型矩阵用推送常量</h3>
 <p><strong>概念：</strong> 每帧 UBO 与每次绘制的推送</p>
 <p><strong>决策：</strong> <code>model</code> 和材质字段放在 192 字节推送块里，不用动态 UBO 偏移</p>
 <p><strong>原因：</strong> 推送常量适合小的、每次绘制的数据——没有描述符折腾，RenderDoc 里看得见。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.hpp</code> 里的 <code>ModelPushConstants</code>；顶点与片元里重复的 <code>Push</code> 块。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass.hpp</code> 里的 <code>ModelPushConstants</code>；顶点与片元里重复的 <code>Push</code> 块。</p>
 <h3 id="section-12">关节索引打包成浮点</h3>
 <p><strong>概念：</strong> GPU 蒙皮</p>
 <p><strong>决策：</strong> <code>inJointsPacked</code> 是浮点 <code>vec4</code>，用 <code>floatBitsToUint</code> 解码</p>
 <p><strong>原因：</strong> Apple GPU 上的 MoltenVK 兼容性；避开 <code>R32G32B32A32_UINT</code> 抓取的怪癖。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.vert</code> 第 8–10、58–62 行。</p>
+<p><strong>在 Afire 中：</strong> <code>scene.vert</code> 第 8–10、58–62 行。</p>
 <h3 id="section-13">世界空间插值变量</h3>
 <p><strong>概念：</strong> 输出与插值</p>
 <p><strong>决策：</strong> 传递世界空间的 <code>vWorldPos</code>、<code>vNormal</code>，不是视图空间</p>
 <p><strong>原因：</strong> <code>scene.frag</code> 里的光照、阴影和 IBL 共用一个空间；片元着色器不必为每盏灯做视图变换。</p>
-<p><strong>在 Spark 中：</strong> 模型/蒙皮变换之后 <code>vWorldPos = worldPos</code>。</p>
+<p><strong>在 Afire 中：</strong> 模型/蒙皮变换之后 <code>vWorldPos = worldPos</code>。</p>
 <h2 id="section-14">4. 实现走读</h2>
-<p>按顺序做。把 Spark 的 <code>shaders/scene.vert</code> 和你的引擎并排打开。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。把 Afire 的 <code>shaders/scene.vert</code> 和你的引擎并排打开。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene.vert</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code>（顶点输入状态）</li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code>（推送 + 蒙皮 SSBO）</li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code>（顶点输入状态）</li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code>（推送 + 蒙皮 SSBO）</li>
 </ul>
 <h3 id="section-15">步骤 1——核对顶点布局是否一致</h3>
 <p>把你的 <code>VkVertexInputAttributeDescription</code> 数组和 <code>VulkanSceneVertexLayout</code> 常量比一比。一个偏移错了，后面每个属性都会移位——法线指向侧面，UV 滚动。</p>
@@ -1457,7 +1457,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
 <li><code>vWorldPos</code> → 基于距离的灰度</li>
 </ol>
 <h3 id="section-18">步骤 4——法线变换</h3>
-<p>抄 Spark 带行列式保护的逆转置路径。和“直接用法线乘模型”的受光结果比一比——被拉长的立方体立刻能看出差别。</p>
+<p>抄 Afire 带行列式保护的逆转置路径。和“直接用法线乘模型”的受光结果比一比——被拉长的立方体立刻能看出差别。</p>
 <h3 id="section-19">步骤 5——蒙皮（可选里程碑）</h3>
 <p>静态网格工作之后再开蒙皮：</p>
 <ol>
@@ -1473,7 +1473,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
 <p>顶点着色器是网格资源和着色之间的<strong>数据契约</strong>——先把 location 和变换做对，再投入 PBR 数学。</p>
 <h2 id="section-22">6. 陷阱与调试</h2>
 <ul>
-<li><strong>绕序 / 剔除让网格看不见</strong>——Spark 使用 <code>VK_FRONT_FACE_CLOCKWISE</code>；glTF 常常是逆时针。翻转 <code>frontFace</code> 或翻转索引顺序，不要两个都翻。</li>
+<li><strong>绕序 / 剔除让网格看不见</strong>——Afire 使用 <code>VK_FRONT_FACE_CLOCKWISE</code>；glTF 常常是逆时针。翻转 <code>frontFace</code> 或翻转索引顺序，不要两个都翻。</li>
 <li><strong>矩阵被转置</strong>——C++ 列主序 <code>Matrix4</code> 必须匹配 GLSL <code>mat4</code> 的内存布局；用 <code>static_assert(sizeof(Matrix4) == 64)</code>。</li>
 <li><strong>location 下标错了</strong>——校验错误 <code>VUID-VkGraphicsPipelineCreateInfo-pVertexInput-08930</code> 表示属性 location 不匹配。</li>
 <li><strong>蒙皮把网格炸开</strong>——关节索引越界，或当前帧槽的 SSBO 没更新。</li>
@@ -1599,7 +1599,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

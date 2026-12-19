@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 light types · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1095,7 +1095,7 @@
 </tbody>
 </table>
 <p>Each type needs a <strong>CPU representation</strong> (ECS → <code>SceneRenderParams</code>) and a <strong>GPU representation</strong> (UBO or SSBO fields). Mismatch between C++ struct layout and GLSL causes lights to drift, flicker, or vanish.</p>
-<p>Spark uses <strong>one directional</strong> in the UBO and up to <strong>256 point + 128 spot</strong> lights in SSBO binding 4. This chapter defines both sides of that contract.</p>
+<p>Afire uses <strong>one directional</strong> in the UBO and up to <strong>256 point + 128 spot</strong> lights in SSBO binding 4. This chapter defines both sides of that contract.</p>
 <h3 id="three-light-types-in-plain-english">Three light types in plain English</h3>
 <p><strong>Directional light (sun):</strong></p>
 <ul>
@@ -1132,7 +1132,7 @@ PointLightComponent / SpotLightComponent on lamps
 </code></pre>
 <h2 id="b.concept-deep-dive-ecs-components-to-gpu-structs">1b. Concept Deep Dive — ECS Components to GPU Structs</h2>
 <h3 id="cpu-snapshot-structs-mirror-shader-ssbo-layout">CPU snapshot structs mirror shader SSBO layout</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -1221,12 +1221,12 @@ vec4 pointColorIntensity[256];  // rgb = color, w = intensity
 <pre><code class="language-glsl">vec3 toL = clusterLights.pointPositionRange[i].xyz - vWorldPos;
 float dist = length(toL);
 vec3 Lp = toL / max(dist, 1e-4);
-float att = sparkPointAttenuation(dist, range);
+float att = afirePointAttenuation(dist, range);
 vec3 rad = color * intensity * att;
 Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 </code></pre>
 <h3 id="point-attenuation-function">Point attenuation function</h3>
-<pre><code class="language-glsl">float sparkPointAttenuation(float dist, float range) {
+<pre><code class="language-glsl">float afirePointAttenuation(float dist, float range) {
     float att = max(1.0 - dist / max(range, 1e-3), 0.0);
     return att * att;  // squared linear falloff
 }
@@ -1252,7 +1252,7 @@ vec4 spotColorIntensity[128];
 vec4 spotCosInner[128];           // x = cos(inner/2)
 </code></pre>
 <p>Angular falloff:</p>
-<pre><code class="language-glsl">float sparkSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
+<pre><code class="language-glsl">float afireSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
                                   float cosOuter, float cosInner) {
     float cosTheta = dot(normalize(toLightDir), normalize(-spotEmissionDir));
     return smoothstep(cosOuter, cosInner, cosTheta);
@@ -1314,39 +1314,39 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 </table>
 <p>Submit walks active objects and appends to <code>params.pointLights</code> / <code>params.spotLights</code> arrays.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="directional-in-ubo-punctual-in-ssbo">Directional in UBO, punctual in SSBO</h3>
 <p><strong>Concept:</strong> Directional vs point storage</p>
 <p><strong>Decision:</strong> Sun frame-global; local lights in std430 SSBO</p>
 <p><strong>Why:</strong> UBO size limited; 256+ lights need SSBO packing.</p>
-<p><strong>In Spark:</strong> Bindings 0 vs 4 in scene layout.</p>
+<p><strong>In Afire:</strong> Bindings 0 vs 4 in scene layout.</p>
 <h3 id="squared-linear-falloff">Squared linear falloff</h3>
 <p><strong>Concept:</strong> Point attenuation</p>
 <p><strong>Decision:</strong> <code>(1 - d/r)²</code> not <code>1/r²</code></p>
 <p><strong>Why:</strong> Controllable range cutoff without infinite tail.</p>
-<p><strong>In Spark:</strong> <code>clustered_lights.glsl</code> <code>sparkPointAttenuation</code>.</p>
+<p><strong>In Afire:</strong> <code>clustered_lights.glsl</code> <code>afirePointAttenuation</code>.</p>
 <h3 id="full-cone-angles-on-cpu">Full cone angles on CPU</h3>
 <p><strong>Concept:</strong> Spot cones</p>
 <p><strong>Decision:</strong> Store radians on CPU; convert to cos(half) for GPU</p>
 <p><strong>Why:</strong> Artists think in cone degrees; GPU compares cosines efficiently.</p>
-<p><strong>In Spark:</strong> <code>VulkanClusteredForwardLights::BuildAndUpload</code> packing.</p>
+<p><strong>In Afire:</strong> <code>VulkanClusteredForwardLights::BuildAndUpload</code> packing.</p>
 <h3 id="first-directional-only">First directional only</h3>
 <p><strong>Concept:</strong> ECS directional</p>
 <p><strong>Decision:</strong> Single sun in <code>ApplyEcsDirectionalLight</code></p>
 <p><strong>Why:</strong> One shadow cascade set; multiple suns rare in forward baseline.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitLighting.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmitLighting.cpp</code>.</p>
 <h3 id="intensity-in-vec4.w">intensity in vec4.w</h3>
 <p><strong>Concept:</strong> Point/spot color packing</p>
 <p><strong>Decision:</strong> RGB color × scalar intensity</p>
 <p><strong>Why:</strong> Matches directional UBO pattern; HDR punctual lights.</p>
-<p><strong>In Spark:</strong> <code>pointColorIntensity[i].w</code>.</p>
+<p><strong>In Afire:</strong> <code>pointColorIntensity[i].w</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code> (point/spot gather)</li>
-<li><code>src/spark/scene/SceneSubmitLighting.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanClusteredLightGpu.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code> (point/spot gather)</li>
+<li><code>src/afire/scene/SceneSubmitLighting.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanClusteredLightGpu.hpp</code></li>
 <li><code>shaders/clustered_lights.glsl</code></li>
 </ul>
 <h3 id="step-1-sun-only-scene">Step 1 — Sun only scene</h3>
@@ -1367,7 +1367,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
 <li><strong>Spot points wrong way</strong> — emission dir vs <code>toLightDir</code> sign in angular atten.</li>
-<li><strong>Cone in degrees vs radians</strong> — Spark uses radians on CPU.</li>
+<li><strong>Cone in degrees vs radians</strong> — Afire uses radians on CPU.</li>
 <li><strong>Inner &gt; outer</strong> — undefined falloff; validate on submit.</li>
 <li><strong>Light at mesh origin</strong> — dist ≈ 0, normalize stable but attenuation maxed.</li>
 <li><strong>Wrong SSBO std430 padding</strong> — spot arrays misaligned; use mirrored C++ struct.</li>
@@ -1375,13 +1375,13 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Draw debug gizmo for spot cone using <code>innerConeRadians</code> / <code>outerConeRadians</code>.</li>
-<li>Compare inverse-square vs Spark squared linear falloff visually.</li>
+<li>Compare inverse-square vs Afire squared linear falloff visually.</li>
 <li>Document byte offset of <code>spotCosInner[0]</code> in <code>ClusterLightsGpu</code>.</li>
-<li>Add second directional — confirm only first affects scene (current Spark).</li>
+<li>Add second directional — confirm only first affects scene (current Afire).</li>
 <li>Implement a <code>SceneAreaLight</code> stub — where would it live, UBO or SSBO?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark's directional sun lives in the frame UBO (<code>lightDir</code>, <code>lightColor</code>). Point and spot lights pack into SSBO binding 4 with position, range, color, intensity, and spot cone cosines. Attenuation uses squared linear range for points and <code>smoothstep</code> on cosines for spots. ECS components feed <code>SceneRenderParams</code> arrays consumed by the clustered forward upload path.</p>
+<p>Afire's directional sun lives in the frame UBO (<code>lightDir</code>, <code>lightColor</code>). Point and spot lights pack into SSBO binding 4 with position, range, color, intensity, and spot cone cosines. Attenuation uses squared linear range for points and <code>smoothstep</code> on cosines for spots. ECS components feed <code>SceneRenderParams</code> arrays consumed by the clustered forward upload path.</p>
 <hr>
 <p>Next: <a href="08-gather-lights.html">Gathering Lights</a>.</p>
 </div>
@@ -1488,7 +1488,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

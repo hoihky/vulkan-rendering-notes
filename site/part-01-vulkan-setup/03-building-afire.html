@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>03 building spark · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <title>03 building afire · Building a Real-Time Renderer with Vulkan</title>
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1 is-active">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1053,26 +1053,26 @@
       <main class="content">
         <article class="doc">
           <header class="doc-header">
-            <h1>03 building spark</h1>
+            <h1>03 building afire</h1>
           </header>
           <div class="doc-body"><h1 id="building-the-reference-project">Building the Reference Project</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> SparkDemo builds and runs on your machine; you know where shaders, assets, and the engine binary live.</p>
+<p><strong>Build-Along Milestone:</strong> AfireDemo builds and runs on your machine; you know where shaders, assets, and the engine binary live.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Install toolchain dependencies for Spark on macOS, Linux, or Windows.</li>
+<li>Install toolchain dependencies for Afire on macOS, Linux, or Windows.</li>
 <li>Configure CMake presets and understand output paths.</li>
 <li>Locate SPIR-V shaders and runtime asset directories the engine expects.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>You cannot build along with a book if the reference project does not compile. Before touching Vulkan theory, you need a <strong>reproducible build</strong> of Spark: compiler, Vulkan SDK, CMake, and network access for first-time dependency fetch.</p>
-<p>This chapter is practical. Follow every step on your machine. When SparkDemo shows a window (even a blank or clearing color), Part I's Vulkan chapters have a running target to compare against.</p>
-<h2 id="b.concept-deep-dive-sparks-build-to-runtime-pipeline">1b. Concept Deep Dive — Spark's Build-to-Runtime Pipeline</h2>
+<p>You cannot build along with a book if the reference project does not compile. Before touching Vulkan theory, you need a <strong>reproducible build</strong> of Afire: compiler, Vulkan SDK, CMake, and network access for first-time dependency fetch.</p>
+<p>This chapter is practical. Follow every step on your machine. When AfireDemo shows a window (even a blank or clearing color), Part I's Vulkan chapters have a running target to compare against.</p>
+<h2 id="b.concept-deep-dive-afires-build-to-runtime-pipeline">1b. Concept Deep Dive — Afire's Build-to-Runtime Pipeline</h2>
 <h3 id="why-shaders-compile-at-build-time-not-ship-time">Why shaders compile at build time, not ship time</h3>
-<p>Spark treats SPIR-V as a <strong>build artifact</strong>, not a source-tree constant. GLSL lives under <code>shaders/</code>; CMake's <code>SparkShaders</code> custom target invokes <code>glslangValidator</code> for every <code>.vert</code> and <code>.frag</code>, writing <code>.spv</code> files into the build tree. The engine target depends on <code>SparkShaders</code>, so a shader edit triggers recompilation before link — you never run with stale bytecode silently.</p>
-<p>Runtime paths are baked in as compile definitions: <code>SPARK_SHADER_SPV_DIR</code> points at the generated SPIR-V folder; <code>SPARK_BUILD_ASSETS_DIR</code> points at copied fonts, textures, and screenshot output. That means <code>./cmake-build-debug/SparkDemo</code> finds everything relative to the binary without environment variables — CI and teammates get identical layout. <code>VulkanSpvShaderLoader</code> concatenates <code>SPARK_SHADER_SPV_DIR</code> + filename when creating <code>VkShaderModule</code> objects in Part II.</p>
-<p>Assets follow the same pattern: CMake <code>file(COPY ...)</code> stages runtime files into <code>spark_runtime_assets/</code> under the build directory. First configure may fetch GLFW via FetchContent and download fonts — network on first run is expected, not a bug.</p>
+<p>Afire treats SPIR-V as a <strong>build artifact</strong>, not a source-tree constant. GLSL lives under <code>shaders/</code>; CMake's <code>AfireShaders</code> custom target invokes <code>glslangValidator</code> for every <code>.vert</code> and <code>.frag</code>, writing <code>.spv</code> files into the build tree. The engine target depends on <code>AfireShaders</code>, so a shader edit triggers recompilation before link — you never run with stale bytecode silently.</p>
+<p>Runtime paths are baked in as compile definitions: <code>AFIRE_SHADER_SPV_DIR</code> points at the generated SPIR-V folder; <code>AFIRE_BUILD_ASSETS_DIR</code> points at copied fonts, textures, and screenshot output. That means <code>./cmake-build-debug/AfireDemo</code> finds everything relative to the binary without environment variables — CI and teammates get identical layout. <code>VulkanSpvShaderLoader</code> concatenates <code>AFIRE_SHADER_SPV_DIR</code> + filename when creating <code>VkShaderModule</code> objects in Part II.</p>
+<p>Assets follow the same pattern: CMake <code>file(COPY ...)</code> stages runtime files into <code>afire_runtime_assets/</code> under the build directory. First configure may fetch GLFW via FetchContent and download fonts — network on first run is expected, not a bug.</p>
 <h3 id="build-preset-runtime-layout">Build preset → runtime layout</h3>
 <table class="table">
 <thead>
@@ -1086,7 +1086,7 @@
 <tr>
 <td><code>debug</code></td>
 <td><code>cmake-build-debug/</code></td>
-<td><code>SPARK_BUILD_ASSETS_DIR</code>, <code>SPARK_SHADER_SPV_DIR</code></td>
+<td><code>AFIRE_BUILD_ASSETS_DIR</code>, <code>AFIRE_SHADER_SPV_DIR</code></td>
 </tr>
 <tr>
 <td><code>editor-debug</code></td>
@@ -1098,9 +1098,9 @@
 <pre><code class="language-text">cmake --preset debug
 cmake --build cmake-build-debug
         │
-        ├─► SparkShaders  →  cmake-build-debug/.../shaders/*.spv
-        ├─► file(COPY)    →  cmake-build-debug/spark_runtime_assets/
-        └─► SparkDemo     →  links engine + depends on SparkShaders
+        ├─► AfireShaders  →  cmake-build-debug/.../shaders/*.spv
+        ├─► file(COPY)    →  cmake-build-debug/afire_runtime_assets/
+        └─► AfireDemo     →  links engine + depends on AfireShaders
 </code></pre>
 <h3 id="spir-v-generation-rule-one-shader-file-one.spv">SPIR-V generation rule (one shader file → one <code>.spv</code>)</h3>
 <pre><code class="language-cmake"># CMakeLists.txt (lines 432–443)
@@ -1115,13 +1115,13 @@ cmake --build cmake-build-debug
     list(APPEND SPV_FILES ${SPV})
 endforeach ()
 
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
 </code></pre>
 <p>Shared <code>.glsl</code> includes are listed in <code>DEPENDS</code> so changing <code>scene_ubo.glsl</code> rebuilds every shader that <code>#include</code>s it.</p>
 <h3 id="runtime-loader-reads-from-the-build-tree">Runtime loader reads from the build tree</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–18)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–18)
 Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -1135,13 +1135,13 @@ Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const
 "configurePresets": [
   {
     "name": "debug",
-    "displayName": "Debug (SparkDemo)",
-    "description": "Default CLion profile: SparkDemo",
+    "displayName": "Debug (AfireDemo)",
+    "description": "Default CLion profile: AfireDemo",
     "binaryDir": "${sourceDir}/cmake-build-debug",
     "cacheVariables": {
       "CMAKE_BUILD_TYPE": "Debug",
-      "SPARK_BUILD_DEMO": "ON",
-      "SPARK_BUILD_INTEROP": "ON"
+      "AFIRE_BUILD_DEMO": "ON",
+      "AFIRE_BUILD_INTEROP": "ON"
     }
   }
 </code></pre>
@@ -1165,7 +1165,7 @@ Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const
 <tr>
 <td>C++ compiler</td>
 <td>C++23</td>
-<td>Spark engine code</td>
+<td>Afire engine code</td>
 </tr>
 <tr>
 <td>Vulkan SDK</td>
@@ -1186,10 +1186,10 @@ vulkaninfo --summary   # or vkvia on some systems
 </code></pre>
 <p>If <code>glslangValidator</code> is missing, install the <a href="https://vulkan.lunarg.com/">Vulkan SDK</a> and add its <code>bin</code> directory to <code>PATH</code>.</p>
 <h3 id="cmake-presets-and-build-trees">CMake presets and build trees</h3>
-<p>Spark uses <strong>CMake presets</strong> so IDE and CLI builds share the same flags:</p>
+<p>Afire uses <strong>CMake presets</strong> so IDE and CLI builds share the same flags:</p>
 <pre><code class="language-bash">cmake --preset debug
 cmake --build cmake-build-debug -j
-./cmake-build-debug/SparkDemo
+./cmake-build-debug/AfireDemo
 </code></pre>
 <table class="table">
 <thead>
@@ -1203,95 +1203,95 @@ cmake --build cmake-build-debug -j
 <tr>
 <td><code>debug</code></td>
 <td><code>cmake-build-debug/</code></td>
-<td><code>SparkDemo</code>, tests</td>
+<td><code>AfireDemo</code>, tests</td>
 </tr>
 <tr>
 <td><code>editor-debug</code></td>
 <td><code>cmake-build-editor/</code></td>
-<td><code>SparkEditor</code> only (slimmer)</td>
+<td><code>AfireEditor</code> only (slimmer)</td>
 </tr>
 </tbody>
 </table>
-<p>The debug preset defines macros such as <code>SPARK_BUILD_ASSETS_DIR</code> and <code>SPARK_SHADER_SPV_DIR</code> pointing into the build tree — your running binary loads shaders and fonts from there, not from source folders.</p>
+<p>The debug preset defines macros such as <code>AFIRE_BUILD_ASSETS_DIR</code> and <code>AFIRE_SHADER_SPV_DIR</code> pointing into the build tree — your running binary loads shaders and fonts from there, not from source folders.</p>
 <h3 id="shader-build-pipeline">Shader build pipeline</h3>
-<p>Spark does not ship precompiled SPIR-V in git for every platform. CMake builds a <code>SparkShaders</code> target that runs <code>glslangValidator</code> on every <code>.vert</code>, <code>.frag</code>, and included <code>.glsl</code> under <code>shaders/</code>. The engine executable depends on <code>SparkShaders</code>, so a shader edit triggers recompilation before link.</p>
-<p>Runtime path: <code>SPARK_SHADER_SPV_DIR</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code>. If you see a black screen in later parts, first check whether <code>.spv</code> files exist next to the binary's shader output directory.</p>
+<p>Afire does not ship precompiled SPIR-V in git for every platform. CMake builds a <code>AfireShaders</code> target that runs <code>glslangValidator</code> on every <code>.vert</code>, <code>.frag</code>, and included <code>.glsl</code> under <code>shaders/</code>. The engine executable depends on <code>AfireShaders</code>, so a shader edit triggers recompilation before link.</p>
+<p>Runtime path: <code>AFIRE_SHADER_SPV_DIR</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code>. If you see a black screen in later parts, first check whether <code>.spv</code> files exist next to the binary's shader output directory.</p>
 <h3 id="assets-and-screenshots">Assets and screenshots</h3>
-<p>Runtime assets (fonts, models, textures) copy into the build directory via CMake. Screenshots and recordings default under <code>SPARK_BUILD_ASSETS_DIR</code>:</p>
+<p>Runtime assets (fonts, models, textures) copy into the build directory via CMake. Screenshots and recordings default under <code>AFIRE_BUILD_ASSETS_DIR</code>:</p>
 <ul>
-<li><code>screenshots/</code> — F12 in SparkDemo</li>
+<li><code>screenshots/</code> — F12 in AfireDemo</li>
 <li><code>recordings/</code> — F9 video capture</li>
 </ul>
 <p>Knowing these paths helps when verifying Part I milestones ("did present actually run?").</p>
-<h3 id="sparkdemo-as-launcher">SparkDemo as launcher</h3>
-<p><code>SparkDemo</code> is not a single game — it is a <strong>launcher</strong> for many <code>IGame</code> demos (3D maze, material showcase, 2D platformer, etc.). Part I only needs any mode that opens a window. Later parts reference specific demos by name; for now, run the default or pick "3D" modes from the menu.</p>
+<h3 id="afiredemo-as-launcher">AfireDemo as launcher</h3>
+<p><code>AfireDemo</code> is not a single game — it is a <strong>launcher</strong> for many <code>IGame</code> demos (3D maze, material showcase, 2D platformer, etc.). Part I only needs any mode that opens a window. Later parts reference specific demos by name; for now, run the default or pick "3D" modes from the menu.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="fetchcontent-for-glfw">FetchContent for GLFW</h3>
 <p><strong>Concept:</strong> Toolchain requirements</p>
 <p><strong>Decision:</strong> Download GLFW at configure time instead of vendoring a submodule</p>
 <p><strong>Why:</strong> Keeps the repo smaller and pins a known GLFW version across platforms. Requires network on first <code>cmake</code> run.</p>
-<p><strong>In Spark:</strong> Root <code>CMakeLists.txt</code> — <code>FetchContent_Declare(glfw ...)</code>.</p>
+<p><strong>In Afire:</strong> Root <code>CMakeLists.txt</code> — <code>FetchContent_Declare(glfw ...)</code>.</p>
 <h3 id="shaders-as-a-dedicated-cmake-target">Shaders as a dedicated CMake target</h3>
 <p><strong>Concept:</strong> Shader build pipeline</p>
-<p><strong>Decision:</strong> <code>add_custom_target(SparkShaders)</code> with explicit <code>.spv</code> outputs</p>
+<p><strong>Decision:</strong> <code>add_custom_target(AfireShaders)</code> with explicit <code>.spv</code> outputs</p>
 <p><strong>Why:</strong> Ninja/Make need concrete output files to incrementalize. Listing <code>.glsl</code> includes as <code>DEPENDS</code> rebuilds SPIR-V when shared headers change.</p>
-<p><strong>In Spark:</strong> <code>CMakeLists.txt</code> — <code>SparkShaders</code> target; engine links via <code>add_dependencies</code>.</p>
+<p><strong>In Afire:</strong> <code>CMakeLists.txt</code> — <code>AfireShaders</code> target; engine links via <code>add_dependencies</code>.</p>
 <h3 id="build-dir-asset-roots-via-compile-definitions">Build-dir asset roots via compile definitions</h3>
 <p><strong>Concept:</strong> Assets and screenshots</p>
-<p><strong>Decision:</strong> <code>SPARK_BUILD_ASSETS_DIR</code> and <code>SPARK_SHADER_SPV_DIR</code> are compile-time strings</p>
+<p><strong>Decision:</strong> <code>AFIRE_BUILD_ASSETS_DIR</code> and <code>AFIRE_SHADER_SPV_DIR</code> are compile-time strings</p>
 <p><strong>Why:</strong> Running from the build tree works without setting environment variables. CI and teammates get identical paths relative to the executable.</p>
-<p><strong>In Spark:</strong> <code>include/spark/config.hpp</code> (generated or defined by CMake).</p>
+<p><strong>In Afire:</strong> <code>include/afire/config.hpp</code> (generated or defined by CMake).</p>
 <h3 id="separate-editor-preset">Separate editor preset</h3>
 <p><strong>Concept:</strong> CMake presets</p>
 <p><strong>Decision:</strong> <code>editor-debug</code> builds only editor targets</p>
 <p><strong>Why:</strong> Faster iteration when working on tools without compiling every demo and test.</p>
-<p><strong>In Spark:</strong> <code>CMakePresets.json</code> — <code>editor-debug</code> preset.</p>
+<p><strong>In Afire:</strong> <code>CMakePresets.json</code> — <code>editor-debug</code> preset.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>CMakeLists.txt</code></li>
 <li><code>CMakePresets.json</code></li>
 <li><code>README.md</code></li>
 <li><code>shaders/</code> (sources)</li>
-<li><code>cmake-build-debug/SparkDemo</code> (output binary)</li>
+<li><code>cmake-build-debug/AfireDemo</code> (output binary)</li>
 </ul>
 <h3 id="step-1-clone-and-open-the-repo">Step 1 — Clone and open the repo</h3>
-<pre><code class="language-bash">git clone &lt;your-spark-remote&gt; spark
-cd spark
+<pre><code class="language-bash">git clone &lt;your-afire-remote&gt; afire
+cd afire
 </code></pre>
-<p>Set <code>SPARK_ROOT</code> if you use scripts elsewhere; for this book, keeping a sibling folder next to <code>vulkan-notes</code> is fine:</p>
+<p>Set <code>AFIRE_ROOT</code> if you use scripts elsewhere; for this book, keeping a sibling folder next to <code>vulkan-notes</code> is fine:</p>
 <pre><code class="language-text">Projects/
-spark/
+afire/
 vulkan-notes/
 </code></pre>
 <h3 id="step-2-configure-with-the-debug-preset">Step 2 — Configure with the debug preset</h3>
 <pre><code class="language-bash">cmake --preset debug
 </code></pre>
-<p>First run downloads GLFW and may fetch assets. If configure fails on validation layers, install the Vulkan SDK — Spark enables validation in Debug builds.</p>
-<h3 id="step-3-build-sparkdemo">Step 3 — Build SparkDemo</h3>
+<p>First run downloads GLFW and may fetch assets. If configure fails on validation layers, install the Vulkan SDK — Afire enables validation in Debug builds.</p>
+<h3 id="step-3-build-afiredemo">Step 3 — Build AfireDemo</h3>
 <pre><code class="language-bash">cmake --build cmake-build-debug -j$(nproc 2&gt;/dev/null || sysctl -n hw.ncpu)
 </code></pre>
-<p>Confirm <code>SparkShaders</code> runs during build (you should see <code>glslangValidator</code> invocations on a clean build).</p>
+<p>Confirm <code>AfireShaders</code> runs during build (you should see <code>glslangValidator</code> invocations on a clean build).</p>
 <h3 id="step-4-run-and-verify-window">Step 4 — Run and verify window</h3>
-<pre><code class="language-bash">./cmake-build-debug/SparkDemo
+<pre><code class="language-bash">./cmake-build-debug/AfireDemo
 </code></pre>
 <p>You should get a GLFW window and a demo menu or scene. Press <strong>F3</strong> to toggle FPS overlay if available — that confirms the main loop from Chapter 1 is alive.</p>
 <h3 id="step-5-locate-compiled-spir-v">Step 5 — Locate compiled SPIR-V</h3>
 <pre><code class="language-bash">find cmake-build-debug -name 'scene.vert.spv' 2&gt;/dev/null | head -1
 </code></pre>
-<p>Note the directory — that is what <code>SPARK_SHADER_SPV_DIR</code> points to. When Part II fails to load shaders, compare your path with this location.</p>
+<p>Note the directory — that is what <code>AFIRE_SHADER_SPV_DIR</code> points to. When Part II fails to load shaders, compare your path with this location.</p>
 <h3 id="step-6-capture-a-screenshot">Step 6 — Capture a screenshot</h3>
-<p>Press <strong>F12</strong> in SparkDemo. Find the PNG under <code>cmake-build-debug/.../screenshots/</code> (path uses <code>SPARK_BUILD_ASSETS_DIR</code>). A saved screenshot proves the swapchain presented at least one frame.</p>
+<p>Press <strong>F12</strong> in AfireDemo. Find the PNG under <code>cmake-build-debug/.../screenshots/</code> (path uses <code>AFIRE_BUILD_ASSETS_DIR</code>). A saved screenshot proves the swapchain presented at least one frame.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
-<p>Every later chapter assumes you can rebuild after editing shaders or C++. Part <strong>III</strong> dives into <code>SparkShaders</code> CMake rules. Part <strong>II</strong> needs a running binary to show triangle draws. Keep a terminal tab with <code>cmake --build cmake-build-debug -j</code> ready throughout the book.</p>
+<p>Every later chapter assumes you can rebuild after editing shaders or C++. Part <strong>III</strong> dives into <code>AfireShaders</code> CMake rules. Part <strong>II</strong> needs a running binary to show triangle draws. Keep a terminal tab with <code>cmake --build cmake-build-debug -j</code> ready throughout the book.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
 <li><strong><code>glslangValidator</code> not found</strong> — Vulkan SDK <code>bin</code> not on <code>PATH</code>; fix before debugging Vulkan code.</li>
-<li><strong>Running SparkDemo from wrong cwd</strong> — assets are relative to build macros; always run from build output or use IDE run configs in <code>.run/</code>.</li>
-<li><strong>Stale SPIR-V</strong> — if shader output looks wrong, touch the <code>.frag</code> file and rebuild; confirm <code>SparkShaders</code> ran.</li>
-<li><strong>Apple Silicon</strong> — Spark sets portability instance flags; use SDK MoltenVK; see <code>SPARK_PLATFORM_APPLE</code> in device creation (Chapter 7).</li>
+<li><strong>Running AfireDemo from wrong cwd</strong> — assets are relative to build macros; always run from build output or use IDE run configs in <code>.run/</code>.</li>
+<li><strong>Stale SPIR-V</strong> — if shader output looks wrong, touch the <code>.frag</code> file and rebuild; confirm <code>AfireShaders</code> ran.</li>
+<li><strong>Apple Silicon</strong> — Afire sets portability instance flags; use SDK MoltenVK; see <code>AFIRE_PLATFORM_APPLE</code> in device creation (Chapter 7).</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1301,7 +1301,7 @@ vulkan-notes/
 <li>Read <code>docs/ARCHITECTURE_AND_DEVELOPER_GUIDE.md</code> table of contents — bookmark it for later parts.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>A working Spark build is the foundation of this book: CMake presets, <code>SparkShaders</code>, build-dir assets, and <code>SparkDemo</code> as the run target. You are not memorizing every CMake line — you are ensuring your machine can compile and run the reference engine before Vulkan details accumulate.</p>
+<p>A working Afire build is the foundation of this book: CMake presets, <code>AfireShaders</code>, build-dir assets, and <code>AfireDemo</code> as the run target. You are not memorizing every CMake line — you are ensuring your machine can compile and run the reference engine before Vulkan details accumulate.</p>
 <hr>
 <p>Next: <a href="04-engine-loop.html">The Engine Loop</a>.</p>
 </div>
@@ -1324,7 +1324,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparks-build-to-runtime-pipeline">1b. Concept Deep Dive — Spark's Build-to-Runtime Pipeline</a>
+                          <a href="#1b-concept-deep-dive-afires-build-to-runtime-pipeline">1b. Concept Deep Dive — Afire's Build-to-Runtime Pipeline</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1368,7 +1368,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkdemo-as-launcher">SparkDemo as launcher</a>
+                          <a href="#afiredemo-as-launcher">AfireDemo as launcher</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1396,7 +1396,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1408,7 +1408,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#step-3-build-sparkdemo">Step 3 — Build SparkDemo</a>
+                          <a href="#step-3-build-afiredemo">Step 3 — Build AfireDemo</a>
                         </li>
                         
                         <li class="toc-h3">

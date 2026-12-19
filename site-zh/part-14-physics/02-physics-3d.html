@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 三维物理 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 动态球体撞到地面，同一帧按物理更新后的位置画出来。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> <strong><code>Simulate3D</code></strong> 之后，带光照的场景通过 <strong><code>world.Rendering().SubmitLit</code></strong> 抓取变换。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是 <strong><code>LitSceneSubmitter</code></strong> 内部同一次收集步骤的名字。</p>
+<p><strong>Afire API 说明：</strong> <strong><code>Simulate3D</code></strong> 之后，带光照的场景通过 <strong><code>world.Rendering().SubmitLit</code></strong> 抓取变换。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是 <strong><code>LitSceneSubmitter</code></strong> 内部同一次收集步骤的名字。</p>
 <p><strong>本节你会学到：</strong></p>
 <ul>
 <li>经 PhysicsSubsystem 接入 PhysicsWorld3D，并配置子步。</li>
@@ -1067,13 +1067,13 @@
 <li>让物理改写留在渲染和 Vulkan 代码路径之外。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>三维游戏需要刚体、可控制的角色，以及触发体积。Spark 把它们拆成几个模拟器，由 <strong>PhysicsSubsystem</strong> 串起来。你在 Update 里调用 <code>Simulate3D</code> 或 <code>SimulateAll3D</code>，再用更新后的变换提交场景。子步用 CPU 换堆叠和高速抛射物的接触稳定性。</p>
+<p>三维游戏需要刚体、可控制的角色，以及触发体积。Afire 把它们拆成几个模拟器，由 <strong>PhysicsSubsystem</strong> 串起来。你在 Update 里调用 <code>Simulate3D</code> 或 <code>SimulateAll3D</code>，再用更新后的变换提交场景。子步用 CPU 换堆叠和高速抛射物的接触稳定性。</p>
 <p>除了玩法系统，渲染不引入物理头文件。桥始终是 <code>TransformComponent</code>。</p>
 <p>里程碑：在 PhysicsBallThrow3DDemo 里扔球。球在地面上弹起，同一帧网格位置和物理刚体一致。</p>
 <h2 id="b">1b. 概念深挖 — 分子步的三维模拟</h2>
 <h3 id="section-1">用子步稳住接触</h3>
 <p>三维模拟把帧时间拆成 <code>settings.substeps</code> 次积分。高速抛射物和堆起来的箱子才稳得住：</p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsWorld3D.cpp
+<pre><code class="language-cpp">// src/afire/physics/PhysicsWorld3D.cpp
 void PhysicsWorld3D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timing) {
     const int substeps = std::max(1, settings.substeps);
     const float h = dt / static_cast&lt;float&gt;(substeps);
@@ -1093,7 +1093,7 @@ void PhysicsWorld3D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timin
 <p>每个子步都是一次完整的积分 → 冲量 → 穿透 → 关节循环，用的是同一份已烘焙的碰撞体。</p>
 <h3 id="physicssubsystem">PhysicsSubsystem 按职责拆模拟器</h3>
 <p>基础刚体、角色控制器和触发体积分成独立的遍：</p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsSubsystem.cpp
+<pre><code class="language-cpp">// src/afire/physics/PhysicsSubsystem.cpp
 void PhysicsSubsystem::SimulateAll3D(GameWorld&amp; world, const FrameTiming&amp; timing) {
     world3D.Simulate(world, timing);
     characterController3D.Simulate(world, timing);
@@ -1105,7 +1105,7 @@ void PhysicsSubsystem::SimulateAll3D(GameWorld&amp; world, const FrameTiming&amp
 <p>演示给球和地面材质配置恢复系数，在 Update 里调用 <code>Simulate3D</code>，然后提交。顺序正确时，同一帧网格位置和物理刚体一致。</p>
 <h2 id="section-2">2. 核心概念</h2>
 <h3 id="physicsworld3d">PhysicsWorld3D 的范围</h3>
-<p>三维模拟处理刚体（动态、静态、运动学）、盒子 / 球体 / 胶囊碰撞体，以及关节。Spark 把<strong>角色控制器</strong>和<strong>触发体积</strong>拆成单独的模拟器，放在基础刚体步之后调用。控制器覆盖玩家胶囊的原始积分；触发器发出重叠事件，但不挡住运动。</p>
+<p>三维模拟处理刚体（动态、静态、运动学）、盒子 / 球体 / 胶囊碰撞体，以及关节。Afire 把<strong>角色控制器</strong>和<strong>触发体积</strong>拆成单独的模拟器，放在基础刚体步之后调用。控制器覆盖玩家胶囊的原始积分；触发器发出重叠事件，但不挡住运动。</p>
 <p>积分路径上的扫描 CCD 能减少高速物体隧穿。当速度 × dt 超过碰撞体厚度时就该打开。</p>
 <h3 id="section-3">分子步的三维积分</h3>
 <p>二维是一次把整帧 dt 走完。<code>PhysicsWorld3D::Simulate</code> 则把帧 dt 除以 <code>settings.substeps</code>，每个子步都做：积分 → 静态冲量 → 穿透求解 → 动态对速度 → 关节。碰撞体重建在子步循环<strong>之前</strong>，每帧只做一次。</p>
@@ -1122,50 +1122,50 @@ void PhysicsSubsystem::SimulateAll3D(GameWorld&amp; world, const FrameTiming&amp
 <h3 id="section-5">不和渲染耦合</h3>
 <p>三维物理头文件不进 VulkanRenderer。玩法系统调用 Simulate；<code>world.Rendering().SubmitLit</code>（旧名 <code>FillStandardLitSceneFromWorld</code>）照旧读变换。Update 顺序正确时（第 4 章），第九部分的阴影投射体会自动用到物理之后的变换。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="physicssubsystem-1">带独立模拟器的 PhysicsSubsystem 门面</h3>
 <p><strong>概念：</strong> PhysicsWorld3D 的范围</p>
 <p><strong>决策：</strong> PhysicsSubsystem 门面，模拟器彼此分开</p>
 <p><strong>原因：</strong> Simulate3D、SimulateCharacterControllers3D、SimulateTriggerVolumes3D 可以单独调用。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/physics/PhysicsSubsystem.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/physics/PhysicsSubsystem.hpp</code></p>
 <h3 id="physicsworld3dsettings.substeps">PhysicsWorld3DSettings.substeps</h3>
 <p><strong>概念：</strong> 分子步的三维积分</p>
 <p><strong>决策：</strong> PhysicsWorld3DSettings.substeps</p>
 <p><strong>原因：</strong> 质量和性能可配；演示把滑条放进界面。</p>
-<p><strong>在 Spark 中：</strong> <code>PhysicsWorld3D::Simulate</code> 的子步循环</p>
+<p><strong>在 Afire 中：</strong> <code>PhysicsWorld3D::Simulate</code> 的子步循环</p>
 <h3 id="section-7">控制器排在刚体基础步之后</h3>
 <p><strong>概念：</strong> SimulateAll3D 的顺序</p>
 <p><strong>决策：</strong> 控制器在刚体基础步之后</p>
 <p><strong>原因：</strong> 同一帧里，玩家移动覆盖原始刚体结果。</p>
-<p><strong>在 Spark 中：</strong> <code>PhysicsSubsystem::SimulateAll3D</code></p>
+<p><strong>在 Afire 中：</strong> <code>PhysicsSubsystem::SimulateAll3D</code></p>
 <h3 id="applytranslationdeltatobody">ApplyTranslationDeltaToBody 辅助函数</h3>
 <p><strong>概念：</strong> 三维里的变换与碰撞体同步</p>
 <p><strong>决策：</strong> ApplyTranslationDeltaToBody 辅助函数</p>
 <p><strong>原因：</strong> 窄相几何和被绘制网格的原点保持对齐。</p>
-<p><strong>在 Spark 中：</strong> <code>RigidbodyIntegrator3D.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>RigidbodyIntegrator3D.cpp</code></p>
 <h3 id="section-8">投掷冲量加材质调节</h3>
 <p><strong>概念：</strong> PhysicsBallThrow3DDemo 的纵向切片</p>
 <p><strong>决策：</strong> 投掷冲量加材质调节</p>
 <p><strong>原因：</strong> 和 ThreeDDemo 并排的最小三维物理回归场景。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/demo/PhysicsBallThrow3DDemo.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/demo/PhysicsBallThrow3DDemo.cpp</code></p>
 <h3 id="threeddemo-scenesubmit">和 ThreeDDemo 用同一次 SceneSubmit</h3>
 <p><strong>概念：</strong> 不和渲染耦合</p>
 <p><strong>决策：</strong> 和 ThreeDDemo 用同一次 SceneSubmit</p>
 <p><strong>原因：</strong> 物理只改 ECS 变换和刚体状态。</p>
-<p><strong>在 Spark 中：</strong> 模拟之后的标准光照收集</p>
+<p><strong>在 Afire 中：</strong> 模拟之后的标准光照收集</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/physics/PhysicsSubsystem.cpp</code></li>
-<li><code>src/spark/physics/PhysicsWorld3D.cpp</code></li>
-<li><code>include/spark/demo/PhysicsBallThrow3DDemo.hpp</code></li>
-<li><code>src/spark/demo/PhysicsBallThrow3DDemo.cpp</code></li>
+<li><code>src/afire/physics/PhysicsSubsystem.cpp</code></li>
+<li><code>src/afire/physics/PhysicsWorld3D.cpp</code></li>
+<li><code>include/afire/demo/PhysicsBallThrow3DDemo.hpp</code></li>
+<li><code>src/afire/demo/PhysicsBallThrow3DDemo.cpp</code></li>
 </ul>
 <h3 id="simulateall3d-1">第 1 步 — 读 SimulateAll3D 的顺序</h3>
 <p>三次模拟调用。先分清什么时候用整包，什么时候只跑单独的遍。</p>
 <p><em>SimulateAll3D 的顺序</em></p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsSubsystem.cpp (lines 12–33)
+<pre><code class="language-cpp">// src/afire/physics/PhysicsSubsystem.cpp (lines 12–33)
 void PhysicsSubsystem::Simulate2D(GameWorld&amp; world, const FrameTiming&amp; timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -1184,7 +1184,7 @@ void PhysicsSubsystem::SimulateAll3D(GameWorld&amp; world, const FrameTiming&amp
 <h3 id="section-10">第 2 步 — 看三维子步循环</h3>
 <p>碰撞体每帧重建一次；积分和求解在每个子步里重复。</p>
 <p><em>PhysicsWorld3D::Simulate</em></p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsWorld3D.cpp (lines 17–41)
+<pre><code class="language-cpp">// src/afire/physics/PhysicsWorld3D.cpp (lines 17–41)
 void PhysicsWorld3D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timing) {
     const float dt = timing.deltaTimeSeconds;
     if (dt &lt;= 0.0F) {
@@ -1215,17 +1215,17 @@ void PhysicsWorld3D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timin
 <p>启动演示：静态地面碰撞体、可投掷的动态球、方块障碍。调子步滑条，看它对球堆的影响。</p>
 <h3 id="simulate">第 4 步 — 跟上投掷和 Simulate 调用</h3>
 <p><em>投掷输入与 Simulate3D</em></p>
-<pre><code class="language-cpp">// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
+<pre><code class="language-cpp">// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
 if (in.IsMouseButtonPressedThisFrame(0)) {
-    const Spark::Vector3 dir = camera.Forward().Normalized();
+    const Afire::Vector3 dir = camera.Forward().Normalized();
     ballTr-&gt;SetTranslation(camera.position + dir * 0.55F);
-    ballRb-&gt;SetAngularVelocity(Spark::Vector3::Zero);
-    ballRb-&gt;SetVelocity(dir * guiThrow + Spark::Vector3::UnitY * upKick);
+    ballRb-&gt;SetAngularVelocity(Afire::Vector3::Zero);
+    ballRb-&gt;SetVelocity(dir * guiThrow + Afire::Vector3::UnitY * upKick);
 }
 if (in.IsKeyPressedThisFrame(GLFW_KEY_R)) {
     ballTr-&gt;SetTranslation({0.0F, 1.25F, 2.0F});
-    ballRb-&gt;SetVelocity(Spark::Vector3::Zero);
-    ballRb-&gt;SetAngularVelocity(Spark::Vector3::Zero);
+    ballRb-&gt;SetVelocity(Afire::Vector3::Zero);
+    ballRb-&gt;SetAngularVelocity(Afire::Vector3::Zero);
 }
 
 PhysicsWorld3DSettings&amp; phys = physics.GetWorld3D().GetSettings();
@@ -1238,12 +1238,12 @@ physics.Simulate3D(world, timing);
 <h3 id="section-11">第 5 步 — 生成地面和静态碰撞体</h3>
 <p>地面盒子的 <code>hy</code> 偏移让碰撞体顶面和视觉上的 y=0 平面对齐。</p>
 <p><em>带盒子碰撞体和材质的地面实体</em></p>
-<pre><code class="language-cpp">// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
-const float hx = Spark::kSceneGroundHalfExtent;
+<pre><code class="language-cpp">// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
+const float hx = Afire::kSceneGroundHalfExtent;
 const float hy = 0.18F;
-ground-&gt;AddComponent&lt;Spark::BoxCollider3DComponent&gt;(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-ground-&gt;AddComponent&lt;Spark::Rigidbody3DComponent&gt;(Spark::RigidbodyBodyType3D::Static, 1.0F);
-ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0.58F);
+ground-&gt;AddComponent&lt;Afire::BoxCollider3DComponent&gt;(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+ground-&gt;AddComponent&lt;Afire::Rigidbody3DComponent&gt;(Afire::RigidbodyBodyType3D::Static, 1.0F);
+ground-&gt;AddComponent&lt;Afire::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0.58F);
 </code></pre>
 <h3 id="physicsmaterial3d">第 6 步 — 调节 PhysicsMaterial3D</h3>
 <p>球和地面的恢复系数、摩擦不同。用界面上的恢复系数滑条比较弹起高度。</p>
@@ -1272,7 +1272,7 @@ ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0
 <li>把界面上的 baumgarte 调成非零，对比零值时的干净弹跳和发软的接触。</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>三维物理经 PhysicsSubsystem 运行，积分分子步，控制器和触发器按顺序跟在后面。Spark 用 PhysicsBallThrow3DDemo 展示可调的求解器设置。</p>
+<p>三维物理经 PhysicsSubsystem 运行，积分分子步，控制器和触发器按顺序跟在后面。Afire 用 PhysicsBallThrow3DDemo 展示可调的求解器设置。</p>
 <hr>
 <p>下一章：<a href="03-colliders.html">碰撞体</a>。</p>
 </div>
@@ -1367,7 +1367,7 @@ ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

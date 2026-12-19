@@ -12,10 +12,10 @@
 
 `SceneRenderParams` is the **lingua franca** between simulation and GPU from Part II onward. During bug hunts you need a map: which array feeds which pass, which component fills which field — without rereading every prior part.
 
-Spark's header is source of truth; your engine may rename types but should preserve **roles** documented here.
+Afire's header is source of truth; your engine may rename types but should preserve **roles** documented here.
 
 
-Appendix chapter 02 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.
+Appendix chapter 02 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.
 
 Schedule 30-minute appendix refresh after any PR touching `SceneSubmit`, descriptor layouts, or `RecreateSwapchain`.
 
@@ -61,7 +61,7 @@ Filled by `TryFillSceneCameraFromWorld` and lighting resolve helpers at start of
 
 Sort policies (`SceneSpriteSortMode`, `SceneTransparentSortMode`, per-draw `drawableSort` / `SceneRenderQueue`) live on params — submit sorts before record.
 
-### Lit submit API (Spark main)
+### Lit submit API (Afire main)
 
 | Call | When |
 |------|------|
@@ -70,7 +70,7 @@ Sort policies (`SceneSpriteSortMode`, `SceneTransparentSortMode`, per-draw `draw
 | `world.Rendering().FillLit` | Editor: patch `SceneRenderParams` after gather |
 | `FillStandardLitSceneFromWorld` | Legacy; same as `FillLit` internally |
 
-See Part II Chapter 11 and Spark `docs/LIT_RENDER_API.md`.
+See Part II Chapter 11 and Afire `docs/LIT_RENDER_API.md`.
 
 ### Texture array packing
 
@@ -186,7 +186,7 @@ Ambient scales separately from sun — indoor profile lowers ambientColor withou
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### SceneRenderParams.hpp single header
 
@@ -196,7 +196,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One grep target for all snapshot types — SceneDrawItem, SceneSpriteDraw, lights.
 
-**In Spark:** `include/spark/engine/SceneRenderParams.hpp`.
+**In Afire:** `include/afire/engine/SceneRenderParams.hpp`.
 ### SceneSubmit Fill* module
 
 **Concept:** Draw list arrays
@@ -205,7 +205,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Each subsystem gathers into params — renderer stays O(draws) not O(entities).
 
-**In Spark:** `src/spark/scene/SceneSubmit.cpp`.
+**In Afire:** `src/afire/scene/SceneSubmit.cpp`.
 ### TryFillSceneCameraFromWorld
 
 **Concept:** Camera and sun block
@@ -214,7 +214,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Central camera resolution — avoids each demo duplicating view/proj math.
 
-**In Spark:** Called at start of standard lit fill.
+**In Afire:** Called at start of standard lit fill.
 ### FindOrAddSceneTexture
 
 **Concept:** Texture array packing
@@ -223,7 +223,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stable layer indices across draws in one frame — required for bindless-style array.
 
-**In Spark:** SceneSubmit.cpp lambda `findOrAddTexture`.
+**In Afire:** SceneSubmit.cpp lambda `findOrAddTexture`.
 ### No GPU handles in snapshot
 
 **Concept:** Extension policy
@@ -232,7 +232,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps params serializable for replay debugging and future network snapshot experiments.
 
-**In Spark:** Part XIII serializes components, not params.
+**In Afire:** Part XIII serializes components, not params.
 ### PR rule: update table when adding params field
 
 **Concept:** SceneRenderParams field reference table
@@ -241,18 +241,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stale appendix worse than none — field table in same PR as SceneSubmit.
 
-**In Spark:** include/spark/scene/SceneRenderParams.hpp.
+**In Afire:** include/afire/scene/SceneRenderParams.hpp.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 
 ### Step 1 — Skim SceneRenderParams top struct
 
@@ -261,7 +261,7 @@ Read fields from viewProjection through fog — note defaults.
 *SceneRenderParams core fields and shadow/SSAO toggles*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 299–340)
+// include/afire/engine/SceneRenderParams.hpp (lines 299–340)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
     /** Must match GPU clustered lights SSBO capacity. */
@@ -312,7 +312,7 @@ Understand SceneDrawItem PBR fields and SceneSpriteDraw sort keys.
 *Lights, particles, sprite draw structs*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 62–128)
+// include/afire/engine/SceneRenderParams.hpp (lines 62–128)
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -388,7 +388,7 @@ Follow frustum cull path into drawList push.
 *Mesh gather and frustum cull region*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+// src/afire/scene/SceneSubmit.cpp (lines 242–260)
     Array<SceneDrawItem> drawList;
     drawList.Reserve(48);
 
@@ -464,7 +464,7 @@ Appendix **descriptor map** binding 0 SceneUBO fields mirror camera/sun block he
 
 ## Summary
 
-SceneRenderParams holds camera, draws, lights, particles, 2D, UI, and post toggles each frame. Extend here first, then SceneSubmit, then GPU — use Spark header as reference. SceneDrawItem and lighting precedence tables complete the params reference alongside draw arrays and texture packing rules.
+SceneRenderParams holds camera, draws, lights, particles, 2D, UI, and post toggles each frame. Extend here first, then SceneSubmit, then GPU — use Afire header as reference. SceneDrawItem and lighting precedence tables complete the params reference alongside draw arrays and texture packing rules.
 
 ---
 

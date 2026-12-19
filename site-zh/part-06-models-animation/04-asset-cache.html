@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 资源缓存 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1082,12 +1082,12 @@
 Instance 1, 2, 3... all share same Mesh* — only Transform differs per entity
 </code></pre>
 <p><strong>指针相等测试：</strong> <code>LoadMesh(path) == LoadMesh(path)</code> 应该为 <strong>真</strong>。地址相同就是缓存命中。</p>
-<p><strong>线程安全：</strong> Spark 的 <code>GameWorldAssetCache</code> 在加载时由主线程使用；异步预加载用 <code>Register*</code> API，在生成之前先把缓存预热。</p>
+<p><strong>线程安全：</strong> Afire 的 <code>GameWorldAssetCache</code> 在加载时由主线程使用；异步预加载用 <code>Register*</code> API，在生成之前先把缓存预热。</p>
 <p><strong>何时失效：</strong> 编辑器重新导出 <code>.glb</code> 会改磁盘上的文件。开发构建可能需要热重载或清缓存；发行构建在关卡开始时加载一次。</p>
-<h2 id="b.spark">1b. 概念深挖 — Spark 里的缓存结构</h2>
+<h2 id="b.afire">1b. 概念深挖 — Afire 里的缓存结构</h2>
 <h3 id="section-2">五张平行哈希表，同一套路径键</h3>
 <p><code>GameWorldAssetCache</code> 按资源类型各持一张表，键都是 <code>Utf8String</code> 路径：</p>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetCache.hpp (lines 132–144)
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetCache.hpp (lines 132–144)
 HashMap&lt;Utf8String, SharedPtr&lt;Mesh&gt;, ...&gt; meshCache;
 HashMap&lt;Utf8String, GltfAsset, ...&gt; gltfCache;
 HashMap&lt;Utf8String, GltfSceneDocument, ...&gt; gltfSceneCache;
@@ -1096,7 +1096,7 @@ HashMap&lt;Utf8String, SharedPtr&lt;Texture2D&gt;, ...&gt; textureCache;
 </code></pre>
 <p><code>LoadGltf("chair.glb")</code> 和 <code>LoadMesh("chair.glb")</code> 打的是 <strong>不同</strong> 的表。刚性 glTF 路径存的是带材质的完整 <code>GltfAsset</code>；对 <code>.glb</code> 调用 <code>LoadMesh</code> 会转给 <code>LoadGltf(path).mesh</code>。</p>
 <h3 id="skinnedgltfasset">SkinnedGltfAsset — 共享的骨骼、网格和移动提示</h3>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetCache.hpp
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetCache.hpp
 struct SkinnedGltfAsset {
     SharedPtr&lt;SkinnedMesh&gt; mesh;
     SharedPtr&lt;Skeleton&gt; skeleton;
@@ -1128,38 +1128,38 @@ gltfCache[path] = asset
 <h3 id="tryget">不加载的 TryGet*</h3>
 <p><code>TryGetCachedSkinnedGltf</code> 和 <code>TryGetMeshByKeyOrPath</code> 这类查找，给编辑器预览和示例用：资源可以预加载，第一帧生成不必堵住。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="gameworld-gameworldassetcache">GameWorld 上的 GameWorldAssetCache</h3>
 <p><strong>概念：</strong> 以路径为键的缓存</p>
 <p><strong>决策：</strong> GameWorld 上的 GameWorldAssetCache</p>
 <p><strong>原因：</strong> 单一职责：资源 I/O，不是实体图。示例调用 <code>world.LoadGltf(path)</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/scene/GameWorldAssetCache.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/scene/GameWorldAssetCache.hpp</code></p>
 <h3 id="load-sharedptr">Load* 返回 SharedPtr</h3>
 <p><strong>概念：</strong> 共享所有权的语义</p>
 <p><strong>决策：</strong> Load* 返回 SharedPtr</p>
 <p><strong>原因：</strong> 最后一个实体放开时，引用计数释放 CPU 内存；第一版没有手动逐出缓存。</p>
-<p><strong>在 Spark 中：</strong> <code>LoadMesh</code> / <code>LoadGltf</code> 的实现</p>
+<p><strong>在 Afire 中：</strong> <code>LoadMesh</code> / <code>LoadGltf</code> 的实现</p>
 <h3 id="skinnedgltfcache">单独的 skinnedGltfCache</h3>
 <p><strong>概念：</strong> SkinnedGltfAsset 包</p>
 <p><strong>决策：</strong> 单独的 skinnedGltfCache</p>
 <p><strong>原因：</strong> 骨骼和片段跟网格指纹绑在一起；AnimatorComponent 引用 <code>SharedPtr&lt;Skeleton&gt;</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>SkinnedGltfAsset</code> 结构 — GameWorldAssetCache.hpp</p>
+<p><strong>在 Afire 中：</strong> <code>SkinnedGltfAsset</code> 结构 — GameWorldAssetCache.hpp</p>
 <h3 id="registergltf-registerskinnedgltf">RegisterGltf / RegisterSkinnedGltf</h3>
 <p><strong>概念：</strong> 给异步加载器用的 Register API</p>
 <p><strong>决策：</strong> RegisterGltf / RegisterSkinnedGltf</p>
 <p><strong>原因：</strong> GameWorldAssetLoader 可以在线程外填缓存；主线程从缓存指针生成。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/scene/GameWorldAssetLoader.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/scene/GameWorldAssetLoader.cpp</code></p>
 <h2 id="section-8">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/GameWorldAssetCache.hpp</code></li>
-<li><code>src/spark/scene/GameWorldAssetCache.cpp</code></li>
-<li><code>src/spark/scene/GameWorldAssetLoader.cpp</code></li>
+<li><code>include/afire/scene/GameWorldAssetCache.hpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetCache.cpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetLoader.cpp</code></li>
 </ul>
 <h3 id="api">步骤 1 — 读缓存的公开 API</h3>
 <p><em>LoadMesh、LoadGltf、LoadSkinnedGltf、Register</em>、TryGet*。*</p>
-<pre><code class="language-cpp">// include/spark/scene/GameWorldAssetCache.hpp (lines 46–71)
+<pre><code class="language-cpp">// include/afire/scene/GameWorldAssetCache.hpp (lines 46–71)
 /**
  * Path-keyed mesh / glTF / texture caches (Single Responsibility: asset I/O, not entity graph).
  * Owned by &lt;c&gt;GameWorld&lt;/c&gt; and shared with async loaders via register APIs.
@@ -1189,7 +1189,7 @@ private:
 </code></pre>
 <h3 id="loadmesh">步骤 2 — 顺着 LoadMesh 的未命中路径走</h3>
 <p><em>查路径 → 非 glTF 调用 TryLoadFromObj，.glb / .gltf 转给 LoadGltf。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 47–63)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 47–63)
 SharedPtr&lt;Mesh&gt; GameWorldAssetCache::LoadMesh(const char* path) {
     if (path == nullptr || path[0] == '\0') {
         return SharedPtr&lt;Mesh&gt;();
@@ -1210,7 +1210,7 @@ SharedPtr&lt;Mesh&gt; GameWorldAssetCache::LoadMesh(const char* path) {
 </code></pre>
 <h3 id="loadskinnedgltf">步骤 3 — 跟着 LoadSkinnedGltf</h3>
 <p><em>TryLoadSkinnedCharacterFromGltf → 放进 skinnedGltfCache 的 SharedPtr 包。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 97–123)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 97–123)
 SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
     SkinnedGltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -1241,7 +1241,7 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 </code></pre>
 <h3 id="register">步骤 4 — 工具侧使用 Register</h3>
 <p><em>RegisterSkinnedGltf：编辑器 / 异步路径插入预加载的包。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 126–134)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 126–134)
 void GameWorldAssetCache::RegisterSkinnedGltf(const SkinnedGltfAsset&amp; asset, const char* cacheKey) {
     if (!asset.mesh || !asset.skeleton || cacheKey == nullptr || cacheKey[0] == '\0') {
         return;
@@ -1269,7 +1269,7 @@ for (int i = 0; i &lt; 5; ++i) {
 <h2 id="section-13">6. 坑与调试</h2>
 <ul>
 <li><strong>修改已缓存的网格</strong> — 改一处就弄坏所有实例；把加载后的数据当成不可变。</li>
-<li><strong>导入选项不同，路径却相同</strong> — Spark 只按路径做键；如果要加翻转标志，就分叉路径或扩展键。</li>
+<li><strong>导入选项不同，路径却相同</strong> — Afire 只按路径做键；如果要加翻转标志，就分叉路径或扩展键。</li>
 <li><strong>重载却不让 GPU 池失效</strong> — CPU 更新了，VkBuffer 还是旧的；抬高指纹，或重启渲染器。</li>
 <li><strong>加载失败得到空 SharedPtr</strong> — AddComponent 之前一定要检查。</li>
 </ul>
@@ -1303,7 +1303,7 @@ for (int i = 0; i &lt; 5; ++i) {
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖 — Spark 里的缓存结构</a>
+                          <a href="#1b-afire">1b. 概念深挖 — Afire 里的缓存结构</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1371,7 +1371,7 @@ for (int i = 0; i &lt; 5; ++i) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

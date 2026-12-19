@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 渲染通道与帧缓冲 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>02 渲染通道与帧缓冲</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你理解 <code>VkRenderPass</code>、附件描述，以及 Spark 如何把交换链或 HDR 图像绑到帧缓冲上。</p>
+<p><strong>跟着做的里程碑：</strong> 你理解 <code>VkRenderPass</code>、附件描述，以及 Afire 如何把交换链或 HDR 图像绑到帧缓冲上。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>Vulkan 不直接往屏幕上画。你在一块<strong>帧缓冲</strong>上<strong>开始一次渲染通道</strong>——一组图像视图（颜色，可选深度），它们必须与一份<strong>渲染通道</strong>定义兼容。这份定义写明加载/存储操作和布局转换。</p>
-<p>渲染通道和帧缓冲的格式对不上，<code>vkCreateFramebuffer</code> 就会失败。跳过渲染通道，任何 <code>vkCmdDraw</code> 都不合法。本章说明 Spark 在任何网格绘制之前创建的对象——管线往上涂色的画布。</p>
+<p>渲染通道和帧缓冲的格式对不上，<code>vkCreateFramebuffer</code> 就会失败。跳过渲染通道，任何 <code>vkCmdDraw</code> 都不合法。本章说明 Afire 在任何网格绘制之前创建的对象——管线往上涂色的画布。</p>
 <h3 id="section-1">把渲染通道看成一份契约（入门）</h3>
 <p>可以把 <code>VkRenderPass</code> 想成一张<strong>印好的表格</strong>，上面写着：</p>
 <ul>
@@ -1108,10 +1108,10 @@ Framebuffer  = specific images at 1920×1080 (or HDR float buffer)
 </tr>
 </tbody>
 </table>
-<p>Spark 的 HDR 通道在帧开始时清除颜色和深度。透明恢复通道会<strong>加载</strong>它们，从而保留不透明几何写下的深度。</p>
-<h2 id="b.spark">1b. 概念深入——Spark 的两级渲染通道</h2>
+<p>Afire 的 HDR 通道在帧开始时清除颜色和深度。透明恢复通道会<strong>加载</strong>它们，从而保留不透明几何写下的深度。</p>
+<h2 id="b.afire">1b. 概念深入——Afire 的两级渲染通道</h2>
 <h3 id="section-3">模板与实例——为什么两个对象都要存在</h3>
-<p>Vulkan 把<strong>配方</strong>（<code>VkRenderPass</code>）和<strong>原料</strong>（<code>VkFramebuffer</code>）分开。Spark 在格式已知时创建一次渲染通道对象，交换链范围或图像数量变化时再重建帧缓冲：</p>
+<p>Vulkan 把<strong>配方</strong>（<code>VkRenderPass</code>）和<strong>原料</strong>（<code>VkFramebuffer</code>）分开。Afire 在格式已知时创建一次渲染通道对象，交换链范围或图像数量变化时再重建帧缓冲：</p>
 <pre><code class="language-text">VkRenderPass (HDR)          VkFramebuffer[frameInFlight]
   attachment 0: HDR color  ←→  hdrColorImageView[frame]
   attachment 1: depth      ←→  sceneDepthImageView[frame]
@@ -1123,7 +1123,7 @@ VkRenderPass (Present)      VkFramebuffer[swapchainImage]
 <p>管线创建时与某个渲染通道句柄<strong>兼容</strong>——不重建管线就改 HDR 格式，第一次绘制就会触发校验错误。</p>
 <h3 id="section-4">呈现通道的附件描述</h3>
 <p><code>VulkanPresentRenderPass::Create</code> 构建面向交换链的通道。颜色在开始时清除、结束时存储，并转换到 <code>PRESENT_SRC_KHR</code>：</p>
-<pre><code class="language-cpp">// src/spark/render/present/VulkanPresentRenderPass.cpp (lines 11–19)
+<pre><code class="language-cpp">// src/afire/render/present/VulkanPresentRenderPass.cpp (lines 11–19)
 VkAttachmentDescription colorAttachment{};
 colorAttachment.format = swapchainImageFormat;
 colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1136,8 +1136,8 @@ colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 </code></pre>
 <p>深度是可选的（只做色调映射的通道里 <code>depthFormat == VK_FORMAT_UNDEFINED</code>）。有深度时，加载/存储操作不同：如果通道之后没人读深度，可以用 <code>STORE_OP_DONT_CARE</code>。</p>
 <h3 id="hdr-2">HDR 场景通道的开始——第 2 部分的绘制发生在这里</h3>
-<p>场景几何在上传和阴影贴图之后、于 <code>RecordSceneCommandBuffer</code> 里录制。Spark 把 HDR 颜色清成黑色（或 <code>worldClearColor</code>），深度清成 1.0：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 263–290)
+<p>场景几何在上传和阴影贴图之后、于 <code>RecordSceneCommandBuffer</code> 里录制。Afire 把 HDR 颜色清成黑色（或 <code>worldClearColor</code>），深度清成 1.0：</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 263–290)
 VkClearValue clearColors[2]{};
 clearColors[0].color.float32[0] = 0.0F;
 // ... optional worldClearColor from pendingScene ...
@@ -1153,7 +1153,7 @@ renderPassBeginInfo.pClearValues = clearColors;
 vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 </code></pre>
 <p>所有不透明网格的 <code>vkCmdDraw*</code> 都发生在这次开始和对应的 <code>vkCmdEndRenderPass</code> <strong>之间</strong>。</p>
-<h3 id="spark">Spark 帧图里的加载/存储操作</h3>
+<h3 id="afire">Afire 帧图里的加载/存储操作</h3>
 <table class="table">
 <thead>
 <tr>
@@ -1216,55 +1216,55 @@ vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENT
 </tr>
 </tbody>
 </table>
-<p>子通道标明哪些附件是颜色、哪些是深度。Spark 的 HDR 场景通道在第 2 部分为了简单，只用<strong>一个子通道</strong>，同时带颜色和深度。</p>
+<p>子通道标明哪些附件是颜色、哪些是深度。Afire 的 HDR 场景通道在第 2 部分为了简单，只用<strong>一个子通道</strong>，同时带颜色和深度。</p>
 <h3 id="section-7">帧缓冲 = 一帧的图像视图</h3>
 <p><code>VkFramebuffer</code> 把具体的 <code>VkImageView</code> 句柄绑到渲染通道定义的附件下标上。交换链有 <strong>N 张图像</strong>，就有 <strong>N 块帧缓冲</strong>（每张交换链图像一块）。深度可以按交换链图像，也可以按在飞帧，取决于引擎设计。</p>
 <pre><code class="language-text">RenderPass (template)  +  ImageViews (instances)  →  Framebuffer
 </code></pre>
 <h3 id="section-8">加载与清除</h3>
-<p><code>vkCmdBeginRenderPass</code> 带上清除值时，颜色附件变成你的清除色，深度变成 1.0（Vulkan 里的远平面）。Spark 每帧在不透明绘制之前把 HDR 颜色清成黑、深度清成 <code>1.0f</code>。</p>
-<h3 id="spark-1">Spark 的两级目标</h3>
-<p>Spark 并不总是直接画到交换链图像上：</p>
+<p><code>vkCmdBeginRenderPass</code> 带上清除值时，颜色附件变成你的清除色，深度变成 1.0（Vulkan 里的远平面）。Afire 每帧在不透明绘制之前把 HDR 颜色清成黑、深度清成 <code>1.0f</code>。</p>
+<h3 id="afire-1">Afire 的两级目标</h3>
+<p>Afire 并不总是直接画到交换链图像上：</p>
 <ol>
 <li><strong>HDR 渲染通道</strong>——场景画进浮点颜色 + 深度（<code>VulkanHdrTonemapPass</code>）</li>
 <li><strong>呈现渲染通道</strong>——色调映射 + UI 合成进交换链（<code>VulkanPresentRenderPass</code>）</li>
 </ol>
 <p>第 2 部分关注 HDR 通道，<code>VulkanSceneOpaquePass</code> 在那里录制绘制。两种级别的模式一样：渲染通道 + 帧缓冲 + <code>vkCmdBeginRenderPass</code>。</p>
 <h3 id="section-9">附件布局转换</h3>
-<p>渲染通道定义为每个附件写明 <code>initialLayout</code> 和 <code>finalLayout</code>。开始/结束通道时 Vulkan 会插入屏障。在通道之外把 HDR 拷到交换链，仍需要手工屏障——Spark 在色调映射和呈现通道里处理这些。</p>
+<p>渲染通道定义为每个附件写明 <code>initialLayout</code> 和 <code>finalLayout</code>。开始/结束通道时 Vulkan 会插入屏障。在通道之外把 HDR 拷到交换链，仍需要手工屏障——Afire 在色调映射和呈现通道里处理这些。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="vulkanpresentrenderpass">单独的 VulkanPresentRenderPass 类</h3>
 <p><strong>概念：</strong> 渲染通道作为模板</p>
 <p><strong>决策：</strong> <code>VulkanPresentRenderPass</code> 只拥有交换链格式颜色（加可选深度）的 <code>VkRenderPass</code></p>
 <p><strong>原因：</strong> 渲染通道的寿命长于单块帧缓冲。格式不变时，销毁交换链图像不必销毁通道对象。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/render/present/VulkanPresentRenderPass.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/render/present/VulkanPresentRenderPass.hpp</code>。</p>
 <h3 id="section-11">帧缓冲放在专门的类里</h3>
 <p><strong>概念：</strong> 帧缓冲实例</p>
 <p><strong>决策：</strong> <code>VulkanPresentationFramebuffers</code> 为每个交换链图像视图创建一块帧缓冲</p>
 <p><strong>原因：</strong> 缩放时销毁帧缓冲，格式未变则可以复用渲染通道。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanPresentationFramebuffers::Create(device, renderPass, extent, colorImageViews, depthView)</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanPresentationFramebuffers::Create(device, renderPass, extent, colorImageViews, depthView)</code>。</p>
 <h3 id="hdr">场景几何走 HDR 通道</h3>
 <p><strong>概念：</strong> 两级目标</p>
 <p><strong>决策：</strong> 场景绘制的目标是 HDR 颜色附件，不是交换链本身</p>
 <p><strong>原因：</strong> 线性光照、色调映射和 SSAO 需要浮点颜色。交换链往往是 <code>sRGB</code> 或 <code>UNORM</code>，不适合累加。</p>
-<p><strong>在 Spark 中：</strong> <code>RecordSceneCommandBuffer</code> 使用 <code>hdrTonemapPass.HdrRenderPass()</code> 和每飞帧一块的 HDR 帧缓冲。</p>
+<p><strong>在 Afire 中：</strong> <code>RecordSceneCommandBuffer</code> 使用 <code>hdrTonemapPass.HdrRenderPass()</code> 和每飞帧一块的 HDR 帧缓冲。</p>
 <h3 id="section-12">每帧清除颜色和深度</h3>
 <p><strong>概念：</strong> 加载与清除</p>
 <p><strong>决策：</strong> 向 <code>vkCmdBeginRenderPass</code> 传入两个 <code>VkClearValue</code></p>
 <p><strong>原因：</strong> 避免上一帧残影，又不必用全屏四边形盖一遍。清除深度才能让三维网格正确遮挡。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>——<code>clearColors[0]</code> 是颜色，<code>clearColors[1]</code> 是深度。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>——<code>clearColors[0]</code> 是颜色，<code>clearColors[1]</code> 是深度。</p>
 <h2 id="section-13">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark-2">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire-2">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/present/VulkanPresentRenderPass.hpp</code></li>
-<li><code>include/spark/render/present/VulkanPresentationFramebuffers.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>RecordSceneCommandBuffer</code></li>
-<li><code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code></li>
+<li><code>include/afire/render/present/VulkanPresentRenderPass.hpp</code></li>
+<li><code>include/afire/render/present/VulkanPresentationFramebuffers.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>RecordSceneCommandBuffer</code></li>
+<li><code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code></li>
 </ul>
 <h3 id="api">步骤 1——呈现渲染通道 API</h3>
-<pre><code class="language-cpp">// include/spark/render/present/VulkanPresentRenderPass.hpp
+<pre><code class="language-cpp">// include/afire/render/present/VulkanPresentRenderPass.hpp
 class VulkanPresentRenderPass {
 public:
     VkRenderPass vkPass = VK_NULL_HANDLE;
@@ -1276,7 +1276,7 @@ public:
 </code></pre>
 <p>只把全屏三角形贴到交换链上的通道，深度是可选的。</p>
 <h3 id="section-14">步骤 2——帧缓冲创建签名</h3>
-<pre><code class="language-cpp">// include/spark/render/present/VulkanPresentationFramebuffers.hpp
+<pre><code class="language-cpp">// include/afire/render/present/VulkanPresentationFramebuffers.hpp
 class VulkanPresentationFramebuffers {
 public:
     Array&lt;VkFramebuffer&gt; buffers;
@@ -1291,7 +1291,7 @@ public:
 </code></pre>
 <p><code>buffers</code> 里的每一项对应一张交换链图像下标。</p>
 <h3 id="section-15">步骤 3——在命令缓冲里开始渲染通道</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 247–269, abbreviated)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 247–269, abbreviated)
 VkClearValue clearColors[2]{};
 clearColors[0].color = { {0.0F, 0.0F, 0.0F, 1.0F} };
 clearColors[1].depthStencil = {1.0F, 0};
@@ -1328,12 +1328,12 @@ Depth view[frame]       ──► attached to HDR FB
 <h2 id="section-20">7. 练习</h2>
 <ol>
 <li>草拟一个通道的附件描述：一个颜色附件、一个深度附件。</li>
-<li>3 张交换链图像，再加每飞帧一块 HDR 缓冲，Spark 需要多少块帧缓冲？</li>
+<li>3 张交换链图像，再加每飞帧一块 HDR 缓冲，Afire 需要多少块帧缓冲？</li>
 <li>窗口缩放时 <code>RenderPassBeginInfo</code> 里哪些字段会变？</li>
 <li>读 Vulkan 规范里的 <code>initialLayout</code>——为什么 <code>UNDEFINED</code> 的图像第一次使用必须清除？</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>渲染通道规定附件怎么用；帧缓冲把具体图像视图绑到那份模板上。Spark 每帧开始一次 HDR 渲染通道，清除颜色和深度，再录制场景绘制。先掌握开始/结束，再去操心着色器细节。</p>
+<p>渲染通道规定附件怎么用；帧缓冲把具体图像视图绑到那份模板上。Afire 每帧开始一次 HDR 渲染通道，清除颜色和深度，再录制场景绘制。先掌握开始/结束，再去操心着色器细节。</p>
 <hr>
 <p>下一章：<a href="03-graphics-pipeline.html">图形管线基础</a>。</p>
 </div>
@@ -1360,7 +1360,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深入——Spark 的两级渲染通道</a>
+                          <a href="#1b-afire">1b. 概念深入——Afire 的两级渲染通道</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1376,7 +1376,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 帧图里的加载/存储操作</a>
+                          <a href="#afire">Afire 帧图里的加载/存储操作</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1396,7 +1396,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的两级目标</a>
+                          <a href="#afire">Afire 的两级目标</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1428,7 +1428,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

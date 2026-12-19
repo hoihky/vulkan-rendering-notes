@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 push constants · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1098,14 +1098,14 @@
 </tr>
 </tbody>
 </table>
-<p>Spark pushes <strong>192 bytes</strong> per draw: model matrix, albedo tint, texture layer, PBR factors, shading flags, shadow flags. That fits comfortably within Vulkan minimum push constant range (128 bytes minimum guaranteed, Spark targets 256).</p>
+<p>Afire pushes <strong>192 bytes</strong> per draw: model matrix, albedo tint, texture layer, PBR factors, shading flags, shadow flags. That fits comfortably within Vulkan minimum push constant range (128 bytes minimum guaranteed, Afire targets 256).</p>
 <p>This chapter is about the <strong>contract</strong>: identical struct layout in C++ and both shader stages, pipeline layout range declaration, and command buffer updates.</p>
 <h3 id="push-constants-for-beginners">Push constants for beginners</h3>
 <p><strong>Push constants</strong> are a small block of data (up to ~128–256 bytes) you upload <strong>immediately before each draw</strong> without binding a separate buffer:</p>
 <pre><code class="language-cpp">vkCmdPushConstants(cmd, layout, stages, offset, size, &amp;push);
 vkCmdDrawIndexed(cmd, ...);
 </code></pre>
-<p>Spark's <code>ModelPushConstants</code> holds per-object data that changes every draw:</p>
+<p>Afire's <code>ModelPushConstants</code> holds per-object data that changes every draw:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1150,7 +1150,7 @@ vkCmdDrawIndexed(cmd, ...);
     // ...
 } push;
 </code></pre>
-<p>Same order, same sizes, same padding rules. Spark uses <code>static_assert</code> on sizeof. If you add a field on one side only, colors and transforms scramble silently.</p>
+<p>Same order, same sizes, same padding rules. Afire uses <code>static_assert</code> on sizeof. If you add a field on one side only, colors and transforms scramble silently.</p>
 <h2 id="b.concept-deep-dive-scene_push.glsl-and-modelpushconstants">1b. Concept Deep Dive — scene_push.glsl and ModelPushConstants</h2>
 <h3 id="the-shared-push-block-in-both-shader-stages">The shared push block in both shader stages</h3>
 <p><code>scene_push.glsl</code> defines the per-draw uniform both stages include:</p>
@@ -1177,7 +1177,7 @@ layout(push_constant) uniform Push {
 </code></pre>
 <p>Vertex code reads <code>push.model</code>, <code>push.useSkinning</code>, <code>push.jointCount</code>, and material varyings. Fragment code reads map layers, <code>push.shadingModel</code>, <code>push.shadowFlags</code>, and <code>push.alphaCutoff</code>. Identical layout in both stages is required — Vulkan links push ranges across the pipeline, not per stage.</p>
 <h3 id="c-struct-with-offset-proofs">C++ struct with offset proofs</h3>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
 struct ModelPushConstants {
     float model[16]{};
     float albedo[4]{1, 1, 1, 1};
@@ -1192,7 +1192,7 @@ struct ModelPushConstants {
     // normalMapLayer, mapUvScale[5], clearcoat, transmission ...
 };
 </code></pre>
-<p>Spark proves layout in <code>VulkanSceneOpaquePass.cpp</code>:</p>
+<p>Afire proves layout in <code>VulkanSceneOpaquePass.cpp</code>:</p>
 <pre><code class="language-cpp">static_assert(sizeof(ModelPushConstants) == 348);
 static_assert(offsetof(ModelPushConstants, mapUvScale) == 176);
 static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
@@ -1236,7 +1236,7 @@ static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
 <tr>
 <td><code>mapUvScale</code>, <code>mapTexCoordSet</code></td>
 <td>glTF extensions</td>
-<td><code>sparkMapUv()</code> in fragment</td>
+<td><code>afireMapUv()</code> in fragment</td>
 </tr>
 </tbody>
 </table>
@@ -1248,7 +1248,7 @@ static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
 → visible in shader as layout(push_constant) uniform Push { ... }
 </code></pre>
 <p>Unlike descriptor sets, push constants do not require a bind call — they are overwritten each push. Last push before <code>vkCmdDraw</code> wins.</p>
-<h3 id="spark-modelpushconstants-layout-c">Spark ModelPushConstants layout (C++)</h3>
+<h3 id="afire-modelpushconstants-layout-c">Afire ModelPushConstants layout (C++)</h3>
 <pre><code class="language-cpp">struct ModelPushConstants {
     float model[16]{};              // 0, 64 bytes
     float albedo[4]{1,1,1,1};       // 64
@@ -1300,7 +1300,7 @@ pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAG
 pushConstantRange.offset = 0;
 pushConstantRange.size = sizeof(VulkanSceneOpaquePass::ModelPushConstants);
 </code></pre>
-<p>Both stages read the same block — vertex uses <code>model</code> and skinning flags; fragment uses material and <code>shadingModel</code>. Alternative: split ranges with different offsets if you exceed limits (not needed in Spark).</p>
+<p>Both stages read the same block — vertex uses <code>model</code> and skinning flags; fragment uses material and <code>shadingModel</code>. Alternative: split ranges with different offsets if you exceed limits (not needed in Afire).</p>
 <h3 id="recording-in-the-draw-loop">Recording in the draw loop</h3>
 <pre><code class="language-cpp">std::memcpy(push.model, d.model.m, sizeof(push.model));
 push.textureLayer = d.textureLayer;
@@ -1344,45 +1344,45 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 </tr>
 </tbody>
 </table>
-<p>Spark uses push for per-draw material; pipeline variants (opaque/transparent/sky) handle blend and depth — not specialization.</p>
+<p>Afire uses push for per-draw material; pipeline variants (opaque/transparent/sky) handle blend and depth — not specialization.</p>
 <h3 id="device-limits">Device limits</h3>
 <p>Query:</p>
 <pre><code class="language-cpp">props.limits.maxPushConstantsSize  // often 128 or 256
 </code></pre>
 <p>192-byte block requires ≥ 192. All mainstream desktop GPUs satisfy this. Mobile: verify early.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="byte-unified-push-block">192-byte unified push block</h3>
-<p><strong>Concept:</strong> Spark ModelPushConstants layout</p>
+<p><strong>Concept:</strong> Afire ModelPushConstants layout</p>
 <p><strong>Decision:</strong> One struct for vertex + fragment material/transform data</p>
 <p><strong>Why:</strong> Single <code>vkCmdPushConstants</code> per draw; RenderDoc shows one blob; avoids offset math across ranges.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass.hpp</code>, duplicated GLSL <code>Push</code> block.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass.hpp</code>, duplicated GLSL <code>Push</code> block.</p>
 <h3 id="duplicate-glsl-in-vert-and-frag">Duplicate GLSL in vert and frag</h3>
 <p><strong>Concept:</strong> GLSL push block</p>
 <p><strong>Decision:</strong> Copy-paste <code>layout(push_constant)</code> into both shader files</p>
-<p><strong>Why:</strong> glslang compiles stages separately; include file for push block would work but Spark inlines for clarity next to usage.</p>
-<p><strong>In Spark:</strong> <code>scene.vert</code> and <code>scene.frag</code> identical <code>Push</code> declarations — must stay in sync manually.</p>
+<p><strong>Why:</strong> glslang compiles stages separately; include file for push block would work but Afire inlines for clarity next to usage.</p>
+<p><strong>In Afire:</strong> <code>scene.vert</code> and <code>scene.frag</code> identical <code>Push</code> declarations — must stay in sync manually.</p>
 <h3 id="both-stage-flags-in-range">Both stage flags in range</h3>
 <p><strong>Concept:</strong> Pipeline layout push range</p>
 <p><strong>Decision:</strong> <code>VERTEX_BIT | FRAGMENT_BIT</code> on one range</p>
 <p><strong>Why:</strong> Fragment needs <code>shadingModel</code>, <code>textureLayer</code>; vertex needs <code>model</code>, <code>useSkinning</code>.</p>
-<p><strong>In Spark:</strong> <code>VulkanScenePipeline.cpp</code> lines 189–192.</p>
+<p><strong>In Afire:</strong> <code>VulkanScenePipeline.cpp</code> lines 189–192.</p>
 <h3 id="skymode-in-push-not-ubo">skyMode in push not UBO</h3>
 <p><strong>Concept:</strong> Recording in draw loop</p>
 <p><strong>Decision:</strong> Per-draw <code>skyMode</code> selects pipeline branch and shader path</p>
 <p><strong>Why:</strong> Sky and mesh draws interleave in same pass; frame UBO cannot distinguish per object.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass</code> switches <code>pipelineSky</code> vs <code>pipelineLit</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass</code> switches <code>pipelineSky</code> vs <code>pipelineLit</code>.</p>
 <h3 id="padding-fields-for-alignment">Padding fields for alignment</h3>
 <p><strong>Concept:</strong> C++ static_assert</p>
 <p><strong>Decision:</strong> <code>pbrPad0</code>, <code>std430PadEmissive</code> pad to stable 192 bytes</p>
 <p><strong>Why:</strong> Future fields without reshuffling entire shader layout; matches GPU std140-like rules for mixed int/float.</p>
-<p><strong>In Spark:</strong> offsetof asserts at top of <code>VulkanSceneOpaquePass.cpp</code>.</p>
+<p><strong>In Afire:</strong> offsetof asserts at top of <code>VulkanSceneOpaquePass.cpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneOpaquePass.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneOpaquePass.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
 <li><code>shaders/scene.vert</code>, <code>shaders/scene.frag</code> (<code>Push</code> block)</li>
 </ul>
 <h3 id="step-1-minimum-push-model-matrix-only">Step 1 — Minimum push: model matrix only</h3>
@@ -1417,7 +1417,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 <li>Break <code>sizeof</code> assert by 4 bytes — read validation error and fix padding.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark delivers per-draw transform and material data through a 192-byte push constant block shared by vertex and fragment shaders. Declare <code>VkPushConstantRange</code> for both stages, fill <code>ModelPushConstants</code> from each <code>SceneDrawItem</code>, and call <code>vkCmdPushConstants</code> immediately before each draw. Keep C++ and GLSL layouts identical with <code>static_assert</code> — the GPU will not forgive drift.</p>
+<p>Afire delivers per-draw transform and material data through a 192-byte push constant block shared by vertex and fragment shaders. Declare <code>VkPushConstantRange</code> for both stages, fill <code>ModelPushConstants</code> from each <code>SceneDrawItem</code>, and call <code>vkCmdPushConstants</code> immediately before each draw. Keep C++ and GLSL layouts identical with <code>static_assert</code> — the GPU will not forgive drift.</p>
 <hr>
 <p>Next: <a href="06-shader-includes.html">Shader Includes and Shared Code</a>.</p>
 </div>
@@ -1472,7 +1472,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-modelpushconstants-layout-c">Spark ModelPushConstants layout (C++)</a>
+                          <a href="#afire-modelpushconstants-layout-c">Afire ModelPushConstants layout (C++)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1524,7 +1524,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

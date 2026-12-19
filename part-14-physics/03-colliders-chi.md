@@ -11,7 +11,7 @@
 
 ## 1. 我们要解决的问题
 
-物理模拟吃的是**扁平的碰撞体数组**，不直接读 ECS 组件。Spark 每次 Simulate 都用一条**烘焙管线**重建这些数组：盒子、圆、瓦片网格、三维图元。材质调节接触响应；查询回答玩法问题（着地了吗？捡到了吗？），不必把整套动力学再推进一步。
+物理模拟吃的是**扁平的碰撞体数组**，不直接读 ECS 组件。Afire 每次 Simulate 都用一条**烘焙管线**重建这些数组：盒子、圆、瓦片网格、三维图元。材质调节接触响应；查询回答玩法问题（着地了吗？捡到了吗？），不必把整套动力学再推进一步。
 
 你会给角色和瓦片地图挂上碰撞体，调材质，再用调试绘制核对它和精灵是否对齐。
 
@@ -24,7 +24,7 @@
 模拟从不直接读 `BoxCollider2DComponent`。每一帧，`ColliderBakePipeline2D::Rebuild` 遍历活动实体，跑已注册的策略：
 
 ```cpp
-// src/spark/physics/colliders/ColliderBakePipeline2D.cpp
+// src/afire/physics/colliders/ColliderBakePipeline2D.cpp
 void ColliderBakePipeline2D::Rebuild(
         GameWorld& world, const float cellWorldSize,
         Array<Collider2D>& outColliders, SpatialHashGrid2D& outGrid) {
@@ -93,7 +93,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### ColliderBakePipeline2D/3D 的策略注册表
 
@@ -103,7 +103,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 每种形状注册一个 IColliderBakeStrategy；Rebuild 遍历所有活动对象。
 
-**在 Spark 中：** `ColliderBakePipeline2D::Rebuild`
+**在 Afire 中：** `ColliderBakePipeline2D::Rebuild`
 
 ### 组件局部偏移加半长
 
@@ -113,7 +113,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 方便美术制作；烘焙时再套世界矩阵。
 
-**在 Spark 中：** `BoxCollider2DComponent` / `CircleCollider2DComponent` 头文件
+**在 Afire 中：** `BoxCollider2DComponent` / `CircleCollider2DComponent` 头文件
 
 ### TilemapCollisionBake 模块
 
@@ -123,7 +123,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 从瓦片层生成静态网格，大地图上对宽相友好。
 
-**在 Spark 中：** `src/spark/physics/TilemapCollisionBake.cpp`
+**在 Afire 中：** `src/afire/physics/TilemapCollisionBake.cpp`
 
 ### PhysicsMaterial2D/3D 组件
 
@@ -133,7 +133,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 按实体调节；求解器在接触时读取。
 
-**在 Spark 中：** 投球演示里地面上的 `PhysicsMaterial3DComponent`
+**在 Afire 中：** 投球演示里地面上的 `PhysicsMaterial3DComponent`
 
 ### PhysicsSubsystem 上的 PhysicsQueryWorld2D
 
@@ -143,7 +143,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 和模拟宽相共用格子尺寸。
 
-**在 Spark 中：** `include/spark/physics/PhysicsQueries2D.hpp`
+**在 Afire 中：** `include/afire/physics/PhysicsQueries2D.hpp`
 
 ### 烘焙输出里的碰撞体触发标志
 
@@ -153,18 +153,18 @@ void ColliderBakePipeline2D::Rebuild(
 
 **原因：** 模拟和查询对过滤位的理解一致。
 
-**在 Spark 中：** `PhysicsQueryFilter2D` 结构体
+**在 Afire 中：** `PhysicsQueryFilter2D` 结构体
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/physics/colliders/ColliderBakePipeline2D.cpp`
-- `src/spark/physics/TilemapCollisionBake.cpp`
-- `include/spark/physics/PhysicsQueries2D.hpp`
-- `include/spark/ecs/components/physics/2d/TilemapCollider2DComponent.hpp`
+- `src/afire/physics/colliders/ColliderBakePipeline2D.cpp`
+- `src/afire/physics/TilemapCollisionBake.cpp`
+- `include/afire/physics/PhysicsQueries2D.hpp`
+- `include/afire/ecs/components/physics/2d/TilemapCollider2DComponent.hpp`
 
 ### 第 1 步 — 读烘焙管线的 Rebuild
 
@@ -173,7 +173,7 @@ void ColliderBakePipeline2D::Rebuild(
 *ColliderBakePipeline2D::Rebuild*
 
 ```cpp
-// src/spark/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
+// src/afire/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
 void ColliderBakePipeline2D::Rebuild(
         GameWorld& world, const float cellWorldSize,
         Array<Collider2D>& outColliders, SpatialHashGrid2D& outGrid) {
@@ -199,7 +199,7 @@ void ColliderBakePipeline2D::Rebuild(
 *局部瓦片点到世界 AABB*
 
 ```cpp
-// src/spark/physics/TilemapCollisionBake.cpp (lines 28–58)
+// src/afire/physics/TilemapCollisionBake.cpp (lines 28–58)
 void LocalTilePointToWorld(
         const Matrix4& worldMatrix, const float tileWorldSize,
         const std::uint32_t tileX, const std::uint32_t tileY,
@@ -242,10 +242,10 @@ filter.hitTriggers = false;
 *地面物理材质的恢复系数*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
-ground->AddComponent<Spark::BoxCollider3DComponent>(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-ground->AddComponent<Spark::Rigidbody3DComponent>(Spark::RigidbodyBodyType3D::Static, 1.0F);
-ground->AddComponent<Spark::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
+ground->AddComponent<Afire::BoxCollider3DComponent>(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+ground->AddComponent<Afire::Rigidbody3DComponent>(Afire::RigidbodyBodyType3D::Static, 1.0F);
+ground->AddComponent<Afire::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
 ```
 
 ## 5. 和引擎其余部分的关系
@@ -274,7 +274,7 @@ ground->AddComponent<Spark::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
 
 ## 小结
 
-碰撞体是 ECS 组件，每个物理步烘焙成运行时数组。Spark 支持基本形状、瓦片网格、材质，以及和模拟共用宽相设置的查询 API。
+碰撞体是 ECS 组件，每个物理步烘焙成运行时数组。Afire 支持基本形状、瓦片网格、材质，以及和模拟共用宽相设置的查询 API。
 
 ---
 

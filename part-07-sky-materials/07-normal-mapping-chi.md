@@ -19,7 +19,7 @@
 ### 提交登记法线贴图层
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 if (mat->GetNormalTexture()) {
     item.normalMapLayer = FindOrAddSceneTexture(params, mat->GetNormalTexture(), ...);
     item.normalScale = mat->GetNormalScale();
@@ -34,7 +34,7 @@ if (mat->GetNormalTexture()) {
 ```glsl
 // shaders/scene.frag (concept — normal map block)
 if (push.normalMapLayer >= 0) {
-    vec3 tN = texture(sceneTextures, vec3(sparkMapUv(1), float(push.normalMapLayer))).xyz;
+    vec3 tN = texture(sceneTextures, vec3(afireMapUv(1), float(push.normalMapLayer))).xyz;
     tN = tN * 2.0 - 1.0;
     tN.y = -tN.y;  // OpenGL-style green channel convention
     tN.xy *= max(push.normalScale, 0.0);
@@ -60,7 +60,7 @@ if (push.normalMapLayer >= 0) {
 ### MaterialShowcase3DDemo 里的程序法线
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (concept)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (concept)
 Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
     // encode unit normals to RGB: (n * 0.5 + 0.5)
     // ripple pattern in XY, Z always positive (pointing out)
@@ -73,7 +73,7 @@ Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
 
 ### 法线影响所有着色分支
 
-扰动后的 `N` 喂给 `evalBRDF`、卡通的阶梯 N·L、IBL 的 `sparkEvalSpecularIbl`，以及阴影偏移计算。TBN 块在着色模型分支之前只做一次。
+扰动后的 `N` 喂给 `evalBRDF`、卡通的阶梯 N·L、IBL 的 `afireEvalSpecularIbl`，以及阴影偏移计算。TBN 块在着色模型分支之前只做一次。
 
 ## 2. 核心概念
 
@@ -97,7 +97,7 @@ N_world = normalize(TBN * (sample * 2 - 1))
 
 ### 手性修正
 
-Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX 法线贴图绿通道约定常见的不一致。从 Substance 导入后光照反了，先拨这一行。
+Afire 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX 法线贴图绿通道约定常见的不一致。从 Substance 导入后光照反了，先拨这一行。
 
 ### 导数 TBN 回退
 
@@ -105,15 +105,15 @@ Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX �
 
 ### MikkTSpace 和 glTF
 
-用 MikkTSpace 烘焙的 glTF 资源，切线和标准法线贴图对得上。Spark 的 glTF 加载器（第六部分）在顶点上保留 tangent vec4。`CreateSkySphere` 这类程序网格可能靠导数回退。
+用 MikkTSpace 烘焙的 glTF 资源，切线和标准法线贴图对得上。Afire 的 glTF 加载器（第六部分）在顶点上保留 tangent vec4。`CreateSkySphere` 这类程序网格可能靠导数回退。
 
 ### 数据纹理和颜色纹理
 
-法线贴图是 **线性数据**，采样时不做 `sparkSrgbToLinear`。按 `VK_FORMAT_R8G8B8A8_UNORM`（或类似格式）上传，不要用 sRGB。
+法线贴图是 **线性数据**，采样时不做 `afireSrgbToLinear`。按 `VK_FORMAT_R8G8B8A8_UNORM`（或类似格式）上传，不要用 sRGB。
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 法线贴图走 FindOrAddSceneTexture
 
@@ -123,7 +123,7 @@ Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX �
 
 **原因：** 规则和反照率一样，绘制之间层下标稳定。
 
-**在 Spark 中：** `SceneSubmitMaterial.cpp` 的 `ApplyMaterialComponentToSceneDrawItem`
+**在 Afire 中：** `SceneSubmitMaterial.cpp` 的 `ApplyMaterialComponentToSceneDrawItem`
 
 ### 法线采样不做 sRGB 解码
 
@@ -131,9 +131,9 @@ Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX �
 
 **决策：** 直接取纹理的 `.xyz`
 
-**原因：** 只有反照率用 `sparkSrgbToLinear`。
+**原因：** 只有反照率用 `afireSrgbToLinear`。
 
-**在 Spark 中：** `scene.frag` 法线贴图块
+**在 Afire 中：** `scene.frag` 法线贴图块
 
 ### 带 w 手性的 vTangent vec4
 
@@ -143,7 +143,7 @@ Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX �
 
 **原因：** 标准 MikkTSpace 的 **w** 符号，给副切线叉积用。
 
-**在 Spark 中：** `scene.vert` 的切线输出
+**在 Afire 中：** `scene.vert` 的切线输出
 
 ### CPU 纹理 BuildTangentNormalRipples
 
@@ -153,16 +153,16 @@ Spark 在 `* 2 - 1` 解码之后做 `tN.y = -tN.y`。这是 OpenGL 和 DirectX �
 
 **原因：** 不靠外部 glTF 也能验证映射。
 
-**在 Spark 中：** `MaterialShowcase3DDemo.cpp` 的 `BuildTangentNormalRipples`
+**在 Afire 中：** `MaterialShowcase3DDemo.cpp` 的 `BuildTangentNormalRipples`
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/scene.frag`
 - `shaders/scene.vert`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
-- `src/spark/demo/MaterialShowcase3DDemo.cpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
+- `src/afire/demo/MaterialShowcase3DDemo.cpp`
 
 ### 步骤 1 — 读法线贴图块
 
@@ -214,7 +214,7 @@ mat->SetNormalTexture(normalTex);
 ### 步骤 3 — 追提交登记
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp
+// src/afire/scene/SceneSubmitMaterial.cpp
     if (mat->GetNormalTexture()) {
         item.normalMapLayer = SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat->GetNormalTexture());
     }
@@ -260,7 +260,7 @@ mat->SetNormalTexture(normalTex);
 
 ## 小结
 
-法线贴图通过 `normalMapLayer` 的 TBN 扰动 **N**。Spark 把切线数据按线性解码，做 Y 翻转；切线缺失时用导数回退。
+法线贴图通过 `normalMapLayer` 的 TBN 扰动 **N**。Afire 把切线数据按线性解码，做 Y 翻转；切线缺失时用导数回退。
 
 ---
 

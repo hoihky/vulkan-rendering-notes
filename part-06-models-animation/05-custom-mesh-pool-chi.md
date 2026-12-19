@@ -10,7 +10,7 @@
 
 ## 1. 我们要解决的问题
 
-导入的 glTF 道具如果各自永久占一块设备缓冲，编辑时场景一变动就会很糟。Spark 把每个 `SceneMeshSlot::Custom` 网格打进 **共享的动态缓冲**，只在不重复网格的集合变化时才上传。
+导入的 glTF 道具如果各自永久占一块设备缓冲，编辑时场景一变动就会很糟。Afire 把每个 `SceneMeshSlot::Custom` 网格打进 **共享的动态缓冲**，只在不重复网格的集合变化时才上传。
 
 跟着做：在 Custom 槽上生成两棵 glTF 树，在 RenderDoc 里确认顶点 / 索引缓冲只有一份池。
 
@@ -41,7 +41,7 @@ Draw mesh B:
 ### CustomMeshGpuSlice — 绘制时查找
 
 ```cpp
-// include/spark/render/scene/VulkanCustomMeshPool.hpp (concept)
+// include/afire/render/scene/VulkanCustomMeshPool.hpp (concept)
 struct CustomMeshGpuSlice {
     std::uint32_t firstIndex = 0;
     std::uint32_t indexCount = 0;
@@ -56,7 +56,7 @@ HashMap<const SkinnedMesh*, CustomMeshGpuSlice> skinnedSlices;
 ### 蒙皮交错 — 关节按 float 的位模式存放
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp (lines 42–70)
+// src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp (lines 42–70)
 void AppendSkinnedVertexToInterleaved(const SkinnedMesh::Vertex& v, Array<float>& out) {
     // position, normal, texCoord0/1, tangent, color ...
     out.PushBack(std::bit_cast<float>(v.joints[0]));
@@ -109,7 +109,7 @@ ReleaseRetiredBuffers()    → after fence wait, free old device buffers
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### VulkanCustomMeshPool 类
 
@@ -119,7 +119,7 @@ ReleaseRetiredBuffers()    → after fence wait, free old device buffers
 
 **原因：** 一对动态缓冲服务任意导入内容；内置几何完全绕过池。
 
-**在 Spark 中：** `include/spark/render/scene/VulkanCustomMeshPool.hpp`
+**在 Afire 中：** `include/afire/render/scene/VulkanCustomMeshPool.hpp`
 
 ### 对 Custom 绘制网格做 Fnv64
 
@@ -129,7 +129,7 @@ ReleaseRetiredBuffers()    → after fence wait, free old device buffers
 
 **原因：** 静态场景可以便宜地提前退出；生成 / 销毁改变不重复网格集合时再重新打包。
 
-**在 Spark 中：** `ComputeFingerprint` — VulkanCustomMeshPool.cpp
+**在 Afire 中：** `ComputeFingerprint` — VulkanCustomMeshPool.cpp
 
 ### UpdateFromScene + RecordUploads
 
@@ -139,7 +139,7 @@ ReleaseRetiredBuffers()    → after fence wait, free old device buffers
 
 **原因：** CPU 打包可以在命令缓冲之前做；GPU 拷贝发生在渲染通道准备里。
 
-**在 Spark 中：** `VulkanCustomMeshPool` 的公开方法
+**在 Afire 中：** `VulkanCustomMeshPool` 的公开方法
 
 ### rigidSlices / skinnedSlices 哈希表
 
@@ -149,24 +149,24 @@ ReleaseRetiredBuffers()    → after fence wait, free old device buffers
 
 **原因：** 提交设置 customMesh 或 skinnedMesh 指针；池在打包时解析字节偏移。
 
-**在 Spark 中：** `PackSceneGeometry` — 收集不重复的 Mesh* 和 SkinnedMesh*
+**在 Afire 中：** `PackSceneGeometry` — 收集不重复的 Mesh* 和 SkinnedMesh*
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/scene/VulkanCustomMeshPool.hpp`
-- `src/spark/render/scene/VulkanCustomMeshPool.cpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `include/afire/render/scene/VulkanCustomMeshPool.hpp`
+- `src/afire/render/scene/VulkanCustomMeshPool.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### 步骤 1 — 读池的职责
 
 *动态刚性 / 蒙皮几何：CPU 打包，经命令缓冲异步上传到 GPU。*
 
 ```cpp
-// include/spark/render/scene/VulkanCustomMeshPool.hpp (lines 17–50)
+// include/afire/render/scene/VulkanCustomMeshPool.hpp (lines 17–50)
 /**
  * Dynamic custom rigid/skinned mesh geometry: CPU pack, async GPU upload via command buffer copies,
  * deferred buffer retirement (no vkDeviceWaitIdle on rebuild).
@@ -208,7 +208,7 @@ public:
 *MeshComponent 的 Custom 槽把 SharedPtr 拷进 SceneDrawItem。*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 92–97)
+// src/afire/scene/SceneSubmit.cpp (lines 92–97)
         SceneDrawItem item{};
         item.model = worldM;
         item.mesh = mc.GetSlot();
@@ -222,7 +222,7 @@ public:
 *把所有 Custom 绘制的网格指针和顶点 / 索引数量混进去。*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 193–224)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 193–224)
 std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& scene) const {
     std::uint64_t h = Fnv64Begin();
     auto mixDraw = [&](const SceneDrawItem& d) {
@@ -262,7 +262,7 @@ std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& 
 *PackSceneGeometry → memcpy 到暂存 → EnsureDeviceCapacity。*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 368–400)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 368–400)
     const std::uint64_t fp = ComputeFingerprint(scene);
     if (fp == lastFingerprint && active.vertexBuffer != VK_NULL_HANDLE && !uploadPending) {
         return;
@@ -303,7 +303,7 @@ std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& 
 *vkCmdCopyBuffer，再加上顶点 / 索引输入屏障。*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 403–450)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 403–450)
 void VulkanCustomMeshPool::RecordUploads(const VkCommandBuffer commandBuffer) {
     if (!uploadPending || device == VK_NULL_HANDLE || commandBuffer == VK_NULL_HANDLE) {
         return;
@@ -356,7 +356,7 @@ void VulkanCustomMeshPool::RecordUploads(const VkCommandBuffer commandBuffer) {
 
 ### 步骤 6 — 生成两个不同的 glTF 道具
 
-放上 Spark 资源里的 Tree_1 和 Tree_3。RenderDoc 应该显示一块顶点缓冲，通过 CustomMeshGpuSlice 偏移分成两段索引范围。
+放上 Afire 资源里的 Tree_1 和 Tree_3。RenderDoc 应该显示一块顶点缓冲，通过 CustomMeshGpuSlice 偏移分成两段索引范围。
 
 ### 步骤 7 — 销毁并核对退役路径
 
@@ -374,7 +374,7 @@ void VulkanCustomMeshPool::RecordUploads(const VkCommandBuffer commandBuffer) {
 
 - **槽复用却没上传** — 过期指纹会跳过拷贝；绘制项的网格指针更新必须让哈希失效。
 - **索引数量对不上** — 切片越过缓冲末尾会触发校验错误；核对 PackSceneGeometry 的计数。
-- **每个道具创建一个 VkBuffer** — 池就白做了；Spark 的路径里 Custom 一律走池。
+- **每个道具创建一个 VkBuffer** — 池就白做了；Afire 的路径里 Custom 一律走池。
 - **忘记屏障** — 绘制之前需要从 TRANSFER_DST 转到 VERTEX_INPUT。
 
 ## 7. 练习

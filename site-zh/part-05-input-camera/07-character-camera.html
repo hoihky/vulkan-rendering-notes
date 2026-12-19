@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 角色摄像机装置 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>动作游戏需要绑在 <strong>角色</strong> 上的摄像机——不是自由飞行摄像机。第一人称把眼睛放在头部；第三人称在枢轴后方环绕，看向点在上半身。glTF 角色增加复杂度：绑定姿势的前方可能是 −Z，还要额外的四元数修正。</p>
-<p><code>CharacterCameraRig</code> 是 Spark 的 <strong>独立</strong> 角色摄像机（非 ECS），用在 <code>CharacterCameraDemo</code> 和 <code>Maze3DDemo</code>。它和 ECS 的 <code>SpringArm3D</code>（第 6 章）互补，与行走输入和蒙皮网格朝向结合得更紧。</p>
+<p><code>CharacterCameraRig</code> 是 Afire 的 <strong>独立</strong> 角色摄像机（非 ECS），用在 <code>CharacterCameraDemo</code> 和 <code>Maze3DDemo</code>。它和 ECS 的 <code>SpringArm3D</code>（第 6 章）互补，与行走输入和蒙皮网格朝向结合得更紧。</p>
 <h3 id="section-1">角色摄像机与飞行摄像机（入门）</h3>
 <table class="table">
 <thead>
@@ -1097,11 +1097,11 @@
 </table>
 <p><strong>第一人称：</strong> 摄像机眼睛在头高——你透过角色的眼睛看。行走输入沿 <strong>投影到 XZ 平面的摄像机前方</strong> 移动（除非另写代码，不会沿斜坡飞上去）。</p>
 <p><strong>第三人称：</strong> 摄像机在肩部枢轴后方环绕——你看见角色网格。行走输入移动的是 <strong>角色</strong>，不是摄像机；摄像机再追上。</p>
-<p><strong>glTF 朝向的坑：</strong> 许多绑定在绑定姿势里面向 <strong>−Z</strong>。Spark 应用 <code>gltfFacingOffset</code> 四元数，让代码里的“前方”对齐美术意图——没有它，W 会横着走。</p>
+<p><strong>glTF 朝向的坑：</strong> 许多绑定在绑定姿势里面向 <strong>−Z</strong>。Afire 应用 <code>gltfFacingOffset</code> 四元数，让代码里的“前方”对齐美术意图——没有它，W 会横着走。</p>
 <p><strong>分开的偏航：</strong> 独立存储 <code>characterYaw</code>（身体旋转）和 <code>cameraPitch</code>（上下看）——标准第三人称控制。</p>
 <h2 id="b.charactercamerarig">1b. 概念深入 — CharacterCameraRig 的模式</h2>
 <h3 id="section-2">第一人称与第三人称字段</h3>
-<pre><code class="language-cpp">// include/spark/scene/camera/CharacterCameraRig.hpp
+<pre><code class="language-cpp">// include/afire/scene/camera/CharacterCameraRig.hpp
 struct CharacterCameraRig {
     CharacterCameraMode mode = CharacterCameraMode::ThirdPerson;
     Vector3 characterPosition{};
@@ -1237,39 +1237,39 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 </table>
 <p>出货内容可以把装置迁到 ECS；学习路径从这里开始。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-9">独立装置结构体</h3>
 <p><strong>概念：</strong> 模式</p>
 <p><strong>决策：</strong> 不是 Component——给特定演示用</p>
 <p><strong>原因：</strong> 快速迭代第三人称 / 第一人称，不必走 ECS 仪式。</p>
-<p><strong>Spark 中：</strong> <code>CharacterCameraRig.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>CharacterCameraRig.hpp</code>。</p>
 <h3 id="section-10">拆开视觉偏航和朝向偏移</h3>
 <p><strong>概念：</strong> glTF 绑定</p>
 <p><strong>决策：</strong> <code>characterFacingYawOffset</code> + 绑定四元数</p>
 <p><strong>原因：</strong> 管线修正不必重新导出网格。</p>
-<p><strong>Spark 中：</strong> 头文件注释；<code>ThirdPersonFlatForward</code>。</p>
+<p><strong>Afire 中：</strong> 头文件注释；<code>ThirdPersonFlatForward</code>。</p>
 <h3 id="ad">第三人称没有 A/D 平移</h3>
 <p><strong>概念：</strong> ProcessWalk</p>
 <p><strong>决策：</strong> W/S 只沿朝向</p>
 <p><strong>原因：</strong> 坦克控制 + 鼠标转向——PC 演示上常见的主机风格。</p>
-<p><strong>Spark 中：</strong> <code>ProcessWalk</code> 实现。</p>
+<p><strong>Afire 中：</strong> <code>ProcessWalk</code> 实现。</p>
 <h3 id="section-11">焦点在枢轴前方</h3>
 <p><strong>概念：</strong> 第三人称 ViewMatrix</p>
 <p><strong>决策：</strong> <code>thirdPersonFocusAhead</code> 偏移</p>
 <p><strong>原因：</strong> 枢轴在胸口高度时，瞄准地平线仍稳定。</p>
-<p><strong>Spark 中：</strong> <code>CharacterCameraRig.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>CharacterCameraRig.cpp</code>。</p>
 <h3 id="section-12">运行时切换模式</h3>
 <p><strong>概念：</strong> 第一 / 第三人称切换</p>
 <p><strong>决策：</strong> <code>ToggleCameraMode</code> 尽量少重置冲突状态</p>
 <p><strong>原因：</strong> 在同一个演示二进制里调试比较两种视角。</p>
-<p><strong>Spark 中：</strong> <code>CharacterCameraDemo</code> 的按键绑定。</p>
+<p><strong>Afire 中：</strong> <code>CharacterCameraDemo</code> 的按键绑定。</p>
 <h2 id="section-13">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/CharacterCameraRig.hpp</code></li>
-<li><code>src/spark/scene/CharacterCameraRig.cpp</code></li>
-<li><code>src/spark/demo/CharacterCameraDemo.cpp</code></li>
-<li><code>src/spark/demo/Maze3DDemo.cpp</code>（第一人称迷宫）</li>
+<li><code>include/afire/scene/CharacterCameraRig.hpp</code></li>
+<li><code>src/afire/scene/CharacterCameraRig.cpp</code></li>
+<li><code>src/afire/demo/CharacterCameraDemo.cpp</code></li>
+<li><code>src/afire/demo/Maze3DDemo.cpp</code>（第一人称迷宫）</li>
 </ul>
 <h3 id="section-14">步骤 1 — 默认第三人称</h3>
 <p>跑 <code>CharacterCameraDemo</code>——摄像机在角色后方，鼠标转向，W 向前走。</p>
@@ -1412,7 +1412,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 diffuse lighting · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,7 +1068,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Textured albedo tells you <strong>surface color</strong>; lighting tells you <strong>how much</strong> of each light reaches the camera. The simplest model is <strong>Lambert diffuse</strong>: brightness proportional to <code>max(dot(N, L), 0)</code>.</p>
-<p>Spark's lit path goes further — Cook-Torrance specular, metallic energy split, wrapped diffuse for outdoor sun, cascaded shadow attenuation, hemisphere ambient, then punctual lights (Chapter 9). This chapter focuses on the <strong>directional sun</strong> and the <code>evalBRDF</code> core that punctual lights reuse.</p>
+<p>Afire's lit path goes further — Cook-Torrance specular, metallic energy split, wrapped diffuse for outdoor sun, cascaded shadow attenuation, hemisphere ambient, then punctual lights (Chapter 9). This chapter focuses on the <strong>directional sun</strong> and the <code>evalBRDF</code> core that punctual lights reuse.</p>
 <h3 id="lighting-for-complete-beginners">Lighting for complete beginners</h3>
 <p>Without lighting, every pixel shows <strong>flat albedo color</strong> — like a sticker under office fluorescent lights with no direction. Real surfaces look brighter where light hits them head-on and darker in grooves facing away.</p>
 <p>The simplest lighting model uses three vectors at each pixel:</p>
@@ -1106,7 +1106,7 @@
 <li><code>dot(N, L) = 0</code> when surface is perpendicular (terminator line).</li>
 <li>Negative dot → surface faces away → clamp to 0 (no back-lighting on opaque).</li>
 </ul>
-<p><strong>Specular</strong> (shiny highlights) adds a second term based on <strong>reflection</strong> toward the camera — Spark uses GGX microfacet model in <code>evalBRDF</code>.</p>
+<p><strong>Specular</strong> (shiny highlights) adds a second term based on <strong>reflection</strong> toward the camera — Afire uses GGX microfacet model in <code>evalBRDF</code>.</p>
 <pre><code class="language-text">Fragment shader pipeline (simplified):
 sample albedo texture
 build N from normal map
@@ -1118,7 +1118,7 @@ outColor = Lo  (HDR linear)
 <h2 id="b.concept-deep-dive-evalbrdf-and-sun-ubo-fields">1b. Concept Deep Dive — evalBRDF and Sun UBO Fields</h2>
 <h3 id="directional-sun-lives-in-sceneuniformgpu">Directional sun lives in SceneUniformGpu</h3>
 <p>The frame UBO packs sun direction and color for every lit draw:</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};      // xyz = normalized direction toward sun
@@ -1169,7 +1169,7 @@ struct SceneUniformGpu {
 </tr>
 </tbody>
 </table>
-<p>Spark's UBO stores <code>lightDir</code> pointing <strong>toward the light</strong> for the sun — shader uses <code>Ld = normalize(ubo.lightDir.xyz)</code> and BRDF uses <code>L</code> toward light consistently in <code>evalBRDF(N, V, L, ...)</code>.</p>
+<p>Afire's UBO stores <code>lightDir</code> pointing <strong>toward the light</strong> for the sun — shader uses <code>Ld = normalize(ubo.lightDir.xyz)</code> and BRDF uses <code>L</code> toward light consistently in <code>evalBRDF(N, V, L, ...)</code>.</p>
 <h3 id="diffuse-lambert-term">Diffuse Lambert term</h3>
 <pre><code class="language-glsl">float NdotL = max(dot(N, L), 0.0);
 vec3 diffuse = kD * baseColor / PI;
@@ -1200,7 +1200,7 @@ Lo += sunBrdf * sunShadow;
 </code></pre>
 <p><code>lightColor.w</code> is <strong>intensity</strong> scalar — can exceed 1 for bright sun.</p>
 <h3 id="shadow-modulation">Shadow modulation</h3>
-<p>Before adding sun BRDF, Spark computes <code>sunShadow</code> from cascaded shadow maps (Part V preview):</p>
+<p>Before adding sun BRDF, Afire computes <code>sunShadow</code> from cascaded shadow maps (Part V preview):</p>
 <pre><code class="language-glsl">if (push.skyMode == 0 &amp;&amp; ubo.shadowParams.w &gt; 0.5 &amp;&amp; (push.shadowFlags &amp; 2) != 0) {
     sunShadow = blendSunShadowCascades(distCam, vWorldPos, N, Ld, sunGracing);
     // distance fade mixes shadow to 1.0 far from camera
@@ -1238,38 +1238,38 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li><code>outColor = vec4(ambient + Lo + emissive, alpha)</code></li>
 </ol>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="evalbrdf-shared-by-sun-and-punctual">evalBRDF shared by sun and punctual</h3>
 <p><strong>Concept:</strong> Specular GGX</p>
 <p><strong>Decision:</strong> One function; radiance and wrap vary per light</p>
 <p><strong>Why:</strong> Consistent energy; punctual passes attenuated radiance in.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> <code>evalBRDF</code>, called from sun and <code>accumulatePunctualPbr</code>.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> <code>evalBRDF</code>, called from sun and <code>accumulatePunctualPbr</code>.</p>
 <h3 id="wrap-only-on-directional">Wrap only on directional</h3>
 <p><strong>Concept:</strong> Wrapped diffuse</p>
 <p><strong>Decision:</strong> <code>sunDiffuseWrap = 0.22</code>; punctual <code>wrapNL = 0</code></p>
 <p><strong>Why:</strong> Sun fills outdoor scenes; local lights stay sharp.</p>
-<p><strong>In Spark:</strong> Sun call vs <code>evalBRDF(..., 0.0)</code> in punctual loop.</p>
+<p><strong>In Afire:</strong> Sun call vs <code>evalBRDF(..., 0.0)</code> in punctual loop.</p>
 <h3 id="sun-in-ubo-not-ssbo">Sun in UBO not SSBO</h3>
 <p><strong>Concept:</strong> Sun radiance</p>
 <p><strong>Decision:</strong> <code>lightDir</code>, <code>lightColor</code> in frame UBO</p>
 <p><strong>Why:</strong> One sun per frame; no index loop needed.</p>
-<p><strong>In Spark:</strong> <code>scene_ubo.glsl</code>, <code>VulkanSceneUniformWriter</code>.</p>
+<p><strong>In Afire:</strong> <code>scene_ubo.glsl</code>, <code>VulkanSceneUniformWriter</code>.</p>
 <h3 id="shadow-as-separate-multiplier">Shadow as separate multiplier</h3>
 <p><strong>Concept:</strong> Shadow modulation</p>
 <p><strong>Decision:</strong> Multiply BRDF result by <code>sunShadow</code>, not zero radiance</p>
 <p><strong>Why:</strong> Allows partial penumbra from PCF; skylight fill uses <code>(1 - sunShadow)</code>.</p>
-<p><strong>In Spark:</strong> Lines 492–558 in <code>scene.frag</code>.</p>
+<p><strong>In Afire:</strong> Lines 492–558 in <code>scene.frag</code>.</p>
 <h3 id="hdr-linear-output">HDR linear output</h3>
 <p><strong>Concept:</strong> Material resolve order</p>
 <p><strong>Decision:</strong> <code>outColor</code> can exceed 1.0 before tonemap</p>
 <p><strong>Why:</strong> Bright sun + specular highlights need headroom.</p>
-<p><strong>In Spark:</strong> HDR render target.</p>
+<p><strong>In Afire:</strong> HDR render target.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/scene.frag</code> (<code>evalBRDF</code>, sun block, ambient)</li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 </ul>
 <h3 id="step-1-diffuse-only">Step 1 — Diffuse only</h3>
 <p>Replace <code>evalBRDF</code> return with <code>diffuse * NdotL * radiance</code> (zero specular). Verify terminator rotates with light dir.</p>
@@ -1291,7 +1291,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li><strong>Flat shading</strong> — forgot <code>normalize(N)</code> after interpolation.</li>
 <li><strong>Inside-out lighting</strong> — <code>L</code> points away from light; check UBO sign convention.</li>
 <li><strong>Black everywhere</strong> — <code>lightIntensity</code> zero or albedo zero after texture miss.</li>
-<li><strong>Specular fireflies</strong> — denominator not clamped; Spark uses <code>1e-6</code> floor.</li>
+<li><strong>Specular fireflies</strong> — denominator not clamped; Afire uses <code>1e-6</code> floor.</li>
 <li><strong>Metallic still diffuse</strong> — <code>kD</code> should go to 0 as metallic → 1.</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
@@ -1303,7 +1303,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li>Match sun direction to a debug arrow drawn in editor (ECS +Z toward light).</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark shades the directional sun with <code>evalBRDF</code> — Lambert diffuse plus GGX specular, metallic energy conservation, optional wrap for outdoor softness, and shadow modulation. Hemisphere ambient and probe fill shadowed regions. Toon mode replaces BRDF with stepped bands. Resolve linear albedo and normals first, then accumulate <code>Lo</code> in HDR before tonemap.</p>
+<p>Afire shades the directional sun with <code>evalBRDF</code> — Lambert diffuse plus GGX specular, metallic energy conservation, optional wrap for outdoor softness, and shadow modulation. Hemisphere ambient and probe fill shadowed regions. Toon mode replaces BRDF with stepped bands. Resolve linear albedo and normals first, then accumulate <code>Lo</code> in HDR before tonemap.</p>
 <hr>
 <p>Next: <a href="07-light-types.html">Light Types</a>.</p>
 </div>
@@ -1422,7 +1422,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

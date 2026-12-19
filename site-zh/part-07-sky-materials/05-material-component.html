@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 MaterialComponent · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1112,14 +1112,14 @@
 </tr>
 </tbody>
 </table>
-<p>Spark 把这些存在 CPU 的 <code>MaterialComponent</code> 上。GPU 从不直接看见 <code>MaterialComponent</code>。提交把它摊成 <code>SceneDrawItem</code>、纹理数组层和推送常量。</p>
+<p>Afire 把这些存在 CPU 的 <code>MaterialComponent</code> 上。GPU 从不直接看见 <code>MaterialComponent</code>。提交把它摊成 <code>SceneDrawItem</code>、纹理数组层和推送常量。</p>
 <h3 id="section-2">网格加材质：两个组件，一个实体</h3>
 <pre><code class="language-text">GameObject "BrickCube"
 ├── TransformComponent     (where in the world)
 ├── MeshComponent          (which geometry — SharedPtr&lt;Mesh&gt;)
 └── MaterialComponent      (how it looks — textures + PBR scalars)
 </code></pre>
-<p>最少要有 <strong>Transform + Mesh</strong> 才能画出东西。没有 <code>MaterialComponent</code> 时，Spark 用 <code>MeshComponent</code> 上平坦的 <strong>反照率颜色</strong>，再加上默认金属度和粗糙度。调试用的灰立方体够了，生产资源不够。</p>
+<p>最少要有 <strong>Transform + Mesh</strong> 才能画出东西。没有 <code>MaterialComponent</code> 时，Afire 用 <code>MeshComponent</code> 上平坦的 <strong>反照率颜色</strong>，再加上默认金属度和粗糙度。调试用的灰立方体够了，生产资源不够。</p>
 <h3 id="pbr">用大白话说 PBR</h3>
 <p><strong>PBR</strong>（基于物理的渲染）意思是着色器近似真实表面对光的反应：</p>
 <ul>
@@ -1127,7 +1127,7 @@
 <li><strong>镜面</strong> — 发亮的高光（塑料、抛光木头）。</li>
 <li><strong>金属工作流</strong> — 金属没有漫反射；颜色来自染色的反射。</li>
 </ul>
-<p>Spark 的 <code>scene.frag</code> 实现 <strong>GGX</strong> 镜面加 Lambert 漫反射，并做金属的能量守恒。玩法代码不写这套数学。你在 <code>MaterialComponent</code> 上设 <code>metallic</code>、<code>roughness</code> 和纹理；提交再把它们拷到 GPU。</p>
+<p>Afire 的 <code>scene.frag</code> 实现 <strong>GGX</strong> 镜面加 Lambert 漫反射，并做金属的能量守恒。玩法代码不写这套数学。你在 <code>MaterialComponent</code> 上设 <code>metallic</code>、<code>roughness</code> 和纹理；提交再把它们拷到 GPU。</p>
 <h3 id="setbasecolortexture">调用 SetBaseColorTexture 时发生了什么</h3>
 <pre><code class="language-text">1. You: mat-&gt;SetBaseColorTexture(brickTex);
 2. MaterialComponent stores SharedPtr&lt;Texture2D&gt; on CPU
@@ -1141,7 +1141,7 @@
 <p>调用 setter 的那一刻 <strong>不会</strong> 上传纹理。上传发生在命令缓冲录制期间，和这一帧的其他纹理一起批处理。这种延迟避免每次在检查器里拧一下就堵住 GPU。</p>
 <h2 id="b.materialcomponent">1b. 概念深挖 — MaterialComponent 字段参考</h2>
 <h3 id="section-3">完整的私有字段布局</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MaterialComponent.hpp (private section)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MaterialComponent.hpp (private section)
 SharedPtr&lt;Texture2D&gt; baseColor, normalMap, metallicRoughness, emissiveMap, iridescenceThicknessMap;
 Vector3 tint{Vector3::One};
 float metallic = 0.0F, roughness = 0.45F;
@@ -1163,7 +1163,7 @@ MaterialLibraryBinding libraryBinding;
 </code></pre>
 <p>每个 setter 都调用 <code>NotifyMaterialChanged()</code> → <code>EmitSignal(SignalId::MeshDirty)</code>，给编辑器刷新用。</p>
 <h3 id="gltf-materialcomponent">glTF 导入 → MaterialComponent</h3>
-<pre><code class="language-cpp">// src/spark/scene/material/GltfMaterial.cpp — ApplyTo (concept)
+<pre><code class="language-cpp">// src/afire/scene/material/GltfMaterial.cpp — ApplyTo (concept)
 void GltfMaterial::ApplyTo(MaterialComponent&amp; material) const {
     material.SetBaseColorTexture(baseColor);
     material.SetTint(baseColorFactor);
@@ -1183,7 +1183,7 @@ void GltfMaterial::ApplyTo(MaterialComponent&amp; material) const {
 </code></pre>
 <p>绑了 ORM 贴图时，<code>metallic=1.0</code> 和 <code>roughness=1.0</code> 是 <strong>哨兵</strong>。它们告诉 <code>scene.frag</code> 去读纹理的 G/B 通道，而不是推送常量里的标量。</p>
 <h3 id="applymaterialcomponenttoscenedrawitemimpl">提交摊平 — ApplyMaterialComponentToSceneDrawItemImpl</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const MaterialComponent* mat) {
     item.metallic = mat-&gt;GetMetallic();
     item.roughness = mat-&gt;GetRoughness();
@@ -1208,7 +1208,7 @@ void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const Ma
 <p>收集网格可绘制物时，提交读取可选的 <code>MaterialComponent</code>。没有材质时，只用网格反照率，加上默认金属度和粗糙度。</p>
 <h3 id="gltf-multimaterialcomponent">给 glTF 多图元网格用的 MultiMaterialComponent</h3>
 <p><code>Mesh</code> 有多条 <code>MeshSubmesh</code>（第六部分）时，单个 <code>MaterialComponent</code> 不够。每个子网格可能引用不同的 glTF 材质下标。<code>MultiMaterialComponent</code> 按材质下标存一个 <strong>槽</strong>：</p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
 // Indexed by glTF material index (MeshSubmesh::materialIndex).
 // Each slot: baseColor, normal, ORM, emissive textures + PBR scalars.
 </code></pre>
@@ -1240,38 +1240,38 @@ void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const Ma
 </table>
 <p>两个组件存的都是 <strong>CPU</strong> 上的 <code>SharedPtr&lt;Texture2D&gt;</code>。GPU 层下标在提交时分配，不是导入时分配。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="componentkind">材质是自己的 ComponentKind</h3>
 <p><strong>概念：</strong> 和 MeshComponent 分开</p>
 <p><strong>决策：</strong> 材质是自己的 ComponentKind</p>
 <p><strong>原因：</strong> 以后可以在多个网格之间复用一份材质定义（第十三部分序列化）；换材质不必换几何。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/ecs/components/rendering/MaterialComponent.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/ecs/components/rendering/MaterialComponent.hpp</code></p>
 <h3 id="cpu">组件上的 CPU 侧纹理引用</h3>
 <p><strong>概念：</strong> SharedPtr<texture2d> 句柄</texture2d></p>
 <p><strong>决策：</strong> 组件上的 CPU 侧纹理引用</p>
 <p><strong>原因：</strong> GPU 层下标以后在提交时由 FindOrAddSceneTexture 解析。ECS 里没有 VkImage。</p>
-<p><strong>在 Spark 中：</strong> MaterialComponent 的纹理 getter</p>
+<p><strong>在 Afire 中：</strong> MaterialComponent 的纹理 getter</p>
 <h3 id="opacity-1-transparentdraws">opacity &lt; 1 → 分到 transparentDraws</h3>
 <p><strong>概念：</strong> 不透明度路由透明通道</p>
 <p><strong>决策：</strong> opacity &lt; 1 → 分到 transparentDraws</p>
 <p><strong>原因：</strong> 一个组件同时驱动镂空和淡出，不必另加标志。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmitDrawPartition</code> 的 IsTransparentSceneDraw</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmitDrawPartition</code> 的 IsTransparentSceneDraw</p>
 <h3 id="materialcomponenttex-tint">MaterialComponent(tex, tint) 便利构造</h3>
 <p><strong>概念：</strong> 带基础纹理的构造函数</p>
 <p><strong>决策：</strong> MaterialComponent(tex, tint) 便利构造</p>
 <p><strong>原因：</strong> 带贴图的道具可以快速生成，不必连着调五个 setter。</p>
-<p><strong>在 Spark 中：</strong> <code>MaterialComponent.cpp</code> 的构造函数</p>
+<p><strong>在 Afire 中：</strong> <code>MaterialComponent.cpp</code> 的构造函数</p>
 <h2 id="section-7">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/MaterialComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/rendering/MaterialComponent.cpp</code></li>
-<li><code>include/spark/render/scene/SceneShadingModel.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/MaterialComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/MaterialComponent.cpp</code></li>
+<li><code>include/afire/render/scene/SceneShadingModel.hpp</code></li>
 </ul>
 <h3 id="materialcomponent-api">步骤 1 — 读 MaterialComponent API</h3>
 <p><em>PBR 字段、卡通参数、不透明度、纹理访问器。</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
 /**
  * Physically inspired material: optional base-color texture, tint, metallic/roughness, optional emissive texture,
  * and HDR emissive (color × intensity × emissive map RGB when a map is set).
@@ -1368,7 +1368,7 @@ mat-&gt;SetMetallicRoughnessTexture(ormTex);
 </code></pre>
 <h3 id="meshdirty-1">步骤 3 — 追编辑时的 MeshDirty</h3>
 <p><em>纹理 / 标量 setter 之后调用 NotifyMaterialChanged。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
 void MaterialComponent::NotifyMaterialChanged() {
     GameObject* o = GetOwner();
     if (o != nullptr) {
@@ -1413,7 +1413,7 @@ void MaterialComponent::SetRoughness(float r) {
 </code></pre>
 <h3 id="sceneshadingmodel">步骤 4 — 看 SceneShadingModel 枚举</h3>
 <p><em>LitPbr = 0，ToonCel = 1。</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/SceneShadingModel.hpp (lines 7–14)
+<pre><code class="language-cpp">// include/afire/render/scene/SceneShadingModel.hpp (lines 7–14)
 /**
  * Per-draw lit mesh shading path (see &lt;c&gt;shaders/scene.frag&lt;/c&gt; + &lt;c&gt;VulkanRenderer::ModelPushConstants&lt;/c&gt;).
  * &lt;c&gt;LitPbr&lt;/c&gt; is Cook–Torrance; &lt;c&gt;ToonCel&lt;/c&gt; uses banded diffuse, stepped specular, and rim from material fields.
@@ -1548,7 +1548,7 @@ mat-&gt;SetToonRimIntensity(0.45f);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

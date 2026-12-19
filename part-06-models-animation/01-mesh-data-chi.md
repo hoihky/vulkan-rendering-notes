@@ -4,7 +4,7 @@
 
 **本章你会学会：**
 
-- 定义 Spark 的 `Mesh::Vertex` 布局，以及索引三角形列表。
+- 定义 Afire 的 `Mesh::Vertex` 布局，以及索引三角形列表。
 - 在 `SceneMeshSlot::UnitCube` 和 `Custom` 之间选择：程序生成几何走内置槽，导入几何走自定义槽。
 - 计算轴对齐包围盒，用来缩放模型、给相机取景。
 
@@ -32,7 +32,7 @@ Indices:   0,1,2  and  0,2,3  → two triangles ABC and ACD
 
 ### 为什么网格要和 GameObject 分开
 
-**GameObject** 是世界里的一个实体（一棵树、玩家、一颗子弹）。**Mesh** 是可共享的几何——同一棵橡树网格可以摆出 500 棵树，每棵树变换不同。Spark 的拆法是：
+**GameObject** 是世界里的一个实体（一棵树、玩家、一颗子弹）。**Mesh** 是可共享的几何——同一棵橡树网格可以摆出 500 棵树，每棵树变换不同。Afire 的拆法是：
 
 ```text
 SharedPtr<Mesh>  ← loaded once, read-only geometry
@@ -44,7 +44,7 @@ TransformComponent ← per-entity: position, rotation, scale
 
 ### 静态槽和自定义上传（两条 GPU 路径）
 
-Spark 把最常见的两种情况分开优化：
+Afire 把最常见的两种情况分开优化：
 
 | `SceneMeshSlot` | 几何 | GPU 路径 | 何时使用 |
 |-----------------|----------|----------|------|
@@ -73,10 +73,10 @@ Spark 把最常见的两种情况分开优化：
 
 ### 生产用的 Vertex 记录（超出位置 / 法线 / UV）
 
-Spark 的刚性 `Mesh::Vertex` 带有 glTF 导入器会填的字段：
+Afire 的刚性 `Mesh::Vertex` 带有 glTF 导入器会填的字段：
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 25–33)
+// include/afire/scene/mesh/Mesh.hpp (lines 25–33)
 struct Vertex {
     Vector3 position{Vector3::Zero};
     Vector3 normal{Vector3::UnitZ};
@@ -90,7 +90,7 @@ struct Vertex {
 `MeshComponent` 把 `SharedPtr<Mesh>` 和渲染槽、缺省色调配在一起：
 
 ```cpp
-// include/spark/ecs/components/rendering/MeshComponent.hpp (concept)
+// include/afire/ecs/components/rendering/MeshComponent.hpp (concept)
 class MeshComponent {
     SharedPtr<Mesh> mesh;
     SceneMeshSlot slot = SceneMeshSlot::UnitCube;
@@ -120,11 +120,11 @@ CharacterCameraDemo 和 ThreeDDemo 用包围盒给相机取景、给树缩放。
 
 ### CPU 网格是共享资源
 
-**网格** 是 CPU 上的几何：顶点数组（位置、法线、UV）加上描述三角形角点的索引缓冲。Spark 让网格 **与渲染器无关**——`Mesh` 里面没有 `VkBuffer`。多个 `MeshComponent` 可以共享同一个 `SharedPtr<Mesh>`，变换则按实体分开。
+**网格** 是 CPU 上的几何：顶点数组（位置、法线、UV）加上描述三角形角点的索引缓冲。Afire 让网格 **与渲染器无关**——`Mesh` 里面没有 `VkBuffer`。多个 `MeshComponent` 可以共享同一个 `SharedPtr<Mesh>`，变换则按实体分开。
 
 ### 索引三角形
 
-每个三角形是 `vertices[]` 里的三个索引。`vkCmdDrawIndexed` 通过索引缓冲取出角点属性，共享的角点可以复用数据。Spark 到处使用 **`uint32_t` 索引**，大的 glTF 资源不会撞上 16 位上限。
+每个三角形是 `vertices[]` 里的三个索引。`vkCmdDrawIndexed` 通过索引缓冲取出角点属性，共享的角点可以复用数据。Afire 到处使用 **`uint32_t` 索引**，大的 glTF 资源不会撞上 16 位上限。
 
 ### 内置槽与自定义几何
 
@@ -132,7 +132,7 @@ CharacterCameraDemo 和 ThreeDDemo 用包围盒给相机取景、给树缩放。
 
 ### 程序生成的约定
 
-Spark 的程序生成辅助函数（`CreateUnitCube`、`CreateGroundPlane` 等）会在面角上复制顶点，因为同一角点的 UV 往往不同。立方体是 **24 个顶点 / 36 个索引**，不是 8/36。绕序和法线按 Vulkan 背面剔除、配合 Spark 的透视相机来选。
+Afire 的程序生成辅助函数（`CreateUnitCube`、`CreateGroundPlane` 等）会在面角上复制顶点，因为同一角点的 UV 往往不同。立方体是 **24 个顶点 / 36 个索引**，不是 8/36。绕序和法线按 Vulkan 背面剔除、配合 Afire 的透视相机来选。
 
 ### 轴对齐包围盒
 
@@ -140,10 +140,10 @@ Spark 的程序生成辅助函数（`CreateUnitCube`、`CreateGroundPlane` 等�
 
 ### MeshSubmesh：一份缓冲，多种材质
 
-glTF 经常是 **一个网格里多个图元**，每个图元引用不同材质。Spark 不把它们拆成多个 `Mesh`。一份 `Mesh` 持有共享的顶点/索引缓冲，再用 `MeshSubmesh` 数组切出片段：
+glTF 经常是 **一个网格里多个图元**，每个图元引用不同材质。Afire 不把它们拆成多个 `Mesh`。一份 `Mesh` 持有共享的顶点/索引缓冲，再用 `MeshSubmesh` 数组切出片段：
 
 ```cpp
-// include/spark/scene/mesh/MeshSubmesh.hpp (lines 15–31)
+// include/afire/scene/mesh/MeshSubmesh.hpp (lines 15–31)
 /** Index range + glTF material index for one primitive within a shared vertex buffer. */
 struct MeshSubmesh {
     std::uint32_t indexOffset = 0;
@@ -165,7 +165,7 @@ struct MeshSubmesh {
 每个 glTF **图元** 先追加顶点和索引，再记一条子网格：`indexOffset`、`indexCount`、`materialIndex`。
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfMeshBuilder.cpp (lines 127–137)
+// src/afire/scene/assets/gltf/GltfMeshBuilder.cpp (lines 127–137)
     MeshSubmesh submesh{};
     submesh.indexOffset = indexOffset;
     submesh.indexCount = indexCount;
@@ -185,7 +185,7 @@ struct MeshSubmesh {
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 带 Vertex 和索引的 Mesh 类
 
@@ -195,7 +195,7 @@ struct MeshSubmesh {
 
 **原因：** 一种类型同时喂程序图元、OBJ 和烘焙过的 glTF。GPU 上传留在 VulkanCustomMeshPool。
 
-**在 Spark 中：** `include/spark/scene/mesh/Mesh.hpp`
+**在 Afire 中：** `include/afire/scene/mesh/Mesh.hpp`
 
 ### uint32_t 索引数组
 
@@ -205,7 +205,7 @@ struct MeshSubmesh {
 
 **原因：** 和提升后的 glTF UNSIGNED_INT / SHORT 访问器对齐，主角资源不会被静默截断。
 
-**在 Spark 中：** `Mesh::GetIndices()` — `Array<std::uint32_t>`
+**在 Afire 中：** `Mesh::GetIndices()` — `Array<std::uint32_t>`
 
 ### 绘制项上的 SceneMeshSlot 枚举
 
@@ -215,7 +215,7 @@ struct MeshSubmesh {
 
 **原因：** 渲染器按槽下标绑定静态几何；自定义路径每帧打包任意 `SharedPtr<Mesh>`。
 
-**在 Spark 中：** `include/spark/engine/SceneRenderParams.hpp` — `SceneMeshSlot`
+**在 Afire 中：** `include/afire/engine/SceneRenderParams.hpp` — `SceneMeshSlot`
 
 ### Mesh 上的静态工厂方法
 
@@ -225,7 +225,7 @@ struct MeshSubmesh {
 
 **原因：** 示例可以不带资源文件就跑；顶点布局和导入内容相同，着色器路径也是一条。
 
-**在 Spark 中：** `src/spark/scene/mesh/Mesh.cpp` — `CreateUnitCube`、`CreateGroundPlane`
+**在 Afire 中：** `src/afire/scene/mesh/Mesh.cpp` — `CreateUnitCube`、`CreateGroundPlane`
 
 ### Mesh 上的 TryComputeAxisAlignedBounds
 
@@ -235,17 +235,17 @@ struct MeshSubmesh {
 
 **原因：** 加载后一次便宜的 O(n) 扫描；CharacterCameraDemo 用包围盒高度缩放 glTF 树。
 
-**在 Spark 中：** Mesh.hpp 里的 `Mesh::TryComputeAxisAlignedBounds`
+**在 Afire 中：** Mesh.hpp 里的 `Mesh::TryComputeAxisAlignedBounds`
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/mesh/Mesh.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/mesh/Mesh.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 - `shaders/scene.vert`
 
 ### 步骤 1 — 读 Mesh 的顶点记录
@@ -253,7 +253,7 @@ struct MeshSubmesh {
 *CPU 侧网格，适合 SharedPtr，不含 Vulkan 类型。*
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 15–44)
+// include/afire/scene/mesh/Mesh.hpp (lines 15–44)
 /**
  * CPU-side mesh (vertices + indices). Shared across GameObjects / MeshComponents via SharedPtr.
  * GPU upload is renderer-specific and stays outside this type.
@@ -293,7 +293,7 @@ public:
 *按面复制顶点：每面 4 个顶点，两个三角形。*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 130–147)
+// src/afire/scene/mesh/Mesh.cpp (lines 130–147)
     for (int f = 0; f < 6; ++f) {
         const std::uint32_t base = static_cast<std::uint32_t>(m.vertices.GetSize());
         for (int k = 0; k < 4; ++k) {
@@ -321,7 +321,7 @@ public:
 *内置槽：UnitCube、GroundPlane、Custom。*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 42–48)
+// include/afire/engine/SceneRenderParams.hpp (lines 42–48)
 /** Built-in mesh slots matching the Vulkan scene vertex/index pack (see VulkanRenderer::CreateSceneGeometry). */
 enum class SceneMeshSlot : std::uint8_t {
     UnitCube = 0,
@@ -379,8 +379,8 @@ layout(location = 5) in vec4 inWeights;
 
 ## 6. 坑与调试
 
-- **立方体角点共用一个 UV** — 贴图会糊开；像 Spark 的 `CreateUnitCube` 那样按面复制顶点。
-- **大资源用 16 位索引** — Spark 用 uint32_t；不要把 glTF 索引静默向下转换。
+- **立方体角点共用一个 UV** — 贴图会糊开；像 Afire 的 `CreateUnitCube` 那样按面复制顶点。
+- **大资源用 16 位索引** — Afire 用 uint32_t；不要把 glTF 索引静默向下转换。
 - **把 VkBuffer 放进 Mesh** — 共享和热重载都会坏；GPU 资源留在渲染器里。
 - **网格槽选错** — glTF 挂在 UnitCube 槽上会画错静态缓冲；导入内容用 Custom。
 

@@ -11,7 +11,7 @@
 
 ## 1. The Problem We Are Solving
 
-Physics simulation consumes **flat collider arrays**, not ECS components directly. Spark rebuilds those arrays every Simulate from a **bake pipeline** — boxes, circles, tilemap grids, 3D primitives. Materials tune contact response; queries answer gameplay questions (grounded? hit pickup?) without stepping full dynamics.
+Physics simulation consumes **flat collider arrays**, not ECS components directly. Afire rebuilds those arrays every Simulate from a **bake pipeline** — boxes, circles, tilemap grids, 3D primitives. Materials tune contact response; queries answer gameplay questions (grounded? hit pickup?) without stepping full dynamics.
 
 You will author colliders on player and tilemap, tune materials, and verify debug alignment with sprites.
 
@@ -24,7 +24,7 @@ Milestone: player box collider feet align with tilemap floor; ground ray gates j
 Simulation never reads `BoxCollider2DComponent` directly. Each frame, `ColliderBakePipeline2D::Rebuild` walks active entities and runs registered strategies:
 
 ```cpp
-// src/spark/physics/colliders/ColliderBakePipeline2D.cpp
+// src/afire/physics/colliders/ColliderBakePipeline2D.cpp
 void ColliderBakePipeline2D::Rebuild(
         GameWorld& world, const float cellWorldSize,
         Array<Collider2D>& outColliders, SpatialHashGrid2D& outGrid) {
@@ -93,7 +93,7 @@ Trigger colliders participate in overlap queries and trigger signals but should 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### ColliderBakePipeline2D/3D strategy registry
 
@@ -103,7 +103,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Each shape type registers IColliderBakeStrategy; Rebuild walks all active objects.
 
-**In Spark:** `ColliderBakePipeline2D::Rebuild`
+**In Afire:** `ColliderBakePipeline2D::Rebuild`
 
 ### Component-local offsets + half extents
 
@@ -113,7 +113,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artist-friendly authoring; bake applies world matrix.
 
-**In Spark:** `BoxCollider2DComponent` / `CircleCollider2DComponent` headers
+**In Afire:** `BoxCollider2DComponent` / `CircleCollider2DComponent` headers
 
 ### TilemapCollisionBake module
 
@@ -123,7 +123,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Static grid from tile layer — broadphase-friendly for large maps.
 
-**In Spark:** `src/spark/physics/TilemapCollisionBake.cpp`
+**In Afire:** `src/afire/physics/TilemapCollisionBake.cpp`
 
 ### PhysicsMaterial2D/3D components
 
@@ -133,7 +133,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Per-entity tuning; resolver reads at contact time.
 
-**In Spark:** `PhysicsMaterial3DComponent` on ground in BallThrow demo
+**In Afire:** `PhysicsMaterial3DComponent` on ground in BallThrow demo
 
 ### PhysicsQueryWorld2D on PhysicsSubsystem
 
@@ -143,7 +143,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shared cell size with simulation broadphase.
 
-**In Spark:** `include/spark/physics/PhysicsQueries2D.hpp`
+**In Afire:** `include/afire/physics/PhysicsQueries2D.hpp`
 
 ### Collider trigger flag in bake output
 
@@ -153,19 +153,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simulation and queries respect filter bits consistently.
 
-**In Spark:** `PhysicsQueryFilter2D` struct
+**In Afire:** `PhysicsQueryFilter2D` struct
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/physics/colliders/ColliderBakePipeline2D.cpp`
-- `src/spark/physics/TilemapCollisionBake.cpp`
-- `include/spark/physics/PhysicsQueries2D.hpp`
-- `include/spark/ecs/components/physics/2d/TilemapCollider2DComponent.hpp`
+- `src/afire/physics/colliders/ColliderBakePipeline2D.cpp`
+- `src/afire/physics/TilemapCollisionBake.cpp`
+- `include/afire/physics/PhysicsQueries2D.hpp`
+- `include/afire/ecs/components/physics/2d/TilemapCollider2DComponent.hpp`
 
 ### Step 1 — Read bake pipeline Rebuild
 
@@ -174,7 +174,7 @@ Strategies iterate active objects; each Contributes + Bake appends colliders.
 *ColliderBakePipeline2D::Rebuild*
 
 ```cpp
-// src/spark/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
+// src/afire/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
 void ColliderBakePipeline2D::Rebuild(
         GameWorld& world, const float cellWorldSize,
         Array<Collider2D>& outColliders, SpatialHashGrid2D& outGrid) {
@@ -200,7 +200,7 @@ Tile cell corners transform through world matrix for collision boxes.
 *Local tile point to world AABB*
 
 ```cpp
-// src/spark/physics/TilemapCollisionBake.cpp (lines 28–58)
+// src/afire/physics/TilemapCollisionBake.cpp (lines 28–58)
 void LocalTilePointToWorld(
         const Matrix4& worldMatrix, const float tileWorldSize,
         const std::uint32_t tileX, const std::uint32_t tileY,
@@ -243,10 +243,10 @@ Optional line pass overlays AABBs — compare feet alignment before shipping lev
 *Ground physics material restitution*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
-ground->AddComponent<Spark::BoxCollider3DComponent>(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-ground->AddComponent<Spark::Rigidbody3DComponent>(Spark::RigidbodyBodyType3D::Static, 1.0F);
-ground->AddComponent<Spark::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
+ground->AddComponent<Afire::BoxCollider3DComponent>(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+ground->AddComponent<Afire::Rigidbody3DComponent>(Afire::RigidbodyBodyType3D::Static, 1.0F);
+ground->AddComponent<Afire::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
 ```
 
 ## 5. How This Connects to the Rest of Your Engine
@@ -275,7 +275,7 @@ Empty tiles produce no collider — verify art export marks holes as empty, not 
 
 ## Summary
 
-Colliders are ECS components baked each physics step into runtime arrays. Spark supports primitives, tilemap grids, materials, and query API sharing broadphase settings with simulation.
+Colliders are ECS components baked each physics step into runtime arrays. Afire supports primitives, tilemap grids, materials, and query API sharing broadphase settings with simulation.
 
 ---
 

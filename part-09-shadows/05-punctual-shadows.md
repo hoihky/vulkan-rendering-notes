@@ -12,14 +12,14 @@
 
 Directional CSM covers the sun; **spot** and **point** lights need **perspective** depth maps from the light origin. Your forward renderer already loops punctual lights for shading (Part IV); Part IX adds optional shadowed variants gated by light flags and shadow map slots.
 
-Spark implements punctual shadows as a separate pass object with its own SSBO and sampler bindings.
+Afire implements punctual shadows as a separate pass object with its own SSBO and sampler bindings.
 
 ## 1b. Concept Deep Dive — VulkanPunctualShadowPass
 
 ### Spot shadow — perspective frustum aligned to cone
 
 ```cpp
-// src/spark/render/shadow/VulkanPunctualShadowPass.cpp (lines 33–43)
+// src/afire/render/shadow/VulkanPunctualShadowPass.cpp (lines 33–43)
 Matrix4 BuildSpotShadowMatrix(const SceneSpotLight& spot) {
     const Vector3 target = spot.positionWorld + spot.directionWorld;
     const Matrix4 view = Matrix4::LookAt(spot.positionWorld, target, up);
@@ -73,7 +73,7 @@ A point light traditionally renders **six cube faces** (or fewer with dual-parab
 
 ### Shadow slot budget
 
-Each shadow-casting punctual light costs a pass plus memory. Cap active shadowed lights per frame and assign by distance/priority — Spark uses fixed max spot and point slot counts in GLSL.
+Each shadow-casting punctual light costs a pass plus memory. Cap active shadowed lights per frame and assign by distance/priority — Afire uses fixed max spot and point slot counts in GLSL.
 
 
 ### Separate from directional atlas
@@ -92,20 +92,20 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Spot perspective frustum
@@ -129,7 +129,7 @@ Perspective foreshortening near the light origin increases acne — bias tuning 
 
 ### Shadow slot budgeting
 
-Spark caps **4 spot** and **2 point** shadow maps per frame. Gameplay must assign slots to nearest `castsShadow` lights. Drawing every punctual light with shadows explodes frame time — profile CSM-only vs +1 spot before enabling full night scenes.
+Afire caps **4 spot** and **2 point** shadow maps per frame. Gameplay must assign slots to nearest `castsShadow` lights. Drawing every punctual light with shadows explodes frame time — profile CSM-only vs +1 spot before enabling full night scenes.
 
 
 ### RenderDoc shadow debugging workflow
@@ -149,7 +149,7 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
@@ -168,7 +168,7 @@ PrepareAndUpload selects which lights receive slots this frame — overflow logs
 
 ### Cone angle alignment
 
-Spot light shading uses outer cone cosine from `SceneSpotLight`; shadow projection must use the same outer angle for the perspective matrix field-of-view. Axis alignment: Spark uses object local **−Z** as spot direction in world space — rotating the GameObject rotates both shading and shadow frustum together when components share transform.
+Spot light shading uses outer cone cosine from `SceneSpotLight`; shadow projection must use the same outer angle for the perspective matrix field-of-view. Axis alignment: Afire uses object local **−Z** as spot direction in world space — rotating the GameObject rotates both shading and shadow frustum together when components share transform.
 
 
 ### VulkanPunctualShadowPass structure
@@ -197,7 +197,7 @@ Minimal punctual shadow test: spot light parented to camera, narrow outer cone, 
 
 Each point shadow slot stores six `pointFaceWorldToClip[slot][face]` matrices — CPU renders six passes or geometry shader/multiview equivalent per point light. Face selection on GPU uses dominant axis of `worldPos - lightPos`. Near the light, perspective aliasing is severe — tighten near plane and increase bias (Chapter 8) before raising map resolution.
 
-Spark stores faces in 2D array layers — `pointBaseLayer[slot] + face` indexes `sampler2DArray pointShadowMap` at binding 8.
+Afire stores faces in 2D array layers — `pointBaseLayer[slot] + face` indexes `sampler2DArray pointShadowMap` at binding 8.
 
 
 ### Integration with clustered forward
@@ -211,7 +211,7 @@ Select spot shadow pass tile in RenderDoc — depth should show cone-frustum cli
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Dedicated punctual shadow pass
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `VulkanPunctualShadowPass` records spot and point depth draws after directional CSM, sharing the depth-only pipeline and caster filter.
 
-**In Spark:** `punctualShadow.Record` in `RecordShadowMapPass`.
+**In Afire:** `punctualShadow.Record` in `RecordShadowMapPass`.
 
 ### Cube map array layers
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Store six face renders in a 2D array or cube-compatible image; fragment shader selects face from vector to fragment.
 
-**In Spark:** `pointShadowMap` sampler2DArray and `selectPointShadowFace` in `punctual_shadows.glsl`.
+**In Afire:** `pointShadowMap` sampler2DArray and `selectPointShadowFace` in `punctual_shadows.glsl`.
 
 ### Fixed SSBO slot tables
 
@@ -241,7 +241,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Upload `spotLightIndex[]` and `pointLightIndex[]` mapping clustered lights to shadow slots — shader looks up slot by light index.
 
-**In Spark:** `PunctualShadowSSBO` in `punctual_shadows.glsl` lines 9–25.
+**In Afire:** `PunctualShadowSSBO` in `punctual_shadows.glsl` lines 9–25.
 
 ### Bindings 7 and 8 for punctual maps
 
@@ -251,7 +251,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps descriptor layout explicit — scene shader samples directional map and punctual maps independently.
 
-**In Spark:** `spotShadowMap` binding 7, `pointShadowMap` binding 8.
+**In Afire:** `spotShadowMap` binding 7, `pointShadowMap` binding 8.
 
 ### RenderDoc-first debugging
 
@@ -261,7 +261,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -269,20 +269,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/shadow/VulkanPunctualShadowPass.cpp`
+- `src/afire/render/shadow/VulkanPunctualShadowPass.cpp`
 - `shaders/punctual_shadows.glsl`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### Step 1 — Read punctual shadow SSBO layout
 
@@ -347,7 +347,7 @@ Punctual shadow matrices upload during uniform buffer write — before scene rec
 *Punctual shadow upload before scene UBO*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 649–655)
+// src/afire/render/core/VulkanRenderer.cpp (lines 649–655)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -417,12 +417,12 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 1. Implement one spot shadow for a flashlight following the camera.
 2. Visualize spot shadow frustum as wireframe in debug draw.
 3. Measure GPU time: CSM only vs +1 spot shadow pass.
-4. List `kMaxSpotShadowMaps` and `kMaxPointShadowMaps` in Spark GLSL.
+4. List `kMaxSpotShadowMaps` and `kMaxPointShadowMaps` in Afire GLSL.
 5. Compare punctual 3×3 PCF bias constants vs directional 5×5.
 
 ## Summary
 
-Spot lights use a single perspective depth map; point lights need multi-face cube rendering. Spark schedules punctual passes in `RecordShadowMapPass` with fixed slot tables in GLSL.
+Spot lights use a single perspective depth map; point lights need multi-face cube rendering. Afire schedules punctual passes in `RecordShadowMapPass` with fixed slot tables in GLSL.
 
 ---
 

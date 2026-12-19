@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** `TryBuildSceneCameraMatrices` selects the highest-priority enabled `CameraComponent` or `Camera2DComponent` and builds `viewProj` for scene submit.
 
-**Spark API note:** ECS camera resolution pairs with **`world.Rendering().SubmitLitWithCamera`** or **`SubmitLit`** after manual matrix build. Legacy helpers such as **`SubmitStandardLitSceneFromWorldWithCamera`** and **`FillStandardLitSceneFromWorld`** delegate to the same **`LitSceneSubmitter`** pipeline.
+**Afire API note:** ECS camera resolution pairs with **`world.Rendering().SubmitLitWithCamera`** or **`SubmitLit`** after manual matrix build. Legacy helpers such as **`SubmitStandardLitSceneFromWorldWithCamera`** and **`FillStandardLitSceneFromWorld`** delegate to the same **`LitSceneSubmitter`** pipeline.
 
 **You will learn:**
 
@@ -13,7 +13,7 @@
 
 ## 1. The Problem We Are Solving
 
-Demos can manually assign `params.viewProjection` from `FlyCamera` or `CharacterCameraRig`. Production scenes place cameras on entities with transforms, FOV, clip planes, and **priority**. At submit time Spark must answer: **which camera renders this frame?**
+Demos can manually assign `params.viewProjection` from `FlyCamera` or `CharacterCameraRig`. Production scenes place cameras on entities with transforms, FOV, clip planes, and **priority**. At submit time Afire must answer: **which camera renders this frame?**
 
 `TryResolveMainCamera`, `TryResolveMainCamera2D`, and `TryBuildSceneCameraMatrices` implement that policy. `SubmitStandardLitSceneFromWorldWithCamera` combines resolution with mesh/light gather — the path `Platformer2DDemo` and ECS 3D scenes use.
 
@@ -32,7 +32,7 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 2. Pick **highest priority** number.
 3. Build `viewProj` from that entity's transform + FOV/ortho settings.
 
-**Hybrid 2D/3D:** if both exist, Spark's resolver picks based on scene mode — platformer uses `Camera2DComponent`; 3D world uses `CameraComponent`.
+**Hybrid 2D/3D:** if both exist, Afire's resolver picks based on scene mode — platformer uses `Camera2DComponent`; 3D world uses `CameraComponent`.
 
 **Manual path (early demos):** `FlyCamera` fills `params.viewProjection` directly — no ECS. Production path: attach camera to `GameObject`, let `TryBuildSceneCameraMatrices` find it at submit.
 
@@ -43,7 +43,7 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 ### ECS CameraComponent fields
 
 ```cpp
-// include/spark/ecs/components/camera/CameraComponent.hpp
+// include/afire/ecs/components/camera/CameraComponent.hpp
 class CameraComponent final : public GameComponent {
     CameraProjectionMode projectionMode = CameraProjectionMode::Perspective;
     float fovYDegrees = 60.0F;
@@ -60,7 +60,7 @@ Higher `priority` wins when multiple enabled cameras exist. World pose comes fro
 ### TryBuildSceneCameraMatrices
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp
+// src/afire/scene/submit/SceneSubmit.cpp
 bool TryFillSceneCameraFromWorld(
         const GameWorld& world, float fbW, float fbH, SceneRenderParams& outParams) {
     SceneCameraMatrices cam{};
@@ -201,7 +201,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 // SubmitStandardLitSceneFromWorldWithCamera(world, context, ...);
 ```
 
-Resolve camera → build draws → publish snapshot. `Platformer2DDemo::OnRender` uses the `WorldRendering` path in current Spark.
+Resolve camera → build draws → publish snapshot. `Platformer2DDemo::OnRender` uses the `WorldRendering` path in current Afire.
 
 ### Manual vs auto paths
 
@@ -215,7 +215,7 @@ Both end at same `SceneRenderParams` fields — GPU path identical (Chapter 10).
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Priority not tags
 
@@ -225,7 +225,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simple split-screen future: raise gameplay cam priority over debug cam.
 
-**In Spark:** `TryResolveMainCamera`.
+**In Afire:** `TryResolveMainCamera`.
 
 ### View = inverse world matrix
 
@@ -235,7 +235,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Transform is source of truth for rigs and animation.
 
-**In Spark:** `CameraComponent::ViewMatrix`.
+**In Afire:** `CameraComponent::ViewMatrix`.
 
 ### 2D/3D explicit arbitration
 
@@ -245,7 +245,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoid undefined behavior when level accidentally has both.
 
-**In Spark:** `TryBuildSceneCameraMatrices`.
+**In Afire:** `TryBuildSceneCameraMatrices`.
 
 ### Enabled flag per component
 
@@ -255,7 +255,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cutscene camera entity can exist but stay off until triggered.
 
-**In Spark:** `IsEnabled()` checks.
+**In Afire:** `IsEnabled()` checks.
 
 ### Billboard basis in resolve
 
@@ -265,17 +265,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Particles/sprites need camera right/up without recomputing matrix.
 
-**In Spark:** `Camera.cpp` out fields.
+**In Afire:** `Camera.cpp` out fields.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/camera/CameraComponent.hpp`
-- `src/spark/ecs/components/camera/CameraComponent.cpp`
-- `include/spark/scene/Camera.hpp`
-- `src/spark/scene/Camera.cpp`
-- `src/spark/scene/SceneSubmit.cpp` (`SubmitStandardLitSceneFromWorldWithCamera`)
+- `include/afire/ecs/components/camera/CameraComponent.hpp`
+- `src/afire/ecs/components/camera/CameraComponent.cpp`
+- `include/afire/scene/Camera.hpp`
+- `src/afire/scene/Camera.cpp`
+- `src/afire/scene/SceneSubmit.cpp` (`SubmitStandardLitSceneFromWorldWithCamera`)
 
 ### Step 1 — Single camera entity
 
@@ -321,7 +321,7 @@ Main camera resolution is the **bridge** from ECS scene graph to render snapshot
 
 ## Summary
 
-Spark resolves the main camera by scanning enabled `CameraComponent` and `Camera2DComponent` entities and choosing highest priority, with explicit 2D vs 3D arbitration. `CameraComponent` builds view from inverse world matrix and projection from FOV or ortho settings. `TryFillSceneCameraFromWorld` and submit helpers populate `SceneRenderParams` for the standard render path.
+Afire resolves the main camera by scanning enabled `CameraComponent` and `Camera2DComponent` entities and choosing highest priority, with explicit 2D vs 3D arbitration. `CameraComponent` builds view from inverse world matrix and projection from FOV or ortho settings. `TryFillSceneCameraFromWorld` and submit helpers populate `SceneRenderParams` for the standard render path.
 
 ---
 

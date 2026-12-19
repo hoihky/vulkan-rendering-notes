@@ -1,16 +1,16 @@
 # What Is a Real-Time Rendering Engine?
 
-> **Build-Along Milestone:** You can explain Spark's three-layer flow and locate the main loop, presenter interface, and snapshot copy — the mental map for every Part I build step.
+> **Build-Along Milestone:** You can explain Afire's three-layer flow and locate the main loop, presenter interface, and snapshot copy — the mental map for every Part I build step.
 
 **You will learn:**
 
 - Separate simulation, scene description, and GPU presentation in your mental model.
 - Explain why modern APIs like Vulkan expose explicit resource lifetimes.
-- Trace Spark's per-frame path from `OnUpdate` through `PresentFrame`.
+- Trace Afire's per-frame path from `OnUpdate` through `PresentFrame`.
 
 ## 1. The Problem We Are Solving
 
-In this chapter we orient ourselves inside **Spark** — the reference mini-engine you build and diff against throughout the book. Open the Spark repo, run `./cmake-build-debug/SparkDemo`, and keep `src/Engine.cpp` visible while you read.
+In this chapter we orient ourselves inside **Afire** — the reference mini-engine you build and diff against throughout the book. Open the Afire repo, run `./cmake-build-debug/AfireDemo`, and keep `src/Engine.cpp` visible while you read.
 
 You want pixels on screen at 60+ frames per second. A **real-time rendering engine** repeatedly:
 
@@ -18,7 +18,7 @@ You want pixels on screen at 60+ frames per second. A **real-time rendering engi
 2. **Describes** what should appear in the next image — meshes, lights, camera.
 3. **Executes** GPU work to turn that description into pixels and presents them.
 
-Merge steps (2) and (3) — for example calling `vkCmdDraw` from gameplay — and you drown in platform details. Spark inserts a **render snapshot** (`SceneRenderParams`) that `VulkanRenderer` consumes without knowing game rules. Part I builds step (3)'s infrastructure; Part II connects the snapshot to draw calls.
+Merge steps (2) and (3) — for example calling `vkCmdDraw` from gameplay — and you drown in platform details. Afire inserts a **render snapshot** (`SceneRenderParams`) that `VulkanRenderer` consumes without knowing game rules. Part I builds step (3)'s infrastructure; Part II connects the snapshot to draw calls.
 
 ### The rendering loop in one sentence
 
@@ -30,7 +30,7 @@ simulate world → describe what to draw → GPU draws it → show on screen →
 
 If you are completely new to graphics programming, memorize those four verbs. Everything in this book expands one of them:
 
-| Verb | Parts in this book | Spark example |
+| Verb | Parts in this book | Afire example |
 |------|-------------------|---------------|
 | Simulate | V, XIV, XV | `OnUpdate`, physics, input |
 | Describe | VI–VII, XIII | `SceneSubmit`, components |
@@ -43,13 +43,13 @@ Vulkan lives entirely in **draw**. C++ gameplay lives in **simulate** and **desc
 
 ### Why a plain struct beats a live scene pointer
 
-Chapter 1's four verbs collapse into three code layers in Spark: gameplay mutates ECS state, `SceneSubmit` flattens that state into `SceneRenderParams`, and `VulkanRenderer` consumes the snapshot during command recording. The renderer never walks `GameObject` lists because the GPU timeline lags the CPU by one or more frames — if the backend held a pointer to a game-owned vector, a resize during `vkQueueSubmit` would be a use-after-free.
+Chapter 1's four verbs collapse into three code layers in Afire: gameplay mutates ECS state, `SceneSubmit` flattens that state into `SceneRenderParams`, and `VulkanRenderer` consumes the snapshot during command recording. The renderer never walks `GameObject` lists because the GPU timeline lags the CPU by one or more frames — if the backend held a pointer to a game-owned vector, a resize during `vkQueueSubmit` would be a use-after-free.
 
-Spark therefore **copies** params once per frame into `pendingScene`. While the GPU executes frame *N*, the CPU may already be writing frame *N+1* into a different logical slot (Chapter 10 adds per-flight buffers). The snapshot is the **immutable contract** for the submission about to be recorded: draw items, lights, clear color, and texture layer indices are frozen at `SetSceneRenderParams` time.
+Afire therefore **copies** params once per frame into `pendingScene`. While the GPU executes frame *N*, the CPU may already be writing frame *N+1* into a different logical slot (Chapter 10 adds per-flight buffers). The snapshot is the **immutable contract** for the submission about to be recorded: draw items, lights, clear color, and texture layer indices are frozen at `SetSceneRenderParams` time.
 
 The presenter interface keeps Vulkan types out of game headers. `IEngineContext::SetSceneRenderParams` forwards to `IFramePresenter::SetSceneRenderParams`; demos call the facade from `OnRender`, never from `OnUpdate`. That ordering guarantees simulation finished before the describe step runs.
 
-### Data flow through Spark (one frame)
+### Data flow through Afire (one frame)
 
 ```text
 OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
@@ -63,7 +63,7 @@ OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
      │                         │                                │ vkQueueSubmit → Present
 ```
 
-| Stage | Spark owner | Vulkan headers? |
+| Stage | Afire owner | Vulkan headers? |
 |-------|-------------|-----------------|
 | Simulate | `IGame::OnUpdate`, ECS | No |
 | Describe | `SceneSubmit`, `OnRender` | No |
@@ -74,7 +74,7 @@ OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
 Demos build the snapshot on the CPU side and push it through the engine facade; they never touch `VulkanRenderer` directly:
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 617–632)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 617–632)
     SceneRenderParams params{};
     FillStandardLitSceneFromWorld(world,
             context,
@@ -96,7 +96,7 @@ Demos build the snapshot on the CPU side and push it through the engine facade; 
 ### Facade forwards without exposing the backend
 
 ```cpp
-// src/spark/engine/EngineContext.cpp (lines 41–43)
+// src/afire/engine/EngineContext.cpp (lines 41–43)
 void EngineContext::SetSceneRenderParams(const SceneRenderParams& params) {
     presenter.SetSceneRenderParams(params);
 }
@@ -107,7 +107,7 @@ void EngineContext::SetSceneRenderParams(const SceneRenderParams& params) {
 The renderer stores its own copy, merges texture layers, and pre-resolves lighting so record passes read stable data:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 579–590)
+// src/afire/render/core/VulkanRenderer.cpp (lines 579–590)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -131,7 +131,7 @@ Every Part I chapter builds infrastructure for the right side of this diagram; P
 
 At 60 FPS you have **16.7 ms** of wall-clock time per frame. Both CPU and GPU compete for that budget:
 
-| Stage | Typical CPU/GPU share | Spark touchpoint |
+| Stage | Typical CPU/GPU share | Afire touchpoint |
 |-------|----------------------|------------------|
 | Input + gameplay | 25–40% CPU | `Engine::Run` → `game->OnUpdate` |
 | Scene build | 5–15% CPU | `SceneSubmit` → `SceneRenderParams` |
@@ -168,10 +168,10 @@ This book builds a **forward** renderer: each draw evaluates lighting in the fra
 
 | Approach | Draw cost | Light cost | Bootstrap difficulty |
 |----------|-----------|------------|---------------------|
-| Forward (Spark default) | O(objects × lights) with clustering | Per fragment in same pass | Low |
+| Forward (Afire default) | O(objects × lights) with clustering | Per fragment in same pass | Low |
 | Deferred | O(objects) to G-buffer | O(lights × pixels) | High |
 
-Spark uses **clustered forward** (Part IV) to scale point/spot lights without a full G-buffer. You will not need deferred until open-world scale in later parts.
+Afire uses **clustered forward** (Part IV) to scale point/spot lights without a full G-buffer. You will not need deferred until open-world scale in later parts.
 
 ### Explicit APIs vs driver guessing
 
@@ -190,7 +190,7 @@ OpenGL hid synchronization; Vulkan makes it visible. The upside: predictable per
 
 Part I ends with **frame sync** — you can clear the swapchain every frame with correct fences and semaphores. Part II connects `SceneRenderParams` to `vkCmdDrawIndexed`. Use this map:
 
-| Part I chapter | Spark milestone |
+| Part I chapter | Afire milestone |
 |----------------|-----------------|
 | 5 Window | GLFW surface ready |
 | 6 Instance | Validation active |
@@ -199,11 +199,11 @@ Part I ends with **frame sync** — you can clear the swapchain every frame with
 | 9 DeviceContext | Central GPU owner |
 | 10 Frame sync | Acquire/submit/present |
 
-**Build-along:** Run SparkDemo after each chapter and confirm the previous milestone still works before adding the next Vulkan object.
+**Build-along:** Run AfireDemo after each chapter and confirm the previous milestone still works before adding the next Vulkan object.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Game code never includes Vulkan headers
 
@@ -213,7 +213,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Gameplay headers must compile on teams that unit-test simulation without a GPU. Vulkan types in game code create link-time coupling and circular dependencies when assets need render constants.
 
-**In Spark:** `include/spark/engine/IEngineContext.hpp` — `SetSceneRenderParams` forwards to `IFramePresenter` with zero Vulkan types in the facade.
+**In Afire:** `include/afire/engine/IEngineContext.hpp` — `SetSceneRenderParams` forwards to `IFramePresenter` with zero Vulkan types in the facade.
 ### Snapshot is copied once per frame, not referenced
 
 **Concept:** One-way data flow
@@ -222,7 +222,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** If the renderer held a pointer to a game-owned vector, a resize during GPU execution causes use-after-free. Copying `SceneRenderParams` into `VulkanRenderer::pendingScene` isolates lifetimes.
 
-**In Spark:** `src/spark/render/core/VulkanRenderer.cpp` — `SetSceneRenderParams` assigns `pendingScene = params`.
+**In Afire:** `src/afire/render/core/VulkanRenderer.cpp` — `SetSceneRenderParams` assigns `pendingScene = params`.
 ### Engine owns renderer construction, game owns simulation
 
 **Concept:** Explicit APIs
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Construction order matters: window before surface, device before swapchain. Centralizing `VulkanRenderer` construction in `Engine::Impl` guarantees valid initialization order.
 
-**In Spark:** `src/Engine.cpp` — `Impl` constructs `Window`, then `VulkanRenderer(window)`, then `EngineContext`.
+**In Afire:** `src/Engine.cpp` — `Impl` constructs `Window`, then `VulkanRenderer(window)`, then `EngineContext`.
 ### Update and render are separate virtual calls
 
 **Concept:** Frame budget
@@ -240,7 +240,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Separating `OnUpdate` (simulation) from `OnRender` (snapshot build) lets you measure each stage independently and keeps input sampling before simulation.
 
-**In Spark:** `src/Engine.cpp` — loop calls `OnUpdate` then `OnRender` then `PresentFrame`.
+**In Afire:** `src/Engine.cpp` — loop calls `OnUpdate` then `OnRender` then `PresentFrame`.
 ### Present is the only GPU entry from the loop
 
 **Concept:** IFramePresenter abstraction
@@ -249,26 +249,26 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Games should not call `DrawFrame` directly. `PresentFrame()` is the stable contract; internal acquire/submit/present details stay in `VulkanRenderer`.
 
-**In Spark:** `include/spark/engine/IFramePresenter.hpp` — `PresentFrame()` virtual; `src/spark/render/core/VulkanRenderer.cpp` implements via `DrawFrame()`.
+**In Afire:** `include/afire/engine/IFramePresenter.hpp` — `PresentFrame()` virtual; `src/afire/render/core/VulkanRenderer.cpp` implements via `DrawFrame()`.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `src/Engine.cpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/IFramePresenter.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/IFramePresenter.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
-### Step 1 — Locate Spark's main loop
+### Step 1 — Locate Afire's main loop
 
-Every engine shares the same skeleton. In Spark, `Engine::Run` owns the while-loop. Follow along: open `src/Engine.cpp` and find the poll → update → render → present sequence.
-*Spark's per-frame loop — your mini-engine will mirror this shape.*
+Every engine shares the same skeleton. In Afire, `Engine::Run` owns the while-loop. Follow along: open `src/Engine.cpp` and find the poll → update → render → present sequence.
+*Afire's per-frame loop — your mini-engine will mirror this shape.*
 
 ```cpp
 // src/Engine.cpp (lines 132–200)
@@ -289,8 +289,8 @@ Every engine shares the same skeleton. In Spark, `Engine::Run` owns the while-lo
                 std::snprintf(
                         shotPath,
                         sizeof(shotPath),
-                        "%s/screenshots/spark_%04d%02d%02d_%02d%02d%02d.png",
-                        SPARK_BUILD_ASSETS_DIR,
+                        "%s/screenshots/afire_%04d%02d%02d_%02d%02d%02d.png",
+                        AFIRE_BUILD_ASSETS_DIR,
                         localTm.tm_year + 1900,
                         localTm.tm_mon + 1,
                         localTm.tm_mday,
@@ -348,7 +348,7 @@ Before reading Vulkan details, understand what the loop expects from the GPU bac
 *The presenter contract your renderer implements.*
 
 ```cpp
-// include/spark/engine/IFramePresenter.hpp (lines 13–36)
+// include/afire/engine/IFramePresenter.hpp (lines 13–36)
 class IFramePresenter {
 public:
     virtual ~IFramePresenter() = default;
@@ -380,7 +380,7 @@ Games never call Vulkan directly. They fill `SceneRenderParams` and pass it thro
 *Engine facade — note zero Vulkan includes.*
 
 ```cpp
-// include/spark/engine/IEngineContext.hpp (lines 17–35)
+// include/afire/engine/IEngineContext.hpp (lines 17–35)
 class IEngineContext {
 public:
     virtual ~IEngineContext() = default;
@@ -407,18 +407,18 @@ public:
 *Snapshot copy — immutability per frame slot starts here.*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 521–525)
+// src/afire/render/core/VulkanRenderer.cpp (lines 521–525)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     pendingScene = params;
     sceneParamsValid = true;
     resolvedLighting = SceneLightingResolver::Resolve(pendingScene);
 }
 ```
-### Step 5 — Map ownership to Spark classes
+### Step 5 — Map ownership to Afire classes
 
-Draw this table and label Spark's owner for each row:
+Draw this table and label Afire's owner for each row:
 
-| Object | Owner in Spark | Lifetime |
+| Object | Owner in Afire | Lifetime |
 |--------|---------------|----------|
 | Window / surface | `Window` + `VulkanDeviceContext` | app |
 | `VkDevice` | `VulkanDeviceContext` | app |
@@ -433,7 +433,7 @@ Every Vulkan object you create in Part I must fit one row.
 
 **Part II milestone:** draw a colored triangle via render pass + pipeline.
 
-Run SparkDemo now — even before you understand every line, you have a target end state. Diff your work against Spark chapter by chapter.
+Run AfireDemo now — even before you understand every line, you have a target end state. Diff your work against Afire chapter by chapter.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -450,20 +450,20 @@ Part I builds everything right of the params arrow; Part II connects the left si
 ## 6. Pitfalls and Debugging
 
 - **Calling Vulkan from `OnUpdate()`** — couples simulation to the GPU timeline; validation errors become gameplay bugs.
-- **Reusing one uniform buffer without fencing** — transforms flicker or tear; Spark uses per-flight buffers in `VulkanSceneDescriptors`.
+- **Reusing one uniform buffer without fencing** — transforms flicker or tear; Afire uses per-flight buffers in `VulkanSceneDescriptors`.
 - **Treating 16 ms as GPU-only** — `SceneSubmit` for 500 entities can exceed budget before the GPU starts.
 - **Skipping the snapshot struct** — passing `Scene*` to the renderer creates circular includes within a week.
-- **Copying Spark file-for-file** — learn the *pattern*; your engine may split classes differently.
+- **Copying Afire file-for-file** — learn the *pattern*; your engine may split classes differently.
 
 ## 7. Exercises
 
-1. Run SparkDemo and press F3 — locate where the FPS overlay writes into `SceneRenderParams`.
-2. Draw the three-layer diagram for SparkDemo's ThreeDDemo mode. Label ECS, submit, and Vulkan.
+1. Run AfireDemo and press F3 — locate where the FPS overlay writes into `SceneRenderParams`.
+2. Draw the three-layer diagram for AfireDemo's ThreeDDemo mode. Label ECS, submit, and Vulkan.
 3. At 60 FPS with 200 `SceneDrawItem` entries, how many draw records per second?
 
 ## Summary
 
-A rendering engine simulates, describes, executes on GPU, and presents. Spark's `SceneRenderParams` + `IFramePresenter` keep that description clean while Vulkan stays behind the presenter interface.
+A rendering engine simulates, describes, executes on GPU, and presents. Afire's `SceneRenderParams` + `IFramePresenter` keep that description clean while Vulkan stays behind the presenter interface.
 
 ---
 

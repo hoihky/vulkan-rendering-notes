@@ -13,7 +13,7 @@
 
 纹理是二维图像；网格表面是三维的。**UV 映射** 给每个顶点一个二维坐标 `(u, v)`，用来索引纹素。UV 错了会出现漂移、接缝或镜像材质——常常被误当成着色器或描述符的 bug。
 
-Spark 把 glTF 和程序化网格上的 UV，经固定的交错顶点布局送进片元着色器。本章把资源制作、顶点缓冲打包和着色器采样接起来——贴图的几何这一半（色彩空间是第 5 章）。
+Afire 把 glTF 和程序化网格上的 UV，经固定的交错顶点布局送进片元着色器。本章把资源制作、顶点缓冲打包和着色器采样接起来——贴图的几何这一半（色彩空间是第 5 章）。
 
 ### 不用行话解释 UV 映射
 
@@ -59,7 +59,7 @@ Vertex C: position (1,1,0), uv (0,1)  ─┘
 每张刚体网格都把 UV 存在顶点记录上：
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp
+// include/afire/scene/mesh/Mesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -125,7 +125,7 @@ struct Vertex {
 };
 ```
 
-蒙皮的 glTF 网格还会加上切线、关节、权重——UV 不变。导出器（Blender、glTF）定义 UV 岛；Spark 按原样导入。
+蒙皮的 glTF 网格还会加上切线、关节、权重——UV 不变。导出器（Blender、glTF）定义 UV 岛；Afire 按原样导入。
 
 ### GPU 交错布局
 
@@ -153,7 +153,7 @@ void main() {
 }
 ```
 
-基础 UV 映射不在顶点着色器里做变换——缩放和偏移属于材质系统（Spark 直接用纹理；扩展引擎可以用推送常量加上 UV 变换）。
+基础 UV 映射不在顶点着色器里做变换——缩放和偏移属于材质系统（Afire 直接用纹理；扩展引擎可以用推送常量加上 UV 变换）。
 
 ### 片元着色器采样
 
@@ -171,15 +171,15 @@ vec4 tex = texture(sceneTextures, vec3(uv, float(layer)));
 
 | 阶段 | 第 0 行的含义 |
 |-------|---------------|
-| glTF / Vulkan 图像上传（Spark 内存加载） | 图像顶部 |
+| glTF / Vulkan 图像上传（Afire 内存加载） | 图像顶部 |
 | 开启翻转的 stb 默认文件加载 | 翻转之后的顶部 |
 | 旧式 OpenGL | 常常底边 = 0 |
 
-Spark 在第 1 章按加载路径写明翻转。反照率上下颠倒时，在 **加载或 UV 导出** 处修，不要在不理解整条管线的情况下在着色器里对 `v` 取负。
+Afire 在第 1 章按加载路径写明翻转。反照率上下颠倒时，在 **加载或 UV 导出** 处修，不要在不理解整条管线的情况下在着色器里对 `v` 取负。
 
 ### 切线空间与法线贴图
 
-法线贴图需要 **TBN 矩阵**（切线、副切线、法线）。Spark 把切线存成 `vec4`，`w` 是手性（+1 或 -1）。
+法线贴图需要 **TBN 矩阵**（切线、副切线、法线）。Afire 把切线存成 `vec4`，`w` 是手性（+1 或 -1）。
 
 切线缺失时，`scene.frag` 用屏幕空间导数重建 TBN：
 
@@ -211,7 +211,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### UV 和位置在同一个绑定里
 
@@ -221,7 +221,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 **原因：** 每个网格一次 `vkCmdBindVertexBuffers`；位置在前，变换对缓存友好。
 
-**Spark 中：** `VulkanGpuMeshInterleaved.cpp` 的打包器。
+**Afire 中：** `VulkanGpuMeshInterleaved.cpp` 的打包器。
 
 ### vec2 UV 用 location 2
 
@@ -231,7 +231,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 **原因：** 刚体和蒙皮路径都稳定；六个属性统一。
 
-**Spark 中：** `scene.vert` location 2。
+**Afire 中：** `scene.vert` location 2。
 
 ### 采样器重复寻址
 
@@ -241,7 +241,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 **原因：** 地形和墙面可以平铺，不必在 1.0 处裁 UV。
 
-**Spark 中：** `CreateTextureSampler`。
+**Afire 中：** `CreateTextureSampler`。
 
 ### TBN 的导数回退
 
@@ -251,7 +251,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 **原因：** 没有切线的旧网格仍能得到近似法线贴图。
 
-**Spark 中：** `scene.frag` 的法线贴图块。
+**Afire 中：** `scene.frag` 的法线贴图块。
 
 ### 不同贴图用不同的层
 
@@ -261,17 +261,17 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 
 **原因：** glTF 材质带的是分开的图像；同一数组，不同索引。
 
-**Spark 中：** `ModelPushConstants` 的贴图层整数。
+**Afire 中：** `ModelPushConstants` 的贴图层整数。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
-- `src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
+- `src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp`
 - `shaders/scene.vert`、`shaders/scene.frag`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
 
 ### 步骤 1 — 给一个四边形制作 UV
 
@@ -317,7 +317,7 @@ UV 错误看起来像光照错误——在 BRDF 之前先把 UV 调对。
 2. 在顶点着色器里用推送常量 `vec2 uvScale` 实现 UV 缩放。
 3. 在着色器里测量立方体边上的最大 UV 导数（`fwidth(vTexCoord)`）——什么时候 mip 才重要？
 4. 从 Blender 用不同的 UV 展开导出同一网格——在棋盘格上比较。
-5. 在 Blender 里画出 UV 线框并截图，和 Spark 的 `fract(vTexCoord)` 调试比较。
+5. 在 Blender 里画出 UV 线框并截图，和 Afire 的 `fract(vTexCoord)` 调试比较。
 
 ## 小结
 

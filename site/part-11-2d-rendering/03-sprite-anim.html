@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 sprite anim · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,11 +1067,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Static sprites suffice for props; characters need <strong>flipbook animation</strong> — cycling atlas cells over time. CPU owns clip selection and frame timing; GPU only receives the current UV bounds in instance data, keeping the same instanced draw path as Chapter 1.</p>
-<p>Spark's <code>SpriteAnimatorComponent</code> demonstrates uniform-grid atlases; <code>Sprite2DCharacterAnimFsmComponent</code> connects clips to 2D physics velocity for platformer feel. Milestone: a 4-frame idle loop on a Kenney atlas with clean edges and jump clip switching on input.</p>
+<p>Afire's <code>SpriteAnimatorComponent</code> demonstrates uniform-grid atlases; <code>Sprite2DCharacterAnimFsmComponent</code> connects clips to 2D physics velocity for platformer feel. Milestone: a 4-frame idle loop on a Kenney atlas with clean edges and jump clip switching on input.</p>
 <h2 id="b.concept-deep-dive-cpu-owns-time-gpu-owns-uv-rect">1b. Concept Deep Dive — CPU Owns Time, GPU Owns UV Rect</h2>
 <h3 id="clips-are-frame-ranges-not-separate-textures">Clips are frame ranges, not separate textures</h3>
 <p>Animation does not swap meshes — CPU advances a frame index over time and writes the current atlas sub-rectangle to <code>SpriteComponent::uvRect</code>. The instanced draw path is identical for static and animated sprites:</p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 12–39)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 12–39)
 Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
         const std::uint32_t columns, const std::uint32_t rows,
         const std::uint32_t linearFrame, ...) noexcept {
@@ -1091,7 +1091,7 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 <p><code>Sprite2DCharacterAnimFsmComponent</code> maps horizontal velocity and grounded state to walk/jump/idle clip indices on the same atlas. Platformer2DDemo wires Kenney atlases through this pattern — one texture, many clips, zero extra draw calls per animation frame.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="flipbook-clips-as-uv-rectangles">Flipbook clips as UV rectangles</h3>
-<p><strong>Sprite animation</strong> does not swap meshes — it changes which <strong>atlas sub-rectangle</strong> the shader samples each frame. Spark stores clips in <code>SpriteAnimationClip</code>:</p>
+<p><strong>Sprite animation</strong> does not swap meshes — it changes which <strong>atlas sub-rectangle</strong> the shader samples each frame. Afire stores clips in <code>SpriteAnimationClip</code>:</p>
 <pre><code class="language-cpp">struct SpriteAnimationClip {
     std::uint32_t firstFrame, frameCount;
     float framesPerSecond;
@@ -1101,17 +1101,17 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 <p>CPU advances a frame index over time; GPU receives only the current <code>uvRect</code> on <code>SpriteComponent</code>. The vertex shader remaps unit-quad UVs: <code>mix(uvMin, uvMax, inQuadUV)</code> with optional half-texel inset in <code>sprite.vert</code>. This separation keeps the render path identical for static and animated sprites — submit always reads <code>sc-&gt;GetUvRect()</code> regardless of whether an animator wrote it this frame.</p>
 <p>Clip firstFrame offsets into atlas grid — idle might start at frame 4 of sheet. frameCount can be less than total grid cells. Non-loop clips hold last frame until SetClipIndex changes.</p>
 <p>A clip is a <strong>time range</strong> plus ordered frame indices, not a separate texture. <code>SpriteAnimationClip</code> stores start/end frame numbers and frames-per-second; <code>SpriteAnimatorComponent</code> converts elapsed time into a frame index and then into a UV rectangle. Non-uniform clips (8-frame run, 2-frame jump) coexist in one atlas because UV math is per-frame, not per-clip texture. When exporting from Aseprite or TexturePacker, align clip boundaries to grid cells so <code>ComputeUniformGridUv</code> needs no custom per-frame tables. For one-off cinematic frames outside the grid, use explicit UV rects on <code>SpriteComponent</code> without the animator.</p>
-<p>Export pipelines should emit <strong>grid-aligned cells</strong> with consistent pixel dimensions so <code>AddClip</code> frame ranges map 1:1 to atlas coordinates. When mixing clip lengths in one atlas, pad shorter clips with duplicate last frames rather than leaving empty grid slots that confuse UV math. Runtime clip blending (cross-fade between walk and run) stays outside Spark baseline — swap clip index on FSM transition instead. Memory stays flat because only UV rect changes per frame, not vertex buffers.</p>
+<p>Export pipelines should emit <strong>grid-aligned cells</strong> with consistent pixel dimensions so <code>AddClip</code> frame ranges map 1:1 to atlas coordinates. When mixing clip lengths in one atlas, pad shorter clips with duplicate last frames rather than leaving empty grid slots that confuse UV math. Runtime clip blending (cross-fade between walk and run) stays outside Afire baseline — swap clip index on FSM transition instead. Memory stays flat because only UV rect changes per frame, not vertex buffers.</p>
 <h3 id="uniform-grid-atlas-convention">Uniform grid atlas convention</h3>
 <p><code>SpriteAnimatorComponent</code> assumes a <strong>regular grid</strong> atlas: <code>columns × rows</code> cells of equal size. Frame index 0 is <strong>bottom-left</strong>, increasing along +X then +Y — matching many sprite sheet tools when exported with bottom origin:</p>
 <pre><code class="language-cpp">Vector4 ComputeUniformGridUv(columns, rows, linearFrame);
 // returns (u0, v0, u1, v1)
 </code></pre>
-<p>Kenney platformer sheets in Spark's <code>Platformer2DDemo</code> use this layout. Non-uniform frames (variable-width glyph atlases) need a separate clip table of explicit UV rects per frame — the same clip struct works; only the UV lookup function differs. Store normalized 0–1 coords so resolution changes do not break animation.</p>
+<p>Kenney platformer sheets in Afire's <code>Platformer2DDemo</code> use this layout. Non-uniform frames (variable-width glyph atlases) need a separate clip table of explicit UV rects per frame — the same clip struct works; only the UV lookup function differs. Store normalized 0–1 coords so resolution changes do not break animation.</p>
 <p>ComputeUniformGridUv uses bottom-left origin — Tiled top-left exports need Y flip at import. columns/rows zero guard to 1 prevents divide by zero.</p>
-<p>Spark's grid origin is <strong>bottom-left</strong> in UV space: frame (0,0) sits at the atlas corner with increasing column index moving +U and row index moving +V. Tools that export top-left origins require a row flip at import — document this once in your asset pipeline README. <code>SetUniformGrid(cols, rows)</code> divides <code>[0,1]²</code> evenly; non-square cells in the PNG still work if the grid metadata matches pixel layout. Padding between cells in the PNG should exceed GPU linear filtering footprint; combine padding with half-texel inset in <code>sprite.vert</code> for crisp pixel art at 1080p without shimmer at 4K.</p>
+<p>Afire's grid origin is <strong>bottom-left</strong> in UV space: frame (0,0) sits at the atlas corner with increasing column index moving +U and row index moving +V. Tools that export top-left origins require a row flip at import — document this once in your asset pipeline README. <code>SetUniformGrid(cols, rows)</code> divides <code>[0,1]²</code> evenly; non-square cells in the PNG still work if the grid metadata matches pixel layout. Padding between cells in the PNG should exceed GPU linear filtering footprint; combine padding with half-texel inset in <code>sprite.vert</code> for crisp pixel art at 1080p without shimmer at 4K.</p>
 <h3 id="time-integration-and-loop-policy">Time integration and loop policy</h3>
-<p><code>OnUpdate</code> accumulates <code>timeInClipSeconds += deltaTime</code>. For looping clips, Spark wraps with <code>fmod(time, clipDuration)</code>. For one-shots (attack, hurt), time clamps at the last frame until the FSM switches clips:</p>
+<p><code>OnUpdate</code> accumulates <code>timeInClipSeconds += deltaTime</code>. For looping clips, Afire wraps with <code>fmod(time, clipDuration)</code>. For one-shots (attack, hurt), time clamps at the last frame until the FSM switches clips:</p>
 <pre><code class="language-cpp">localFrame = min(localFrame, frameCount - 1);  // non-loop
 </code></pre>
 <p>Cap delta-time spikes after a debugger pause — otherwise one frame may advance many indices. <code>SpriteAnimatorComponent</code> runs at <code>ComponentUpdatePriority::AnimatorPlayback</code>, after physics but before render snapshot. The sibling <code>SpriteComponent</code> UV is overwritten every update; submit reads the final rect during <code>OnRender</code>.</p>
@@ -1123,7 +1123,7 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 <p>UpdatePriority AnimationDriver runs before AnimatorPlayback — component order on GameObject matters if priorities tie. LocomotionSource HorizontalAbsVelX suits side-scrollers; SpeedSq suits top-down.</p>
 <p>The FSM maps <strong>physics signals</strong> — horizontal speed, grounded flag, jump pressed — into clip indices on <code>SpriteAnimatorComponent</code>. Platformer2DDemo wires <code>HorizontalAbsVelX</code> thresholds so walk/run thresholds feel responsive without mirroring velocity into shader code. Keep FSM transitions in C++ where unit tests can assert clip changes; do not encode state machines in JSON until Part XIII editor tooling exists. When air control modifies velocity mid-jump, the FSM should hysteresis run/walk thresholds to avoid flicker at zero crossing. Facing direction typically flips <code>TransformComponent</code> scale X rather than mirroring UVs — separate render concern from animation frame selection.</p>
 <h3 id="atlas-bleeding-and-half-texel-inset">Atlas bleeding and half-texel inset</h3>
-<p>Neighboring atlas pixels bleed when linear filtering samples across cell boundaries. Spark applies half-texel inset in <strong>both</strong> CPU grid UVs and the vertex shader (<code>kLayerSize = 512</code> assumption in <code>sprite.vert</code>). When importing from Tiled or TexturePacker, inset at <strong>clip build time</strong> rather than per-frame in gameplay.</p>
+<p>Neighboring atlas pixels bleed when linear filtering samples across cell boundaries. Afire applies half-texel inset in <strong>both</strong> CPU grid UVs and the vertex shader (<code>kLayerSize = 512</code> assumption in <code>sprite.vert</code>). When importing from Tiled or TexturePacker, inset at <strong>clip build time</strong> rather than per-frame in gameplay.</p>
 <p>Symptoms of bleeding: ghost pixels from adjacent frames, shimmer during animation. Fix by shrinking UV bounds inward by <code>0.5 / atlasWidth</code> on each side. Verify with an ImGui frame scrubber (Chapter 7) that pauses on each cell boundary.</p>
 <p>sprite.vert half-texel inset uses kLayerSize 512 — mismatch with actual atlas size causes inset error; prefer CPU-side inset from real pixel dimensions.</p>
 <p>Half-texel inset shrinks the sampled UV rectangle inward by <code>0.5 / atlasSize</code> on each edge so linear filtering never fetches neighboring cells. In <code>sprite.vert</code>, remapped corners apply inset before passing varyings to the fragment shader. Verify with a debug mip: zoom a single frame until edge colors stabilize. For pixel-art with <code>NEAREST</code> filtering, inset still helps when artists leave single-pixel gutters insufficient. Neighboring cells with wildly different hues show bleeding as colored halos — fix in art first, then confirm inset in shader.</p>
@@ -1133,50 +1133,50 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 <p>IsCurrentClipFinished compares time to clipDur — use for attack recovery to idle. Fire gameplay VFX on frame index change edge detect, not every frame while frame holds.</p>
 <p>Non-looping clips signal completion via <strong>component callbacks</strong> or gameplay polling of <code>IsClipFinished()</code> rather than GPU fence reads. Attack combos chain by listening for clip end events in the same frame before input buffer consumes the next attack. Hold-last-frame clips (death, victory) keep the final UV rect until <code>SetClipIndex</code> explicitly changes state. When despawn happens mid-clip, submit simply omits the entity — no GPU teardown per sprite. Looping ambient animations (torches) should use low-frequency clip changes to avoid SSBO churn; only UV rect changes per frame, not pipeline or texture rebinding.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="spriteanimatorcomponent-owns-timing">SpriteAnimatorComponent owns timing</h3>
 <p><strong>Concept:</strong> Flipbook clips as UV rectangles</p>
 <p><strong>Decision:</strong> SpriteAnimatorComponent owns timing</p>
 <p><strong>Why:</strong> Animation is simulation — updates in OnUpdate, never in Vulkan record.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp</code>.</p>
 <h3 id="computeuniformgriduv-static-helper">ComputeUniformGridUv static helper</h3>
 <p><strong>Concept:</strong> Uniform grid atlas convention</p>
 <p><strong>Decision:</strong> ComputeUniformGridUv static helper</p>
 <p><strong>Why:</strong> Pure function testable without GPU — maps linear index to normalized rect.</p>
-<p><strong>In Spark:</strong> <code>SpriteAnimatorComponent.cpp</code> lines 11–27.</p>
+<p><strong>In Afire:</strong> <code>SpriteAnimatorComponent.cpp</code> lines 11–27.</p>
 <h3 id="fmod-for-loop-clamp-for-one-shot">fmod for loop, clamp for one-shot</h3>
 <p><strong>Concept:</strong> Time integration and loop policy</p>
 <p><strong>Decision:</strong> fmod for loop, clamp for one-shot</p>
 <p><strong>Why:</strong> Predictable playback for combat vs idle without separate clock types.</p>
-<p><strong>In Spark:</strong> <code>SpriteAnimatorComponent::OnUpdate</code> lines 89–106.</p>
+<p><strong>In Afire:</strong> <code>SpriteAnimatorComponent::OnUpdate</code> lines 89–106.</p>
 <h3 id="higher-updatepriority-than-animator">Higher UpdatePriority than animator</h3>
 <p><strong>Concept:</strong> Sprite2DCharacterAnimFsmComponent</p>
 <p><strong>Decision:</strong> Higher UpdatePriority than animator</p>
 <p><strong>Why:</strong> Driver selects clip index; animator only advances time within that clip.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp</code>.</p>
 <h3 id="inset-in-sprite.vert-uv-remap">Inset in sprite.vert UV remap</h3>
 <p><strong>Concept:</strong> Atlas bleeding and half-texel inset</p>
 <p><strong>Decision:</strong> Inset in sprite.vert UV remap</p>
 <p><strong>Why:</strong> GPU-side safety net even if CPU clip import forgot inset.</p>
-<p><strong>In Spark:</strong> <code>shaders/sprite.vert</code> lines 25–29.</p>
+<p><strong>In Afire:</strong> <code>shaders/sprite.vert</code> lines 25–29.</p>
 <h3 id="iscurrentclipfinished-query">IsCurrentClipFinished query</h3>
 <p><strong>Concept:</strong> Events and non-looping clips</p>
 <p><strong>Decision:</strong> IsCurrentClipFinished query</p>
 <p><strong>Why:</strong> Gameplay polls completion instead of hard-coded timers that desync from fps.</p>
-<p><strong>In Spark:</strong> <code>SpriteAnimatorComponent.hpp</code> line 52.</p>
+<p><strong>In Afire:</strong> <code>SpriteAnimatorComponent.hpp</code> line 52.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp</code></li>
-<li><code>include/spark/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp</code></li>
+<li><code>include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp</code></li>
+<li><code>include/afire/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp</code></li>
 </ul>
 <h3 id="step-1-read-clip-struct-and-grid-api">Step 1 — Read clip struct and grid API</h3>
 <p>SpriteAnimationClip and grid UV helper.</p>
 <p><em>SpriteAnimatorComponent</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp (lines 15–55)
+<pre><code class="language-cpp">// include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp (lines 15–55)
 struct SpriteAnimationClip {
     std::uint32_t firstFrame = 0;
     std::uint32_t frameCount = 1;
@@ -1222,7 +1222,7 @@ public:
 <h3 id="step-2-study-computeuniformgriduv">Step 2 — Study ComputeUniformGridUv</h3>
 <p>Bottom-left grid origin.</p>
 <p><em>ComputeUniformGridUv</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 11–27)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 11–27)
 Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
         std::uint32_t columns, std::uint32_t rows, std::uint32_t linearFrame) noexcept {
     if (columns == 0 || rows == 0) {
@@ -1244,7 +1244,7 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 <h3 id="step-3-walk-onupdate-integration">Step 3 — Walk OnUpdate integration</h3>
 <p>Advance clip; SetUvRect on sprite.</p>
 <p><em>OnUpdate</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 68–112)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 68–112)
 void SpriteAnimatorComponent::OnUpdate(const FrameTiming&amp; timing, GameObject&amp; owner, IEngineContext&amp; /*context*/) {
     SpriteComponent* sprite = owner.GetComponent&lt;SpriteComponent&gt;();
     if (sprite == nullptr) {
@@ -1313,7 +1313,7 @@ void SpriteAnimatorComponent::OnUpdate(const FrameTiming&amp; timing, GameObject
 <li><strong>FSM after animator in component order</strong> — driver must run first; check UpdatePriority.</li>
 <li><strong>Event on accum overflow</strong> — fire footstep on frame index change, not while loop wraps same frame twice.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <p>When frames skip after breakpoint, clamp delta advance to avoid finishing entire clip in one frame. Verify grid dimensions against atlas PNG in image editor overlay. FSM clip index out of range falls back to idle in well-tested demos — assert in your engine during development.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1423,7 +1423,7 @@ void SpriteAnimatorComponent::OnUpdate(const FrameTiming&amp; timing, GameObject
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

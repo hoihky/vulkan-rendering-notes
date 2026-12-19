@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 漫反射光照 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>带纹理的反照率告诉你 <strong>表面颜色</strong>；光照告诉你 <strong>有多少</strong> 光到达摄像机。最简单的模型是 <strong>Lambert 漫反射</strong>：亮度正比于 <code>max(dot(N, L), 0)</code>。</p>
-<p>Spark 的受光路径走得更远——Cook-Torrance 镜面、金属能量拆分、户外太阳的包裹漫反射、级联阴影衰减、半球环境光，然后是局部光源（第 9 章）。本章聚焦 <strong>方向光太阳</strong>，以及局部光源会复用的 <code>evalBRDF</code> 核心。</p>
+<p>Afire 的受光路径走得更远——Cook-Torrance 镜面、金属能量拆分、户外太阳的包裹漫反射、级联阴影衰减、半球环境光，然后是局部光源（第 9 章）。本章聚焦 <strong>方向光太阳</strong>，以及局部光源会复用的 <code>evalBRDF</code> 核心。</p>
 <h3 id="section-1">给完全初学者的光照</h3>
 <p>没有光照时，每个像素都是 <strong>平的反照率颜色</strong>——像办公室日光灯下没有方向的贴纸。真实表面在光线正对的地方更亮，背对的沟槽里更暗。</p>
 <p>最简单的光照模型在每个像素用三个向量：</p>
@@ -1105,7 +1105,7 @@
 <li><code>dot(N, L) = 0</code>：表面与光线垂直（终结线）。</li>
 <li>点积为负 → 表面背对光 → 钳到 0（不透明表面没有背光）。</li>
 </ul>
-<p><strong>镜面</strong>（闪亮高光）再加上一项，基于朝向摄像机的 <strong>反射</strong>——Spark 在 <code>evalBRDF</code> 里用 GGX 微表面模型。</p>
+<p><strong>镜面</strong>（闪亮高光）再加上一项，基于朝向摄像机的 <strong>反射</strong>——Afire 在 <code>evalBRDF</code> 里用 GGX 微表面模型。</p>
 <pre><code class="language-text">Fragment shader pipeline (simplified):
 sample albedo texture
 build N from normal map
@@ -1117,7 +1117,7 @@ outColor = Lo  (HDR linear)
 <h2 id="b.evalbrdf-ubo">1b. 概念深入 — evalBRDF 与太阳 UBO 字段</h2>
 <h3 id="sceneuniformgpu">方向光太阳住在 SceneUniformGpu 里</h3>
 <p>帧 UBO 为每次受光绘制打包太阳方向和颜色：</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};      // xyz = normalized direction toward sun
@@ -1168,7 +1168,7 @@ struct SceneUniformGpu {
 </tr>
 </tbody>
 </table>
-<p>Spark 的 UBO 把太阳的 <code>lightDir</code> 存成 <strong>朝向光源</strong>——着色器用 <code>Ld = normalize(ubo.lightDir.xyz)</code>，<code>evalBRDF(N, V, L, ...)</code> 里的 <code>L</code> 也一致地朝向光源。</p>
+<p>Afire 的 UBO 把太阳的 <code>lightDir</code> 存成 <strong>朝向光源</strong>——着色器用 <code>Ld = normalize(ubo.lightDir.xyz)</code>，<code>evalBRDF(N, V, L, ...)</code> 里的 <code>L</code> 也一致地朝向光源。</p>
 <h3 id="lambert">Lambert 漫反射项</h3>
 <pre><code class="language-glsl">float NdotL = max(dot(N, L), 0.0);
 vec3 diffuse = kD * baseColor / PI;
@@ -1199,7 +1199,7 @@ Lo += sunBrdf * sunShadow;
 </code></pre>
 <p><code>lightColor.w</code> 是 <strong>强度</strong> 标量——明亮的太阳可以超过 1。</p>
 <h3 id="section-7">阴影调制</h3>
-<p>加上太阳 BRDF 之前，Spark 从级联阴影贴图算出 <code>sunShadow</code>（第五部分预告）：</p>
+<p>加上太阳 BRDF 之前，Afire 从级联阴影贴图算出 <code>sunShadow</code>（第五部分预告）：</p>
 <pre><code class="language-glsl">if (push.skyMode == 0 &amp;&amp; ubo.shadowParams.w &gt; 0.5 &amp;&amp; (push.shadowFlags &amp; 2) != 0) {
     sunShadow = blendSunShadowCascades(distCam, vWorldPos, N, Ld, sunGracing);
     // distance fade mixes shadow to 1.0 far from camera
@@ -1237,38 +1237,38 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li><code>outColor = vec4(ambient + Lo + emissive, alpha)</code></li>
 </ol>
 <h2 id="section-12">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="evalbrdf-1">太阳和局部光源共享 evalBRDF</h3>
 <p><strong>概念：</strong> GGX 镜面</p>
 <p><strong>决策：</strong> 一个函数；辐射亮度和包裹按光源变化</p>
 <p><strong>原因：</strong> 能量一致；局部光源传入已衰减的辐射亮度。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 的 <code>evalBRDF</code>，由太阳和 <code>accumulatePunctualPbr</code> 调用。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 的 <code>evalBRDF</code>，由太阳和 <code>accumulatePunctualPbr</code> 调用。</p>
 <h3 id="section-13">只有方向光做包裹</h3>
 <p><strong>概念：</strong> 包裹漫反射</p>
 <p><strong>决策：</strong> <code>sunDiffuseWrap = 0.22</code>；局部光源 <code>wrapNL = 0</code></p>
 <p><strong>原因：</strong> 太阳给户外场景补光；局部光源保持锐利。</p>
-<p><strong>Spark 中：</strong> 太阳调用对局部光源循环里的 <code>evalBRDF(..., 0.0)</code>。</p>
+<p><strong>Afire 中：</strong> 太阳调用对局部光源循环里的 <code>evalBRDF(..., 0.0)</code>。</p>
 <h3 id="ubo-ssbo">太阳在 UBO 里，不在 SSBO 里</h3>
 <p><strong>概念：</strong> 太阳辐射亮度</p>
 <p><strong>决策：</strong> <code>lightDir</code>、<code>lightColor</code> 放在帧 UBO</p>
 <p><strong>原因：</strong> 每帧一颗太阳；不需要索引循环。</p>
-<p><strong>Spark 中：</strong> <code>scene_ubo.glsl</code>、<code>VulkanSceneUniformWriter</code>。</p>
+<p><strong>Afire 中：</strong> <code>scene_ubo.glsl</code>、<code>VulkanSceneUniformWriter</code>。</p>
 <h3 id="section-14">阴影是单独的乘数</h3>
 <p><strong>概念：</strong> 阴影调制</p>
 <p><strong>决策：</strong> 用 <code>sunShadow</code> 乘 BRDF 结果，而不是把辐射亮度清零</p>
 <p><strong>原因：</strong> 允许 PCF 的部分半影；天光补光用 <code>(1 - sunShadow)</code>。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 第 492–558 行。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 第 492–558 行。</p>
 <h3 id="hdr">HDR 线性输出</h3>
 <p><strong>概念：</strong> 材质解析顺序</p>
 <p><strong>决策：</strong> 色调映射之前 <code>outColor</code> 可以超过 1.0</p>
 <p><strong>原因：</strong> 明亮的太阳加上镜面高光需要余量。</p>
-<p><strong>Spark 中：</strong> HDR 渲染目标。</p>
+<p><strong>Afire 中：</strong> HDR 渲染目标。</p>
 <h2 id="section-15">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene.frag</code>（<code>evalBRDF</code>、太阳块、环境光）</li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 </ul>
 <h3 id="section-16">步骤 1 — 只有漫反射</h3>
 <p>把 <code>evalBRDF</code> 的返回改成 <code>diffuse * NdotL * radiance</code>（镜面为零）。确认终结线随光线方向旋转。</p>
@@ -1290,7 +1290,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li><strong>平涂着色</strong> — 插值之后忘了 <code>normalize(N)</code>。</li>
 <li><strong>内外反的光照</strong> — <code>L</code> 背离光源；检查 UBO 的符号约定。</li>
 <li><strong>到处都黑</strong> — <code>lightIntensity</code> 为零，或纹理缺失后反照率为零。</li>
-<li><strong>镜面萤火虫</strong> — 分母没钳制；Spark 用 <code>1e-6</code> 下限。</li>
+<li><strong>镜面萤火虫</strong> — 分母没钳制；Afire 用 <code>1e-6</code> 下限。</li>
 <li><strong>金属仍有漫反射</strong> — 金属度 → 1 时 <code>kD</code> 应趋向 0。</li>
 </ul>
 <h2 id="section-24">7. 练习</h2>
@@ -1302,7 +1302,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 <li>让太阳方向对齐编辑器里画的调试箭头（ECS 的 +Z 朝向光源）。</li>
 </ol>
 <h2 id="section-25">小结</h2>
-<p>Spark 用 <code>evalBRDF</code> 给方向光太阳着色——Lambert 漫反射加上 GGX 镜面、金属能量守恒、可选的户外柔化包裹，以及阴影调制。半球环境光和探针填补阴影区域。卡通模式用阶梯色带替换 BRDF。先解析线性反照率和法线，再在 HDR 里累积 <code>Lo</code>，最后才色调映射。</p>
+<p>Afire 用 <code>evalBRDF</code> 给方向光太阳着色——Lambert 漫反射加上 GGX 镜面、金属能量守恒、可选的户外柔化包裹，以及阴影调制。半球环境光和探针填补阴影区域。卡通模式用阶梯色带替换 BRDF。先解析线性反照率和法线，再在 HDR 里累积 <code>Lo</code>，最后才色调映射。</p>
 <hr>
 <p>下一章：<a href="07-light-types.html">光源类型</a>。</p>
 </div>
@@ -1417,7 +1417,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

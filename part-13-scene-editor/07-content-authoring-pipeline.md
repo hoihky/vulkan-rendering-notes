@@ -1,13 +1,13 @@
 # Content Authoring Pipeline
 
-> **Build-Along Milestone:** Import a `.glb` through the editor, save a `.sparkscene` prefab, and instantiate it in a level scene with correct materials and transforms.
+> **Build-Along Milestone:** Import a `.glb` through the editor, save a `.afirescene` prefab, and instantiate it in a level scene with correct materials and transforms.
 
-**Spark API note:** Placed props draw after **`world.Rendering().SubmitLit`** rebuilds `SceneRenderParams` from ECS. Pipeline diagrams may label **`FillStandardLitSceneFromWorld`** — that legacy step is **`LitSceneSubmitter`** inside `WorldRendering`.
+**Afire API note:** Placed props draw after **`world.Rendering().SubmitLit`** rebuilds `SceneRenderParams` from ECS. Pipeline diagrams may label **`FillStandardLitSceneFromWorld`** — that legacy step is **`LitSceneSubmitter`** inside `WorldRendering`.
 
 **You will learn:**
 
 - Trace the full authoring loop: DCC export → asset library → prefab → level scene → runtime expansion.
-- Use `GltfPrefabImporter` to convert glTF files into reusable `.sparkscene` prefabs.
+- Use `GltfPrefabImporter` to convert glTF files into reusable `.afirescene` prefabs.
 - Understand how `gltf_scene` components defer heavy import until scene Apply.
 - Connect editor catalog, placement, and serialization to the glTF → mesh → submit → GPU path from Parts VI–VII.
 
@@ -20,18 +20,18 @@ Game content is not authored in C++. Artists export from Blender, Maya, or Subst
 3. Serializes only ECS data + relative paths — never GPU handles.
 4. Rebuilds meshes and materials at load time through the same import path runtime spawning uses.
 
-Spark's scene editor implements this with `GltfPrefabImporter`, `SceneEditorAssetCatalog`, and `gltf_scene` snapshot handlers. This chapter ties Part XIII serialization to the glTF and material pipelines from Parts VI–VII.
+Afire's scene editor implements this with `GltfPrefabImporter`, `SceneEditorAssetCatalog`, and `gltf_scene` snapshot handlers. This chapter ties Part XIII serialization to the glTF and material pipelines from Parts VI–VII.
 
 ### Who does what in a real studio pipeline
 
-| Role | Tool | Output | Spark equivalent |
+| Role | Tool | Output | Afire equivalent |
 |------|------|--------|------------------|
 | Artist | Blender / Maya | `.glb` model | `assets/models/chair.glb` |
-| Technical artist | Engine import | Prefab / material library | `GltfPrefabImporter` → `prefabs/chair.sparkscene` |
-| Level designer | In-engine editor | Level scene file | `scenes/level01.sparkscene` |
+| Technical artist | Engine import | Prefab / material library | `GltfPrefabImporter` → `prefabs/chair.afirescene` |
+| Level designer | In-engine editor | Level scene file | `scenes/level01.afirescene` |
 | Programmer | Engine runtime | GPU frames | `SceneManager` + `VulkanRenderer` |
 
-As a programmer learning Vulkan, you are building the **last row** — but your code only works if the rows above produce consistent file formats. This chapter explains how Spark connects artist exports to GPU draws without special-case editor rendering.
+As a programmer learning Vulkan, you are building the **last row** — but your code only works if the rows above produce consistent file formats. This chapter explains how Afire connects artist exports to GPU draws without special-case editor rendering.
 
 ### The golden rule: never save GPU data
 
@@ -41,7 +41,7 @@ Beginners sometimes try to "save the rendered mesh" or serialize `VkBuffer` hand
 - Different GPUs have different memory layouts.
 - A saved buffer does not include material or transform state.
 
-Spark saves **references**:
+Afire saves **references**:
 
 ```text
 C gltf_scene "models/chair.glb"     ← path to source asset
@@ -53,13 +53,13 @@ On load, the engine **re-imports** the glTF through the same code path as the fi
 
 ### Day-one workflow: import your first prop
 
-Follow these steps literally when learning Spark's editor:
+Follow these steps literally when learning Afire's editor:
 
 1. Export a cube or chair from Blender as `.glb` (Y-up, apply transforms).
-2. Copy file to `assets/models/chair.glb` in the Spark project.
+2. Copy file to `assets/models/chair.glb` in the Afire project.
 3. Run editor import (or `GltfPrefabImporter::ImportFromGltf`).
-4. Confirm `prefabs/chair.sparkscene` exists with `gltf_scene` line.
-5. Open a test scene, place the prefab, save `scenes/test.sparkscene`.
+4. Confirm `prefabs/chair.afirescene` exists with `gltf_scene` line.
+5. Open a test scene, place the prefab, save `scenes/test.afirescene`.
 6. Reload the scene — chair should reappear with materials.
 7. Capture RenderDoc — verify `vkCmdDrawIndexed` calls and texture layers.
 
@@ -69,10 +69,10 @@ If step 7 fails, walk backward: submit → components → import → file on dis
 
 ### glTF → portable prefab without GPU handles
 
-`GltfPrefabImporter::ImportFromGltf` validates the source file, computes bounds for uniform scale, and writes a `.sparkscene` prefab with a `gltf_scene` component — not mesh vertices:
+`GltfPrefabImporter::ImportFromGltf` validates the source file, computes bounds for uniform scale, and writes a `.afirescene` prefab with a `gltf_scene` component — not mesh vertices:
 
 ```cpp
-// include/spark/scene/prefab/GltfPrefabImporter.hpp
+// include/afire/scene/prefab/GltfPrefabImporter.hpp
 class GltfPrefabImporter final {
     [[nodiscard]] GltfPrefabImportResult ImportFromGltf(
             GameWorld& world,
@@ -88,7 +88,7 @@ Default `targetMaxExtent = 2.2F` scales oversized DCC exports to consistent worl
 The importer writes ECS lines only:
 
 ```cpp
-// src/spark/scene/prefab/GltfPrefabImporter.cpp
+// src/afire/scene/prefab/GltfPrefabImporter.cpp
 const SceneDocument document = BuildPrefabDocument(
         baseName, options.assetsRoot, result.gltfAssetRel.CStr(),
         uniformScale, groundYOffset);
@@ -109,12 +109,12 @@ On level load, `gltf_scene` snapshot handler requests the glTF through `GameWorl
 ```text
 ┌─────────────┐    ┌──────────────────┐    ┌─────────────────┐
 │ DCC export  │───►│ assets/models/   │───►│ GltfPrefabImporter │
-│ (.glb)      │    │   chair.glb      │    │ → prefabs/chair.sparkscene
+│ (.glb)      │    │   chair.glb      │    │ → prefabs/chair.afirescene
 └─────────────┘    └──────────────────┘    └────────┬────────┘
                                                     │
 ┌─────────────┐    ┌──────────────────┐             ▼
 │ Level design│◄───│ scenes/level01   │◄─── ScenePlacementActions
-│ in editor   │    │   .sparkscene    │     (instantiate prefab)
+│ in editor   │    │   .afirescene    │     (instantiate prefab)
 └─────────────┘    └────────┬─────────┘
                             │ Apply at runtime
                             ▼
@@ -130,7 +130,7 @@ The critical rule: **prefabs store references, not baked geometry**. A `gltf_sce
 `GltfPrefabImporter::ImportFromGltf` stages the glTF into the asset library, optionally loads bounds for scale/ground offset, then writes a minimal `SceneDocument` with two components: `transform` and `gltf_scene`.
 
 ```cpp
-// src/spark/scene/prefab/GltfPrefabImporter.cpp (lines 102–145)
+// src/afire/scene/prefab/GltfPrefabImporter.cpp (lines 102–145)
 SceneDocument BuildPrefabDocument(
         const Utf8String& displayName,
         const char* assetsRoot,
@@ -154,7 +154,7 @@ SceneDocument BuildPrefabDocument(
 The prefab file on disk looks like:
 
 ```text
-spark_scene_v4
+afire_scene_v4
 1
 H name "Chair"
 E 1 -1 "Chair"
@@ -181,12 +181,12 @@ Multi-material chairs get `MultiMaterialComponent` automatically when `GetSubmes
 `SceneEditorAssetCatalog` scans project folders at editor startup:
 
 ```cpp
-// src/spark/scene/editor/SceneEditorAssetCatalog.cpp (concept)
+// src/afire/scene/editor/SceneEditorAssetCatalog.cpp (concept)
 ScanDirectory(..., "prefabs", SceneEditorAssetKind::Prefab);
 ScanDirectory(..., "scenes", SceneEditorAssetKind::Scene);
 ```
 
-The asset browser lists `.sparkscene` files. `GltfImportService` wraps `GltfPrefabImporter` for "Import glTF" menu actions — artists drop a `.glb` into the library and receive a prefab without writing serialization code by hand.
+The asset browser lists `.afirescene` files. `GltfImportService` wraps `GltfPrefabImporter` for "Import glTF" menu actions — artists drop a `.glb` into the library and receive a prefab without writing serialization code by hand.
 
 ### Material library keys across authoring
 
@@ -209,7 +209,7 @@ models/chair.glb#material/1
 
 **Why:** Re-importing an updated `.glb` automatically picks up new geometry on next load without re-saving every level.
 
-**In Spark:** `GltfPrefabImporter::BuildPrefabDocument`, `ComponentSnapshotHandlersRendering.cpp`
+**In Afire:** `GltfPrefabImporter::BuildPrefabDocument`, `ComponentSnapshotHandlersRendering.cpp`
 
 ### GltfAssetPathResolver normalizes library paths
 
@@ -219,7 +219,7 @@ models/chair.glb#material/1
 
 **Why:** Absolute paths break on other machines; relative paths survive version control and CI.
 
-**In Spark:** `GltfAssetPathResolver::EnsureInAssetLibrary`
+**In Afire:** `GltfAssetPathResolver::EnsureInAssetLibrary`
 
 ### SceneManager async instantiate
 
@@ -229,7 +229,7 @@ models/chair.glb#material/1
 
 **Why:** Large glTF scenes parse on worker threads; ECS mutation stays main-thread only.
 
-**In Spark:** `SceneManager::InstantiatePrefab`, Chapter 3 async loading
+**In Afire:** `SceneManager::InstantiatePrefab`, Chapter 3 async loading
 
 ### Inspector edits components, not SceneRenderParams
 
@@ -239,25 +239,25 @@ models/chair.glb#material/1
 
 **Why:** Submit rebuilds draw lists next frame; no special "editor render path."
 
-**In Spark:** `src/spark/editor/inspector/widgets/MaterialInspectorWidget.cpp`
+**In Afire:** `src/afire/editor/inspector/widgets/MaterialInspectorWidget.cpp`
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/prefab/GltfPrefabImporter.cpp`
-- `src/spark/scene/editor/GltfImportService.cpp`
-- `src/spark/scene/editor/SceneEditorAssetCatalog.cpp`
-- `src/spark/scene/editor/ScenePlacementActions.cpp`
-- `src/spark/scene/serialization/ComponentSnapshotHandlersRendering.cpp`
-- `src/spark/scene/assets/gltf/GltfAssetBindings.cpp`
+- `src/afire/scene/prefab/GltfPrefabImporter.cpp`
+- `src/afire/scene/editor/GltfImportService.cpp`
+- `src/afire/scene/editor/SceneEditorAssetCatalog.cpp`
+- `src/afire/scene/editor/ScenePlacementActions.cpp`
+- `src/afire/scene/serialization/ComponentSnapshotHandlersRendering.cpp`
+- `src/afire/scene/assets/gltf/GltfAssetBindings.cpp`
 
 ### Step 1 — Import glTF to prefab
 
 Run editor import (or call `GltfPrefabImporter::ImportFromGltf`). Verify:
 
 - `.glb` copied under `assets/models/`.
-- `prefabs/<name>.sparkscene` created with `gltf_scene` line.
+- `prefabs/<name>.afirescene` created with `gltf_scene` line.
 - Bounds-based uniform scale and ground Y offset applied to transform payload.
 
 ### Step 2 — Place prefab in level scene
@@ -274,7 +274,7 @@ After Pump completes, inspect the hierarchy:
 
 ### Step 4 — Save level and round-trip
 
-Save `scenes/level01.sparkscene`. Reload — prefab instances should restore transforms and `gltf_scene` paths. GPU meshes rebuild through the same import path as first placement.
+Save `scenes/level01.afirescene`. Reload — prefab instances should restore transforms and `gltf_scene` paths. GPU meshes rebuild through the same import path as first placement.
 
 ### Step 5 — Trace one draw to GPU
 
@@ -327,7 +327,7 @@ The authoring pipeline is complete when **every visual property** an artist can 
 
 ## Summary
 
-Spark's content authoring pipeline imports glTF into the asset library, writes lightweight `.sparkscene` prefabs with `gltf_scene` references, and expands them at runtime through the same glTF → ECS → submit → GPU path used everywhere else. The editor catalogs prefabs and scenes, places instances, and serializes component state — never GPU resources.
+Afire's content authoring pipeline imports glTF into the asset library, writes lightweight `.afirescene` prefabs with `gltf_scene` references, and expands them at runtime through the same glTF → ECS → submit → GPU path used everywhere else. The editor catalogs prefabs and scenes, places instances, and serializes component state — never GPU resources.
 
 ---
 

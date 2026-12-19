@@ -13,7 +13,7 @@
 
 带纹理的反照率告诉你 **表面颜色**；光照告诉你 **有多少** 光到达摄像机。最简单的模型是 **Lambert 漫反射**：亮度正比于 `max(dot(N, L), 0)`。
 
-Spark 的受光路径走得更远——Cook-Torrance 镜面、金属能量拆分、户外太阳的包裹漫反射、级联阴影衰减、半球环境光，然后是局部光源（第 9 章）。本章聚焦 **方向光太阳**，以及局部光源会复用的 `evalBRDF` 核心。
+Afire 的受光路径走得更远——Cook-Torrance 镜面、金属能量拆分、户外太阳的包裹漫反射、级联阴影衰减、半球环境光，然后是局部光源（第 9 章）。本章聚焦 **方向光太阳**，以及局部光源会复用的 `evalBRDF` 核心。
 
 ### 给完全初学者的光照
 
@@ -37,7 +37,7 @@ brightness = max(dot(N, L), 0) × lightColor × albedo
 - `dot(N, L) = 0`：表面与光线垂直（终结线）。
 - 点积为负 → 表面背对光 → 钳到 0（不透明表面没有背光）。
 
-**镜面**（闪亮高光）再加上一项，基于朝向摄像机的 **反射**——Spark 在 `evalBRDF` 里用 GGX 微表面模型。
+**镜面**（闪亮高光）再加上一项，基于朝向摄像机的 **反射**——Afire 在 `evalBRDF` 里用 GGX 微表面模型。
 
 ```text
 Fragment shader pipeline (simplified):
@@ -57,7 +57,7 @@ Fragment shader pipeline (simplified):
 帧 UBO 为每次受光绘制打包太阳方向和颜色：
 
 ```cpp
-// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};      // xyz = normalized direction toward sun
@@ -95,7 +95,7 @@ struct SceneUniformGpu {
 | `L` | 方向光用 `normalize(-lightDir)` | 朝向光源 |
 | `H` | `normalize(V + L)` | 镜面用的半程向量 |
 
-Spark 的 UBO 把太阳的 `lightDir` 存成 **朝向光源**——着色器用 `Ld = normalize(ubo.lightDir.xyz)`，`evalBRDF(N, V, L, ...)` 里的 `L` 也一致地朝向光源。
+Afire 的 UBO 把太阳的 `lightDir` 存成 **朝向光源**——着色器用 `Ld = normalize(ubo.lightDir.xyz)`，`evalBRDF(N, V, L, ...)` 里的 `L` 也一致地朝向光源。
 
 ### Lambert 漫反射项
 
@@ -145,7 +145,7 @@ Lo += sunBrdf * sunShadow;
 
 ### 阴影调制
 
-加上太阳 BRDF 之前，Spark 从级联阴影贴图算出 `sunShadow`（第五部分预告）：
+加上太阳 BRDF 之前，Afire 从级联阴影贴图算出 `sunShadow`（第五部分预告）：
 
 ```glsl
 if (push.skyMode == 0 && ubo.shadowParams.w > 0.5 && (push.shadowFlags & 2) != 0) {
@@ -203,7 +203,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 太阳和局部光源共享 evalBRDF
 
@@ -213,7 +213,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 **原因：** 能量一致；局部光源传入已衰减的辐射亮度。
 
-**Spark 中：** `scene.frag` 的 `evalBRDF`，由太阳和 `accumulatePunctualPbr` 调用。
+**Afire 中：** `scene.frag` 的 `evalBRDF`，由太阳和 `accumulatePunctualPbr` 调用。
 
 ### 只有方向光做包裹
 
@@ -223,7 +223,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 **原因：** 太阳给户外场景补光；局部光源保持锐利。
 
-**Spark 中：** 太阳调用对局部光源循环里的 `evalBRDF(..., 0.0)`。
+**Afire 中：** 太阳调用对局部光源循环里的 `evalBRDF(..., 0.0)`。
 
 ### 太阳在 UBO 里，不在 SSBO 里
 
@@ -233,7 +233,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 **原因：** 每帧一颗太阳；不需要索引循环。
 
-**Spark 中：** `scene_ubo.glsl`、`VulkanSceneUniformWriter`。
+**Afire 中：** `scene_ubo.glsl`、`VulkanSceneUniformWriter`。
 
 ### 阴影是单独的乘数
 
@@ -243,7 +243,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 **原因：** 允许 PCF 的部分半影；天光补光用 `(1 - sunShadow)`。
 
-**Spark 中：** `scene.frag` 第 492–558 行。
+**Afire 中：** `scene.frag` 第 492–558 行。
 
 ### HDR 线性输出
 
@@ -253,15 +253,15 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 **原因：** 明亮的太阳加上镜面高光需要余量。
 
-**Spark 中：** HDR 渲染目标。
+**Afire 中：** HDR 渲染目标。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/scene.frag`（`evalBRDF`、太阳块、环境光）
 - `shaders/scene_ubo.glsl`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 
 ### 步骤 1 — 只有漫反射
 
@@ -298,7 +298,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 - **平涂着色** — 插值之后忘了 `normalize(N)`。
 - **内外反的光照** — `L` 背离光源；检查 UBO 的符号约定。
 - **到处都黑** — `lightIntensity` 为零，或纹理缺失后反照率为零。
-- **镜面萤火虫** — 分母没钳制；Spark 用 `1e-6` 下限。
+- **镜面萤火虫** — 分母没钳制；Afire 用 `1e-6` 下限。
 - **金属仍有漫反射** — 金属度 → 1 时 `kD` 应趋向 0。
 
 ## 7. 练习
@@ -311,7 +311,7 @@ vec3 sunDiffuse = base * (1.0 - met * 0.92) * steppedNL * sunRad * sunShadow;
 
 ## 小结
 
-Spark 用 `evalBRDF` 给方向光太阳着色——Lambert 漫反射加上 GGX 镜面、金属能量守恒、可选的户外柔化包裹，以及阴影调制。半球环境光和探针填补阴影区域。卡通模式用阶梯色带替换 BRDF。先解析线性反照率和法线，再在 HDR 里累积 `Lo`，最后才色调映射。
+Afire 用 `evalBRDF` 给方向光太阳着色——Lambert 漫反射加上 GGX 镜面、金属能量守恒、可选的户外柔化包裹，以及阴影调制。半球环境光和探针填补阴影区域。卡通模式用阶梯色带替换 BRDF。先解析线性反照率和法线，再在 HDR 里累积 `Lo`，最后才色调映射。
 
 ---
 

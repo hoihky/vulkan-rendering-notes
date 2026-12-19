@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 PCF 与级联 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1087,7 +1087,7 @@ float refZ = clamp(proj.z - depthBias, 0.0, 1.0);
 float rot01 = shadowPcfRotation01(gl_FragCoord.xy);
 float sh = sampleSunShadowPcf(shadowMap, uv, refZ, texel, penumbraScale, rot01);
 </code></pre>
-<p><code>g</code> 是掠射因子（N·L 低 → 核更宽）。逐像素旋转打散阴影贴图网格带来的轴对齐块状感。Spark 用 <code>sampler2D</code> 手工比较（不是 <code>sampler2DShadow</code>），以兼容 MoltenVK。</p>
+<p><code>g</code> 是掠射因子（N·L 低 → 核更宽）。逐像素旋转打散阴影贴图网格带来的轴对齐块状感。Afire 用 <code>sampler2D</code> 手工比较（不是 <code>sampler2DShadow</code>），以兼容 MoltenVK。</p>
 <h3 id="section-2">分割边界上的级联混合</h3>
 <pre><code class="language-glsl">// blendSunShadowCascades (lines 172–197)
 float wPrev = 1.0 - smoothstep(splitLow - blendLen, splitLow, viewDepth);
@@ -1105,7 +1105,7 @@ return sum / 9
 </code></pre>
 <p>采样子矩形时，按级联图集缩放来缩放纹素尺寸。</p>
 <h3 id="section-4">级联选择</h3>
-<p>Spark 用摄像机到 <code>vWorldPos</code> 的<strong>世界空间距离</strong>，对照 <code>ubo.cascadeSplits</code>，不用视空间 Z。摄像机倾斜但不向前走时，距离阈值仍然直观。</p>
+<p>Afire 用摄像机到 <code>vWorldPos</code> 的<strong>世界空间距离</strong>，对照 <code>ubo.cascadeSplits</code>，不用视空间 Z。摄像机倾斜但不向前走时，距离阈值仍然直观。</p>
 <pre><code class="language-glsl">int selectShadowCascade(float distFromCamera) {
     if (distFromCamera &lt;= ubo.cascadeSplits.x) return 0;
     if (distFromCamera &lt;= ubo.cascadeSplits.y) return 1;
@@ -1151,20 +1151,20 @@ return sum / 9
 </tr>
 </tbody>
 </table>
-<p>输出和 Spark 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
+<p>输出和 Afire 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
 <h3 id="section-7">矩阵与空间约定</h3>
-<p>Spark 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
+<p>Afire 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
 <pre><code class="language-text">clip = worldToShadowClip * vec4(P_world, 1)
 </code></pre>
-<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Spark 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
-<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
+<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Afire 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
+<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
 <h3 id="pcf-3">方向光 5×5 PCF 核</h3>
-<p>Spark 的太阳阴影用<strong>高斯加权的 5×5 PCF</strong>，并逐像素旋转，不是朴素的 3×3 轴对齐网格：</p>
+<p>Afire 的太阳阴影用<strong>高斯加权的 5×5 PCF</strong>，并逐像素旋转，不是朴素的 3×3 轴对齐网格：</p>
 <pre><code class="language-glsl">float kShadowPcfW5[5] = float[](0.0625, 0.25, 0.375, 0.25, 0.0625);
 </code></pre>
 <p><code>N·L</code> 低（掠射表面）时，<code>penumbraScale</code> 加宽核，终结线更软。<code>shadowPcfRotation01</code> 对片元坐标做哈希，旋转偏移向量，减轻阴影贴图光栅网格带来的方形条带。</p>
 <h3 id="section-8">为可移植性做手工比较</h3>
-<p><code>layout(set=0, binding=3) uniform sampler2D shadowMap</code>，<strong>不是</strong> <code>sampler2DShadow</code>。Spark 手工比较深度（<code>refZ &lt;= mapZ</code>），以兼容 MoltenVK 和 <code>VK_KHR_portability_subset</code>。硬件比较采样器在驱动之间行为不同；手工比较在 Spark 的目标上一致。</p>
+<p><code>layout(set=0, binding=3) uniform sampler2D shadowMap</code>，<strong>不是</strong> <code>sampler2DShadow</code>。Afire 手工比较深度（<code>refZ &lt;= mapZ</code>），以兼容 MoltenVK 和 <code>VK_KHR_portability_subset</code>。硬件比较采样器在驱动之间行为不同；手工比较在 Afire 的目标上一致。</p>
 <h3 id="uv">知道图集的 UV 映射</h3>
 <p>NDC 映射到 UV 之后，<code>cascadeAtlasUv</code> 套上 <code>ubo.cascadeAtlas[cascade]</code> 的缩放 / 偏移。PCF 边距夹紧用 <code>ubo.shadowParams.z</code> 的纹素尺寸。级联瓦片分辨率不同时要按比例缩放。PCF 核跨过图集沟槽时会采到相邻级联的纹素。加填充或夹紧边距（第 8 章）。</p>
 <h3 id="renderdoc">RenderDoc 阴影调试流程</h3>
@@ -1175,17 +1175,17 @@ return sum / 9
 <p>2048² D32 的方向光 CSM 图集，每个飞行目标大约 16 MB。四块 512² 的聚光瓦片再加上两张点光立方体面，点状光内存叠在上面。预算：</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
+<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
 <p>降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。</p>
 <h3 id="main">main() 里的太阳阴影接入</h3>
 <p><code>blendSunShadowCascades</code> 返回可见性 ∈ [0,1] 之后，方向光阴影乘到太阳 BRDF 项上。点状光在聚类循环里调用 <code>sampleSpotShadowAtSlot</code> / 点光变体，图集和偏移路径是分开的。<code>ubo.shadowParams.w</code> 总开关方向光阴影；推送的 <code>shadowFlags</code> 第 2 位按绘制开关接收。</p>
 <h3 id="selectshadowcascade">selectShadowCascade 的距离度量</h3>
-<p>Spark 按摄像机到 <code>vWorldPos</code> 的<strong>欧氏距离</strong>对照 <code>ubo.cascadeSplits</code> 选择级联，不用视空间 Z。向前走过分割时，距离阈值和美术直觉一致；视空间 Z 分割会在抬头 / 低头、人却没向前走时漂移。</p>
+<p>Afire 按摄像机到 <code>vWorldPos</code> 的<strong>欧氏距离</strong>对照 <code>ubo.cascadeSplits</code> 选择级联，不用视空间 Z。向前走过分割时，距离阈值和美术直觉一致；视空间 Z 分割会在抬头 / 低头、人却没向前走时漂移。</p>
 <p>伪彩色调试：在场景通道里临时把 <code>float(selectShadowCascade(dist)) / 3.0</code> 输出成 RGB。核对下标是否在 CPU 记下的分割距离处增加。</p>
 <h3 id="pcf-pcf">点状光 PCF 与方向光 PCF</h3>
 <p>方向光太阳在 <code>scene.frag</code> 里用 5×5 高斯加权核；点状光在 <code>punctual_shadows.glsl</code> 里用 3×3 旋转核。偏移公式不同：掠射乘数，聚光是 4.0，方向光是 6.25。不要把方向光偏移常数原样抄到点状光路径上，要在手电筒测试场景里重调。</p>
 <h3 id="blendsunshadowcascades">blendSunShadowCascades 细节</h3>
-<p>靠近分割边界时，Spark 用 <code>smoothstep</code>，在与分割距离 × <code>blendFrac</code> 成比例的带里，在级联 <em>i</em> 和 <em>i±1</em> 的阴影结果之间插值。最小混合长度 <code>kMinBlendM = 0.35</code> 米，分割很近时避免零宽度混合。代价：混合区每个像素最多三次完整 PCF。4K 加 5×5 核时注意 GPU 开销。</p>
+<p>靠近分割边界时，Afire 用 <code>smoothstep</code>，在与分割距离 × <code>blendFrac</code> 成比例的带里，在级联 <em>i</em> 和 <em>i±1</em> 的阴影结果之间插值。最小混合长度 <code>kMinBlendM = 0.35</code> 米，分割很近时避免零宽度混合。代价：混合区每个像素最多三次完整 PCF。4K 加 5×5 核时注意 GPU 开销。</p>
 <p>调试原始级联接缝时先临时关掉混合。分割和偏移稳定后再打开。</p>
 <h3 id="shadowfadeend">shadowFadeEnd 距离淡出</h3>
 <p><code>ubo.viewportSize.z</code> 存阴影淡出结束距离。超过之后，太阳阴影可见性插值到 1.0（完全受光），藏住远处山丘上低分辨率远级联的瑕疵。和 <code>timeGlobal.y</code> 的淡出起点比例配对。室外配置可以调地平线阴影的柔软程度，而不必整个关掉 CSM。</p>
@@ -1195,47 +1195,47 @@ return sum / 9
 <h3 id="section-11">硬比较基线</h3>
 <p>打开 PCF 之前，先做单次比较。阶梯状阴影边缘说明 UV 和深度约定是对的。再打开 5×5 核，变软，但阴影位置不动。如果硬比较的位置就是错的，PCF 只是把错误结果糊开。在已知光角度的篱笆网格或台阶几何上，永远先验证硬比较。</p>
 <h2 id="section-12">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="pcf-4">默认 3×3 网格 PCF</h3>
 <p><strong>概念：</strong> 硬比较与 PCF</p>
 <p><strong>决定：</strong> 默认 3×3 网格 PCF</p>
 <p><strong>原因：</strong> 先用规则核，结果可预测；点状光以后再升级到旋转泊松。</p>
-<p><strong>Spark 中：</strong> 场景片元里的方向光 PCF；点状光在 <code>punctual_shadows.glsl</code> 里用 <code>samplePunctualShadowPcf3</code>。</p>
+<p><strong>Afire 中：</strong> 场景片元里的方向光 PCF；点状光在 <code>punctual_shadows.glsl</code> 里用 <code>samplePunctualShadowPcf3</code>。</p>
 <h3 id="section-13">视空间深度阈值</h3>
 <p><strong>概念：</strong> 级联选择</p>
 <p><strong>决定：</strong> 视空间深度阈值</p>
 <p><strong>原因：</strong> 用视空间 Z 的绝对值对照 UBO 分割距离。分割存在视空间时，摄像机朝向变化仍稳定。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 根据 UBO 分割选择 <code>worldToShadowClip[cascade]</code>。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 根据 UBO 分割选择 <code>worldToShadowClip[cascade]</code>。</p>
 <h3 id="ubo-shadowparams">UBO 的 shadowParams</h3>
 <p><strong>概念：</strong> 接收偏移</p>
 <p><strong>决定：</strong> UBO 的 shadowParams</p>
 <p><strong>原因：</strong> 把常数项和斜率项放进场景 UBO，ImGui 滑条不用重编译就能调。</p>
-<p><strong>Spark 中：</strong> 方向光和点状光辅助函数都用 <code>ubo.shadowParams</code>。</p>
+<p><strong>Afire 中：</strong> 方向光和点状光辅助函数都用 <code>ubo.shadowParams</code>。</p>
 <h3 id="glsl-include">共用的 GLSL include</h3>
 <p><strong>概念：</strong> 3×3 PCF 核</p>
 <p><strong>决定：</strong> 共用的 GLSL include</p>
 <p><strong>原因：</strong> PCF 辅助函数放在 <code>scene.frag</code> 消费的 include 里，避免重复偏移数学。</p>
-<p><strong>Spark 中：</strong> 聚光 / 点光用 <code>shaders/punctual_shadows.glsl</code>；方向光辅助函数在场景着色 include 里。</p>
+<p><strong>Afire 中：</strong> 聚光 / 点光用 <code>shaders/punctual_shadows.glsl</code>；方向光辅助函数在场景着色 include 里。</p>
 <h3 id="renderdoc-1">调试先上 RenderDoc</h3>
 <p><strong>概念：</strong> 跟着做的核对清单</p>
 <p><strong>决定：</strong> 调试先上 RenderDoc</p>
 <p><strong>原因：</strong> 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。</p>
-<p><strong>Spark 中：</strong> 演示 README 的抓帧说明；对照 Spark 的参考抓帧。</p>
+<p><strong>Afire 中：</strong> 演示 README 的抓帧说明；对照 Afire 的参考抓帧。</p>
 <h3 id="section-14">级联数学里的跟踪注释</h3>
 <p><strong>概念：</strong> 矩阵与空间约定</p>
 <p><strong>决定：</strong> 级联数学里的跟踪注释</p>
-<p><strong>原因：</strong> Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
+<p><strong>原因：</strong> Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
 <h2 id="section-15">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/punctual_shadows.glsl</code></li>
 <li><code>shaders/scene.frag</code></li>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
 </ul>
 <h3 id="pcf-5">步骤 1——读点状光 PCF 辅助函数</h3>
-<p>Spark 逐像素旋转 PCF 核以减轻条带。研究防止图集边缘渗色的边距夹紧。</p>
+<p>Afire 逐像素旋转 PCF 核以减轻条带。研究防止图集边缘渗色的边距夹紧。</p>
 <p><em>旋转的 3×3 PCF</em></p>
 <pre><code class="language-glsl">// shaders/punctual_shadows.glsl (lines 30–49)
 float samplePunctualShadowPcf3(sampler2D map, vec2 uvCenter, float refZ, vec2 texel, float rot01) {
@@ -1339,7 +1339,7 @@ float blendSunShadowCascades(float distCam, vec3 worldPos, vec3 N, vec3 Ld, floa
 <li>在平地上把 <code>shadowPcfRotation01</code> 可视化成伪彩色。</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>PCF 通过平均深度比较来软化阴影边缘；CSM 加上级联选择和知道图集的 UV。Spark 把方向光和点状光的 PCF 辅助函数分开放在 GLSL include 里。</p>
+<p>PCF 通过平均深度比较来软化阴影边缘；CSM 加上级联选择和知道图集的 UV。Afire 把方向光和点状光的 PCF 辅助函数分开放在 GLSL include 里。</p>
 <hr>
 <p>下一章：<a href="05-punctual-shadows.html">点状光阴影</a>。</p>
 </div>
@@ -1482,7 +1482,7 @@ float blendSunShadowCascades(float distCam, vec3 worldPos, vec3 N, vec3 Ld, floa
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

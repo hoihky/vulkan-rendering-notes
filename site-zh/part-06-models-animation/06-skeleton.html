@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 骨骼与关节 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1085,7 +1085,7 @@
 <pre><code class="language-text">Vertex on elbow influenced 70% by "Forearm" bone, 30% by "UpperArm"
 </code></pre>
 <p><strong>调色板：</strong> 每帧为每个关节算一张 4×4 矩阵，再上传到 GPU（第 9 章）。</p>
-<p><strong>MaxJoints 上限（Spark 里是 128）：</strong> 关节超过 128 的 glTF 会导入失败。报错提到关节数时，查 <code>Skeleton::MaxJoints</code> 和 <code>VulkanSceneDescriptors::kMaxSkinJoints</code>。</p>
+<p><strong>MaxJoints 上限（Afire 里是 128）：</strong> 关节超过 128 的 glTF 会导入失败。报错提到关节数时，查 <code>Skeleton::MaxJoints</code> 和 <code>VulkanSceneDescriptors::kMaxSkinJoints</code>。</p>
 <h2 id="b">1b. 概念深挖 — 绑定姿势、动画和蒙皮矩阵</h2>
 <h3 id="section-2">为什么要有逆绑定矩阵</h3>
 <p>美术在 Blender 里绑骨时，顶点存在 <strong>绑定姿势</strong>（通常是 T 姿势或 A 姿势）。动画在层级里移动关节。要正确变形一个顶点，GPU 必须：</p>
@@ -1094,13 +1094,13 @@
 <li>乘上 <strong>动画后的关节变换</strong>（<code>worldJoint</code>）</li>
 <li>再乘上任何 <strong>场景图校正</strong>（<code>jointGlobalPrefix</code>，glTF 骨架偏移）</li>
 </ol>
-<p>Spark 把这些合成每个关节一张调色板矩阵：</p>
+<p>Afire 把这些合成每个关节一张调色板矩阵：</p>
 <pre><code class="language-text">palette[j] = jointGlobalPrefix[j] × worldJoint[j] × inverseBind[j]
 </code></pre>
 <p>顶点着色器再按权重混合四张这样的矩阵，这就是 <strong>线性混合蒙皮（LBS）</strong>。</p>
 <h3 id="jointglobalprefix-gltf">jointGlobalPrefix — glTF 骨架的坑</h3>
-<p>glTF 蒙皮经常挂在一个变换不是单位矩阵的场景节点下面。Spark 在导入时把这个烘进 <code>inverseBind</code>（<code>GltfSkinNodeLoader</code>），也可能再存 <code>jointGlobalPrefix</code>，这样在关节局部空间制作的动画片段仍然能和世界空间里的网格对齐：</p>
-<pre><code class="language-cpp">// src/spark/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
+<p>glTF 蒙皮经常挂在一个变换不是单位矩阵的场景节点下面。Afire 在导入时把这个烘进 <code>inverseBind</code>（<code>GltfSkinNodeLoader</code>），也可能再存 <code>jointGlobalPrefix</code>，这样在关节局部空间制作的动画片段仍然能和世界空间里的网格对齐：</p>
+<pre><code class="language-cpp">// src/afire/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
 cgltf_node_transform_world(skinNode, wm);
 const Matrix4 bakeWorld = Matrix4FromCgltf(wm);
 Matrix4 invBake{};
@@ -1111,8 +1111,8 @@ if (!bakeWorld.TryInvert(invBake)) {
 </code></pre>
 <p>没有这次烘焙，角色会相对碰撞胶囊偏移、缩放或旋转。</p>
 <h3 id="buildpalettefrompose-cpu">BuildPaletteFromPose — 蒙皮在 CPU 上的心脏</h3>
-<p>每一帧（或绑定姿势），Spark 把关节的 <strong>局部姿势</strong> 变成 <strong>世界矩阵</strong>，再变成 <strong>蒙皮调色板</strong>：</p>
-<pre><code class="language-cpp">// src/spark/animation/Skeleton.cpp (lines 255–276)
+<p>每一帧（或绑定姿势），Afire 把关节的 <strong>局部姿势</strong> 变成 <strong>世界矩阵</strong>，再变成 <strong>蒙皮调色板</strong>：</p>
+<pre><code class="language-cpp">// src/afire/animation/Skeleton.cpp (lines 255–276)
 void Skeleton::BuildPaletteFromPose(
         const Array&lt;Transform&gt;&amp; pose,
         Matrix4* outPalette,
@@ -1172,44 +1172,44 @@ void Skeleton::BuildPaletteFromPose(
 <h3 id="section-6">蒙皮矩阵的定义</h3>
 <p>GPU 调色板一项：<code>skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * inverseBind[j]</code>。顶点在 CPU 上留在绑定姿势；着色器用混合后的蒙皮矩阵去乘。</p>
 <h3 id="section-7">按拓扑求值</h3>
-<p><code>ComputeJointWorldMatrices</code> 解开父链：父节点必须先于子节点就绪。Spark 用带 <code>done[]</code> 守卫的迭代 <code>SolveWorldMatrix</code>，应付顺序乱的关节列表。</p>
+<p><code>ComputeJointWorldMatrices</code> 解开父链：父节点必须先于子节点就绪。Afire 用带 <code>done[]</code> 守卫的迭代 <code>SolveWorldMatrix</code>，应付顺序乱的关节列表。</p>
 <h3 id="maxjoints-128">MaxJoints = 128</h3>
 <p><code>Skeleton::MaxJoints</code> 限制调色板大小，既为了 SSBO 打包，也为了推送常量 <code>jointCount</code>。关节超过 128 的 glTF 蒙皮会在 <code>GltfSkinNodeLoader</code> 里提早失败。</p>
 <h3 id="section-8">片段采样</h3>
 <p><code>SampleClipPose</code> 对平移和缩放做线性插值，对旋转按通道做球面插值，时间被夹紧。缺通道时回退到 <code>restLocal</code> 绑定姿势。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="jointparents-inversebind-skeleton">带 jointParents 和 inverseBind 的 Skeleton 类</h3>
 <p><strong>概念：</strong> 关节层级</p>
 <p><strong>决策：</strong> 带 jointParents 和 inverseBind 的 Skeleton 类</p>
 <p><strong>原因：</strong> 一种 CPU 类型同时持有层级、片段和调色板构建器。Animator 读 <code>SharedPtr&lt;Skeleton&gt;</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/animation/Skeleton.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/animation/Skeleton.hpp</code></p>
 <h3 id="buildpalettefrompose">BuildPaletteFromPose</h3>
 <p><strong>概念：</strong> 蒙皮矩阵的定义</p>
 <p><strong>决策：</strong> BuildPaletteFromPose</p>
 <p><strong>原因：</strong> 用 glTF 场景图来的 jointGlobalPrefix，把绑定空间校正集中在一处。</p>
-<p><strong>在 Spark 中：</strong> <code>Skeleton::BuildPaletteFromPose</code> — Skeleton.cpp</p>
+<p><strong>在 Afire 中：</strong> <code>Skeleton::BuildPaletteFromPose</code> — Skeleton.cpp</p>
 <h3 id="computejointworldmatrices">ComputeJointWorldMatrices</h3>
 <p><strong>概念：</strong> 按拓扑求值</p>
 <p><strong>决策：</strong> ComputeJointWorldMatrices</p>
 <p><strong>原因：</strong> 能处理未排序的 glTF 关节数组，导入时不必强制严格的拓扑顺序。</p>
-<p><strong>在 Spark 中：</strong> <code>Skeleton.cpp</code> — SolveWorldMatrix 辅助函数</p>
+<p><strong>在 Afire 中：</strong> <code>Skeleton.cpp</code> — SolveWorldMatrix 辅助函数</p>
 <h3 id="gpu">导入和 GPU 上的静态上限</h3>
 <p><strong>概念：</strong> MaxJoints = 128</p>
 <p><strong>决策：</strong> 导入和 GPU 上的静态上限</p>
 <p><strong>原因：</strong> 和蒙皮 SSBO 尺寸、scene.vert 的 jointCount 守卫一致。</p>
-<p><strong>在 Spark 中：</strong> <code>Skeleton::MaxJoints</code>，加上 skinned_mesh_gltf 的 jointCount 检查</p>
+<p><strong>在 Afire 中：</strong> <code>Skeleton::MaxJoints</code>，加上 skinned_mesh_gltf 的 jointCount 检查</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/animation/Skeleton.hpp</code></li>
-<li><code>src/spark/animation/Skeleton.cpp</code></li>
-<li><code>src/spark/scene/skinned_mesh_gltf.cpp</code></li>
+<li><code>include/afire/animation/Skeleton.hpp</code></li>
+<li><code>src/afire/animation/Skeleton.cpp</code></li>
+<li><code>src/afire/scene/skinned_mesh_gltf.cpp</code></li>
 </ul>
 <h3 id="skeleton-api">步骤 1 — 读 Skeleton 的公开 API</h3>
 <p><em>MaxJoints、片段查询、SampleClipPose、BuildPaletteFromPose。</em></p>
-<pre><code class="language-cpp">// include/spark/animation/Skeleton.hpp (lines 18–50)
+<pre><code class="language-cpp">// include/afire/animation/Skeleton.hpp (lines 18–50)
 /**
  * Joint hierarchy + inverse bind matrices + sampled glTF animations.
  * Palettes are computed in bind/character space for the vertex shader (world = model * skinnedPos).
@@ -1246,7 +1246,7 @@ public:
 </code></pre>
 <h3 id="sampleclippose">步骤 2 — 顺着 SampleClipPose 走</h3>
 <p><em>静止姿势，再加上平移 / 缩放 / 旋转通道采样。</em></p>
-<pre><code class="language-cpp">// src/spark/animation/Skeleton.cpp (lines 208–244)
+<pre><code class="language-cpp">// src/afire/animation/Skeleton.cpp (lines 208–244)
 void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array&lt;Transform&gt;&amp; outPose) const {
     if (jointCount == 0 || clipIndex &gt;= clips.GetSize()) {
         outPose.Clear();
@@ -1287,7 +1287,7 @@ void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array&lt;T
 </code></pre>
 <h3 id="section-11">步骤 3 — 跟着世界矩阵求值</h3>
 <p><em>ComputeJointWorldMatrices：解开父链。</em></p>
-<pre><code class="language-cpp">// src/spark/animation/Skeleton.cpp (lines 189–206)
+<pre><code class="language-cpp">// src/afire/animation/Skeleton.cpp (lines 189–206)
 void Skeleton::ComputeJointWorldMatrices(
         std::uint32_t jc,
         const Array&lt;std::int32_t&gt;&amp; parents,
@@ -1309,7 +1309,7 @@ void Skeleton::ComputeJointWorldMatrices(
 </code></pre>
 <h3 id="section-12">步骤 4 — 构建蒙皮调色板</h3>
 <p><em>局部 → 世界 → prefix * world * inverseBind。</em></p>
-<pre><code class="language-cpp">// src/spark/animation/Skeleton.cpp (lines 248–269)
+<pre><code class="language-cpp">// src/afire/animation/Skeleton.cpp (lines 248–269)
 void Skeleton::BuildPaletteFromPose(
         const Array&lt;Transform&gt;&amp; pose,
         Matrix4* outPalette,
@@ -1335,7 +1335,7 @@ void Skeleton::BuildPaletteFromPose(
 </code></pre>
 <h3 id="gltf">步骤 5 — 看 glTF 蒙皮导入上限</h3>
 <p><em>拒绝关节数为零或超过 MaxJoints 的蒙皮。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/skinned_mesh_gltf.cpp (lines 541–546)
+<pre><code class="language-cpp">// src/afire/scene/skinned_mesh_gltf.cpp (lines 541–546)
 cgltf_skin* skin = skinNode-&gt;skin;
 const std::uint32_t jointCount = static_cast&lt;std::uint32_t&gt;(skin-&gt;joints_count);
 if (jointCount == 0 || jointCount &gt; Skeleton::MaxJoints) {
@@ -1354,7 +1354,7 @@ if (jointCount == 0 || jointCount &gt; Skeleton::MaxJoints) {
 <li><strong>关节顺序错了</strong> — 父索引必须和 glTF skin.joints 数组顺序一致。</li>
 <li><strong>缺逆绑定</strong> — 网格会塌掉或炸开；确认 inverseBindMatrices 访问器已加载。</li>
 <li><strong>超过 128 个关节</strong> — 导入失败；简化骨骼，或在 C++、SSBO 大小和 GLSL 里一致地提高上限。</li>
-<li><strong>欧拉旋转关键帧</strong> — Spark 对四元数做球面插值；确认 glTF 旋转是四元数通道。</li>
+<li><strong>欧拉旋转关键帧</strong> — Afire 对四元数做球面插值；确认 glTF 旋转是四元数通道。</li>
 </ul>
 <h2 id="section-17">7. 练习</h2>
 <ol>
@@ -1454,7 +1454,7 @@ if (jointCount == 0 || jointCount &gt; Skeleton::MaxJoints) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

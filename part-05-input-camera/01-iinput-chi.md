@@ -13,7 +13,7 @@
 
 摄像机控制器、角色移动和 UI 都需要知道玩家这一帧按了什么。每个系统直接调用 `glfwGetKey`，会把玩法绑死在 GLFW 上，挡住无头单元测试，也让主机移植变得痛苦。
 
-Spark 用 **`IInput`** 把依赖反过来——游戏依赖的是一个很小的虚接口。桌面构建用 **`GlfwInput`**；测试可以桩键；将来的平台换实现，不必碰 `FlyCamera` 或演示。
+Afire 用 **`IInput`** 把依赖反过来——游戏依赖的是一个很小的虚接口。桌面构建用 **`GlfwInput`**；测试可以桩键；将来的平台换实现，不必碰 `FlyCamera` 或演示。
 
 本章定义这份契约：有哪些查询、“这一帧”是什么意思，以及上下文如何把输入暴露给 `IGame::OnUpdate`。
 
@@ -51,7 +51,7 @@ Engine provides:
 ### 给玩法的最小表面积
 
 ```cpp
-// include/spark/engine/IInput.hpp
+// include/afire/engine/IInput.hpp
 class IInput {
 public:
     virtual ~IInput() = default;
@@ -86,7 +86,7 @@ public:
 OS / GLFW  →  GlfwInput (concrete)  →  IInput (interface)  →  FlyCamera, UI, demos
 ```
 
-玩法只包含 `spark/engine/IInput.hpp`——绝不包含 `GLFW/glfw3.h`。使用 `GlfwInput` 时，键码被文档化为 GLFW 的值，但接口本身是整数码，签名里没有 GLFW 类型。
+玩法只包含 `afire/engine/IInput.hpp`——绝不包含 `GLFW/glfw3.h`。使用 `GlfwInput` 时，键码被文档化为 GLFW 的值，但接口本身是整数码，签名里没有 GLFW 类型。
 
 ### 电平查询与边沿查询
 
@@ -166,7 +166,7 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 虚接口，而不是回调
 
@@ -174,9 +174,9 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 **决策：** 每帧轮询的 `IInput` 查询
 
-**原因：** 符合 Spark 的单线程更新循环；对教学引擎来说比事件队列简单。
+**原因：** 符合 Afire 的单线程更新循环；对教学引擎来说比事件队列简单。
 
-**Spark 中：** `IInput.hpp`；游戏在 `OnUpdate` 里轮询。
+**Afire 中：** `IInput.hpp`；游戏在 `OnUpdate` 里轮询。
 
 ### 可选功能给默认值
 
@@ -186,7 +186,7 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 **原因：** 无头测试替身只需实现 `IsKeyDown` / `IsKeyPressedThisFrame`。
 
-**Spark 中：** `IInput.hpp` 里的内联默认。
+**Afire 中：** `IInput.hpp` 里的内联默认。
 
 ### 上下文门面，而不是全局输入
 
@@ -196,7 +196,7 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 **原因：** 测试里可以有多个引擎实例；`OnUpdate` 签名里依赖是显式的。
 
-**Spark 中：** `IEngineContext`、`EngineContext.hpp`。
+**Afire 中：** `IEngineContext`、`EngineContext.hpp`。
 
 ### 帧缓冲像素光标 API
 
@@ -206,7 +206,7 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 **原因：** UI 和 Vulkan 视口用的是可绘制尺寸；对不上会在 Mac 上点偏。
 
-**Spark 中：** `GetCursorFramebufferPixels` 的文档注释。
+**Afire 中：** `GetCursorFramebufferPixels` 的文档注释。
 
 ### GLFW 键码作为通用语
 
@@ -216,16 +216,16 @@ void ThreeDDemo::Simulate(const FrameTiming& timing, IEngineContext& context) {
 
 **原因：** `GlfwInput` 里零翻译层；演示直接抄 GLFW 常量。
 
-**Spark 中：** `IInput.hpp` 头文件注释。
+**Afire 中：** `IInput.hpp` 头文件注释。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/IInput.hpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/EngineContext.hpp`
-- `src/spark/demo/ThreeDDemo.cpp`（消费者示例）
+- `include/afire/engine/IInput.hpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/EngineContext.hpp`
+- `src/afire/demo/ThreeDDemo.cpp`（消费者示例）
 
 ### 步骤 1 — 定义一个测试替身
 
@@ -274,7 +274,7 @@ public:
 ## 7. 练习
 
 1. 实现 `RecordingInput`，包一层 `IInput` 并记录所有边沿事件。
-2. 列出 `FlyCamera` 用了哪些 `IInput` 方法（在 Spark 里 grep）。
+2. 列出 `FlyCamera` 用了哪些 `IInput` 方法（在 Afire 里 grep）。
 3. 给 `IInput` 设计手柄扩展，而不破坏现有游戏。
 4. 为什么鼠标方法可选并带默认值，键盘却是纯虚函数？
 5. 用一段话论证游戏循环里轮询输入与事件驱动输入。

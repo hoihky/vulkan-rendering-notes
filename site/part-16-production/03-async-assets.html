@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 async assets · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,11 +1067,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Synchronous glTF/PNG load <strong>hitches</strong> <code>PresentFrame</code> — users feel stutter even if average FPS looks fine. <strong>Async assets</strong> decode off-thread, finalize into existing <code>Texture2D</code> / <code>Mesh</code> CPU types on the main thread, then upload through <code>DeferredUploadBatch</code>.</p>
-<p>Spark's <code>GameWorldAssetLoader</code> worker thread and <code>SceneManager::Pump</code> (Part XIII) combine into the production loading pipeline you will extend in this chapter.</p>
+<p>Afire's <code>GameWorldAssetLoader</code> worker thread and <code>SceneManager::Pump</code> (Part XIII) combine into the production loading pipeline you will extend in this chapter.</p>
 <p>Milestone: async-load a large scene with an ImGui progress bar — max frame ms stays under 2× normal gameplay frame budget.</p>
 <h2 id="b.concept-deep-dive-two-thread-asset-pump">1b. Concept Deep Dive — Two-Thread Asset Pump</h2>
 <h3 id="worker-decodes-main-thread-registers-uploads">Worker decodes; main thread registers + uploads</h3>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetLoader.hpp
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetLoader.hpp
 class GameWorldAssetLoader {
     void RequestGltf(const char* path);
     void OnGltfReady(const char* path, AssetLoadCallback callback);
@@ -1099,9 +1099,9 @@ class GameWorldAssetLoader {
 <pre><code class="language-text">Worker:  disk read → decode (PNG/glTF/WAV) → CPU-ready blob
 Main:    Pump → register in GameWorld cache → queue GPU upload → mark ready
 </code></pre>
-<p>Vulkan object creation stays on the <strong>main thread</strong> in Spark's default model — workers never call <code>vkCreateImage</code>. Part XVI teaches decode off-thread; GPU finalize reuses Part IV fingerprint gating.</p>
+<p>Vulkan object creation stays on the <strong>main thread</strong> in Afire's default model — workers never call <code>vkCreateImage</code>. Part XVI teaches decode off-thread; GPU finalize reuses Part IV fingerprint gating.</p>
 <h3 id="gameworldassetloader">GameWorldAssetLoader</h3>
-<p>Spark's <code>GameWorldAssetLoader</code> owns a single worker thread:</p>
+<p>Afire's <code>GameWorldAssetLoader</code> owns a single worker thread:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1136,7 +1136,7 @@ Main:    Pump → register in GameWorld cache → queue GPU upload → mark read
 ↘ Failed
 </code></pre>
 <h3 id="placeholder-materials">Placeholder materials</h3>
-<p>While a GPU texture layer is not ready, draw with <strong>checkerboard</strong> or a pink placeholder layer index. Spark's scene texture uploader skips bind until <strong>fingerprint</strong> matches uploaded content (Part IV). Descriptor writes happen when <code>DeferredUploadBatch</code> completes the copy — not when PNG decode finishes on the worker.</p>
+<p>While a GPU texture layer is not ready, draw with <strong>checkerboard</strong> or a pink placeholder layer index. Afire's scene texture uploader skips bind until <strong>fingerprint</strong> matches uploaded content (Part IV). Descriptor writes happen when <code>DeferredUploadBatch</code> completes the copy — not when PNG decode finishes on the worker.</p>
 <h3 id="generation-id-cancel">Generation id cancel</h3>
 <p>Open-world streaming (Part XII) assigns <strong>generation</strong> to load requests. When the player turns a corner, bump generation — completed worker results with a stale id are discarded before GPU upload.</p>
 <p>Without cancel, late arrivals overwrite active textures — "pop-in from wrong district" bugs.</p>
@@ -1183,51 +1183,51 @@ Push to completed queue         Mark needsGpuUpload
 </code></pre>
 <p>No mutex on <code>GameWorld</code> — single consumer on main.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="worker-decode-main-upload">Worker decode, main upload</h3>
 <p><strong>Concept:</strong> Two-stage asset pipeline</p>
 <p><strong>Decision:</strong> <code>GameWorldAssetLoader</code> worker produces CPU blobs; main commits caches.</p>
 <p><strong>Why:</strong> Keeps command buffer recording and Vulkan allocation on one thread — fewer locks.</p>
-<p><strong>In Spark:</strong> <code>GameWorldAssetLoader.hpp</code> class comment + <code>Pump</code>.</p>
+<p><strong>In Afire:</strong> <code>GameWorldAssetLoader.hpp</code> class comment + <code>Pump</code>.</p>
 <h3 id="beginloadsceneasync-pump">BeginLoadSceneAsync + Pump</h3>
 <p><strong>Concept:</strong> SceneManager async vs sync</p>
 <p><strong>Decision:</strong> Async entry returns id; caller pumps each frame.</p>
 <p><strong>Why:</strong> Same document path as sync — reduces duplicate loader code.</p>
-<p><strong>In Spark:</strong> <code>SceneManager.cpp</code> <code>BeginLoadSceneAsync</code> and <code>Pump</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneManager.cpp</code> <code>BeginLoadSceneAsync</code> and <code>Pump</code>.</p>
 <h3 id="fingerprint-gating-in-uploader">Fingerprint gating in uploader</h3>
 <p><strong>Concept:</strong> Placeholder materials</p>
 <p><strong>Decision:</strong> Defer descriptor bind until upload completes.</p>
 <p><strong>Why:</strong> Avoids binding half-uploaded images — validation error or garbage pixels.</p>
-<p><strong>In Spark:</strong> Part IV <code>SceneTextureUploader</code> pattern.</p>
+<p><strong>In Afire:</strong> Part IV <code>SceneTextureUploader</code> pattern.</p>
 <h3 id="generation-id-for-streaming">Generation id for streaming</h3>
 <p><strong>Concept:</strong> Generation id cancel</p>
 <p><strong>Decision:</strong> Document pattern for terrain tile loads.</p>
-<p><strong>Why:</strong> Spark terrain streaming (Part XII) reuses the same stale-result discard model.</p>
-<p><strong>In Spark:</strong> Extension point on tile load requests.</p>
+<p><strong>Why:</strong> Afire terrain streaming (Part XII) reuses the same stale-result discard model.</p>
+<p><strong>In Afire:</strong> Extension point on tile load requests.</p>
 <h3 id="max-frame-ms-metric">Max frame ms metric</h3>
 <p><strong>Concept:</strong> Load screen UX contract</p>
 <p><strong>Decision:</strong> Acceptance criteria use max ms, not average.</p>
 <p><strong>Why:</strong> One hitch frame fails shipping even if mean FPS looks fine.</p>
-<p><strong>In Spark:</strong> Compare sync <code>LoadSceneFromFile</code> pump loop vs async spread.</p>
+<p><strong>In Afire:</strong> Compare sync <code>LoadSceneFromFile</code> pump loop vs async spread.</p>
 <h3 id="assetloader.pump-before-scene-finalize">assetLoader.Pump before scene finalize</h3>
 <p><strong>Concept:</strong> GameWorldAssetLoader</p>
 <p><strong>Decision:</strong> <code>SceneManager::Pump</code> calls <code>assetLoader.Pump</code> first.</p>
 <p><strong>Why:</strong> Scene components referencing textures need caches populated before <code>FinalizeInstanceReadyState</code>.</p>
-<p><strong>In Spark:</strong> <code>SceneManager::Pump</code> line 206.</p>
+<p><strong>In Afire:</strong> <code>SceneManager::Pump</code> line 206.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/GameWorldAssetLoader.cpp</code></li>
-<li><code>include/spark/scene/GameWorldAssetLoader.hpp</code></li>
-<li><code>src/spark/scene/SceneManager.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetLoader.cpp</code></li>
+<li><code>include/afire/scene/GameWorldAssetLoader.hpp</code></li>
+<li><code>src/afire/scene/SceneManager.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-read-gameworldassetloader-header">Step 1 — Read GameWorldAssetLoader header</h3>
 <p>Note the contract: call <code>Pump</code> from main thread; caches updated only in <code>Pump</code>.</p>
 <p><em>Background I/O + CPU decode</em></p>
-<pre><code class="language-cpp">// include/spark/scene/GameWorldAssetLoader.hpp (lines 34–61)
+<pre><code class="language-cpp">// include/afire/scene/GameWorldAssetLoader.hpp (lines 34–61)
 /**
  * Background I/O + CPU decode for GameWorld asset caches.
  * Call Pump from the main thread each frame; GameWorld caches are updated only in Pump.
@@ -1243,7 +1243,7 @@ public:
 <h3 id="step-2-trace-workerloop-decode-path">Step 2 — Trace WorkerLoop decode path</h3>
 <p>Worker reads jobs, decodes off-thread, pushes completed arrays under mutex:</p>
 <p><em>Worker decodes glTF on background thread</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetLoader.cpp (lines 270–283)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetLoader.cpp (lines 270–283)
 switch (job.key.kind) {
     case AssetLoadJobKind::Gltf: {
         CompletedGltf result{};
@@ -1263,7 +1263,7 @@ switch (job.key.kind) {
 <h3 id="step-3-read-pump-commit-on-main-thread">Step 3 — Read Pump commit on main thread</h3>
 <p><code>Pump</code> moves completed batches out of the mutex, then registers into <code>GameWorld</code>:</p>
 <p><em>Main thread commits worker results</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetLoader.cpp (lines 186–210)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetLoader.cpp (lines 186–210)
 void GameWorldAssetLoader::Pump(GameWorld&amp; world) {
     Array&lt;CompletedGltf&gt; gltfBatch;
     // ... move completed* arrays under lock ...
@@ -1284,14 +1284,14 @@ void GameWorldAssetLoader::Pump(GameWorld&amp; world) {
 <h3 id="step-4-contrast-sync-vs-async-scene-load">Step 4 — Contrast sync vs async scene load</h3>
 <p>Sync path blocks in a pump loop — acceptable for editor, not for shipped level transitions:</p>
 <p><em>LoadSceneFromFile synchronous pump until ready</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneManager.cpp (lines 169–172)
+<pre><code class="language-cpp">// src/afire/scene/SceneManager.cpp (lines 169–172)
 constexpr int kMaxPumpIterations = 100000;
 for (int i = 0; i &lt; kMaxPumpIterations &amp;&amp; !instance-&gt;ready &amp;&amp; !instance-&gt;failed; ++i) {
     Pump();
 }
 </code></pre>
 <p>Async path returns immediately:</p>
-<pre><code class="language-cpp">// src/spark/scene/SceneManager.cpp (lines 205–214)
+<pre><code class="language-cpp">// src/afire/scene/SceneManager.cpp (lines 205–214)
 void SceneManager::Pump() {
     assetLoader.Pump(world);
     for (std::size_t i = 0; i &lt; instances.GetSize(); ++i) {
@@ -1438,7 +1438,7 @@ void SceneManager::Pump() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

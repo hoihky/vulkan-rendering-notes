@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 描述符绑定对照 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,9 +1067,9 @@
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>着色器声明 <code>layout(set=N, binding=M)</code>；C++ 必须创建匹配的 <code>VkDescriptorSetLayout</code>。差一就会黑屏，而且编译不过不了。这份附录把第 III–IX 部分<strong>前向渲染器集 0</strong> 的绑定收在一起。</p>
 <p>用搜索把 GLSL、<code>VulkanSceneDescriptors</code> 和 RenderDoc 一起审计——不要靠记忆。</p>
-<p>附录第 3 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。</p>
+<p>附录第 3 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。</p>
 <p>任何改动 <code>SceneSubmit</code>、描述符布局或 <code>RecreateSwapchain</code> 的 PR 之后，安排 30 分钟刷新附录。</p>
-<p>每次改着色器绑定之前和之后都导出 descriptor-bindings.csv——在 PR 评审里对这份 CSV 做 diff。把上游 Spark 的着色器修复合并进你的分叉时，绑定漂移是沉默的杀手。</p>
+<p>每次改着色器绑定之前和之后都导出 descriptor-bindings.csv——在 PR 评审里对这份 CSV 做 diff。把上游 Afire 的着色器修复合并进你的分叉时，绑定漂移是沉默的杀手。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="section-2">场景通道集 0 概览</h3>
 <p>受光前向场景使用<strong>一份描述符集布局</strong>（集 0），在兼容的地方由场景 / 精灵 / 阴影深度阶段共享：</p>
@@ -1206,7 +1206,7 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 <h3 id="ssbo">分簇 SSBO 的尺寸</h3>
 <p>分簇缓冲按 <code>MaxPointLights</code> 定尺寸——CPU 推进去的光源不能超过 SSBO 容量；提交会夹紧或剔除多余的。不匹配时，分簇网格最后几个瓦片里会出现垃圾光。</p>
 <h3 id="uniform">动态 uniform 缓冲偏移</h3>
-<p>Spark 基线不用——所有按帧数据都在按飞行索引分开的 uniform 缓冲里。别的引擎用动态偏移进一块大 UBO——绑定模型不同；不要在同一份布局里混两种范式。</p>
+<p>Afire 基线不用——所有按帧数据都在按飞行索引分开的 uniform 缓冲里。别的引擎用动态偏移进一块大 UBO——绑定模型不同；不要在同一份布局里混两种范式。</p>
 <p>push constant 限制 128 字节——场景通道上，模型矩阵加材质索引就把大部分预算吃掉了。</p>
 <h3 id="section-7">组合图像采样器数量</h3>
 <p>每个绑定都消耗描述符池容量——定池大小时用绑定数 × framesInFlight。池内存用尽时，分配集会失败，错误还很含糊——初始化时把池大小打出来。</p>
@@ -1399,7 +1399,7 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 bindingsPerSet = count(layout bindings)
 poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 </code></pre>
-<p><strong>Spark 场景集 0 的粗略计数（每个帧索引）：</strong></p>
+<p><strong>Afire 场景集 0 的粗略计数（每个帧索引）：</strong></p>
 <table class="table">
 <thead>
 <tr>
@@ -1426,7 +1426,7 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <p>分配集时池用尽——从 <code>VkDescriptorPoolCreateInfo</code> 按类型打出请求值和最大值。修法是在 CreateDescriptorPool 里加大计数，不是泄漏集。</p>
 <p>RecreateSwapchain 之后，<strong>图像视图句柄变了</strong>——UpdateDescriptorSets 必须刷新视图指针；池本身通常还在。</p>
 <h3 id="push-constant">push constant 布局参考</h3>
-<p>场景不透明绘制的 push constant（典型的 Spark 布局）：</p>
+<p>场景不透明绘制的 push constant（典型的 Afire 布局）：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1467,7 +1467,7 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <p>在 RenderDoc 里核对 push 大小——管线状态 → Push Constants 显示字节数；和带填充的 C++ <code>sizeof</code> 结构体比较。C++ 和 GLSL 的 <code>#pragma pack</code> 不一致，会造成阴影滑动或 UV 层错误。</p>
 <p>加 push 字段时，更新<strong>每一份</strong>使用同一 push 范围的管线布局——阴影和场景的布局不同；不要盲目复制范围大小。</p>
 <h3 id="section-10">采样器与纹理数组绑定笔记</h3>
-<p>绑定 1 的 <code>sceneTextures</code> 是<strong>组合图像采样器数组</strong>——每一层可以用不同的采样器状态（反照率线性钳制，对法线重复）。Spark 通常为了简单，整个数组共用一个采样器；要各向异性过滤的分叉，可以按材质类使用单独的采样器。</p>
+<p>绑定 1 的 <code>sceneTextures</code> 是<strong>组合图像采样器数组</strong>——每一层可以用不同的采样器状态（反照率线性钳制，对法线重复）。Afire 通常为了简单，整个数组共用一个采样器；要各向异性过滤的分叉，可以按材质类使用单独的采样器。</p>
 <p><strong>层索引 -1</strong> 表示未绑定 / 占位——调试时着色器应当分支到平的洋红色或棋盘格；发行时可以用默认灰反照率。</p>
 <p>加第 17 张纹理时，收集失败并 LOG——不要让层索引静默回绕。把 <code>kMaxSceneTextures</code> 在 C++、GLSL 和描述符布局里一起加大。</p>
 <p>法线 / ORM / 自发光使用和反照率<strong>相同的层索引空间</strong>——不同绘制项从 MaterialComponent 收集里，为每种贴图引用不同的层。</p>
@@ -1526,48 +1526,48 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <li>片元着色器 <code>clustered_lights.glsl</code> 的循环上界 —— 比较 GLSL 里的 <code>kMaxClusteredPointLights</code> 和 C++ 的 <code>MaxPointLights</code>。</li>
 </ol>
 <p><strong>CPU 侧搜索：</strong></p>
-<pre><code class="language-bash">rg 'pointLights' src/spark/scene/SceneSubmit.cpp
-rg 'ClusterGrid' src/spark/render/
+<pre><code class="language-bash">rg 'pointLights' src/afire/scene/SceneSubmit.cpp
+rg 'ClusterGrid' src/afire/render/
 </code></pre>
 <p>提交必须把光源数量夹到 SSBO 容量——多余的光源会让着色器去读未初始化的尾部格子。关掉分簇路径（<code>clusterDepth.w &lt; 0.5</code>）应当退化成只有方向光，且没有验证错误——光照通道回归时，用它做对半切的一步。</p>
 <p>分簇结构体布局一变，就更新附录 CSV 的第 4–5 行——std430 对齐填充会静默弄坏。</p>
 <h2 id="section-13">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="vulkanscenedescriptors">VulkanSceneDescriptors</h3>
 <p><strong>对应概念：</strong> 场景通道集 0 概览</p>
 <p><strong>决策：</strong> VulkanSceneDescriptors</p>
 <p><strong>原因：</strong> C++ 的 CreateSetLayout 镜像 scene.vert / frag 的包含——单一维护点。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code>。</p>
 <h3 id="punctual_shadows.glsl-scene.frag">punctual_shadows.glsl 由 scene.frag 包含</h3>
 <p><strong>对应概念：</strong> 点状阴影块</p>
 <p><strong>决策：</strong> punctual_shadows.glsl 由 scene.frag 包含</p>
 <p><strong>原因：</strong> 让阴影 SSBO 的定义靠近采样函数。</p>
-<p><strong>在 Spark 里：</strong> 绑定 6–8 与 C++ 布局同步。</p>
+<p><strong>在 Afire 里：</strong> 绑定 6–8 与 C++ 布局同步。</p>
 <h3 id="createdescriptorsetlayout">每个通道单独 CreateDescriptorSetLayout</h3>
 <p><strong>对应概念：</strong> 按通道隔离布局</p>
 <p><strong>决策：</strong> 每个通道单独 CreateDescriptorSetLayout</p>
 <p><strong>原因：</strong> 色调映射和 UI 不继承场景绑定——减少意外耦合。</p>
-<p><strong>在 Spark 里：</strong> HdrTonemapPass 对 VulkanSceneDescriptors。</p>
+<p><strong>在 Afire 里：</strong> HdrTonemapPass 对 VulkanSceneDescriptors。</p>
 <h3 id="push-ubo">模型放 push，帧数据放 UBO</h3>
 <p><strong>对应概念：</strong> UBO、SSBO 与 push</p>
 <p><strong>决策：</strong> 模型放 push，帧数据放 UBO</p>
 <p><strong>原因：</strong> 128 字节的 push 预算——每次绘制的模型加材质索引放得下；按帧数据对 push 来说太大。</p>
-<p><strong>在 Spark 里：</strong> 第 III 部分的 push constant 章。</p>
+<p><strong>在 Afire 里：</strong> 第 III 部分的 push constant 章。</p>
 <h3 id="update">上传批次之后再 Update</h3>
 <p><strong>对应概念：</strong> UpdateDescriptorSets 的时机</p>
 <p><strong>决策：</strong> 上传批次之后再 Update</p>
 <p><strong>原因：</strong> 描述符图像视图必须引用布局已就绪的图像——DeferredUploadBatch 的顺序。</p>
-<p><strong>在 Spark 里：</strong> RecordSceneCommandBuffer 流程。</p>
+<p><strong>在 Afire 里：</strong> RecordSceneCommandBuffer 流程。</p>
 <h3 id="docsdescriptor-bindings.csv">导出 docs/descriptor-bindings.csv</h3>
 <p><strong>对应概念：</strong> 完整的描述符绑定 CSV</p>
 <p><strong>决策：</strong> 导出 docs/descriptor-bindings.csv</p>
 <p><strong>原因：</strong> 绑定 0 在不同通道里是不同资源——CSV 按管线布局限定范围。</p>
-<p><strong>在 Spark 里：</strong> VulkanSceneDescriptors.hpp 加上 shaders/。</p>
+<p><strong>在 Afire 里：</strong> VulkanSceneDescriptors.hpp 加上 shaders/。</p>
 <h2 id="section-14">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code></li>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
 <li><code>shaders/punctual_shadows.glsl</code></li>
@@ -1604,7 +1604,7 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
 <h3 id="vulkanscenedescriptors-1">第 3 步 —— 打开 VulkanSceneDescriptors</h3>
 <p>把绑定索引、数量、阶段标志和 GLSL 对上——有漂移就修。</p>
 <p><em>场景描述符类 —— 绑定 0–9 的注释</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
 /**
  * Scene descriptor set layout, per-flight uniform/skin SSBOs, pool, and bound descriptor sets.
  * Binding slots 0–9 match the lit-scene shader layout (UBO, textures, lights, shadows, sprites).
@@ -1666,9 +1666,9 @@ public:
 <li>故意弄坏绑定 1；把 VUID 存进入职文档。</li>
 </ol>
 <h2 id="section-22">小结</h2>
-<p>让场景、阴影和后处理的描述符布局与 GLSL 保持同步。Spark 把场景绑定集中在 VulkanSceneDescriptors 和 punctual_shadows.glsl。主绑定 CSV、阴影子集、池大小和 push 布局参考，能防止绑定在各通道之间静默漂移。</p>
+<p>让场景、阴影和后处理的描述符布局与 GLSL 保持同步。Afire 把场景绑定集中在 VulkanSceneDescriptors 和 punctual_shadows.glsl。主绑定 CSV、阴影子集、池大小和 push 布局参考，能防止绑定在各通道之间静默漂移。</p>
 <hr>
-<p>下一章：<a href="04-demo-catalog.html">SparkDemo 模式目录</a>。</p>
+<p>下一章：<a href="04-demo-catalog.html">AfireDemo 模式目录</a>。</p>
 </div>
           <footer class="doc-footer">
             <p>由 <strong>hoihky</strong> 使用 <strong>MDWeb</strong> 生成，并借助 <strong>AI</strong> 协助</p>
@@ -1789,7 +1789,7 @@ public:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

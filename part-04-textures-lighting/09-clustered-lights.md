@@ -5,7 +5,7 @@
 **You will learn:**
 
 - Explain clustered forward shading vs brute-force and vs deferred.
-- Build Spark's 3D screen-depth cluster grid on the CPU.
+- Build Afire's 3D screen-depth cluster grid on the CPU.
 - Upload `ClusterLightsGpu` and `ClusterGridGpu` to SSBO bindings 4 and 5.
 - Trace the punctual light loops in `accumulatePunctualPbr`.
 
@@ -13,7 +13,7 @@
 
 Forward rendering with **N lights × M pixels** naively costs O(lights × fragments). At 256 point lights and a million fragments, that hurts. **Clustered forward** (also called forward+) assigns lights to **3D clusters** of screen space (XY tiles × depth slices) so each fragment only considers lights overlapping its cluster.
 
-Spark implements the **full CPU cluster builder** and SSBO infrastructure — grid metadata in UBO, lights in SSBO binding 4, indices in binding 5. The current `scene.frag` path **iterates all punctual lights** per fragment (acceptable at 256+128 cap) with a comment that cluster lookup is reserved for a future tiled path. This chapter teaches the architecture Spark has and the shader loop it runs today.
+Afire implements the **full CPU cluster builder** and SSBO infrastructure — grid metadata in UBO, lights in SSBO binding 4, indices in binding 5. The current `scene.frag` path **iterates all punctual lights** per fragment (acceptable at 256+128 cap) with a comment that cluster lookup is reserved for a future tiled path. This chapter teaches the architecture Afire has and the shader loop it runs today.
 
 ### Why not loop all 256 lights per pixel? (beginner)
 
@@ -34,7 +34,7 @@ View frustum divided into clusters (like 3D buckets)
   Pixel in that cluster → loop 3 lights, not 256
 ```
 
-**Spark today:** CPU builds the cluster grid and uploads SSBOs; `scene.frag` may still loop all punctual lights until tiled lookup is enabled — the data structures are ready.
+**Afire today:** CPU builds the cluster grid and uploads SSBOs; `scene.frag` may still loop all punctual lights until tiled lookup is enabled — the data structures are ready.
 
 **Beginner mental model:**
 
@@ -73,11 +73,11 @@ SSBO binding 4 holds packed `ClusterLightsGpu` records; binding 5 holds per-clus
 
 ### Current shader path vs infrastructure
 
-Spark **builds and uploads** the full cluster grid every frame. `scene.frag` may still iterate all punctual lights in `accumulatePunctualPbr` until tiled lookup is enabled — the SSBO data is production-ready; the inner loop is the incremental optimization. Profiling at 256+128 lights is when cluster lookup pays off.
+Afire **builds and uploads** the full cluster grid every frame. `scene.frag` may still iterate all punctual lights in `accumulatePunctualPbr` until tiled lookup is enabled — the SSBO data is production-ready; the inner loop is the incremental optimization. Profiling at 256+128 lights is when cluster lookup pays off.
 
 ### Perspective Y flip alignment
 
-`NdcToScreenTile` flips clip Y to match `gl_FragCoord` and `sparkClusterIndex` in GLSL — mismatched Y convention assigns lights to wrong horizontal tiles (symptom: lights appear only on half the screen).
+`NdcToScreenTile` flips clip Y to match `gl_FragCoord` and `afireClusterIndex` in GLSL — mismatched Y convention assigns lights to wrong horizontal tiles (symptom: lights appear only on half the screen).
 
 ## 2. Core Concepts
 
@@ -219,7 +219,7 @@ Descriptor binding 4–5 updated or persistent mapped buffers per frame-in-fligh
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### 16³ grid resolution
 
@@ -229,7 +229,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Balance CPU build cost vs granularity; matches common forward+ literature.
 
-**In Spark:** `VulkanClusteredLightGpu.hpp`.
+**In Afire:** `VulkanClusteredLightGpu.hpp`.
 
 ### CPU cluster build
 
@@ -239,7 +239,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simpler bootstrap; light count fits CPU loop; no async compute sync.
 
-**In Spark:** `VulkanClusteredForwardLights.cpp`.
+**In Afire:** `VulkanClusteredForwardLights.cpp`.
 
 ### Direct SSBO scan in fragment shader
 
@@ -249,7 +249,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Correct lighting at current caps; ship book Part IV without tiled shader.
 
-**In Spark:** `accumulatePunctualPbr` in `scene.frag`.
+**In Afire:** `accumulatePunctualPbr` in `scene.frag`.
 
 ### clusterDepth.w enable gate
 
@@ -259,25 +259,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sun-only scenes skip 384-iteration loops entirely.
 
-**In Spark:** `VulkanSceneUniformWriter` + shader guard.
+**In Afire:** `VulkanSceneUniformWriter` + shader guard.
 
 ### Shared attenuation helpers
 
 **Concept:** SSBO layouts
 
-**Decision:** `sparkPointAttenuation`, `sparkSpotAngularAttenuation` in include
+**Decision:** `afirePointAttenuation`, `afireSpotAngularAttenuation` in include
 
 **Why:** Sprite and scene passes share math.
 
-**In Spark:** `clustered_lights.glsl`.
+**In Afire:** `clustered_lights.glsl`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanClusteredForwardLights.hpp`
-- `src/spark/render/scene/VulkanClusteredForwardLights.cpp`
-- `include/spark/render/scene/VulkanClusteredLightGpu.hpp`
+- `include/afire/render/scene/VulkanClusteredForwardLights.hpp`
+- `src/afire/render/scene/VulkanClusteredForwardLights.cpp`
+- `include/afire/render/scene/VulkanClusteredLightGpu.hpp`
 - `shaders/clustered_lights.glsl`
 - `shaders/scene.frag` (`accumulatePunctualPbr`)
 
@@ -302,7 +302,7 @@ Log max `clusterCounts[i]` — no cluster should exceed 128 (`kMaxLightsPerClust
 Pseudocode for tiled path:
 
 ```glsl
-uint clusterIdx = sparkClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
+uint clusterIdx = afireClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
 uint offset = clusterGrid.clusterOffsets[clusterIdx];
 uint count = clusterGrid.clusterCounts[clusterIdx];
 for (uint j = 0; j < count; ++j) {
@@ -321,7 +321,7 @@ Compare to current full scan.
 
 Chapter **7–8** fill SSBO source data. Chapter **6** `evalBRDF` evaluates each hit. Part **V** adds punctual shadow sampling inside loops. Part **IX** may enable true cluster lookup or move build to compute.
 
-Clustered forward is Spark's **scalability story** — infrastructure now, optimization later.
+Clustered forward is Afire's **scalability story** — infrastructure now, optimization later.
 
 ## 6. Pitfalls and Debugging
 
@@ -341,7 +341,7 @@ Clustered forward is Spark's **scalability story** — infrastructure now, optim
 
 ## Summary
 
-Spark uses a 16×16×16 cluster grid built on the CPU each frame, uploading light data to SSBO binding 4 and cluster indices to binding 5. UBO fields `clusterGrid` and `clusterDepth` describe the grid and enable punctual shading. Today's `scene.frag` iterates all point and spot lights when enabled — correct at Spark's caps, with cluster lookup ready for future optimization.
+Afire uses a 16×16×16 cluster grid built on the CPU each frame, uploading light data to SSBO binding 4 and cluster indices to binding 5. UBO fields `clusterGrid` and `clusterDepth` describe the grid and enable punctual shading. Today's `scene.frag` iterates all point and spot lights when enabled — correct at Afire's caps, with cluster lookup ready for future optimization.
 
 ---
 

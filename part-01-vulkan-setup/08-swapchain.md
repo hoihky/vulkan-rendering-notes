@@ -1,6 +1,6 @@
 # Swapchain and Presentation
 
-> **Build-Along Milestone:** You understand swapchain image count, surface format choice, present modes, and how Spark creates image views.
+> **Build-Along Milestone:** You understand swapchain image count, surface format choice, present modes, and how Afire creates image views.
 
 **You will learn:**
 
@@ -12,7 +12,7 @@
 
 The GPU renders into **off-screen images**. The **swapchain** is a queue of images the presentation engine shows on screen — typically double or triple buffered. You acquire an image, render into it, then present it.
 
-Swapchain creation is where window pixel size, display refresh rate, and GPU capabilities meet. Get extent wrong and the image stretches; pick `FIFO` vs `MAILBOX` and you trade latency for tearing. This chapter explains Spark's choices in `VulkanDeviceContext::CreateSwapchainImages`.
+Swapchain creation is where window pixel size, display refresh rate, and GPU capabilities meet. Get extent wrong and the image stretches; pick `FIFO` vs `MAILBOX` and you trade latency for tearing. This chapter explains Afire's choices in `VulkanDeviceContext::CreateSwapchainImages`.
 
 ### Why you cannot draw directly to the monitor
 
@@ -61,9 +61,9 @@ If the user resizes the window, step 1 may return `VK_ERROR_OUT_OF_DATE_KHR` —
 
 The swapchain is a pool of `VkImage` objects owned by the presentation engine, not your allocator. You never `vkDestroyImage` on swapchain images individually — they vanish when the swapchain is destroyed. Each frame you **acquire** an index into that pool, render through an `VkImageView` and framebuffer, then **present** that index back to the compositor.
 
-Spark queries surface capabilities once per physical device, then chooses format (`B8G8R8A8` sRGB when available), present mode (`MAILBOX` preferred for lower latency, `FIFO` fallback for guaranteed v-sync), and extent (framebuffer pixels clamped to `minImageExtent`/`maxImageExtent`). Image count is `minImageCount + 1`, capped by `maxImageCount` when the driver sets one — typically yielding double or triple buffering.
+Afire queries surface capabilities once per physical device, then chooses format (`B8G8R8A8` sRGB when available), present mode (`MAILBOX` preferred for lower latency, `FIFO` fallback for guaranteed v-sync), and extent (framebuffer pixels clamped to `minImageExtent`/`maxImageExtent`). Image count is `minImageCount + 1`, capped by `maxImageCount` when the driver sets one — typically yielding double or triple buffering.
 
-`imageUsage` includes `COLOR_ATTACHMENT | TRANSFER_SRC` so screenshot and video capture can read the swapchain without an extra resolve target. When graphics and present queue families differ, `VK_SHARING_MODE_CONCURRENT` lets both queues access the same image — Spark sets family indices accordingly in `CreateSwapchainImages`.
+`imageUsage` includes `COLOR_ATTACHMENT | TRANSFER_SRC` so screenshot and video capture can read the swapchain without an extra resolve target. When graphics and present queue families differ, `VK_SHARING_MODE_CONCURRENT` lets both queues access the same image — Afire sets family indices accordingly in `CreateSwapchainImages`.
 
 ### Acquire → render → present (image indices)
 
@@ -79,7 +79,7 @@ Swapchain images [0] [1] [2]
     compositor ──► monitor
 ```
 
-| Choice | Spark helper | Typical result |
+| Choice | Afire helper | Typical result |
 |--------|--------------|----------------|
 | Format | `ChooseSwapSurfaceFormat` | `B8G8R8A8_SRGB` |
 | Present mode | `ChooseSwapPresentMode` | `MAILBOX` or `FIFO` |
@@ -89,7 +89,7 @@ Swapchain images [0] [1] [2]
 ### Query surface capabilities up front
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuSwapchain.cpp (lines 22–43)
+// src/afire/render/gpu/VulkanGpuSwapchain.cpp (lines 22–43)
 SwapchainSupportDetails VulkanGpuSwapchain::QuerySwapchainSupport(
         VkPhysicalDevice physicalDevice,
         VkSurfaceKHR surface) {
@@ -105,7 +105,7 @@ Device suitability (Chapter 7) reuses this query — empty format or mode lists 
 ### Present mode preference — MAILBOX then FIFO
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuSwapchain.cpp (lines 56–63)
+// src/afire/render/gpu/VulkanGpuSwapchain.cpp (lines 56–63)
 VkPresentModeKHR VulkanGpuSwapchain::ChooseSwapPresentMode(const Array<VkPresentModeKHR>& presentModes) {
     for (std::size_t i = 0; i < presentModes.GetSize(); ++i) {
         const VkPresentModeKHR presentMode = presentModes[i];
@@ -120,7 +120,7 @@ VkPresentModeKHR VulkanGpuSwapchain::ChooseSwapPresentMode(const Array<VkPresent
 ### `vkCreateSwapchainKHR` — extent, usage, image count
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 229–250)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 229–250)
 void VulkanDeviceContext::CreateSwapchainImages() {
     const VulkanRendererGpu::SwapchainSupportDetails swapchainSupport =
             VulkanRendererGpu::QuerySwapchainSupport(physicalDevice, surface);
@@ -155,7 +155,7 @@ For each physical device + surface, ask:
 | `vkGetPhysicalDeviceSurfaceFormatsKHR` | pixel format (e.g. `B8G8R8A8_UNORM`) |
 | `vkGetPhysicalDevicePresentModesKHR` | `FIFO`, `MAILBOX`, `IMMEDIATE` |
 
-Spark wraps these in `VulkanGpuSwapchain::QuerySwapchainSupport`.
+Afire wraps these in `VulkanGpuSwapchain::QuerySwapchainSupport`.
 
 ### Image count
 
@@ -179,7 +179,7 @@ Prefer `VK_FORMAT_B8G8R8A8_UNORM` with `VK_COLOR_SPACE_SRGB_NONLINEAR_KHR` when 
 | `VK_PRESENT_MODE_MAILBOX_KHR` | Triple buffer, low latency if available | Games when supported |
 | `VK_PRESENT_MODE_IMMEDIATE_KHR` | May tear | Benchmarks only |
 
-Spark's `ChooseSwapPresentMode` prefers `MAILBOX` when available, else `FIFO`.
+Afire's `ChooseSwapPresentMode` prefers `MAILBOX` when available, else `FIFO`.
 
 ### Extent
 
@@ -191,7 +191,7 @@ Swapchain gives you `VkImage` handles — not directly bindable as framebuffer a
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanPresentationSwapchain struct
 
@@ -201,7 +201,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Framebuffer creation (Part II) needs format + views + extent as a bundle; one struct avoids mismatched state.
 
-**In Spark:** `include/spark/render/present/VulkanPresentationSwapchain.hpp`.
+**In Afire:** `include/afire/render/present/VulkanPresentationSwapchain.hpp`.
 
 ### TRANSFER_SRC on swapchain images
 
@@ -211,7 +211,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Screenshot and video capture read back from swapchain without an extra copy target (see `VulkanRenderer` capture paths).
 
-**In Spark:** `CreateSwapchainImages` — `swapchainCreateInfo.imageUsage`.
+**In Afire:** `CreateSwapchainImages` — `swapchainCreateInfo.imageUsage`.
 
 ### CONCURRENT sharing when queue families differ
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Swapchain images must be readable by both queues without explicit ownership transfers every frame.
 
-**In Spark:** `CreateSwapchainImages` — sharing mode branch.
+**In Afire:** `CreateSwapchainImages` — sharing mode branch.
 
 ### RecreateSwapchain waits for idle
 
@@ -231,17 +231,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** In-flight frames may still reference old swapchain images; idle is blunt but correct for learning.
 
-**In Spark:** `VulkanDeviceContext::RecreateSwapchain`.
+**In Afire:** `VulkanDeviceContext::RecreateSwapchain`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/core/VulkanDeviceContext.cpp` — `CreateSwapchainImages`, `RecreateSwapchain`
-- `include/spark/render/present/VulkanPresentationSwapchain.hpp`
-- `src/spark/render/gpu/VulkanGpuSwapchain.cpp` — format/mode/extent helpers
+- `src/afire/render/core/VulkanDeviceContext.cpp` — `CreateSwapchainImages`, `RecreateSwapchain`
+- `include/afire/render/present/VulkanPresentationSwapchain.hpp`
+- `src/afire/render/gpu/VulkanGpuSwapchain.cpp` — format/mode/extent helpers
 
 ### Step 1 — Query and choose parameters
 
@@ -323,7 +323,7 @@ Minimized windows report zero extent — spin until restored, as Vulkan cannot c
 
 ### Step 5 — Test resize
 
-Run SparkDemo, drag window corners, minimize/restore. Swapchain recreation should not crash; brief flicker is acceptable in Part I.
+Run AfireDemo, drag window corners, minimize/restore. Swapchain recreation should not crash; brief flicker is acceptable in Part I.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -335,7 +335,7 @@ Swapchain format and extent flow into projection matrices in Part V — keep the
 
 - **`OUT_OF_DATE` on acquire** — extent changed; recreate swapchain (Chapter 10).
 - **Wrong extent (window vs framebuffer)** — blurry output on Retina; use `glfwGetFramebufferSize`.
-- **Old swapchain not passed** — on recreate, set `oldSwapchain` for proper handoff (Spark sets null after idle destroy — acceptable when fully idle).
+- **Old swapchain not passed** — on recreate, set `oldSwapchain` for proper handoff (Afire sets null after idle destroy — acceptable when fully idle).
 - **IMMEDIATE present everywhere** — tearing in production; prefer FIFO or MAILBOX.
 
 ## 7. Exercises
@@ -343,11 +343,11 @@ Swapchain format and extent flow into projection matrices in Part V — keep the
 1. Log present mode at startup — is MAILBOX available on your GPU?
 2. Resize to non-standard aspect ratio — does extent match framebuffer pixels?
 3. Count swapchain images — is it min+1?
-4. Read `ChooseSwapExtent` in Spark — when does it use `currentExtent` directly?
+4. Read `ChooseSwapExtent` in Afire — when does it use `currentExtent` directly?
 
 ## Summary
 
-The swapchain connects Vulkan rendering to the display: query support, choose format/mode/extent, create images and views, recreate on resize. Spark encapsulates storage in `VulkanPresentationSwapchain` and builds it from `VulkanDeviceContext` after logical device creation.
+The swapchain connects Vulkan rendering to the display: query support, choose format/mode/extent, create images and views, recreate on resize. Afire encapsulates storage in `VulkanPresentationSwapchain` and builds it from `VulkanDeviceContext` after logical device creation.
 
 ---
 

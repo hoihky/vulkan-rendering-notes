@@ -13,7 +13,7 @@
 
 蒙皮网格有成千上万个顶点，每个顶点最多受四根骨骼影响。如果每帧在 CPU 上更新每个顶点——用混合后的骨骼矩阵去乘绑定空间位置——主角角色到不了 60 FPS。
 
-**GPU 蒙皮** 把这件事交给顶点着色器：每次绘制上传每个关节一张矩阵，让 GPU 并行地按顶点混合。Spark 在 `scene.vert` 里用 **线性混合蒙皮**（LBS）：
+**GPU 蒙皮** 把这件事交给顶点着色器：每次绘制上传每个关节一张矩阵，让 GPU 并行地按顶点混合。Afire 在 `scene.vert` 里用 **线性混合蒙皮**（LBS）：
 
 - 顶点缓冲里的关节索引和权重（来自 `VulkanCustomMeshPool`）
 - SSBO 绑定 2 里的关节矩阵（`SkinSSBO`）
@@ -25,7 +25,7 @@
 
 **CPU 蒙皮**（慢）：对每个顶点混合 4 张骨骼矩阵，写出新位置。每个角色每帧是百万次运算。
 
-**GPU 蒙皮**（Spark）：每次绘制上传最多 **128** 张关节矩阵；**顶点着色器** 并行地按顶点混合：
+**GPU 蒙皮**（Afire）：每次绘制上传最多 **128** 张关节矩阵；**顶点着色器** 并行地按顶点混合：
 
 ```glsl
 // Simplified LBS in scene.vert
@@ -55,14 +55,14 @@ AnimatorComponent.jointPalette (CPU)
 
 **阴影：** 蒙皮角色在 `shadow_depth.vert` 里用同一份调色板，阴影才和变形后的网格重合。
 
-## 1b. 概念深挖 — Spark 里完整的 GPU 蒙皮路径
+## 1b. 概念深挖 — Afire 里完整的 GPU 蒙皮路径
 
 ### 为什么关节在顶点缓冲里按 float 打包
 
-有些平台（尤其是 MoltenVK）对整数顶点属性格式很挑剔。Spark 在 `SkinnedMesh::Vertex` 里把关节索引存成 `uint32`，交错进 GPU 池时再 **按位转成 float**：
+有些平台（尤其是 MoltenVK）对整数顶点属性格式很挑剔。Afire 在 `SkinnedMesh::Vertex` 里把关节索引存成 `uint32`，交错进 GPU 池时再 **按位转成 float**：
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp
+// src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp
 interleaved.PushBack(std::bit_cast<float>(v.joints[0]));
 // ...
 interleaved.PushBack(v.weights[0]);
@@ -81,7 +81,7 @@ uvec4 inJoints = uvec4(
 
 ### scene.vert 里完整的蒙皮分支
 
-Spark 用同一个顶点着色器画刚性和蒙皮，`push.useSkinning` 选择路径：
+Afire 用同一个顶点着色器画刚性和蒙皮，`push.useSkinning` 选择路径：
 
 ```glsl
 // shaders/scene.vert (lines 44–78)
@@ -116,7 +116,7 @@ Spark 用同一个顶点着色器画刚性和蒙皮，`push.useSkinning` 选择�
 蒙皮 SSBO **按帧槽**，每次蒙皮绘制都会覆盖（顺序绘制，不是实例化调色板）：
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (concept)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (concept)
 if (!d.jointPalette.IsEmpty() && d.skinnedMesh) {
     const std::uint32_t jc = static_cast<std::uint32_t>(d.jointPalette.GetSize());
     push.useSkinning = 1;
@@ -129,7 +129,7 @@ if (!d.jointPalette.IsEmpty() && d.skinnedMesh) {
 ### SSBO 尺寸
 
 ```cpp
-// include/spark/render/scene/VulkanSceneDescriptors.hpp
+// include/afire/render/scene/VulkanSceneDescriptors.hpp
 static constexpr std::uint32_t kMaxSkinJoints = 128;
 static constexpr VkDeviceSize kSkinSsboBytes = 8192;  // 128 × 64 bytes per mat4
 ```
@@ -176,7 +176,7 @@ AnimatorComponent::ComputeJointPalette
 
 ### 单一着色器分支
 
-Spark **不** 为蒙皮另编译一条管线。一对 `scene.vert` / `scene.frag` 同时服务刚性道具和角色：
+Afire **不** 为蒙皮另编译一条管线。一对 `scene.vert` / `scene.frag` 同时服务刚性道具和角色：
 
 ```glsl
 if (push.useSkinning != 0) {
@@ -213,7 +213,7 @@ uvec4 inJoints = uvec4(
     floatBitsToUint(inJointsPacked.x), ...);
 ```
 
-整数顶点属性在某些 Apple / MoltenVK 路径上读取有问题。Spark 在交错缓冲里把索引存成 float 的位模式。
+整数顶点属性在某些 Apple / MoltenVK 路径上读取有问题。Afire 在交错缓冲里把索引存成 float 的位模式。
 
 ### 阴影通道要对齐
 
@@ -225,7 +225,7 @@ uvec4 inJoints = uvec4(
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 每个顶点四个影响
 
@@ -235,7 +235,7 @@ uvec4 inJoints = uvec4(
 
 **原因：** 对齐 glTF 的 `JOINTS_0` / `WEIGHTS_0` vec4；实时渲染的行业标准。
 
-**在 Spark 中：** `scene.vert` 蒙皮循环。
+**在 Afire 中：** `scene.vert` 蒙皮循环。
 
 ### 每次绘制 memcpy SSBO
 
@@ -245,7 +245,7 @@ uvec4 inJoints = uvec4(
 
 **原因：** 多个蒙皮角色可能在同一帧槽里顺序共享；没有按绘制的偏移时，后一次绘制会赢（简单，示例规模够用）。
 
-**在 Spark 中：** `VulkanSceneOpaquePass.cpp` 第 127–138 行。
+**在 Afire 中：** `VulkanSceneOpaquePass.cpp` 第 127–138 行。
 
 ### 不用对偶四元数蒙皮
 
@@ -255,7 +255,7 @@ uvec4 inJoints = uvec4(
 
 **原因：** 着色器更简单；极端权重下的糖果纸伪影在教学范围内可以接受。
 
-**在 Spark 中：** 设计注释里写了以后的质量升级路径。
+**在 Afire 中：** 设计注释里写了以后的质量升级路径。
 
 ### 共享的 20 个 float 顶点布局
 
@@ -265,7 +265,7 @@ uvec4 inJoints = uvec4(
 
 **原因：** 一个自定义池，一套管线顶点输入状态。
 
-**在 Spark 中：** `VulkanSceneVertexLayout.hpp` — 步长 20 个 float。
+**在 Afire 中：** `VulkanSceneVertexLayout.hpp` — 步长 20 个 float。
 
 ### 推送常量里的 useSkinning
 
@@ -275,17 +275,17 @@ uvec4 inJoints = uvec4(
 
 **原因：** 按绘制开关，不必多出管线变体。
 
-**在 Spark 中：** `ModelPushConstants::useSkinning` — 192 字节的推送块。
+**在 Afire 中：** `ModelPushConstants::useSkinning` — 192 字节的推送块。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/scene.vert`、`shaders/shadow_depth.vert`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
-- `src/spark/scene/SceneSubmit.cpp`（填充关节调色板）
-- `include/spark/scene/SkinnedMesh.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
+- `src/afire/scene/SceneSubmit.cpp`（填充关节调色板）
+- `include/afire/scene/SkinnedMesh.hpp`
 
 ### 步骤 1 — 核对顶点输入
 
@@ -335,11 +335,11 @@ GPU 蒙皮是动画管线在光栅化之前的 **最后一程**。
 2. 在片元着色器里把某一次绘制的 `jointCount` 输出成调试颜色。
 3. 比较 `sizeof(Matrix4)` 和 SSBO 里 std430 `mat4` 的步长，确认是 64 字节。
 4. 调色板里只动画根关节，整块网格应该刚性跟着动。
-5. 列出 Spark 当前“每次绘制上传”模型里，每帧最多多少次蒙皮绘制之后，SSBO 覆盖会变成 bug。
+5. 列出 Afire 当前“每次绘制上传”模型里，每帧最多多少次蒙皮绘制之后，SSBO 覆盖会变成 bug。
 
 ## 小结
 
-Spark 的 GPU 蒙皮在 `scene.vert` 里为每个顶点混合最多四个骨骼影响，关节矩阵来自绑定 2 的 SSBO，每次绘制从 `SceneDrawItem.jointPalette` 上传。推送常量选择蒙皮分支并守卫关节下标。阴影通道走同一条路径，剪影才正确。调试着色器变形之前，先把 CPU 调色板公式掌握住。
+Afire 的 GPU 蒙皮在 `scene.vert` 里为每个顶点混合最多四个骨骼影响，关节矩阵来自绑定 2 的 SSBO，每次绘制从 `SceneDrawItem.jointPalette` 上传。推送常量选择蒙皮分支并守卫关节下标。阴影通道走同一条路径，剪影才正确。调试着色器变形之前，先把 CPU 调色板公式掌握住。
 
 ---
 

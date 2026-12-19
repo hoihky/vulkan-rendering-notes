@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 场景文件格式 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,15 +1066,15 @@
 <li>格式版本递增时规划迁移。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>到第十二篇为止，你做世界的办法是重编译 C++，或在演示的 <code>Load()</code> 里生成实体。正式管线把 <strong>ECS 描述</strong> 落到磁盘，加载时再重建 GPU 状态。Spark 的 <code>SceneSerializer</code> 把 <code>GameWorld</code> 捕获进 <code>SceneDocument</code>，写成 <code>spark_scene_v4</code> 文本。你会把这套约定从头走到尾。</p>
+<p>到第十二篇为止，你做世界的办法是重编译 C++，或在演示的 <code>Load()</code> 里生成实体。正式管线把 <strong>ECS 描述</strong> 落到磁盘，加载时再重建 GPU 状态。Afire 的 <code>SceneSerializer</code> 把 <code>GameWorld</code> 捕获进 <code>SceneDocument</code>，写成 <code>afire_scene_v4</code> 文本。你会把这套约定从头走到尾。</p>
 <p>核心规则：GPU 对象无法跨进程携带。保存稳定 id、组件字段和相对工程的资源路径。让 <code>GameWorldAssetLoader</code> 和 <code>SceneSubmit</code> 按运行时生成的同一条路重建画面。把 <code>SceneRenderParams</code> 当成每帧派生出来的东西，不要当成存档目标。</p>
 <p>里程碑：在编辑器里做 Ground + Sun + 一个立方体，保存，核对 <code>scene.txt</code> 里有三行 <code>E</code>，以及变换和网格/光源的 <code>C</code> 行。</p>
 <h2 id="b.scenedocument-gpu">1b. 概念深挖 — SceneDocument 与 GPU 状态</h2>
 <h3 id="gpu">带版本的交换格式，不是 GPU 转储</h3>
 <p><code>SceneDocument</code> 是磁盘和 <code>GameWorld</code> 之间的内存约定。魔数字符串和实体记录 <strong>只</strong> 带玩法数据：</p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneDocument.hpp
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneDocument.hpp
 struct SceneDocument {
-    static constexpr const char* kMagic = "spark_scene_v4";
+    static constexpr const char* kMagic = "afire_scene_v4";
     SceneDocumentHeader header;
     Array&lt;EntityRecord&gt; entities;
 };
@@ -1089,7 +1089,7 @@ struct EntityRecord {
 <p>每条 <code>ComponentRecord</code> 在磁盘上是一行 <code>C</code>：<code>transform</code>、<code>mesh</code>、<code>gltf_scene</code> 等。没有 <code>VkBuffer</code>，没有描述符集句柄，也没有每帧渲染参数。</p>
 <h3 id="sceneserializer-captureapply">经 SceneSerializer 的 Capture/Apply 对称</h3>
 <p><code>SceneSerializer::Capture</code> 遍历活实体，向注册表要载荷；<code>SceneDeserializer::Apply</code> 创建 <code>GameObject</code>，恢复组件，再在第三遍接上父节点：</p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneSerializer.hpp
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneSerializer.hpp
 class SceneSerializer {
     [[nodiscard]] SceneDocument Capture(
             const GameWorld&amp; world,
@@ -1136,8 +1136,8 @@ class SceneDeserializer {
 </table>
 <p>场景加载时，<code>MeshComponent</code> 的路径触发 <code>GameWorldAssetLoader</code>；渲染器经和运行时生成相同的自定义网格路径、静态槽路径上传几何。</p>
 <h3 id="section-3">版本头和魔数行</h3>
-<p>Spark 场景文件以 <strong>魔数字符串</strong> 开头，标明格式代际。当前写入端发出 <code>spark_scene_v4</code>；读取端也接受 <code>spark_scene_v3</code>，以便向后兼容。</p>
-<pre><code class="language-text">spark_scene_v4
+<p>Afire 场景文件以 <strong>魔数字符串</strong> 开头，标明格式代际。当前写入端发出 <code>afire_scene_v4</code>；读取端也接受 <code>afire_scene_v3</code>，以便向后兼容。</p>
+<pre><code class="language-text">afire_scene_v4
 3
 H name "Level01"
 E 42 -1 "Ground"
@@ -1148,7 +1148,7 @@ C transform 1 1 1 0 0 0 0 0 0 1
 <p><code>SceneDocument</code> 是磁盘字节和活 <code>GameWorld</code> 之间的内存信封。它持有 <code>SceneDocumentHeader</code> 元数据，外加一个 <code>Array&lt;EntityRecord&gt;</code>。每条实体记录存稳定的 <code>uint64_t id</code>、带引号的名字、<code>parentId</code>（根为 -1），以及一组 <code>ComponentRecord</code> 行。</p>
 <p>Capture 走 ECS，建成文档。Apply 走文档，生成 ECS。WriteToFile 和 ReadFromFile 在文档和文本之间翻译。有了这层对称，序列化可以不碰磁盘做单元测试，异步加载器也可以在工作线程上解析，同时把 Apply 留在主线程。</p>
 <h3 id="section-4">面向行的实体格式</h3>
-<p>Spark 选了 <strong>人能读的行协议</strong>，而不是 JSON 或二进制块，方便课堂上调试。</p>
+<p>Afire 选了 <strong>人能读的行协议</strong>，而不是 JSON 或二进制块，方便课堂上调试。</p>
 <pre><code class="language-text">E &lt;id&gt; &lt;parentId&gt; "&lt;name&gt;"
 C &lt;kind_tag&gt; &lt;space-separated payload&gt;
 </code></pre>
@@ -1196,49 +1196,49 @@ C &lt;kind_tag&gt; &lt;space-separated payload&gt;
 </table>
 <p>N 个实体、平均 K 个组件，大约是 <code>N × (80 + K×70)</code> 字节再加文件头。地形高度数组（第十二篇）占大头，应放进分块的旁路文件，不要内联进 <code>C</code> 行。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="sceneserializer-scenedeserializer">SceneSerializer 与 SceneDeserializer 成对</h3>
 <p><strong>概念：</strong> 序列化什么</p>
 <p><strong>决策：</strong> SceneSerializer 与 SceneDeserializer 成对</p>
 <p><strong>原因：</strong> 对称的 Capture/Apply API 让读写路径对齐；GPU 经现有导入器重建。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/scene/serialization/SceneSerializer.hpp</code></p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/scene/serialization/SceneSerializer.hpp</code></p>
 <h3 id="scenedocument-1">SceneDocument 结构体</h3>
 <p><strong>概念：</strong> SceneDocument 作为交换层</p>
 <p><strong>决策：</strong> SceneDocument 结构体（header + EntityRecord + ComponentRecord）</p>
 <p><strong>原因：</strong> 纯数据层把解析、迁移和异步暂存从 GameObject 变更里拆开。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/scene/serialization/SceneDocument.hpp</code></p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/scene/serialization/SceneDocument.hpp</code></p>
 <h3 id="kmagic-kmagicv3">kMagic / kMagicV3 常量</h3>
 <p><strong>概念：</strong> 版本头和魔数行</p>
 <p><strong>决策：</strong> SceneDocument 上的 kMagic / kMagicV3 常量</p>
 <p><strong>原因：</strong> ReadFromString 在解析正文之前按魔数分支；写入端始终发出 v4。</p>
-<p><strong>在 Spark 里：</strong> SceneDocument.hpp 里的 <code>SceneDocument::kMagic</code></p>
+<p><strong>在 Afire 里：</strong> SceneDocument.hpp 里的 <code>SceneDocument::kMagic</code></p>
 <h3 id="sscanf-ec">带 sscanf 解析的 E/C 行前缀</h3>
 <p><strong>概念：</strong> 面向行的实体格式</p>
 <p><strong>决策：</strong> E/C 行前缀，用 sscanf 解析</p>
 <p><strong>原因：</strong> 文本文件方便 diff；学生看存档不用十六进制转储。</p>
-<p><strong>在 Spark 里：</strong> SceneSerializer.cpp 里的 <code>ParseEntityHeader</code> / <code>ParseComponentLine</code></p>
+<p><strong>在 Afire 里：</strong> SceneSerializer.cpp 里的 <code>ParseEntityHeader</code> / <code>ParseComponentLine</code></p>
 <h3 id="sceneserializer.cpp-kcaptureorder">SceneSerializer.cpp 里的 kCaptureOrder[]</h3>
 <p><strong>概念：</strong> 确定性的捕获顺序</p>
 <p><strong>决策：</strong> SceneSerializer.cpp 里的 kCaptureOrder[]</p>
 <p><strong>原因：</strong> 跨平台的组件顺序稳定；各处理器保持独立。</p>
-<p><strong>在 Spark 里：</strong> SceneSerializer.cpp 第 18–55 行</p>
+<p><strong>在 Afire 里：</strong> SceneSerializer.cpp 第 18–55 行</p>
 <h3 id="capture-gameworld-scenerenderparams">Capture 走 GameWorld，不走 SceneRenderParams</h3>
 <p><strong>概念：</strong> ECS 是权威，渲染快照是派生的</p>
 <p><strong>决策：</strong> Capture 走 GameWorld，不走 SceneRenderParams</p>
 <p><strong>原因：</strong> 检视器和玩法始终改组件；提交再派生画面。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneSerializer::Capture</code> 的实体遍历</p>
+<p><strong>在 Afire 里：</strong> <code>SceneSerializer::Capture</code> 的实体遍历</p>
 <h2 id="section-8">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/serialization/SceneSerializer.hpp</code></li>
-<li><code>src/spark/scene/serialization/SceneSerializer.cpp</code></li>
-<li><code>include/spark/scene/serialization/SceneDocument.hpp</code></li>
+<li><code>include/afire/scene/serialization/SceneSerializer.hpp</code></li>
+<li><code>src/afire/scene/serialization/SceneSerializer.cpp</code></li>
+<li><code>include/afire/scene/serialization/SceneDocument.hpp</code></li>
 </ul>
 <h3 id="api">步骤 1 — 读序列化器的公开 API</h3>
 <p>看两类拆分：<code>SceneSerializer</code> 负责 Capture/Write，<code>SceneDeserializer</code> 负责 Read/Apply。</p>
 <p><em>SceneSerializer 与 SceneDeserializer 声明</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneSerializer.hpp (lines 14–60)
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneSerializer.hpp (lines 14–60)
 class SceneSerializer {
 public:
     explicit SceneSerializer(const ComponentSnapshotRegistry&amp; registry = ComponentSnapshotRegistry::Default());
@@ -1266,7 +1266,7 @@ public:
 <h3 id="scenedocument-2">步骤 2 — 看 SceneDocument 布局</h3>
 <p>确认魔数常量、头字段，以及实体/组件记录的形状。</p>
 <p><em>ComponentRecord、EntityRecord、SceneDocument</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneDocument.hpp (lines 10–45)
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneDocument.hpp (lines 10–45)
 struct ComponentRecord {
     Utf8String kind;
     Utf8String payload;
@@ -1280,8 +1280,8 @@ struct EntityRecord {
 };
 
 struct SceneDocument {
-    static constexpr const char* kMagic = "spark_scene_v4";
-    static constexpr const char* kMagicV3 = "spark_scene_v3";
+    static constexpr const char* kMagic = "afire_scene_v4";
+    static constexpr const char* kMagicV3 = "afire_scene_v3";
 
     SceneDocumentHeader header;
     Array&lt;EntityRecord&gt; entities;
@@ -1290,7 +1290,7 @@ struct SceneDocument {
 <h3 id="capture">步骤 3 — 跟踪 Capture 的实体遍历</h3>
 <p>Capture 跳过零组件的实体。跟着每个对象上 <code>kCaptureOrder</code> 的发出顺序。</p>
 <p><em>对 GameWorld 的 Capture 循环</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 356–388)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 356–388)
 SceneDocument SceneSerializer::Capture(
         const GameWorld&amp; world,
         const SceneCaptureContext&amp; ctx,
@@ -1326,7 +1326,7 @@ SceneDocument SceneSerializer::Capture(
 <h3 id="writetofile">步骤 4 — 看 WriteToFile 的发出</h3>
 <p>魔数行、实体数、可选的 H 头，然后是 E/C 块。</p>
 <p><em>WriteToFile 的文本发出</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 308–334)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 308–334)
 bool SceneSerializer::WriteToFile(const SceneDocument&amp; document, const char* path) const {
     std::FILE* f = std::fopen(path, "w");
     if (f == nullptr) {
@@ -1351,7 +1351,7 @@ bool SceneSerializer::WriteToFile(const SceneDocument&amp; document, const char*
 <h3 id="section-9">步骤 5 — 解析并拒绝坏魔数</h3>
 <p>ReadFromString 在解析实体之前拒绝不认识的魔数。</p>
 <p><em>读取时的魔数校验</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 336–365)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 336–365)
 bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out) const {
     out.entities.Clear();
     const bool isV4 = std::strcmp(magic, SceneDocument::kMagic) == 0;
@@ -1385,13 +1385,13 @@ bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out)
 <h2 id="section-14">7. 练习</h2>
 <ol>
 <li>保存并加载一个 3 实体的场景，在文件和世界里核对父子层级。</li>
-<li>把魔数改成 <code>spark_scene_v99</code>，确认 ReadFromFile 返回 false。</li>
+<li>把魔数改成 <code>afire_scene_v99</code>，确认 ReadFromFile 返回 false。</li>
 <li>从 kCaptureOrder 里列出你的游戏会优先序列化的五种组件。</li>
 <li>把 v3 文件和 v4 diff 一下，记下多出来的头行。</li>
 <li>用载荷表手算 200 个实体、各 3 个组件时 scene.txt 的大小。</li>
 </ol>
 <h2 id="section-15">小结</h2>
-<p>场景文件用面向行的 v4 文本保存带版本的 ECS 文档，不保存 GPU 句柄。Spark 用 SceneSerializer 的 Capture/Apply、SceneDocument 和 kCaptureOrder，按确定顺序发出组件。</p>
+<p>场景文件用面向行的 v4 文本保存带版本的 ECS 文档，不保存 GPU 句柄。Afire 用 SceneSerializer 的 Capture/Apply、SceneDocument 和 kCaptureOrder，按确定顺序发出组件。</p>
 <hr>
 <p>下一章：<a href="02-snapshots.html">组件快照</a>。</p>
 </div>
@@ -1490,7 +1490,7 @@ bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

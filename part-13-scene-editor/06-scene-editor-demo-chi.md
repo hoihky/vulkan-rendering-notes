@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** SceneEditor3DDemo 存读之后，五个改过的实体恢复出来，视口外观一致。
 
-**Spark API 说明：** SceneEditor3DDemo 的视口渲染和其他受光演示一样，走 **`world.Rendering().SubmitLit`**。下文提到 **`FillStandardLitSceneFromWorld`** 时，指的是同一个 **`LitSceneSubmitter`** 收集。
+**Afire API 说明：** SceneEditor3DDemo 的视口渲染和其他受光演示一样，走 **`world.Rendering().SubmitLit`**。下文提到 **`FillStandardLitSceneFromWorld`** 时，指的是同一个 **`LitSceneSubmitter`** 收集。
 
 **你会学到：**
 
@@ -26,8 +26,8 @@
 不是每个引导实体都属于关卡文件。`SceneEditorContentModel` 提供捕获谓词和路径上下文：
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp
-void SceneEditor3DDemo::SaveSceneToFile(Spark::GameWorld& w) {
+// src/afire/demo/SceneEditor3DDemo.cpp
+void SceneEditor3DDemo::SaveSceneToFile(Afire::GameWorld& w) {
     SceneCaptureContext ctx = contentModel.BuildCaptureContext();
     const auto includeEntity = [this](const GameObject* go) -> bool {
         return contentModel.ShouldCapture(go);
@@ -47,7 +47,7 @@ void SceneEditor3DDemo::SaveSceneToFile(Spark::GameWorld& w) {
 加载先清掉过期的摆放数组，开始异步 Apply，资源登记完成后再收尾：
 
 ```cpp
-void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Spark::GameWorld& w) {
+void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Afire::GameWorld& w) {
     contentModel.IntegrateLoadedInstance(w, loadedSceneId, pendingLoadDocument, hooks);
     instanceTracker.Register(loadedSceneId);
     selectedObject = nullptr;  // rebind selection after graph swap
@@ -110,7 +110,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### SceneEditor3DDemo 目标
 
@@ -120,7 +120,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 一个二进制锻炼整套第十三篇栈；适合做 CI 冒烟测试。
 
-**在 Spark 里：** `include/spark/demo/SceneEditor3DDemo.hpp`
+**在 Afire 里：** `include/afire/demo/SceneEditor3DDemo.hpp`
 
 ### SceneEditorMenuAction 枚举加处理 lambda
 
@@ -130,7 +130,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 保存场景 / 加载场景菜单项映射到成员函数。
 
-**在 Spark 里：** `SceneEditor3DDemo.cpp` 的菜单 switch
+**在 Afire 里：** `SceneEditor3DDemo.cpp` 的菜单 switch
 
 ### placed / placedRel 数组加 includeEntity lambda
 
@@ -140,7 +140,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 编辑器专用的路径映射，不用改核心序列化器。
 
-**在 Spark 里：** `SaveSceneToFile` 的捕获回调
+**在 Afire 里：** `SaveSceneToFile` 的捕获回调
 
 ### IsSceneReady 之后 FinalizeAsyncSceneLoad
 
@@ -150,7 +150,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 把编辑器跟踪数组重新绑到加载出来的实体上。
 
-**在 Spark 里：** `SceneEditor3DDemo::LoadSceneFromFile`
+**在 Afire 里：** `SceneEditor3DDemo::LoadSceneFromFile`
 
 ### Update 里可选的模拟门
 
@@ -160,7 +160,7 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 制作时跳过物理；做物理摆放测试时再打开。
 
-**在 Spark 里：** 编辑器 Update 的模拟标志
+**在 Afire 里：** 编辑器 Update 的模拟标志
 
 ### 和 ThreeDDemo 同一个渲染器
 
@@ -170,21 +170,21 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 **原因：** 没有编辑器专用着色器，用来验证架构分离。
 
-**在 Spark 里：** `world.Rendering().SubmitLit`（旧的 `FillStandardLitSceneFromWorld` 委托给同一套收集）
+**在 Afire 里：** `world.Rendering().SubmitLit`（旧的 `FillStandardLitSceneFromWorld` 委托给同一套收集）
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/demo/SceneEditor3DDemo.cpp`
-- `include/spark/demo/SceneEditor3DDemo.hpp`
-- `src/spark/scene/SceneManager.cpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
+- `include/afire/demo/SceneEditor3DDemo.hpp`
+- `src/afire/scene/SceneManager.cpp`
 
 ### 步骤 1 — 启动 SceneEditor3DDemo
 
-跑 Spark 场景编辑器演示。基线视口带摆放 UI、层级和文件菜单。
+跑 Afire 场景编辑器演示。基线视口带摆放 UI、层级和文件菜单。
 
 ### 步骤 2 — 从工程浏览器摆放网格
 
@@ -192,20 +192,20 @@ ImGui 或 UI 菜单栏把文件 → 保存/加载路由到 `SceneEditorMenuActio
 
 ### 步骤 3 — 存到磁盘
 
-文件 → 保存。检查 `scene_editor/scene.txt` 里有 `spark_scene_v4`、实体数、变换/网格行。
+文件 → 保存。检查 `scene_editor/scene.txt` 里有 `afire_scene_v4`、实体数、变换/网格行。
 
 *SaveSceneToFile 的 Capture 加 WriteToFile*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 925–934)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 925–934)
 SceneSerializer serializer;
 const SceneDocument document = serializer.Capture(w, ctx, includeEntity);
 if (!serializer.WriteToFile(document, path)) {
-    SetStatusMessage(Spark::Utf8String("Save failed (could not open file)."));
+    SetStatusMessage(Afire::Utf8String("Save failed (could not open file)."));
     return;
 }
-SetStatusMessage(Spark::Utf8String(
-        std::format("Saved {} entities (spark_scene_v4) → scene_editor/scene.txt",
+SetStatusMessage(Afire::Utf8String(
+        std::format("Saved {} entities (afire_scene_v4) → scene_editor/scene.txt",
                 document.entities.GetSize()).c_str()));
 ```
 
@@ -216,12 +216,12 @@ SetStatusMessage(Spark::Utf8String(
 *LoadSceneFromFile 的异步分支*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 1064–1084)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 1064–1084)
 ClearPlaced(w);
 ClearUserLights(w);
 pendingLoadDocument = document;
-Spark::SceneLoadOptions options{};
-options.assetsRoot = SPARK_ASSETS_DIR;
+Afire::SceneLoadOptions options{};
+options.assetsRoot = AFIRE_ASSETS_DIR;
 options.additive = true;
 loadedSceneId = sceneManager->BeginLoadSceneAsync(document, path, options);
 sceneLoadInProgress = true;
@@ -229,7 +229,7 @@ if (sceneManager->IsSceneReady(loadedSceneId)) {
     FinalizeAsyncSceneLoad(w);
     sceneLoadInProgress = false;
 } else {
-    SetStatusMessage(Spark::Utf8String("Loading scene (async assets)…"));
+    SetStatusMessage(Afire::Utf8String("Loading scene (async assets)…"));
 }
 ```
 
@@ -240,10 +240,10 @@ if (sceneManager->IsSceneReady(loadedSceneId)) {
 *FinalizeAsyncSceneLoad — 扫描实例实体*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 956–980)
-void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Spark::GameWorld& w) {
-    Spark::Array<Spark::GameObject*> instanceObjects;
-    w.ForEachGameObject([&](Spark::GameObject* object) {
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 956–980)
+void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Afire::GameWorld& w) {
+    Afire::Array<Afire::GameObject*> instanceObjects;
+    w.ForEachGameObject([&](Afire::GameObject* object) {
         if (object != nullptr && object->GetSceneInstanceId() == loadedSceneId) {
             instanceObjects.PushBack(object);
         }
@@ -291,7 +291,7 @@ void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Spark::GameWorld& w) {
 
 ## 小结
 
-SceneEditor3DDemo 把编辑器外壳、面板、序列化和 SceneManager 异步加载收成一个垂直切片。把它当成第十三篇全部工作的回归目标。新的课程作业应统一用 spark_scene_v4。
+SceneEditor3DDemo 把编辑器外壳、面板、序列化和 SceneManager 异步加载收成一个垂直切片。把它当成第十三篇全部工作的回归目标。新的课程作业应统一用 afire_scene_v4。
 
 ---
 

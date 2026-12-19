@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 physics render · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> Player sprite and debug collider align same frame with no visible physics lag.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Scene gather must run <strong>after</strong> physics <strong><code>Simulate</code></strong> — production code calls <strong><code>world.Rendering().SubmitLit</code></strong> in <strong><code>OnRender</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for that same <strong><code>LitSceneSubmitter</code></strong> step.</p>
+<p><strong>Afire API note:</strong> Scene gather must run <strong>after</strong> physics <strong><code>Simulate</code></strong> — production code calls <strong><code>world.Rendering().SubmitLit</code></strong> in <strong><code>OnRender</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for that same <strong><code>LitSceneSubmitter</code></strong> step.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Enforce physics-before-submit update order in engine tick.</li>
@@ -1068,11 +1068,11 @@
 <li>Gate simulation in editor vs play mode appropriately.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Physics and rendering share <strong>TransformComponent</strong> as the bridge. If Simulate runs after snapshot build, players see one-frame lag. If gameplay and physics both write transforms without rules, entities jitter. Spark writes transforms inside Simulate integrators — your responsibility is <strong>Update ordering</strong> and kinematic/dynamic policy across 2D, 3D, and editor modes.</p>
+<p>Physics and rendering share <strong>TransformComponent</strong> as the bridge. If Simulate runs after snapshot build, players see one-frame lag. If gameplay and physics both write transforms without rules, entities jitter. Afire writes transforms inside Simulate integrators — your responsibility is <strong>Update ordering</strong> and kinematic/dynamic policy across 2D, 3D, and editor modes.</p>
 <p>Milestone: log transform Y immediately after Simulate2D and at SceneSubmit entry — values must match same frame.</p>
 <h2 id="b.concept-deep-dive-transform-as-the-bridge">1b. Concept Deep Dive — Transform as the Bridge</h2>
 <h3 id="implicit-sync-inside-simulate">Implicit sync inside Simulate</h3>
-<p>Spark does not expose separate SyncToPhysics / SyncFromPhysics passes. Integrators write <code>TransformComponent</code> directly after updating body state:</p>
+<p>Afire does not expose separate SyncToPhysics / SyncFromPhysics passes. Integrators write <code>TransformComponent</code> directly after updating body state:</p>
 <pre><code class="language-text">RigidbodyIntegrator2D::Integrate
   → read Rigidbody2DComponent velocity
   → integrate position
@@ -1126,8 +1126,8 @@ ContactResolver2D::Resolve
 </tr>
 </tbody>
 </table>
-<h3 id="sparks-implicit-sync-model">Spark's implicit sync model</h3>
-<p>Some engines expose explicit SyncToPhysics / SyncFromPhysics. Spark integrates sync <strong>inside</strong> Simulate: integrators and resolvers write <code>TransformComponent</code> directly after updating body state. There is no separate sync pass if you respect Update ordering — Transform is authoritative for rendering that frame once Simulate returns.</p>
+<h3 id="afires-implicit-sync-model">Afire's implicit sync model</h3>
+<p>Some engines expose explicit SyncToPhysics / SyncFromPhysics. Afire integrates sync <strong>inside</strong> Simulate: integrators and resolvers write <code>TransformComponent</code> directly after updating body state. There is no separate sync pass if you respect Update ordering — Transform is authoritative for rendering that frame once Simulate returns.</p>
 <p>Rigidbody2DComponent holds velocity and grounded state; TransformComponent holds pose for rendering. Gameplay reads velocity from Rigidbody for animation; render reads Transform for matrices.</p>
 <h3 id="kinematic-vs-dynamic-bodies">Kinematic vs dynamic bodies</h3>
 <p><strong>Dynamic</strong> bodies: physics drives transform (gravity, contacts). <strong>Kinematic</strong> bodies: gameplay sets transform each frame; physics moves collider with body for interaction but does not integrate velocity. Moving platforms in platformers are often kinematic — script sets path; player rides contact resolver.</p>
@@ -1136,56 +1136,56 @@ ContactResolver2D::Resolve
 <p>If visuals trail physics by exactly one frame, audit call order: Simulate likely runs <strong>after</strong> FillSceneFromWorld / SetSceneRenderParams. Move Simulate earlier in Update or remove duplicate transform write elsewhere.</p>
 <p>Log transform Y in same frame immediately after Simulate and at start of submit — values must match.</p>
 <h3 id="render-interpolation-advanced">Render interpolation (advanced)</h3>
-<p>Fixed physics timestep with variable render rate can stutter without <strong>interpolation</strong>: store previous and current physics transforms, blend for render alpha between steps. Spark baseline uses latest transform — acceptable at 60fps variable dt; add interp if you adopt aggressive fixed substeps.</p>
+<p>Fixed physics timestep with variable render rate can stutter without <strong>interpolation</strong>: store previous and current physics transforms, blend for render alpha between steps. Afire baseline uses latest transform — acceptable at 60fps variable dt; add interp if you adopt aggressive fixed substeps.</p>
 <h3 id="editor-and-paused-simulation">Editor and paused simulation</h3>
 <p>Part XIII editor may skip Simulate while authoring — inspector edits Transform directly, submit shows edits immediately. Never run Simulate and direct inspector transform writes on same dynamic entity same frame — race on position.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="engine-tick-owns-ordering-contract">Engine tick owns ordering contract</h3>
 <p><strong>Concept:</strong> Canonical Update order</p>
 <p><strong>Decision:</strong> Engine tick owns ordering contract</p>
 <p><strong>Why:</strong> Demos document order in OnUpdate; custom games copy Platformer2DDemo pattern.</p>
-<p><strong>In Spark:</strong> <code>Platformer2DDemo</code> Update before submit</p>
+<p><strong>In Afire:</strong> <code>Platformer2DDemo</code> Update before submit</p>
 <h3 id="transform-write-inside-integratorresolver">Transform write inside integrator/resolver</h3>
-<p><strong>Concept:</strong> Spark's implicit sync model</p>
+<p><strong>Concept:</strong> Afire's implicit sync model</p>
 <p><strong>Decision:</strong> Transform write inside integrator/resolver</p>
 <p><strong>Why:</strong> No separate sync API — reduces duplicate state bugs.</p>
-<p><strong>In Spark:</strong> <code>RigidbodyIntegrator2D</code> SetTranslation</p>
+<p><strong>In Afire:</strong> <code>RigidbodyIntegrator2D</code> SetTranslation</p>
 <h3 id="rigidbodybodytype-enum-on-components">RigidbodyBodyType enum on components</h3>
 <p><strong>Concept:</strong> Kinematic vs dynamic bodies</p>
 <p><strong>Decision:</strong> RigidbodyBodyType enum on components</p>
 <p><strong>Why:</strong> Moving platforms kinematic; player dynamic.</p>
-<p><strong>In Spark:</strong> <code>Rigidbody2DComponent</code> body type</p>
+<p><strong>In Afire:</strong> <code>Rigidbody2DComponent</code> body type</p>
 <h3 id="simulate-before-world.rendering.submitlit">Simulate before world.Rendering().SubmitLit</h3>
 <p><strong>Concept:</strong> One-frame lag diagnosis</p>
 <p><strong>Decision:</strong> Simulate before <code>world.Rendering().SubmitLit</code> (legacy <code>FillStandardLitSceneFromWorld</code>)</p>
 <p><strong>Why:</strong> EditorApplication and demos gather scene after physics when simulate enabled.</p>
-<p><strong>In Spark:</strong> Compare Platformer2DDemo vs misordered stub</p>
+<p><strong>In Afire:</strong> Compare Platformer2DDemo vs misordered stub</p>
 <h3 id="optional-prevcurrent-transform-buffers">Optional prev/current transform buffers</h3>
 <p><strong>Concept:</strong> Render interpolation (advanced)</p>
 <p><strong>Decision:</strong> Optional prev/current transform buffers</p>
-<p><strong>Why:</strong> Spark baseline: latest transform only; document extension point.</p>
-<p><strong>In Spark:</strong> Future PhysicsInterpolationComponent pattern</p>
+<p><strong>Why:</strong> Afire baseline: latest transform only; document extension point.</p>
+<p><strong>In Afire:</strong> Future PhysicsInterpolationComponent pattern</p>
 <h3 id="gate-simulate-when-editorsimulate">Gate Simulate when !editorSimulate</h3>
 <p><strong>Concept:</strong> Editor and paused simulation</p>
 <p><strong>Decision:</strong> Gate Simulate when !editorSimulate</p>
 <p><strong>Why:</strong> Author transforms without physics fighting inspector.</p>
-<p><strong>In Spark:</strong> SceneEditor3DDemo simulate flag</p>
+<p><strong>In Afire:</strong> SceneEditor3DDemo simulate flag</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/physics/PhysicsSubsystem.cpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
-<li><code>src/spark/demo/PhysicsBallThrow3DDemo.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/physics/PhysicsSubsystem.cpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
+<li><code>src/afire/demo/PhysicsBallThrow3DDemo.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
 </ul>
 <h3 id="step-1-audit-platformer2ddemo-update-order">Step 1 — Audit Platformer2DDemo Update order</h3>
 <p>Input and velocity setup, then Simulate2D, then gameplay/combat — physics before render gather.</p>
 <p><em>Simulate2D after input velocity</em></p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-Spark::Vector2 v = playerRb-&gt;GetVelocity();
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+Afire::Vector2 v = playerRb-&gt;GetVelocity();
 v.x = run * 10.0F;
 const bool jumpPressed = playerRb-&gt;IsGrounded() &amp;&amp; in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
 if (jumpPressed) {
@@ -1198,7 +1198,7 @@ physics.Simulate2D(world, timing);
 <h3 id="step-2-confirm-physicssubsystem-entry">Step 2 — Confirm PhysicsSubsystem entry</h3>
 <p>Simulate2D forwards to world2D — call site must precede scene fill in your engine loop.</p>
 <p><em>Simulate2D entry point</em></p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsSubsystem.cpp (lines 12–15)
+<pre><code class="language-cpp">// src/afire/physics/PhysicsSubsystem.cpp (lines 12–15)
 void PhysicsSubsystem::Simulate2D(GameWorld&amp; world, const FrameTiming&amp; timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -1211,7 +1211,7 @@ void PhysicsSubsystem::Simulate2D(GameWorld&amp; world, const FrameTiming&amp; t
 <h3 id="step-5-3d-throw-demo-ordering">Step 5 — 3D throw demo ordering</h3>
 <p>PhysicsBallThrow3DDemo::Simulate runs before render in demo tick — same contract as 2D.</p>
 <p><em>Simulate3D in demo Simulate hook</em></p>
-<pre><code class="language-cpp">// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
+<pre><code class="language-cpp">// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
 PhysicsWorld3DSettings&amp; phys = physics.GetWorld3D().GetSettings();
 phys.gravityY = guiGravityY;
 phys.substeps = 3;
@@ -1248,7 +1248,7 @@ physics.Simulate3D(world, timing);
 <li>Add scoped timer labels around Simulate and Submit; paste frame graph screenshot in lab notes.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Physics must complete before SceneSubmit each frame. Spark updates TransformComponent during Simulate — enforce ordering in the engine loop and respect kinematic vs dynamic roles.</p>
+<p>Physics must complete before SceneSubmit each frame. Afire updates TransformComponent during Simulate — enforce ordering in the engine loop and respect kinematic vs dynamic roles.</p>
 <hr>
 <p>Continue to <a href="../part-15-audio-ai-scripting/index.html">Part XV — Audio, AI, Scripting</a>.</p>
 </div>
@@ -1295,7 +1295,7 @@ physics.Simulate3D(world, timing);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparks-implicit-sync-model">Spark's implicit sync model</a>
+                          <a href="#afires-implicit-sync-model">Afire's implicit sync model</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1347,7 +1347,7 @@ physics.Simulate3D(world, timing);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

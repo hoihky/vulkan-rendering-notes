@@ -1,6 +1,6 @@
 # SPIR-V Shader Loading
 
-> **Build-Along Milestone:** You can trace GLSL source → CMake `SparkShaders` → `VulkanSpvShaderLoader` → `VkShaderModule`.
+> **Build-Along Milestone:** You can trace GLSL source → CMake `AfireShaders` → `VulkanSpvShaderLoader` → `VkShaderModule`.
 
 **You will learn:**
 
@@ -16,13 +16,13 @@ Part II needs GPU programs. Vulkan consumes **SPIR-V** — a binary intermediate
 Author GLSL → compile offline (glslangValidator) → load bytes → vkCreateShaderModule
 ```
 
-If this pipeline is slow or manual, you will avoid shader iteration. Spark automates compilation via CMake and loads from `SPARK_SHADER_SPV_DIR`. This chapter makes that path explicit so shader edits reliably show up in SparkDemo.
+If this pipeline is slow or manual, you will avoid shader iteration. Afire automates compilation via CMake and loads from `AFIRE_SHADER_SPV_DIR`. This chapter makes that path explicit so shader edits reliably show up in AfireDemo.
 
 ## 1b. Concept Deep Dive — From GLSL to VkShaderModule
 
-### Offline compile, runtime load — why Spark ships .spv files
+### Offline compile, runtime load — why Afire ships .spv files
 
-Vulkan drivers consume SPIR-V, not GLSL source. Spark's CMake `SparkShaders` target runs `glslangValidator -V` on every shader at build time; the engine reads binary bytes at startup. This keeps runtime fast and lets CI fail on shader syntax errors before any draw:
+Vulkan drivers consume SPIR-V, not GLSL source. Afire's CMake `AfireShaders` target runs `glslangValidator -V` on every shader at build time; the engine reads binary bytes at startup. This keeps runtime fast and lets CI fail on shader syntax errors before any draw:
 
 ```text
 shaders/scene.vert  ──glslangValidator──►  cmake-build/shaders/scene.vert.spv
@@ -38,16 +38,16 @@ shaders/scene.frag ──glslangValidator──►  cmake-build/shaders/scene.fr
                               VkPipelineShaderStageCreateInfo (stage + "main")
 ```
 
-The `SparkEngine` target depends on `SparkShaders` — a clean build always produces fresh SPIR-V before linking.
+The `AfireEngine` target depends on `AfireShaders` — a clean build always produces fresh SPIR-V before linking.
 
 ### ReadSpvFile — absolute path from compile definition
 
-`SPARK_SHADER_SPV_DIR` is baked in at compile time so the loader finds `.spv` regardless of working directory:
+`AFIRE_SHADER_SPV_DIR` is baked in at compile time so the loader finds `.spv` regardless of working directory:
 
 ```cpp
-// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
+// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
 Array<char> VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -66,7 +66,7 @@ A `failed to open shader` exception almost always means `cmake --build` was not 
 Vulkan expects `codeSize` divisible by 4 and `pCode` pointing at the SPIR-V magic header (`0x07230203`):
 
 ```cpp
-// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 44–53)
+// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 44–53)
 VkShaderModule VulkanSpvShaderLoader::CreateShaderModule(const Array<char>& code) const {
     VkShaderModuleCreateInfo shaderModuleCreateInfo{};
     shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -87,7 +87,7 @@ Invalid SPIR-V from a corrupted file fails here; valid GLSL that fails glslang n
 `VulkanScenePipeline::CreateGraphicsPipeline` loads both stages, creates modules, then passes them to `vkCreateGraphicsPipelines`. Destroy order is pipelines first, then modules — encoded in `DestroyGraphicsPipeline`:
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 52–67)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 52–67)
     const Array<char> vertCode = shaders.ReadSpvFile("scene.vert.spv");
     const Array<char> fragCode = shaders.ReadSpvFile("scene.frag.spv");
     vertModule = shaders.CreateShaderModule(vertCode);
@@ -115,14 +115,14 @@ Shipping `.spv` files (or embedding bytes) is standard for production Vulkan eng
 
 ### glslangValidator invocation
 
-Spark's CMake runs roughly:
+Afire's CMake runs roughly:
 
 ```bash
 glslangValidator -V shaders/scene.vert -o cmake-build-debug/shaders/scene.vert.spv \
   --target-env vulkan1.0 -Ishaders
 ```
 
-`-Ishaders` resolves `#include "scene_ubo.glsl"`. The `SparkShaders` custom target lists every `.spv` output; the engine target depends on it.
+`-Ishaders` resolves `#include "scene_ubo.glsl"`. The `AfireShaders` custom target lists every `.spv` output; the engine target depends on it.
 
 ### VkShaderModuleCreateInfo
 
@@ -139,7 +139,7 @@ vkCreateShaderModule(device, &info, nullptr, &module);
 
 ### Shader entry points
 
-`VkPipelineShaderStageCreateInfo::pName` is the GLSL `main` function unless you use `OpEntryPoint` names. Spark always uses `"main"`.
+`VkPipelineShaderStageCreateInfo::pName` is the GLSL `main` function unless you use `OpEntryPoint` names. Afire always uses `"main"`.
 
 ### Include dependencies
 
@@ -147,7 +147,7 @@ When you edit a shared header like `scene_ubo.glsl`, CMake must list it in `DEPE
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanSpvShaderLoader per device
 
@@ -155,19 +155,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Small class holding `VkDevice`, methods `ReadSpvFile` and `CreateShaderModule`
 
-**Why:** Centralizes path construction from `SPARK_SHADER_SPV_DIR` and error messages when files are missing.
+**Why:** Centralizes path construction from `AFIRE_SHADER_SPV_DIR` and error messages when files are missing.
 
-**In Spark:** `include/spark/render/gpu/VulkanSpvShaderLoader.hpp`.
+**In Afire:** `include/afire/render/gpu/VulkanSpvShaderLoader.hpp`.
 
 ### Path from compile definition
 
 **Concept:** Offline SPIR-V
 
-**Decision:** `SPARK_SHADER_SPV_DIR` macro points at build output `shaders/`
+**Decision:** `AFIRE_SHADER_SPV_DIR` macro points at build output `shaders/`
 
 **Why:** Running from IDE or CLI always finds the same relative layout without copying `.spv` manually.
 
-**In Spark:** `spark/config.hpp` + `VulkanSpvShaderLoader::ReadSpvFile`.
+**In Afire:** `afire/config.hpp` + `VulkanSpvShaderLoader::ReadSpvFile`.
 
 ### Modules owned by pipeline class
 
@@ -177,7 +177,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Pipelines reference modules; destroy pipelines first, then modules — order encoded in one destructor path.
 
-**In Spark:** `VulkanScenePipeline::DestroyGraphicsPipeline`.
+**In Afire:** `VulkanScenePipeline::DestroyGraphicsPipeline`.
 
 ### Separate triangle shaders for bootstrap
 
@@ -187,22 +187,22 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Smaller shaders compile faster while learning; scene shaders are large with includes.
 
-**In Spark:** `shaders/triangle.vert`, `shaders/triangle.frag`.
+**In Afire:** `shaders/triangle.vert`, `shaders/triangle.frag`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `CMakeLists.txt` — `SparkShaders` target
-- `src/spark/render/gpu/VulkanSpvShaderLoader.cpp`
+- `CMakeLists.txt` — `AfireShaders` target
+- `src/afire/render/gpu/VulkanSpvShaderLoader.cpp`
 - `shaders/triangle.vert`, `shaders/triangle.frag`
 - `shaders/scene.vert`, `shaders/scene.frag`
 
 ### Step 1 — Minimal triangle vertex shader
 
-Spark's tutorial triangle needs **no** vertex buffer — positions come from `gl_VertexIndex`:
+Afire's tutorial triangle needs **no** vertex buffer — positions come from `gl_VertexIndex`:
 
 ```glsl
 // shaders/triangle.vert
@@ -231,9 +231,9 @@ void main() {
 ### Step 2 — Read SPIR-V from disk
 
 ```cpp
-// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
+// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
 Array<char> VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -276,8 +276,8 @@ fragModule = shaders.CreateShaderModule(fragCode);
 
 1. Edit `triangle.frag` color
 2. `cmake --build cmake-build-debug -j`
-3. Run SparkDemo
-4. Confirm color change — if not, `SparkShaders` did not rebuild; touch CMake or clean build.
+3. Run AfireDemo
+4. Confirm color change — if not, `AfireShaders` did not rebuild; touch CMake or clean build.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -288,20 +288,20 @@ Shader loading is not glamorous — but broken loading blocks every visual miles
 ## 6. Pitfalls and Debugging
 
 - **Missing .spv after pull** — run build; SPIR-V often gitignored.
-- **Wrong working directory** — `SPARK_SHADER_SPV_DIR` is absolute at compile time; run from build output paths.
+- **Wrong working directory** — `AFIRE_SHADER_SPV_DIR` is absolute at compile time; run from build output paths.
 - **Stale includes** — add `.glsl` to CMake DEPENDS.
 - **Invalid SPIR-V** — glslang errors at compile time; fix before runtime.
 
 ## 7. Exercises
 
-1. Find `SparkShaders` in root `CMakeLists.txt` — how many shader outputs are listed?
+1. Find `AfireShaders` in root `CMakeLists.txt` — how many shader outputs are listed?
 2. Hex-dump first 16 bytes of `scene.vert.spv` — recognize SPIR-V magic `0x07230203`.
 3. Deliberately break GLSL syntax — confirm build fails at compile, not at `vkCreateShaderModule`.
 4. Add a one-line comment to `triangle.frag` — measure rebuild time for iteration budget.
 
 ## Summary
 
-Vulkan loads SPIR-V bytes into `VkShaderModule` objects. Spark compiles GLSL offline via CMake, reads `.spv` from `SPARK_SHADER_SPV_DIR`, and attaches modules to graphics pipelines. Establish a fast compile-run loop before tackling mesh drawing.
+Vulkan loads SPIR-V bytes into `VkShaderModule` objects. Afire compiles GLSL offline via CMake, reads `.spv` from `AFIRE_SHADER_SPV_DIR`, and attaches modules to graphics pipelines. Establish a fast compile-run loop before tackling mesh drawing.
 
 ---
 

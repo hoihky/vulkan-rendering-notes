@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 cpu textures · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,7 +1068,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Gameplay, editors, and asset loaders should not call <code>vkCreateImage</code>. Art arrives as files on disk, procedural generators, or embedded bytes inside glTF — all <strong>CPU-side</strong> until the render frame commits a snapshot.</p>
-<p>Spark inserts <code>Texture2D</code> between assets and Vulkan:</p>
+<p>Afire inserts <code>Texture2D</code> between assets and Vulkan:</p>
 <pre><code class="language-text">Disk / glTF bytes  →  Texture2D (RGBA8)  →  SceneRenderParams::sceneTextures  →  GPU uploader
 </code></pre>
 <p>If this boundary is weak — mixed formats, no deduplication, flip chaos — every downstream chapter (upload, sampling, lighting) becomes unreliable. This chapter makes the CPU contract explicit: <strong>always RGBA8</strong>, named layers, fingerprinted for change detection, max 16 entries per frame.</p>
@@ -1079,14 +1079,14 @@
 → Texture2D: width, height, RGBA8 bytes[row-major]
 → (later) vkCmdCopyBufferToImage → GPU sampler2DArray layer
 </code></pre>
-<p><code>Texture2D</code> in Spark is <strong>CPU-only</strong>. It has no <code>VkImage</code>. This separation means:</p>
+<p><code>Texture2D</code> in Afire is <strong>CPU-only</strong>. It has no <code>VkImage</code>. This separation means:</p>
 <ul>
 <li>Gameplay code loads textures without including Vulkan headers.</li>
 <li>Same texture can be referenced by many materials before any GPU upload.</li>
 <li>Unit tests can inspect pixels without a GPU.</li>
 </ul>
 <h3 id="rgba8-convention">RGBA8 convention</h3>
-<p>Spark normalizes to <strong>4 bytes per pixel: R, G, B, A</strong> in that order, 0–255 per channel:</p>
+<p>Afire normalizes to <strong>4 bytes per pixel: R, G, B, A</strong> in that order, 0–255 per channel:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1106,11 +1106,11 @@
 </tbody>
 </table>
 <p>Grayscale PNGs expand to RGB with equal channels. Missing alpha defaults to 255.</p>
-<p><strong>Vertical flip:</strong> image file formats often store row 0 at top; Vulkan texture upload may expect bottom-first. Spark documents flip at load time — inconsistency here makes textures appear upside-down (fix once at import, not in every shader).</p>
+<p><strong>Vertical flip:</strong> image file formats often store row 0 at top; Vulkan texture upload may expect bottom-first. Afire documents flip at load time — inconsistency here makes textures appear upside-down (fix once at import, not in every shader).</p>
 <h2 id="b.concept-deep-dive-texture2d-api-and-scene-layer-assignment">1b. Concept Deep Dive — Texture2D API and Scene Layer Assignment</h2>
 <h3 id="cpu-container-no-vulkan-headers">CPU container: no Vulkan headers</h3>
-<p><code>Texture2D</code> lives entirely in <code>spark/scene/</code> — gameplay and importers depend on it, not on <code>vulkan.h</code>:</p>
-<pre><code class="language-cpp">// include/spark/scene/texture/Texture2D.hpp (selected API)
+<p><code>Texture2D</code> lives entirely in <code>afire/scene/</code> — gameplay and importers depend on it, not on <code>vulkan.h</code>:</p>
+<pre><code class="language-cpp">// include/afire/scene/texture/Texture2D.hpp (selected API)
 class Texture2D {
 public:
     [[nodiscard]] std::uint32_t GetWidth() const noexcept;
@@ -1131,7 +1131,7 @@ public:
 <p><code>SceneSubmitDetail::FindOrAddSceneTexture</code> scans <code>params.sceneTextures</code> for pointer equality — two materials sharing <code>SharedPtr&lt;Texture2D&gt;</code> get the same layer index. That stable index becomes <code>SceneDrawItem::textureLayer</code> and the push constant the fragment shader reads.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="texture2d-the-cpu-pixel-container">Texture2D: the CPU pixel container</h3>
-<p><code>Texture2D</code> lives in <code>spark/scene/</code> and includes <strong>no Vulkan headers</strong>:</p>
+<p><code>Texture2D</code> lives in <code>afire/scene/</code> and includes <strong>no Vulkan headers</strong>:</p>
 <pre><code class="language-cpp">class Texture2D {
     std::uint32_t width, height;
     Array&lt;std::uint8_t&gt; rgba;           // w * h * 4 bytes
@@ -1166,7 +1166,7 @@ public:
 </table>
 <p>GPU upload may <strong>resample</strong> to 512×512 per layer — CPU dimensions need not match atlas tile size. This decouples art resolution from GPU memory layout.</p>
 <h3 id="rgba8-as-the-universal-internal-format">RGBA8 as the universal internal format</h3>
-<p>Spark normalizes all decode paths to <strong>four 8-bit channels</strong>:</p>
+<p>Afire normalizes all decode paths to <strong>four 8-bit channels</strong>:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1196,7 +1196,7 @@ public:
 <p>No BC7, no HDR <code>.exr</code>, no single-channel R8 in the scene path — simplicity over format breadth for the teaching book. Part XVI discusses production format expansion.</p>
 <h3 id="stb_image-integration">stb_image integration</h3>
 <p>Implementation lives in one translation unit to avoid duplicate symbols:</p>
-<pre><code class="language-cpp">// src/spark/scene/stb_image_impl.cpp
+<pre><code class="language-cpp">// src/afire/scene/stb_image_impl.cpp
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 </code></pre>
@@ -1269,41 +1269,41 @@ return static_cast&lt;std::int32_t&gt;(params.sceneTextures.GetSize() - 1);
 <h3 id="cpu-resampling-before-gpu">CPU resampling before GPU</h3>
 <p><code>ResampleNearest</code> and <code>ResampleBilinear</code> resize on CPU. The uploader calls <strong>nearest</strong> to 512² — fast, acceptable for distant props; bilinear available when quality matters on CPU before upload.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="texture2d-in-scene-not-render">Texture2D in scene/, not render/</h3>
 <p><strong>Concept:</strong> Separation from Vulkan</p>
 <p><strong>Decision:</strong> Zero <code>vulkan.h</code> in texture type</p>
 <p><strong>Why:</strong> Gameplay and ECS can load art without linking GPU code; snapshot stays platform-agnostic.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/Texture2D.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/Texture2D.hpp</code>.</p>
 <h3 id="always-rgba8-internal">Always RGBA8 internal</h3>
 <p><strong>Concept:</strong> RGBA8 universal format</p>
 <p><strong>Decision:</strong> Force 4 channels in every <code>stbi_load</code> call</p>
 <p><strong>Why:</strong> One upload format (<code>R8G8B8A8_UNORM</code>), one shader sample path, predictable memory size.</p>
-<p><strong>In Spark:</strong> <code>Texture2D.cpp</code> all decode paths.</p>
+<p><strong>In Afire:</strong> <code>Texture2D.cpp</code> all decode paths.</p>
 <h3 id="fingerprint-driven-gpu-invalidation">Fingerprint-driven GPU invalidation</h3>
 <p><strong>Concept:</strong> Content fingerprinting</p>
 <p><strong>Decision:</strong> Hash pixels, not file path mtime</p>
 <p><strong>Why:</strong> Procedural edits, runtime painting, and glTF memory loads have no file timestamp.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneTextureUploader::NeedsUpload</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneTextureUploader::NeedsUpload</code>.</p>
 <h3 id="pointer-deduped-scenetextures-array">Pointer-deduped sceneTextures array</h3>
 <p><strong>Concept:</strong> Scene texture array</p>
 <p><strong>Decision:</strong> <code>FindOrAddSceneTexture</code> by <code>SharedPtr</code> address</p>
 <p><strong>Why:</strong> Same image used on 50 draws → one GPU layer, one index.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitMaterial.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmitMaterial.cpp</code>.</p>
 <h3 id="different-flip-defaults-per-load-path">Different flip defaults per load path</h3>
 <p><strong>Concept:</strong> stb_image vertical flip</p>
 <p><strong>Decision:</strong> File load flip-on; memory load flip-off</p>
 <p><strong>Why:</strong> glTF and Vulkan agree row 0 = top; legacy file art may expect stb default. Document per path, do not guess.</p>
-<p><strong>In Spark:</strong> <code>TryLoadFromFile</code> vs <code>TryLoadFromMemory</code> comments in <code>Texture2D.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>TryLoadFromFile</code> vs <code>TryLoadFromMemory</code> comments in <code>Texture2D.cpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are building the asset side of the texture pipeline; GPU upload is Chapter 2.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/Texture2D.hpp</code></li>
-<li><code>src/spark/scene/Texture2D.cpp</code></li>
-<li><code>src/spark/scene/stb_image_impl.cpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>include/afire/scene/Texture2D.hpp</code></li>
+<li><code>src/afire/scene/Texture2D.cpp</code></li>
+<li><code>src/afire/scene/stb_image_impl.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
 </ul>
 <h3 id="step-1-load-a-png">Step 1 — Load a PNG</h3>
 <pre><code class="language-cpp">Texture2D albedo;
@@ -1343,8 +1343,8 @@ params.sceneTextures.PushBack(shared);
 <li>Load a JPEG and PNG of the same image — compare fingerprints after decode (should match if pixels match).</li>
 <li>Implement <code>CreateGradientTexture(width, height, topColor, bottomColor)</code>.</li>
 <li>Count unique <code>sceneTextures</code> entries in a demo scene with 20 draws — how many layers after dedup?</li>
-<li>Log fingerprint before/after <code>ResampleNearest</code> to 512² — does resample belong in fingerprint? (Spark hashes pre-resample CPU source.)</li>
-<li>Write a table: which Spark demos call <code>sceneTextures.Clear()</code> each frame and why.</li>
+<li>Log fingerprint before/after <code>ResampleNearest</code> to 512² — does resample belong in fingerprint? (Afire hashes pre-resample CPU source.)</li>
+<li>Write a table: which Afire demos call <code>sceneTextures.Clear()</code> each frame and why.</li>
 </ol>
 <h2 id="summary">Summary</h2>
 <p><code>Texture2D</code> stores RGBA8 pixels on the CPU with FNV-1a fingerprints for change detection. stb_image loads files and memory buffers; flip convention differs per path. <code>SceneRenderParams::sceneTextures</code> holds up to 16 deduplicated layers referenced by <code>textureLayer</code> on each draw. Keep textures free of Vulkan types so the render snapshot stays a clean handoff to the GPU uploader.</p>
@@ -1458,7 +1458,7 @@ params.sceneTextures.PushBack(shared);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

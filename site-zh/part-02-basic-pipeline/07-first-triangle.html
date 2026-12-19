@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 画出第一个三角形 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>07 画出第一个三角形</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你能解释用 <code>triangle.vert</code> / <code>triangle.frag</code> 做的一次最小 Vulkan 绘制——或者在 Spark 完整场景路径里认出同样的步骤。</p>
+<p><strong>跟着做的里程碑：</strong> 你能解释用 <code>triangle.vert</code> / <code>triangle.frag</code> 做的一次最小 Vulkan 绘制——或者在 Afire 完整场景路径里认出同样的步骤。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1092,12 +1092,12 @@
 <p>第 2 部分的一切都汇到一次 API 调用：</p>
 <pre><code class="language-cpp">vkCmdDraw(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
 </code></pre>
-<p>在立方体、纹理和 ECS 之前，你需要<strong>一次成功的绘制</strong>——证明着色器、渲染通道、管线，以及第 1 部分的同步能一起工作。Spark 的 <code>triangle.vert</code> / <code>triangle.frag</code> 是能在屏幕上产出有色片元的最小程序。</p>
-<p>你在 Spark 里也许不会单独跑一个三角形二进制——引擎很快就跳到场景着色器——但<strong>步骤相同</strong>，只是绑定更少。屏幕一直黑的时候，本章就是你对照调试的清单。</p>
-<h2 id="b.spark">1b. 概念深入——最小绘制与 Spark 场景路径</h2>
+<p>在立方体、纹理和 ECS 之前，你需要<strong>一次成功的绘制</strong>——证明着色器、渲染通道、管线，以及第 1 部分的同步能一起工作。Afire 的 <code>triangle.vert</code> / <code>triangle.frag</code> 是能在屏幕上产出有色片元的最小程序。</p>
+<p>你在 Afire 里也许不会单独跑一个三角形二进制——引擎很快就跳到场景着色器——但<strong>步骤相同</strong>，只是绑定更少。屏幕一直黑的时候，本章就是你对照调试的清单。</p>
+<h2 id="b.afire">1b. 概念深入——最小绘制与 Afire 场景路径</h2>
 <h3 id="vkcmddraw3-vkcmddrawindexed-gpu">vkCmdDraw(3) 与 vkCmdDrawIndexed——同一套 GPU 阶段</h3>
-<p>教程三角形用 <code>vkCmdDraw</code>，位置通过 <code>gl_VertexIndex</code> 写死在顶点着色器里。Spark 的正式路径绑定真实几何，再调用 <code>vkCmdDrawIndexed</code>：</p>
-<pre><code class="language-text">Triangle bootstrap                    Spark scene path
+<p>教程三角形用 <code>vkCmdDraw</code>，位置通过 <code>gl_VertexIndex</code> 写死在顶点着色器里。Afire 的正式路径绑定真实几何，再调用 <code>vkCmdDrawIndexed</code>：</p>
+<pre><code class="language-text">Triangle bootstrap                    Afire scene path
 ──────────────────                    ────────────────
 triangle.vert (gl_VertexIndex)        scene.vert (vertex attributes)
 empty vertex input state              8-attribute interleaved layout
@@ -1108,7 +1108,7 @@ present render pass                   HDR render pass → tonemap → present
 <p>两条路径都需要：处于活动状态的渲染通道、已绑定的管线、正确的同步信号量，以及一份已提交的命令缓冲。</p>
 <h3 id="drawframe">DrawFrame——绘制真正执行的地方</h3>
 <p>三角形只有在 <code>DrawFrame</code> 走完第 1 部分的整套外壳之后才会出现——等栅栏、获取图像、写 UBO、录制、提交、呈现：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 488–508)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 488–508)
 frameSync.ResetCurrentFrameFence(device());
 
 WriteUniformBuffer(currentFrame);
@@ -1126,8 +1126,8 @@ frameSync.AdvanceFrame();
 </code></pre>
 <p>如果屏幕一直是交换链的清除色，问题出在 <code>vkCmdDraw*</code> <strong>之前</strong>——同步、渲染通道或管线绑定。</p>
 <h3 id="section-2">渲染通道内部——绑定、可选绑定、绘制</h3>
-<p>Spark 的不透明通道遵循标准顺序。第 2 部分用内置网格时，链条是：管线 → 描述符 → 顶点/索引缓冲 → 推送常量 → 索引绘制：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
+<p>Afire 的不透明通道遵循标准顺序。第 2 部分用内置网格时，链条是：管线 → 描述符 → 顶点/索引缓冲 → 推送常量 → 索引绘制：</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLit);
 vkCmdBindVertexBuffers(commandBuffer, 0, 1, &amp;ctx.meshBindings.staticVertexBuffer, &amp;vbOffset);
 vkCmdBindIndexBuffer(commandBuffer, ctx.meshBindings.staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -1136,12 +1136,12 @@ vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipe
 vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
 </code></pre>
 <p>在脑子里把复杂度降到三角形：场景绘制失败时，暂时拿掉描述符和自定义网格，把基础设施隔离出来。</p>
-<h3 id="spark">对照 Spark 文件的调试清单</h3>
+<h3 id="afire">对照 Afire 文件的调试清单</h3>
 <table class="table">
 <thead>
 <tr>
 <th>症状</th>
-<th>在 Spark 里查</th>
+<th>在 Afire 里查</th>
 </tr>
 </thead>
 <tbody>
@@ -1155,7 +1155,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 </tr>
 <tr>
 <td>颜色不对</td>
-<td>SPIR-V 过期——重编 <code>SparkShaders</code></td>
+<td>SPIR-V 过期——重编 <code>AfireShaders</code></td>
 </tr>
 <tr>
 <td>闪烁</td>
@@ -1194,13 +1194,13 @@ void main() {
 vkCmdEndRenderPass
 </code></pre>
 <p>用第 1 部分的信号量提交命令缓冲。呈现。三角形出现。</p>
-<h3 id="spark-1">Spark 的对应路径</h3>
-<p>Spark 的正式路径在 <code>VulkanSceneOpaquePass</code> 里对场景几何使用 <code>vkCmdDrawIndexed</code>。三角形课对应为：</p>
+<h3 id="afire-1">Afire 的对应路径</h3>
+<p>Afire 的正式路径在 <code>VulkanSceneOpaquePass</code> 里对场景几何使用 <code>vkCmdDrawIndexed</code>。三角形课对应为：</p>
 <table class="table">
 <thead>
 <tr>
 <th>三角形教程</th>
-<th>Spark 场景路径</th>
+<th>Afire 场景路径</th>
 </tr>
 </thead>
 <tbody>
@@ -1231,7 +1231,7 @@ vkCmdEndRenderPass
 <th>步骤</th>
 <th>对象</th>
 <th>白话</th>
-<th>Spark / 你的引擎</th>
+<th>Afire / 你的引擎</th>
 </tr>
 </thead>
 <tbody>
@@ -1322,7 +1322,7 @@ vkCmdEndRenderPass
 </code></pre>
 <p>第 1 部分做了步骤 1–7 和 12。本章用最小的几何完成步骤 8–11。</p>
 <h3 id="gl_vertexindex">gl_VertexIndex 做什么（逐行）</h3>
-<p>在 <code>triangle.vert</code> 里，Spark（以及 Vulkan 教程）往往一开始就避开顶点缓冲：</p>
+<p>在 <code>triangle.vert</code> 里，Afire（以及 Vulkan 教程）往往一开始就避开顶点缓冲：</p>
 <pre><code class="language-glsl">// shaders/triangle.vert (concept)
 void main() {
     vec2 positions[3] = vec2[](
@@ -1343,34 +1343,34 @@ void main() {
 <h3 id="section-8">用一段话讲裁剪空间</h3>
 <p>顶点处理结束时，GPU 的坐标把<strong>可见屏幕</strong>映射到透视除法之前、从 (-1,-1,-1) 到 (+1,+1,+1) 的立方体。你现在不必理解投影矩阵——三角形教程用的位置已经在这个范围内。第 5 部分加上相机后，顶点着色器乘以 <code>viewProj</code>，把世界物体移进裁剪空间。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="section-10">把三角形着色器留在仓库里</h3>
 <p><strong>概念：</strong> 写死的顶点</p>
-<p><strong>决策：</strong> <code>shaders/triangle.vert</code> 和 <code>triangle.frag</code> 仍在 <code>SparkShaders</code> 目标里</p>
+<p><strong>决策：</strong> <code>shaders/triangle.vert</code> 和 <code>triangle.frag</code> 仍在 <code>AfireShaders</code> 目标里</p>
 <p><strong>原因：</strong> 移植到新硬件时可以快速回归；也是着色器工具链 bug 的最小复现。</p>
-<p><strong>在 Spark 中：</strong> <code>shaders/triangle.vert</code>、<code>shaders/triangle.frag</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>shaders/triangle.vert</code>、<code>shaders/triangle.frag</code>。</p>
 <h3 id="ndc">直接用 NDC 坐标</h3>
 <p><strong>概念：</strong> 三角形列表拓扑</p>
 <p><strong>决策：</strong> 位置已经在裁剪空间（-1..1），<code>w = 1</code></p>
 <p><strong>原因：</strong> 第一个像素不需要 MVP 矩阵——把 UBO 从关键路径上拿掉。</p>
-<p><strong>在 Spark 中：</strong> 三角形顶点着色器里的位置数组。</p>
+<p><strong>在 Afire 中：</strong> 三角形顶点着色器里的位置数组。</p>
 <h3 id="section-11">纯色片元着色器</h3>
 <p><strong>概念：</strong> 最小管线布局</p>
 <p><strong>决策：</strong> <code>outColor = vec4(0.15, 0.55, 0.95, 1.0)</code></p>
 <p><strong>原因：</strong> 确认片元阶段在跑；光照 bug 以后再隔离。</p>
-<p><strong>在 Spark 中：</strong> <code>triangle.frag</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>triangle.frag</code>。</p>
 <h3 id="section-12">内联的渲染通道内容</h3>
 <p><strong>概念：</strong> 命令缓冲顺序</p>
 <p><strong>决策：</strong> <code>VK_SUBPASS_CONTENTS_INLINE</code>——所有命令都在主缓冲里</p>
-<p><strong>原因：</strong> Spark 在 <code>RecordSceneCommandBuffer</code> 里直接录制绘制；第 2 部分不用次级缓冲。</p>
-<p><strong>在 Spark 中：</strong> <code>vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)</code>。</p>
+<p><strong>原因：</strong> Afire 在 <code>RecordSceneCommandBuffer</code> 里直接录制绘制；第 2 部分不用次级缓冲。</p>
+<p><strong>在 Afire 中：</strong> <code>vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)</code>。</p>
 <h2 id="section-13">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark-2">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire-2">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/triangle.vert</code></li>
 <li><code>shaders/triangle.frag</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — 命令缓冲录制（对照）</li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — 命令缓冲录制（对照）</li>
 <li>第 1 部分 — <code>VulkanFrameSync</code> 的提交/呈现</li>
 </ul>
 <h3 id="section-14">步骤 1——研读三角形着色器</h3>
@@ -1391,7 +1391,7 @@ vkCreateGraphicsPipelines(device, ..., &amp;pipeline);
 
 // Per swapchain image: allocate command buffer
 </code></pre>
-<p>颜色附件格式要和渲染通道一致（Spark 用 HDR，最简测试架也可以用交换链）。</p>
+<p>颜色附件格式要和渲染通道一致（Afire 用 HDR，最简测试架也可以用交换链）。</p>
 <h3 id="section-16">步骤 3——录制一帧</h3>
 <pre><code class="language-cpp">vkBeginCommandBuffer(cmd, &amp;beginInfo);
 vkCmdBeginRenderPass(cmd, &amp;renderPassBegin, VK_SUBPASS_CONTENTS_INLINE);
@@ -1401,8 +1401,8 @@ vkCmdEndRenderPass(cmd);
 vkEndCommandBuffer(cmd);
 // Submit + Present (Part I frame sync)
 </code></pre>
-<h3 id="spark-3">步骤 4——对照 Spark 的索引绘制</h3>
-<p>场景参数为空时，不透明通道提前返回。加一个 <code>mesh</code> 为 <code>UnitCube</code> 的 <code>SceneDrawItem</code>（第 8 章）——Spark 使用：</p>
+<h3 id="afire-3">步骤 4——对照 Afire 的索引绘制</h3>
+<p>场景参数为空时，不透明通道提前返回。加一个 <code>mesh</code> 为 <code>UnitCube</code> 的 <code>SceneDrawItem</code>（第 8 章）——Afire 使用：</p>
 <pre><code class="language-cpp">vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
 </code></pre>
 <p>同样是先绑管线再绘制，只是绘制命令不同。</p>
@@ -1455,7 +1455,7 @@ vkEndCommandBuffer(cmd);
 <li>列出 <code>vkCmdDraw</code> 成功之前必须存在的五个 Vulkan 对象。</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>你的第一次绘制是在已开始的渲染通道里、第 1 部分同步之后，用三角形着色器、没有顶点缓冲的 <code>vkCmdDraw(3)</code>。Spark 的正式路径用索引场景绘制，骨架仍是录制—提交—呈现。先用三角形证明骨架，再去调试受光网格。</p>
+<p>你的第一次绘制是在已开始的渲染通道里、第 1 部分同步之后，用三角形着色器、没有顶点缓冲的 <code>vkCmdDraw(3)</code>。Afire 的正式路径用索引场景绘制，骨架仍是录制—提交—呈现。先用三角形证明骨架，再去调试受光网格。</p>
 <hr>
 <p>下一章：<a href="08-indexed-cube.html">索引绘制——立方体与地面</a>。</p>
 </div>
@@ -1482,7 +1482,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深入——最小绘制与 Spark 场景路径</a>
+                          <a href="#1b-afire">1b. 概念深入——最小绘制与 Afire 场景路径</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1498,7 +1498,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">对照 Spark 文件的调试清单</a>
+                          <a href="#afire">对照 Afire 文件的调试清单</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1522,7 +1522,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的对应路径</a>
+                          <a href="#afire">Afire 的对应路径</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1562,7 +1562,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1578,7 +1578,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#4-spark">步骤 4——对照 Spark 的索引绘制</a>
+                          <a href="#4-afire">步骤 4——对照 Afire 的索引绘制</a>
                         </li>
                         
                         <li class="toc-h3">

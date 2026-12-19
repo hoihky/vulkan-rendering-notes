@@ -21,7 +21,7 @@ Real scenes mix light sources:
 
 Each type needs a **CPU representation** (ECS → `SceneRenderParams`) and a **GPU representation** (UBO or SSBO fields). Mismatch between C++ struct layout and GLSL causes lights to drift, flicker, or vanish.
 
-Spark uses **one directional** in the UBO and up to **256 point + 128 spot** lights in SSBO binding 4. This chapter defines both sides of that contract.
+Afire uses **one directional** in the UBO and up to **256 point + 128 spot** lights in SSBO binding 4. This chapter defines both sides of that contract.
 
 ### Three light types in plain English
 
@@ -68,7 +68,7 @@ PointLightComponent / SpotLightComponent on lamps
 ### CPU snapshot structs mirror shader SSBO layout
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -166,7 +166,7 @@ Shader loop:
 vec3 toL = clusterLights.pointPositionRange[i].xyz - vWorldPos;
 float dist = length(toL);
 vec3 Lp = toL / max(dist, 1e-4);
-float att = sparkPointAttenuation(dist, range);
+float att = afirePointAttenuation(dist, range);
 vec3 rad = color * intensity * att;
 Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 ```
@@ -174,7 +174,7 @@ Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 ### Point attenuation function
 
 ```glsl
-float sparkPointAttenuation(float dist, float range) {
+float afirePointAttenuation(float dist, float range) {
     float att = max(1.0 - dist / max(range, 1e-3), 0.0);
     return att * att;  // squared linear falloff
 }
@@ -211,7 +211,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 Angular falloff:
 
 ```glsl
-float sparkSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
+float afireSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
                                   float cosOuter, float cosInner) {
     float cosTheta = dot(normalize(toLightDir), normalize(-spotEmissionDir));
     return smoothstep(cosOuter, cosInner, cosTheta);
@@ -246,7 +246,7 @@ Submit walks active objects and appends to `params.pointLights` / `params.spotLi
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Directional in UBO, punctual in SSBO
 
@@ -256,7 +256,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** UBO size limited; 256+ lights need SSBO packing.
 
-**In Spark:** Bindings 0 vs 4 in scene layout.
+**In Afire:** Bindings 0 vs 4 in scene layout.
 
 ### Squared linear falloff
 
@@ -266,7 +266,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Controllable range cutoff without infinite tail.
 
-**In Spark:** `clustered_lights.glsl` `sparkPointAttenuation`.
+**In Afire:** `clustered_lights.glsl` `afirePointAttenuation`.
 
 ### Full cone angles on CPU
 
@@ -276,7 +276,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artists think in cone degrees; GPU compares cosines efficiently.
 
-**In Spark:** `VulkanClusteredForwardLights::BuildAndUpload` packing.
+**In Afire:** `VulkanClusteredForwardLights::BuildAndUpload` packing.
 
 ### First directional only
 
@@ -286,7 +286,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One shadow cascade set; multiple suns rare in forward baseline.
 
-**In Spark:** `SceneSubmitLighting.cpp`.
+**In Afire:** `SceneSubmitLighting.cpp`.
 
 ### intensity in vec4.w
 
@@ -296,16 +296,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches directional UBO pattern; HDR punctual lights.
 
-**In Spark:** `pointColorIntensity[i].w`.
+**In Afire:** `pointColorIntensity[i].w`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmit.cpp` (point/spot gather)
-- `src/spark/scene/SceneSubmitLighting.cpp`
-- `include/spark/render/scene/VulkanClusteredLightGpu.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmit.cpp` (point/spot gather)
+- `src/afire/scene/SceneSubmitLighting.cpp`
+- `include/afire/render/scene/VulkanClusteredLightGpu.hpp`
 - `shaders/clustered_lights.glsl`
 
 ### Step 1 — Sun only scene
@@ -341,7 +341,7 @@ Light **types** define data layout; **gathering** defines who fills it each fram
 ## 6. Pitfalls and Debugging
 
 - **Spot points wrong way** — emission dir vs `toLightDir` sign in angular atten.
-- **Cone in degrees vs radians** — Spark uses radians on CPU.
+- **Cone in degrees vs radians** — Afire uses radians on CPU.
 - **Inner > outer** — undefined falloff; validate on submit.
 - **Light at mesh origin** — dist ≈ 0, normalize stable but attenuation maxed.
 - **Wrong SSBO std430 padding** — spot arrays misaligned; use mirrored C++ struct.
@@ -349,14 +349,14 @@ Light **types** define data layout; **gathering** defines who fills it each fram
 ## 7. Exercises
 
 1. Draw debug gizmo for spot cone using `innerConeRadians` / `outerConeRadians`.
-2. Compare inverse-square vs Spark squared linear falloff visually.
+2. Compare inverse-square vs Afire squared linear falloff visually.
 3. Document byte offset of `spotCosInner[0]` in `ClusterLightsGpu`.
-4. Add second directional — confirm only first affects scene (current Spark).
+4. Add second directional — confirm only first affects scene (current Afire).
 5. Implement a `SceneAreaLight` stub — where would it live, UBO or SSBO?
 
 ## Summary
 
-Spark's directional sun lives in the frame UBO (`lightDir`, `lightColor`). Point and spot lights pack into SSBO binding 4 with position, range, color, intensity, and spot cone cosines. Attenuation uses squared linear range for points and `smoothstep` on cosines for spots. ECS components feed `SceneRenderParams` arrays consumed by the clustered forward upload path.
+Afire's directional sun lives in the frame UBO (`lightDir`, `lightColor`). Point and spot lights pack into SSBO binding 4 with position, range, color, intensity, and spot cone cosines. Attenuation uses squared linear range for points and `smoothstep` on cosines for spots. ECS components feed `SceneRenderParams` arrays consumed by the clustered forward upload path.
 
 ---
 

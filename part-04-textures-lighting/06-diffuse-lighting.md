@@ -13,7 +13,7 @@
 
 Textured albedo tells you **surface color**; lighting tells you **how much** of each light reaches the camera. The simplest model is **Lambert diffuse**: brightness proportional to `max(dot(N, L), 0)`.
 
-Spark's lit path goes further — Cook-Torrance specular, metallic energy split, wrapped diffuse for outdoor sun, cascaded shadow attenuation, hemisphere ambient, then punctual lights (Chapter 9). This chapter focuses on the **directional sun** and the `evalBRDF` core that punctual lights reuse.
+Afire's lit path goes further — Cook-Torrance specular, metallic energy split, wrapped diffuse for outdoor sun, cascaded shadow attenuation, hemisphere ambient, then punctual lights (Chapter 9). This chapter focuses on the **directional sun** and the `evalBRDF` core that punctual lights reuse.
 
 ### Lighting for complete beginners
 
@@ -37,7 +37,7 @@ brightness = max(dot(N, L), 0) × lightColor × albedo
 - `dot(N, L) = 0` when surface is perpendicular (terminator line).
 - Negative dot → surface faces away → clamp to 0 (no back-lighting on opaque).
 
-**Specular** (shiny highlights) adds a second term based on **reflection** toward the camera — Spark uses GGX microfacet model in `evalBRDF`.
+**Specular** (shiny highlights) adds a second term based on **reflection** toward the camera — Afire uses GGX microfacet model in `evalBRDF`.
 
 ```text
 Fragment shader pipeline (simplified):
@@ -57,7 +57,7 @@ Start debugging lighting with **no textures** — solid gray albedo and a single
 The frame UBO packs sun direction and color for every lit draw:
 
 ```cpp
-// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};      // xyz = normalized direction toward sun
@@ -95,7 +95,7 @@ At each fragment, build:
 | `L` | `normalize(-lightDir)` for directional | Toward light |
 | `H` | `normalize(V + L)` | Half vector for specular |
 
-Spark's UBO stores `lightDir` pointing **toward the light** for the sun — shader uses `Ld = normalize(ubo.lightDir.xyz)` and BRDF uses `L` toward light consistently in `evalBRDF(N, V, L, ...)`.
+Afire's UBO stores `lightDir` pointing **toward the light** for the sun — shader uses `Ld = normalize(ubo.lightDir.xyz)` and BRDF uses `L` toward light consistently in `evalBRDF(N, V, L, ...)`.
 
 ### Diffuse Lambert term
 
@@ -145,7 +145,7 @@ Lo += sunBrdf * sunShadow;
 
 ### Shadow modulation
 
-Before adding sun BRDF, Spark computes `sunShadow` from cascaded shadow maps (Part V preview):
+Before adding sun BRDF, Afire computes `sunShadow` from cascaded shadow maps (Part V preview):
 
 ```glsl
 if (push.skyMode == 0 && ubo.shadowParams.w > 0.5 && (push.shadowFlags & 2) != 0) {
@@ -203,7 +203,7 @@ Albedo `base` combines tint, texture (sRGB decoded), and metallic scales roughne
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### evalBRDF shared by sun and punctual
 
@@ -213,7 +213,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Consistent energy; punctual passes attenuated radiance in.
 
-**In Spark:** `scene.frag` `evalBRDF`, called from sun and `accumulatePunctualPbr`.
+**In Afire:** `scene.frag` `evalBRDF`, called from sun and `accumulatePunctualPbr`.
 
 ### Wrap only on directional
 
@@ -223,7 +223,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sun fills outdoor scenes; local lights stay sharp.
 
-**In Spark:** Sun call vs `evalBRDF(..., 0.0)` in punctual loop.
+**In Afire:** Sun call vs `evalBRDF(..., 0.0)` in punctual loop.
 
 ### Sun in UBO not SSBO
 
@@ -233,7 +233,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One sun per frame; no index loop needed.
 
-**In Spark:** `scene_ubo.glsl`, `VulkanSceneUniformWriter`.
+**In Afire:** `scene_ubo.glsl`, `VulkanSceneUniformWriter`.
 
 ### Shadow as separate multiplier
 
@@ -243,7 +243,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Allows partial penumbra from PCF; skylight fill uses `(1 - sunShadow)`.
 
-**In Spark:** Lines 492–558 in `scene.frag`.
+**In Afire:** Lines 492–558 in `scene.frag`.
 
 ### HDR linear output
 
@@ -253,15 +253,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Bright sun + specular highlights need headroom.
 
-**In Spark:** HDR render target.
+**In Afire:** HDR render target.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/scene.frag` (`evalBRDF`, sun block, ambient)
 - `shaders/scene_ubo.glsl`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 
 ### Step 1 — Diffuse only
 
@@ -298,7 +298,7 @@ Diffuse is the **first** lighting term to validate — if `N·L` is wrong, nothi
 - **Flat shading** — forgot `normalize(N)` after interpolation.
 - **Inside-out lighting** — `L` points away from light; check UBO sign convention.
 - **Black everywhere** — `lightIntensity` zero or albedo zero after texture miss.
-- **Specular fireflies** — denominator not clamped; Spark uses `1e-6` floor.
+- **Specular fireflies** — denominator not clamped; Afire uses `1e-6` floor.
 - **Metallic still diffuse** — `kD` should go to 0 as metallic → 1.
 
 ## 7. Exercises
@@ -311,7 +311,7 @@ Diffuse is the **first** lighting term to validate — if `N·L` is wrong, nothi
 
 ## Summary
 
-Spark shades the directional sun with `evalBRDF` — Lambert diffuse plus GGX specular, metallic energy conservation, optional wrap for outdoor softness, and shadow modulation. Hemisphere ambient and probe fill shadowed regions. Toon mode replaces BRDF with stepped bands. Resolve linear albedo and normals first, then accumulate `Lo` in HDR before tonemap.
+Afire shades the directional sun with `evalBRDF` — Lambert diffuse plus GGX specular, metallic energy conservation, optional wrap for outdoor softness, and shadow modulation. Hemisphere ambient and probe fill shadowed regions. Toon mode replaces BRDF with stepped bands. Resolve linear albedo and normals first, then accumulate `Lo` in HDR before tonemap.
 
 ---
 

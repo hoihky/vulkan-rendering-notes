@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 color space · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,13 +1057,13 @@
           </header>
           <div class="doc-body"><h1 id="color-spaces">Color Spaces</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> Albedo samples pass through <code>sparkSrgbToLinear</code> before BRDF math; normal and ORM maps stay linear.</p>
+<p><strong>Build-Along Milestone:</strong> Albedo samples pass through <code>afireSrgbToLinear</code> before BRDF math; normal and ORM maps stay linear.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Distinguish sRGB-encoded albedo from linear data textures.</li>
-<li>Explain why Spark uses <code>R8G8B8A8_UNORM</code> storage with shader-side gamma decode.</li>
-<li>Apply <code>sparkSrgbToLinear</code> consistently for sun, sky, and material color.</li>
+<li>Explain why Afire uses <code>R8G8B8A8_UNORM</code> storage with shader-side gamma decode.</li>
+<li>Apply <code>afireSrgbToLinear</code> consistently for sun, sky, and material color.</li>
 <li>Avoid double gamma correction in HDR forward rendering.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
@@ -1074,7 +1074,7 @@
 <li>Blown highlights on metals</li>
 <li>Wrong tint when blending lights</li>
 </ul>
-<p>Spark stores textures as <strong>UNORM</strong> (linear 0–1 bytes) but treats albedo art as sRGB-encoded, decoding in the fragment shader via <code>color_space.glsl</code>. This chapter explains that contract and where it applies.</p>
+<p>Afire stores textures as <strong>UNORM</strong> (linear 0–1 bytes) but treats albedo art as sRGB-encoded, decoding in the fragment shader via <code>color_space.glsl</code>. This chapter explains that contract and where it applies.</p>
 <h3 id="srgb-vs-linear-for-beginners">sRGB vs linear for beginners</h3>
 <p>Your eyes are <strong>not linear light meters</strong>. A gray value of 0.5 on screen looks like "middle gray" but contains less than half the physical photons of white. Monitors and PNG files use <strong>sRGB encoding</strong> to store perceptual brightness in 8 bits efficiently.</p>
 <p><strong>Lighting math must run in linear space</strong> — adding two lights should double radiance, not double perceived brightness incorrectly.</p>
@@ -1083,9 +1083,9 @@
   × light intensity
   → muddy shadows, wrong highlights
 
-Correct pipeline (Spark):
+Correct pipeline (Afire):
   sample albedo
-  → sparkSrgbToLinear(albedo)   // decode to linear
+  → afireSrgbToLinear(albedo)   // decode to linear
   × BRDF lighting in linear
   → HDR outColor
   → tonemap → gamma encode for monitor
@@ -1102,7 +1102,7 @@ Correct pipeline (Spark):
 <tr>
 <td>Albedo / base color</td>
 <td>sRGB file</td>
-<td><strong>Yes</strong> — <code>sparkSrgbToLinear</code></td>
+<td><strong>Yes</strong> — <code>afireSrgbToLinear</code></td>
 </tr>
 <tr>
 <td>Normal map</td>
@@ -1122,11 +1122,11 @@ Correct pipeline (Spark):
 </tbody>
 </table>
 <p><strong>Double gamma bug:</strong> applying <code>pow(color, 2.2)</code> after already decoding sRGB washes out contrast. Decode <strong>once</strong> at albedo sample.</p>
-<h2 id="b.concept-deep-dive-sparksrgbtolinear-contract">1b. Concept Deep Dive — sparkSrgbToLinear Contract</h2>
+<h2 id="b.concept-deep-dive-afiresrgbtolinear-contract">1b. Concept Deep Dive — afireSrgbToLinear Contract</h2>
 <h3 id="storage-vs-interpretation">Storage vs interpretation</h3>
-<p>GPU images use <code>VK_FORMAT_R8G8B8A8_UNORM</code> — bytes map linearly to 0–1 in the sampler. Art files, however, are <strong>sRGB-encoded</strong>. Spark does not create separate <code>SRGB</code> VkFormats for the scene array; decoding happens in GLSL:</p>
+<p>GPU images use <code>VK_FORMAT_R8G8B8A8_UNORM</code> — bytes map linearly to 0–1 in the sampler. Art files, however, are <strong>sRGB-encoded</strong>. Afire does not create separate <code>SRGB</code> VkFormats for the scene array; decoding happens in GLSL:</p>
 <pre><code class="language-glsl">// shaders/color_space.glsl
-vec3 sparkSrgbToLinear(vec3 srgb) {
+vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -1144,7 +1144,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 <tbody>
 <tr>
 <td>Base color / albedo layer</td>
-<td><strong>Yes</strong> — <code>sparkSrgbToLinear(texture(...).rgb)</code></td>
+<td><strong>Yes</strong> — <code>afireSrgbToLinear(texture(...).rgb)</code></td>
 </tr>
 <tr>
 <td>Normal map</td>
@@ -1166,7 +1166,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 </table>
 <p><code>gltf_pbr_extensions.glsl</code> and <code>ibl.glsl</code> include the same helper — one definition, consistent decode everywhere albedo art is sampled.</p>
 <h3 id="cpu-side-sun-and-ambient-stay-linear">CPU-side sun and ambient stay linear</h3>
-<p><code>SceneRenderParams::lightColor</code> and <code>ambientColor</code> are already linear RGB when <code>ApplyTimeOfDayLighting</code> or manual demos fill them. Do <strong>not</strong> run <code>sparkSrgbToLinear</code> on UBO colors — only on texture samples that originated as PNG/JPEG art.</p>
+<p><code>SceneRenderParams::lightColor</code> and <code>ambientColor</code> are already linear RGB when <code>ApplyTimeOfDayLighting</code> or manual demos fill them. Do <strong>not</strong> run <code>afireSrgbToLinear</code> on UBO colors — only on texture samples that originated as PNG/JPEG art.</p>
 <h3 id="tonemap-is-the-encode-step-part-x">Tonemap is the encode step (Part X)</h3>
 <p>Forward shading accumulates linear HDR in <code>outColor</code>. ACES tonemap + gamma encode for the swapchain happen in the post pass — not in the material shader. Keeping decode at sample and encode at display prevents the double-gamma washout this chapter warns about.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1197,7 +1197,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 linear = ((srgb + 0.055) / 1.055)^2.4   otherwise
 </code></pre>
 <p>(Shader uses normalized 0–1 channel values, not 0–255.)</p>
-<h3 id="sparks-storage-decision">Spark's storage decision</h3>
+<h3 id="afires-storage-decision">Afire's storage decision</h3>
 <pre><code class="language-cpp">// GPU image format
 VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 </code></pre>
@@ -1222,9 +1222,9 @@ VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 </tr>
 </tbody>
 </table>
-<p>Spark chooses <strong>UNORM + selective decode</strong> — albedo and sky art yes; normal, metallic-roughness, emissive data no.</p>
-<h3 id="sparksrgbtolinear-implementation">sparkSrgbToLinear implementation</h3>
-<pre><code class="language-glsl">vec3 sparkSrgbToLinear(vec3 srgb) {
+<p>Afire chooses <strong>UNORM + selective decode</strong> — albedo and sky art yes; normal, metallic-roughness, emissive data no.</p>
+<h3 id="afiresrgbtolinear-implementation">afireSrgbToLinear implementation</h3>
+<pre><code class="language-glsl">vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -1234,23 +1234,23 @@ VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 <h3 id="where-decode-happens-in-scene.frag">Where decode happens in scene.frag</h3>
 <p><strong>Albedo base color:</strong></p>
 <pre><code class="language-glsl">vec4 tex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
-base *= sparkSrgbToLinear(tex.rgb);
+base *= afireSrgbToLinear(tex.rgb);
 </code></pre>
 <p><strong>Equirect sky texture:</strong></p>
-<pre><code class="language-glsl">skyCol = sparkSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
+<pre><code class="language-glsl">skyCol = afireSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
 </code></pre>
 <p><strong>Not decoded:</strong></p>
 <ul>
 <li>Normal map XYZ (tangent space vectors)</li>
 <li>Metallic-roughness packed channels</li>
-<li>Emissive map when treated as linear HDR emissive mask (Spark multiplies without sRGB on emissive map sample in some paths — verify: emissive map uses raw <code>.rgb</code> multiply)</li>
+<li>Emissive map when treated as linear HDR emissive mask (Afire multiplies without sRGB on emissive map sample in some paths — verify: emissive map uses raw <code>.rgb</code> multiply)</li>
 </ul>
 <p>Check emissive path:</p>
 <pre><code class="language-glsl">emissiveT *= texture(sceneTextures, vec3(vTexCoord, float(el))).rgb;
 </code></pre>
 <p>Emissive maps are typically <strong>linear</strong> (not sRGB) — correct to skip decode.</p>
 <h3 id="linear-workflow-through-the-frame">Linear workflow through the frame</h3>
-<pre><code class="language-text">sRGB file → CPU RGBA8 → GPU UNORM sample → sparkSrgbToLinear → BRDF → HDR float out
+<pre><code class="language-text">sRGB file → CPU RGBA8 → GPU UNORM sample → afireSrgbToLinear → BRDF → HDR float out
           ↓
 tonemap (Part VIII) → display sRGB
 </code></pre>
@@ -1268,7 +1268,7 @@ tonemap (Part VIII) → display sRGB
 <tbody>
 <tr>
 <td>Albedo painted in linear in Substance</td>
-<td>Washed out after <code>sparkSrgbToLinear</code> — double decode</td>
+<td>Washed out after <code>afireSrgbToLinear</code> — double decode</td>
 </tr>
 <tr>
 <td>Normal map saved as sRGB in exporter</td>
@@ -1286,43 +1286,43 @@ tonemap (Part VIII) → display sRGB
 </table>
 <p>Author albedo in sRGB (default in art tools). Mark normal/ORM as <strong>non-color data</strong> in exporters.</p>
 <h3 id="hdr-sun-and-lights">HDR sun and lights</h3>
-<p><code>ubo.lightColor.rgb * ubo.lightColor.w</code> is <strong>linear radiance</strong> — not sRGB. Intensity can exceed 1.0. Do not run sun color through <code>sparkSrgbToLinear</code> unless you intentionally stored sun color as sRGB bytes on CPU (Spark does not).</p>
+<p><code>ubo.lightColor.rgb * ubo.lightColor.w</code> is <strong>linear radiance</strong> — not sRGB. Intensity can exceed 1.0. Do not run sun color through <code>afireSrgbToLinear</code> unless you intentionally stored sun color as sRGB bytes on CPU (Afire does not).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="unorm-array-shader-decode">UNORM array, shader decode</h3>
 <p><strong>Concept:</strong> Storage decision</p>
 <p><strong>Decision:</strong> <code>VK_FORMAT_R8G8B8A8_UNORM</code> for entire scene array</p>
 <p><strong>Why:</strong> One format for albedo, normal, MR, emissive layers; decode only where needed.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneTextureUploader</code>, header comment.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneTextureUploader</code>, header comment.</p>
 <h3 id="color_space.glsl-include">color_space.glsl include</h3>
-<p><strong>Concept:</strong> sparkSrgbToLinear</p>
+<p><strong>Concept:</strong> afireSrgbToLinear</p>
 <p><strong>Decision:</strong> Shared function, not inline per sample</p>
 <p><strong>Why:</strong> Single correct implementation; include guard prevents duplicate symbols.</p>
-<p><strong>In Spark:</strong> <code>shaders/color_space.glsl</code>.</p>
+<p><strong>In Afire:</strong> <code>shaders/color_space.glsl</code>.</p>
 <h3 id="albedo-and-sky-only">Albedo and sky only</h3>
 <p><strong>Concept:</strong> Where decode happens</p>
-<p><strong>Decision:</strong> <code>sparkSrgbToLinear</code> on base color and equirect sky</p>
+<p><strong>Decision:</strong> <code>afireSrgbToLinear</code> on base color and equirect sky</p>
 <p><strong>Why:</strong> Art textures are sRGB; data maps are linear.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> albedo and sky branches.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> albedo and sky branches.</p>
 <h3 id="linear-hdr-scene-output">Linear HDR scene output</h3>
 <p><strong>Concept:</strong> Linear workflow</p>
 <p><strong>Decision:</strong> No <code>pow(color, 1/2.2)</code> before render pass end</p>
 <p><strong>Why:</strong> Tonemap pass owns display encoding (Part VIII).</p>
-<p><strong>In Spark:</strong> HDR color attachment format.</p>
+<p><strong>In Afire:</strong> HDR color attachment format.</p>
 <h3 id="no-cpu-gamma-on-load">No CPU gamma on load</h3>
 <p><strong>Concept:</strong> CPU side</p>
 <p><strong>Decision:</strong> stb bytes copied verbatim</p>
 <p><strong>Why:</strong> Bytes already represent sRGB encoding from file format.</p>
-<p><strong>In Spark:</strong> <code>Texture2D::SetPixels</code>.</p>
+<p><strong>In Afire:</strong> <code>Texture2D::SetPixels</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/color_space.glsl</code></li>
 <li><code>shaders/scene.frag</code> (albedo resolve block)</li>
-<li><code>include/spark/render/scene/VulkanSceneTextureUploader.hpp</code> (format comment)</li>
+<li><code>include/afire/render/scene/VulkanSceneTextureUploader.hpp</code> (format comment)</li>
 </ul>
 <h3 id="step-1-visualize-linear-vs-skip">Step 1 — Visualize linear vs skip</h3>
-<p>Temporarily comment <code>sparkSrgbToLinear</code> on albedo — scene looks darker and harsher. Restore.</p>
+<p>Temporarily comment <code>afireSrgbToLinear</code> on albedo — scene looks darker and harsher. Restore.</p>
 <h3 id="step-2-solid-white-albedo">Step 2 — Solid white albedo</h3>
 <p><code>textureLayer = -1</code>, <code>albedoTint = (1,1,1)</code>. Lighting should behave predictably — base is linear 1.0.</p>
 <h3 id="step-3-compare-normal-map">Step 3 — Compare normal map</h3>
@@ -1344,14 +1344,14 @@ tonemap (Part VIII) → display sRGB
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Plot <code>sparkSrgbToLinear(x)</code> for x in [0,1] — compare to <code>pow(x, 2.2)</code> approximation.</li>
+<li>Plot <code>afireSrgbToLinear(x)</code> for x in [0,1] — compare to <code>pow(x, 2.2)</code> approximation.</li>
 <li>Load same albedo with and without decode — screenshot difference in shadow terminator.</li>
-<li>Find all <code>sparkSrgbToLinear</code> call sites in Spark shaders (grep).</li>
+<li>Find all <code>afireSrgbToLinear</code> call sites in Afire shaders (grep).</li>
 <li>Explain why sun <code>lightColor</code> skips decode in one paragraph.</li>
-<li>If switching to <code>SRGB8_ALPHA8</code> for albedo only, what happens to normal map layers in the same image? (Cannot share one array format — reinforces Spark design.)</li>
+<li>If switching to <code>SRGB8_ALPHA8</code> for albedo only, what happens to normal map layers in the same image? (Cannot share one array format — reinforces Afire design.)</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark stores scene textures as UNORM and decodes sRGB-encoded albedo and sky art in the shader with <code>sparkSrgbToLinear</code>. Normal, metallic-roughness, and emissive maps sample as linear data. Keep all BRDF accumulation in linear space; defer display gamma to the tonemap pass.</p>
+<p>Afire stores scene textures as UNORM and decodes sRGB-encoded albedo and sky art in the shader with <code>afireSrgbToLinear</code>. Normal, metallic-roughness, and emissive maps sample as linear data. Keep all BRDF accumulation in linear space; defer display gamma to the tonemap pass.</p>
 <hr>
 <p>Next: <a href="06-diffuse-lighting.html">Diffuse Lighting</a>.</p>
 </div>
@@ -1378,7 +1378,7 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparksrgbtolinear-contract">1b. Concept Deep Dive — sparkSrgbToLinear Contract</a>
+                          <a href="#1b-concept-deep-dive-afiresrgbtolinear-contract">1b. Concept Deep Dive — afireSrgbToLinear Contract</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1406,11 +1406,11 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparks-storage-decision">Spark's storage decision</a>
+                          <a href="#afires-storage-decision">Afire's storage decision</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparksrgbtolinear-implementation">sparkSrgbToLinear implementation</a>
+                          <a href="#afiresrgbtolinear-implementation">afireSrgbToLinear implementation</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1462,7 +1462,7 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 高度场生成 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1065,7 +1065,7 @@
 <li>地形几何走 <code>SceneMeshSlot::Custom</code> 和自定义网格池。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>户外场景需要大片地面。<strong>高度场</strong>用高度采样把 XZ 网格拔起来：演示用程序化 fBM（分形布朗运动），以后可以换成笔刷或导入的高度图。Spark 把生成放在 <strong><code>TerrainMeshGenerator</code></strong> 里，纯 CPU；GPU 只看到结果网格，和普通道具一样。</p>
+<p>户外场景需要大片地面。<strong>高度场</strong>用高度采样把 XZ 网格拔起来：演示用程序化 fBM（分形布朗运动），以后可以换成笔刷或导入的高度图。Afire 把生成放在 <strong><code>TerrainMeshGenerator</code></strong> 里，纯 CPU；GPU 只看到结果网格，和普通道具一样。</p>
 <p>里程碑：跑起 <code>TerrainDemo</code>，确认山丘受光、法线正确，开着背面剔除时朝向也对、看得见。</p>
 <h3 id="section-1">地形就是一张高度场（入门）</h3>
 <p><strong>地形</strong>是铺向远处的地面。引擎往往不用给每座山单独做网格文件，而是用一张 <strong>高度场</strong>：</p>
@@ -1081,12 +1081,12 @@
 │ / │ \ │
 ●───●───●
 </code></pre>
-<p>Spark 的 <code>TerrainMeshGenerator</code> 在 <strong>CPU</strong> 上跑，加载时或笔刷改高度时都会跑。之后仍走和 glTF 道具相同的 <code>Mesh</code> + <code>Custom</code> 槽位。片元着色器不管“这是不是地形”，它只看到法线和反照率，和任何网格一样。</p>
+<p>Afire 的 <code>TerrainMeshGenerator</code> 在 <strong>CPU</strong> 上跑，加载时或笔刷改高度时都会跑。之后仍走和 glTF 道具相同的 <code>Mesh</code> + <code>Custom</code> 槽位。片元着色器不管“这是不是地形”，它只看到法线和反照率，和任何网格一样。</p>
 <p><strong>由高度推法线：</strong> 每个顶点采样邻居高度来估计坡度。坡越陡，法线越倾斜，方向光下山坡上的草地就越暗。</p>
 <h2 id="b.cpu">1b. 概念深挖 — 从 CPU 高度场到自定义网格槽</h2>
 <h3 id="fbm-buildintofromheights">fBM 填高度；BuildIntoFromHeights 吐出拓扑</h3>
-<p>Spark 的户外地面是规则 XZ 网格。<code>FillProceduralHeights</code> 叠加多层平滑噪声；<code>BuildIntoFromHeights</code> 摆顶点、写三角形索引，再根据邻居高度差推导法线：</p>
-<pre><code class="language-cpp">// src/spark/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
+<p>Afire 的户外地面是规则 XZ 网格。<code>FillProceduralHeights</code> 叠加多层平滑噪声；<code>BuildIntoFromHeights</code> 摆顶点、写三角形索引，再根据邻居高度差推导法线：</p>
+<pre><code class="language-cpp">// src/afire/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
             const float h = (Fbm(nxw, nzw, settings) * 2.0F - 1.0F) * settings.heightScale;
             outHeights.PushBack(h);
 // ...
@@ -1102,7 +1102,7 @@
 <p><code>BuildIntoFromHeights</code> 里的三角形绕序与单位立方体、Vulkan 背面剔除一致，TerrainDemo 的山丘在默认剔除模式下应保持可见。绕序反了，地形会消失，只在阴影通道里留下深度剪影。</p>
 <h2 id="section-3">2. 核心概念</h2>
 <h3 id="section-4">高度场网格拓扑</h3>
-<p>户外地面通常是一张 <strong>高度场</strong>：规则 XZ 网格，每个顶点高度来自一个标量采样。Spark 用 <code>TerrainGeneratorSettings</code> 推出这些数量：</p>
+<p>户外地面通常是一张 <strong>高度场</strong>：规则 XZ 网格，每个顶点高度来自一个标量采样。Afire 用 <code>TerrainGeneratorSettings</code> 推出这些数量：</p>
 <pre><code class="language-text">vertexCountX = max(2, subdivX) + 1
 vertexCountZ = max(2, subdivZ) + 1
 heightSamples = vertexCountX × vertexCountZ
@@ -1130,49 +1130,49 @@ mesh.AddTriangle(i1, i3, i2);
 <h3 id="section-7">自定义网格槽的上传路径</h3>
 <p><code>TerrainComponent::RegenerateMesh</code> 指定 <strong><code>SceneMeshSlot::Custom</code></strong>，和 glTF 道具共用动态池（第六篇）。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="terrainmeshgenerator-api">TerrainMeshGenerator 的静态 API</h3>
 <p><strong>概念：</strong> 高度场网格拓扑</p>
 <p><strong>决策：</strong> TerrainMeshGenerator 使用静态 API</p>
 <p><strong>原因：</strong> 纯 CPU 函数，不碰 Vulkan，高度到网格的转换可以单独测。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/scene/TerrainMeshGenerator.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/scene/TerrainMeshGenerator.hpp</code>。</p>
 <h3 id="terraingeneratorsettings">TerrainGeneratorSettings 可调参数</h3>
 <p><strong>概念：</strong> 程序化 fBM 填高度</p>
 <p><strong>决策：</strong> 可调项放在 TerrainGeneratorSettings</p>
 <p><strong>原因：</strong> 八度、持续度、种子挂在组件上，演示里改参数不用改代码。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/scene/TerrainGeneratorSettings.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/scene/TerrainGeneratorSettings.hpp</code>。</p>
 <h3 id="section-9">在生成器注释里写明绕序</h3>
 <p><strong>概念：</strong> 三角形绕序与索引</p>
 <p><strong>决策：</strong> 在生成器注释里写明绕序</p>
 <p><strong>原因：</strong> 以后的导入器照同一顺序抄，程序化网格和手工网格共用一套约定。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 130–132 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 130–132 行。</p>
 <h3 id="worldunitspertexturerepeat">设置里的 worldUnitsPerTextureRepeat</h3>
 <p><strong>概念：</strong> 平面 UV 平铺</p>
 <p><strong>决策：</strong> worldUnitsPerTextureRepeat 放在设置里</p>
 <p><strong>原因：</strong> UV 缩放是制作参数，不是写死在着色器里的魔数。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 116–117 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 116–117 行。</p>
 <h3 id="section-10">顶点网格上的第二遍</h3>
 <p><strong>概念：</strong> 法线重建遍</p>
 <p><strong>决策：</strong> 在顶点网格上再走一遍</p>
 <p><strong>原因：</strong> <code>BuildIntoFromHeights</code> 对导入高度和程序化填充都能用。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 136–158 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 136–158 行。</p>
 <h3 id="meshcomponent-custom">MeshComponent 的 Custom 槽</h3>
 <p><strong>概念：</strong> 自定义网格槽的上传路径</p>
 <p><strong>决策：</strong> 使用 MeshComponent 的 Custom 槽</p>
 <p><strong>原因：</strong> 地形走标准不透明场景通道，不需要单独的地形渲染器。</p>
-<p><strong>在 Spark 里：</strong> 组件 cpp 中的 <code>TerrainComponent::RegenerateMesh</code>。</p>
+<p><strong>在 Afire 里：</strong> 组件 cpp 中的 <code>TerrainComponent::RegenerateMesh</code>。</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/scene/TerrainMeshGenerator.cpp</code></li>
-<li><code>include/spark/scene/TerrainMeshGenerator.hpp</code></li>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/TerrainMeshGenerator.cpp</code></li>
+<li><code>include/afire/scene/TerrainMeshGenerator.hpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
 </ul>
 <h3 id="section-12">步骤 1 — 读网格计数辅助函数</h3>
 <p>顶点数和高度采样数。</p>
 <p><em>网格计数</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings&amp; settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -1190,7 +1190,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <h3 id="fillproceduralheights">步骤 2 — 看 FillProceduralHeights</h3>
 <p>fBM 填高度的循环。</p>
 <p><em>FillProceduralHeights</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 72–92)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 72–92)
 void TerrainMeshGenerator::FillProceduralHeights(const TerrainGeneratorSettings&amp; settings, Array&lt;float&gt;&amp; outHeights) {
     const std::int32_t nx = GridVertexCountX(settings);
     const std::int32_t nz = GridVertexCountZ(settings);
@@ -1216,7 +1216,7 @@ void TerrainMeshGenerator::FillProceduralHeights(const TerrainGeneratorSettings&
 <h3 id="section-13">步骤 3 — 走一遍顶点和索引构建</h3>
 <p>位置、UV、索引。</p>
 <p><em>网格构建</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 106–134)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 106–134)
 mesh.GetVertices().Reserve(need);
 for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
     const float tz = static_cast&lt;float&gt;(iz) / static_cast&lt;float&gt;(nz - 1);
@@ -1250,7 +1250,7 @@ for (std::int32_t iz = 0; iz &lt; nz - 1; ++iz) {
 <h3 id="section-14">步骤 4 — 读法线遍</h3>
 <p>邻居叉积得到法线。</p>
 <p><em>法线</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 136–158)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 136–158)
 auto&amp; verts = mesh.GetVertices();
 for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
     for (std::int32_t ix = 0; ix &lt; nx; ++ix) {
@@ -1295,7 +1295,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
 <li><strong>细分太高，实时整网重建吃不消</strong> — 笔刷路径会重建整张网格；演示里要给细分留预算（第 5 章的流式路线图）。</li>
 <li><strong>UV 重复距离太小</strong> — 草地被拉得很稀，把 <code>worldUnitsPerTextureRepeat</code> 调大。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
 <p>绕序反了会把整片地形剔掉，用已知光照方向核对。<code>BuildIntoFromHeights</code> 在高度数量不匹配时会静默返回，笔刷迭代时在调试构建里断言尺寸。</p>
 <h2 id="section-20">7. 练习</h2>
 <ol>
@@ -1306,7 +1306,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
 <li>核对三角形数等于 <code>subdivX * subdivZ * 2</code>。</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>高度场把规则 XZ 网格按高度采样拔起来，并带上算出的法线和平面 UV。Spark 在 TerrainMeshGenerator 里完成生成，再经 Custom 网格槽上传。</p>
+<p>高度场把规则 XZ 网格按高度采样拔起来，并带上算出的法线和平面 UV。Afire 在 TerrainMeshGenerator 里完成生成，再经 Custom 网格槽上传。</p>
 <hr>
 <p>下一章：<a href="02-terrain-component.html">TerrainComponent</a>。</p>
 </div>
@@ -1405,7 +1405,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 frame sync · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="frame-synchronization">Frame Synchronization</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can diagram acquire → wait → record → submit → present and explain Spark's two frames in flight.</p>
+<p><strong>Build-Along Milestone:</strong> You can diagram acquire → wait → record → submit → present and explain Afire's two frames in flight.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1072,7 +1072,7 @@
 <li>Present an image still being written (tearing).</li>
 <li>Submit work that references a swapchain image another frame owns.</li>
 </ul>
-<p>This chapter completes <strong>Part I</strong>: after it, Spark clears or renders to the swapchain every frame with correct Vulkan sync. Everything in Part II adds draws inside the same sync skeleton.</p>
+<p>This chapter completes <strong>Part I</strong>: after it, Afire clears or renders to the swapchain every frame with correct Vulkan sync. Everything in Part II adds draws inside the same sync skeleton.</p>
 <h3 id="why-sync-exists-real-world-analogy">Why sync exists (real-world analogy)</h3>
 <p>Imagine a factory with two workers:</p>
 <ul>
@@ -1084,7 +1084,7 @@
 <strong>Semaphores</strong> let the GPU coordinate: "acquire finished → now you may render → render finished → now you may present."</p>
 <p>Without sync, Vulkan validation layers scream. With bad sync, you get <strong>heisenbugs</strong> — works on one GPU, fails on another.</p>
 <h3 id="two-frames-in-flight-explained-simply">Two frames in flight — explained simply</h3>
-<p>Spark uses <strong>2 frames in flight</strong> (<code>kMaxFramesInFlight = 2</code>):</p>
+<p>Afire uses <strong>2 frames in flight</strong> (<code>kMaxFramesInFlight = 2</code>):</p>
 <pre><code class="language-text">CPU frame A: writes UBO slot 0, submits work using slot 0
 CPU frame B: writes UBO slot 1, submits work using slot 1  (while GPU still on A)
 CPU frame C: must WAIT for slot 0 fence before overwriting slot 0 again
@@ -1094,14 +1094,14 @@ CPU frame C: must WAIT for slot 0 fence before overwriting slot 0 again
 <h3 id="the-three-semaphores-per-frame-conceptual">The three semaphores per frame (conceptual)</h3>
 <pre><code class="language-text">imageAvailableSemaphore  — swapchain image ready to render into
 renderFinishedSemaphore  — rendering done, safe to present
-(acquire/present pair per swapchain image in Spark)
+(acquire/present pair per swapchain image in Afire)
 </code></pre>
 <p>CPU records commands after acquire signals <code>imageAvailable</code>. Present waits on <code>renderFinished</code> before showing the image.</p>
 <h2 id="b.concept-deep-dive-cpugpu-parallelism-without-races">1b. Concept Deep Dive — CPU–GPU Parallelism Without Races</h2>
 <h3 id="two-timelines-that-must-meet-safely">Two timelines that must meet safely</h3>
-<p>The CPU can record frame <em>N+1</em> while the GPU still executes frame <em>N</em>. That overlap is desirable — it fills the 16 ms budget — but only if you never reuse resources the GPU still reads. Spark uses <strong>two frames in flight</strong> (<code>kMaxFramesInFlight = 2</code>): two fence slots, two <code>imageAvailable</code> semaphores, and per-flight uniform/descriptor indexing in later parts.</p>
+<p>The CPU can record frame <em>N+1</em> while the GPU still executes frame <em>N</em>. That overlap is desirable — it fills the 16 ms budget — but only if you never reuse resources the GPU still reads. Afire uses <strong>two frames in flight</strong> (<code>kMaxFramesInFlight = 2</code>): two fence slots, two <code>imageAvailable</code> semaphores, and per-flight uniform/descriptor indexing in later parts.</p>
 <p><strong>Fences</strong> synchronize CPU with GPU completion: <code>WaitForCurrentFrameFence</code> blocks until the submission tagged with this slot finishes, then <code>ResetCurrentFrameFence</code> before recording again. Fences are created <strong>signaled</strong> so the first frame's wait does not deadlock. <strong>Semaphores</strong> synchronize GPU stages: acquire signals <code>imageAvailable</code>, submit waits on it and signals <code>renderFinished[imageIndex]</code>, present waits on <code>renderFinished</code>. Semaphores never block the CPU — they chain queue operations.</p>
-<p>Swapchain image count often differs from frames in flight (three images, two in-flight slots). Spark therefore indexes <code>renderFinishedSemaphores</code> by <strong>acquired image index</strong>, not by <code>currentFrame</code>, so present always waits on the correct completion signal even when image count ≠ 2.</p>
+<p>Swapchain image count often differs from frames in flight (three images, two in-flight slots). Afire therefore indexes <code>renderFinishedSemaphores</code> by <strong>acquired image index</strong>, not by <code>currentFrame</code>, so present always waits on the correct completion signal even when image count ≠ 2.</p>
 <h3 id="sync-primitives-per-frame">Sync primitives per frame</h3>
 <pre><code class="language-text">CPU                          GPU (graphics queue)              GPU (present)
 ───                          ────────────────────              ─────────────
@@ -1120,7 +1120,7 @@ AdvanceFrame (currentFrame ^= 1)
 <tr>
 <th>Primitive</th>
 <th>CPU blocks?</th>
-<th>Spark array indexed by</th>
+<th>Afire array indexed by</th>
 </tr>
 </thead>
 <tbody>
@@ -1142,7 +1142,7 @@ AdvanceFrame (currentFrame ^= 1)
 </tbody>
 </table>
 <h3 id="create-per-flight-fences-signaled-and-semaphores">Create per-flight fences (signaled) and semaphores</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 7–23)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 7–23)
 void VulkanFrameSync::Create(VkDevice device) {
     imageAvailableSemaphores.Resize(kMaxFramesInFlight);
     inFlightFences.Resize(kMaxFramesInFlight);
@@ -1158,7 +1158,7 @@ void VulkanFrameSync::Create(VkDevice device) {
 }
 </code></pre>
 <h3 id="submit-wait-acquire-signal-render-finished-attach-fence">Submit — wait acquire, signal render finished, attach fence</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 127–146)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 127–146)
 void VulkanFrameSync::SubmitFrame(
         VkQueue graphicsQueue,
         VkCommandBuffer commandBuffer,
@@ -1179,7 +1179,7 @@ void VulkanFrameSync::SubmitFrame(
 }
 </code></pre>
 <h3 id="present-wait-on-the-images-render-finished-semaphore">Present — wait on the image's render-finished semaphore</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 153–164)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 153–164)
 VkResult VulkanFrameSync::PresentFrame(
         VkQueue presentQueue,
         VkSwapchainKHR swapchain,
@@ -1194,7 +1194,7 @@ VkResult VulkanFrameSync::PresentFrame(
 }
 </code></pre>
 <h3 id="drawframe-orchestrates-the-sequence"><code>DrawFrame</code> orchestrates the sequence</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 433–437, abbreviated)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 433–437, abbreviated)
 void VulkanRenderer::DrawFrame() {
     if (framebufferResized) {
         RecreateSwapchain();
@@ -1220,7 +1220,7 @@ Frame N+1 (CPU):                              write UBO → ...
 <th>Primitive</th>
 <th>CPU waits?</th>
 <th>GPU waits?</th>
-<th>Spark usage</th>
+<th>Afire usage</th>
 </tr>
 </thead>
 <tbody>
@@ -1240,9 +1240,9 @@ Frame N+1 (CPU):                              write UBO → ...
 </table>
 <p>Fences are <strong>CPU-GPU</strong> sync. Semaphores are <strong>GPU-GPU</strong> sync between queue operations.</p>
 <h3 id="frames-in-flight">Frames in flight</h3>
-<p>Spark uses <strong><code>kMaxFramesInFlight = 2</code></strong>: two parallel CPU recordings while GPU works on the previous submission. More frames increase latency; one frame simplifies debugging but stalls CPU on every present.</p>
+<p>Afire uses <strong><code>kMaxFramesInFlight = 2</code></strong>: two parallel CPU recordings while GPU works on the previous submission. More frames increase latency; one frame simplifies debugging but stalls CPU on every present.</p>
 <h3 id="swapchain-image-vs-frame-index">Swapchain image vs frame index</h3>
-<p>Swapchain may have <strong>3 images</strong> while you have <strong>2 frames in flight</strong>. Spark tracks:</p>
+<p>Swapchain may have <strong>3 images</strong> while you have <strong>2 frames in flight</strong>. Afire tracks:</p>
 <ul>
 <li><code>currentFrame</code> — indexes per-flight fences and <code>imageAvailable</code> semaphores</li>
 <li><code>imageIndex</code> — which swapchain image was acquired this submission</li>
@@ -1256,34 +1256,34 @@ vkQueuePresentKHR     → wait renderFinished[imageIndex]
 </code></pre>
 <p><code>OUT_OF_DATE</code> from acquire or present triggers swapchain recreation (Chapter 8).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkanframesync-owns-all-sync-objects">VulkanFrameSync owns all sync objects</h3>
 <p><strong>Concept:</strong> Fences vs semaphores</p>
 <p><strong>Decision:</strong> Dedicated class; renderer calls <code>WaitForCurrentFrameFence</code>, <code>SubmitFrame</code>, <code>PresentFrame</code></p>
 <p><strong>Why:</strong> <code>DrawFrame</code> is already long — isolating sync prevents copy-paste errors across demos.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/core/VulkanFrameSync.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/core/VulkanFrameSync.hpp</code>.</p>
 <h3 id="fences-created-signaled">Fences created signaled</h3>
 <p><strong>Concept:</strong> Frames in flight</p>
 <p><strong>Decision:</strong> <code>VK_FENCE_CREATE_SIGNALED_BIT</code> on create</p>
 <p><strong>Why:</strong> First frame's <code>WaitForFences</code> would otherwise block forever — no prior submission signaled the fence.</p>
-<p><strong>In Spark:</strong> <code>VulkanFrameSync::Create</code> — fence create info flags.</p>
+<p><strong>In Afire:</strong> <code>VulkanFrameSync::Create</code> — fence create info flags.</p>
 <h3 id="imagesinflight-per-swapchain-image">imagesInFlight per swapchain image</h3>
 <p><strong>Concept:</strong> Swapchain image vs frame index</p>
 <p><strong>Decision:</strong> <code>WaitForSwapchainImageFence</code> before writing to acquired image</p>
 <p><strong>Why:</strong> Same swapchain image must not be acquired twice while GPU still uses it from an older submission.</p>
-<p><strong>In Spark:</strong> <code>VulkanFrameSync::TrackSwapchainImageInFlight</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanFrameSync::TrackSwapchainImageInFlight</code>.</p>
 <h3 id="reset-fence-after-wait-before-record">Reset fence after wait, before record</h3>
 <p><strong>Concept:</strong> CPU–GPU timeline</p>
 <p><strong>Decision:</strong> <code>ResetCurrentFrameFence</code> after waits, before command buffer record</p>
 <p><strong>Why:</strong> Next submission to the same slot needs an unsignaled fence to attach to <code>vkQueueSubmit</code>.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::DrawFrame</code> — after uploads, before <code>vkResetCommandBuffer</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::DrawFrame</code> — after uploads, before <code>vkResetCommandBuffer</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanFrameSync.hpp</code></li>
-<li><code>src/spark/render/core/VulkanFrameSync.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>DrawFrame</code></li>
+<li><code>include/afire/render/core/VulkanFrameSync.hpp</code></li>
+<li><code>src/afire/render/core/VulkanFrameSync.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>DrawFrame</code></li>
 </ul>
 <h3 id="step-1-create-per-flight-sync">Step 1 — Create per-flight sync</h3>
 <pre><code class="language-cpp">// VulkanFrameSync.cpp (lines 7–23)
@@ -1390,7 +1390,7 @@ VkResult VulkanFrameSync::PresentFrame(
 }
 </code></pre>
 <h3 id="step-5-part-i-milestone-check">Step 5 — Part I milestone check</h3>
-<p>Run SparkDemo. Resize, minimize, restore. No validation sync errors in console means your skeleton matches Spark's. Part II will add draw calls inside <code>RecordSceneCommandBuffer</code> without changing this outer sync.</p>
+<p>Run AfireDemo. Resize, minimize, restore. No validation sync errors in console means your skeleton matches Afire's. Part II will add draw calls inside <code>RecordSceneCommandBuffer</code> without changing this outer sync.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
 <p>Part <strong>II</strong> records draw commands between reset and submit. Part <strong>IV</strong> writes uniform buffers after <code>WaitForCurrentFrameFence</code>. Part <strong>XVI</strong> may add triple buffering and async compute queues — same fence/semaphore vocabulary.</p>
 <p>Memorize the acquire/submit/present diagram; it appears on every Vulkan engine interview.</p>
@@ -1404,13 +1404,13 @@ VkResult VulkanFrameSync::PresentFrame(
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Count fences, semaphores, and command buffers in a running Spark build — multiply by frames in flight.</li>
+<li>Count fences, semaphores, and command buffers in a running Afire build — multiply by frames in flight.</li>
 <li>Temporarily remove present wait semaphore (revert after!) — describe what you see.</li>
 <li>Compare FPS with FIFO vs MAILBOX if your GPU reports both present modes.</li>
 <li>Draw a timeline diagram for two frames in flight with three swapchain images.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Frame synchronization connects CPU recording to GPU execution and display: fences gate per-flight data, semaphores chain acquire → render → present. Spark's <code>VulkanFrameSync</code> implements the pattern <code>DrawFrame</code> uses every frame — <strong>Part I complete</strong> when this runs stable with a clearing or empty pass.</p>
+<p>Frame synchronization connects CPU recording to GPU execution and display: fences gate per-flight data, semaphores chain acquire → render → present. Afire's <code>VulkanFrameSync</code> implements the pattern <code>DrawFrame</code> uses every frame — <strong>Part I complete</strong> when this runs stable with a clearing or empty pass.</p>
 <hr>
 <p>Next: <a href="../part-02-basic-pipeline/index.html">Part II — Basic Rendering Pipeline</a>.</p>
 </div>
@@ -1521,7 +1521,7 @@ VkResult VulkanFrameSync::PresentFrame(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

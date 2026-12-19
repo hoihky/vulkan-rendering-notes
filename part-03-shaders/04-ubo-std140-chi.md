@@ -5,7 +5,7 @@
 **你将学会：**
 
 - 解释 std140 对齐规则，以及它们为什么对 Vulkan UBO 重要。
-- 把 Spark 场景 UBO 的每个字段从 C++ 写入器映射到着色器的 `ubo` 访问。
+- 把 Afire 场景 UBO 的每个字段从 C++ 写入器映射到着色器的 `ubo` 访问。
 - 用在飞帧缓冲安全地更新 UBO。
 
 ## 1. 要解决的问题
@@ -14,7 +14,7 @@
 
 C++ 结构打包和 GLSL `std140` 不一致时，GPU 读到的是垃圾——灯光漂移、阴影剪切、簇下标指向错误的灯。症状很隐蔽：“阴影差不多能用”或“环境色染错了通道”。
 
-Spark 的场景 UBO 是 **656 字节**，级联阴影用嵌套的 `mat4` 数组。本章在这份真实布局上讲 std140，而不是玩具式的 `vec4 color` 例子。
+Afire 的场景 UBO 是 **656 字节**，级联阴影用嵌套的 `mat4` 数组。本章在这份真实布局上讲 std140，而不是玩具式的 `vec4 color` 例子。
 
 ### 给初学者的统一缓冲
 
@@ -44,7 +44,7 @@ GPU 读的是原始字节——它不知道你的 C++ 结构体名字。GLSL 和
 struct Bad { Vector3 a; float b; };
 ```
 
-std140 规则要求 `vec3` 对齐到 16 字节。Spark 用 `static_assert(sizeof(SceneUniformGpu) == 656)`，并在 `scene_ubo.glsl` 里写匹配的 GLSL——加字段时两边都更新，再跑断言。
+std140 规则要求 `vec3` 对齐到 16 字节。Afire 用 `static_assert(sizeof(SceneUniformGpu) == 656)`，并在 `scene_ubo.glsl` 里写匹配的 GLSL——加字段时两边都更新，再跑断言。
 
 **症状速查：**
 
@@ -83,14 +83,14 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
 } ubo;
 ```
 
-每个字段都按 `ubo.viewProj`、`ubo.lightDir.xyz` 等方式访问——包含守卫 `SPARK_SCENE_UBO_GLSL` 防止多个头拉入同一布局时重复定义。
+每个字段都按 `ubo.viewProj`、`ubo.lightDir.xyz` 等方式访问——包含守卫 `AFIRE_SCENE_UBO_GLSL` 防止多个头拉入同一布局时重复定义。
 
 ### 带大小证明的 C++ 镜像
 
-Spark 的 CPU 写入结构按字节匹配：
+Afire 的 CPU 写入结构按字节匹配：
 
 ```cpp
-// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -142,7 +142,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 | 统一缓冲 | ≤ 64 KB（规范下限） | 每帧 / 每材质 | **std140** |
 | 存储缓冲 | 大 | 每帧 / 每物体 | **std430** |
 
-Spark 把帧全局数据放在 UBO（绑定 0），把点光源**数组**放在 SSBO（绑定 3+），因为 std140 在大数组上会浪费填充。
+Afire 把帧全局数据放在 UBO（绑定 0），把点光源**数组**放在 SSBO（绑定 3+），因为 std140 在大数组上会浪费填充。
 
 ### std140 对齐规则（必要子集）
 
@@ -161,7 +161,7 @@ Spark 把帧全局数据放在 UBO（绑定 0），把点光源**数组**放在 
 3. **`mat4` 数组**——每个矩阵 64 字节，步长 64（不是 16）。
 4. **不能紧凑打包**——你不能 memcpy 一个带 `#pragma pack(1)` 的 C 结构，就指望它匹配 GLSL。
 
-### Spark 的 SceneUBO GLSL 声明
+### Afire 的 SceneUBO GLSL 声明
 
 ```glsl
 layout(std140, set = 0, binding = 0) uniform SceneUBO {
@@ -232,9 +232,9 @@ CPU: VulkanSceneUniformWriter::Write → mapped host-visible buffer
 GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 ```
 
-Spark 使用**在飞帧** UBO 切片：每个交换链帧下标映射到更大 `VkBuffer` 的不同区域，这样 GPU 读上一帧时 CPU 写这一帧——除了等栅栏，不必再加显式同步。
+Afire 使用**在飞帧** UBO 切片：每个交换链帧下标映射到更大 `VkBuffer` 的不同区域，这样 GPU 读上一帧时 CPU 写这一帧——除了等栅栏，不必再加显式同步。
 
-UBO 最小对齐：`VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment`（常常是 256）。Spark 为每个帧槽分配 `kSceneUniformGpuBytes`，向上取整到对齐。
+UBO 最小对齐：`VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment`（常常是 256）。Afire 为每个帧槽分配 `kSceneUniformGpuBytes`，向上取整到对齐。
 
 ### std140 与 std430
 
@@ -243,11 +243,11 @@ UBO 最小对齐：`VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment`（�
 | std140 | 统一缓冲 | 每个元素至少 16 字节 |
 | std430 | 存储缓冲 | 紧凑打包 |
 
-Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` 的步长更小。不要把大的动态数组放进 UBO；填充会爆炸。
+Afire 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` 的步长更小。不要把大的动态数组放进 UBO；填充会爆炸。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 共享的 scene_ubo.glsl 包含
 
@@ -257,7 +257,7 @@ Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` �
 
 **原因：** 绑定 0 只有一处定义；各阶段不可能在布局上不一致。
 
-**在 Spark 中：** `shaders/scene_ubo.glsl`，包含守卫 `SPARK_SCENE_UBO_GLSL`。
+**在 Afire 中：** `shaders/scene_ubo.glsl`，包含守卫 `AFIRE_SCENE_UBO_GLSL`。
 
 ### GPU 结构用 float[16]，不用 Matrix4
 
@@ -267,7 +267,7 @@ Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` �
 
 **原因：** GPU 结构保持 POD，与 GLSL 内存精确匹配；没有类对齐带来的隐藏 C++ 填充。
 
-**在 Spark 中：** `VulkanSceneUniformWriter::Write` 的开头几行。
+**在 Afire 中：** `VulkanSceneUniformWriter::Write` 的开头几行。
 
 ### 对 offsetof 做积极的 static_assert
 
@@ -277,7 +277,7 @@ Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` �
 
 **原因：** 总大小 656 可以碰巧相等，中间字段却移位了——offsetof 能抓住插入。
 
-**在 Spark 中：** `VulkanSceneUniformWriter.cpp` 第 24–33 行。
+**在 Afire 中：** `VulkanSceneUniformWriter.cpp` 第 24–33 行。
 
 ### 阴影矩阵放在 UBO，不放推送常量
 
@@ -287,7 +287,7 @@ Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` �
 
 **原因：** 256 字节矩阵超出实用的推送常量预算；一帧里所有绘制相同。
 
-**在 Spark 中：** 统一缓冲写入器里的级联更新 + 阴影通道集成（第 5 部分）。
+**在 Afire 中：** 统一缓冲写入器里的级联更新 + 阴影通道集成（第 5 部分）。
 
 ### 簇元数据在 UBO，灯光在 SSBO
 
@@ -297,15 +297,15 @@ Spark 的蒙皮骨骼用 `layout(std430) buffer SkinSSBO`——`mat4 bones[]` �
 
 **原因：** 网格尺寸很小；成百上千盏灯需要 std430 打包。
 
-**在 Spark 中：** `clustered_lights.glsl` 读取 SSBO 绑定 3+。
+**在 Afire 中：** `clustered_lights.glsl` 读取 SSBO 绑定 3+。
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/scene_ubo.glsl`
-- `include/spark/render/scene/VulkanSceneUniformGpu.hpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `include/afire/render/scene/VulkanSceneUniformGpu.hpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 - 场景渲染器里的描述符设置（绑定 0，`VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER`）
 
 ### 步骤 1——从着色器倾倒 UBO
@@ -340,7 +340,7 @@ offset = i * alignedSize
 vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic uniform buffer
 ```
 
-Spark 可能每个帧用单独的描述符集，或用动态偏移——照着做时检查你的描述符池实现。
+Afire 可能每个帧用单独的描述符集，或用动态偏移——照着做时检查你的描述符池实现。
 
 ### 步骤 5——用 RenderDoc 检查缓冲
 
@@ -370,7 +370,7 @@ UBO 是光照和相机的**帧快照**——不要把每个物体的变换放进
 
 ## 小结
 
-Spark 的场景 UBO 是经 `scene_ubo.glsl` 在顶点和片元阶段共享的 656 字节 std140 块。C++ 按匹配布局写入 `SceneUniformGpu`，并用 `static_assert` 守住。在加阴影或簇字段之前，先理解 vec4 对齐、mat4 数组步长，以及在飞帧缓冲。
+Afire 的场景 UBO 是经 `scene_ubo.glsl` 在顶点和片元阶段共享的 656 字节 std140 块。C++ 按匹配布局写入 `SceneUniformGpu`，并用 `static_assert` 守住。在加阴影或簇字段之前，先理解 vec4 对齐、mat4 数组步长，以及在飞帧缓冲。
 
 ---
 

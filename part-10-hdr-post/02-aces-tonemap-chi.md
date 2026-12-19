@@ -13,13 +13,13 @@
 
 HDR 场景颜色远高于 1.0。物理上说得通的太阳项，在线性空间里可以到 5–20。显示器要的是 **显示参考** 的 0–1 信号。没有色调映射，要么高光截成白，要么整幅画面发暗。
 
-**色调映射**压缩动态范围，同时尽量保住色相。**ACES** 是业界起点，美术之后还可以叠 LUT 或在合成里调色。Spark 的 `tonemap.frag` 是一份短而可读的参考：先乘曝光，再套拟合过的 ACES，最后做 gamma 编码。
+**色调映射**压缩动态范围，同时尽量保住色相。**ACES** 是业界起点，美术之后还可以叠 LUT 或在合成里调色。Afire 的 `tonemap.frag` 是一份短而可读的参考：先乘曝光，再套拟合过的 ACES，最后做 gamma 编码。
 
 你要顺着帧图里的 `RecordTonemap` 走一遍，并在自己的引擎里重做这条全屏通道。
 
 ### 色调映射在整条渲染管线里的位置
 
-色调映射是 **场景参考 HDR** 和 **显示参考交换链** 之间的桥。在 Spark 的帧图里，它排在全部世界内容以及可选 SSAO 之后：
+色调映射是 **场景参考 HDR** 和 **显示参考交换链** 之间的桥。在 Afire 的帧图里，它排在全部世界内容以及可选 SSAO 之后：
 
 ```text
 阴影通道
@@ -45,7 +45,7 @@ HDR 场景颜色远高于 1.0。物理上说得通的太阳项，在线性空间
 
 ### 色调映射是带推送常量的全屏通道，不是 UBO
 
-Spark 的色调映射着色器采样线性 HDR，按曝光缩放，套上 Stephen Hill 拟合的 ACES 曲线，再为 UNORM 交换链做 gamma 编码。没有顶点缓冲：三个角点用裁剪空间位置生成 UV。
+Afire 的色调映射着色器采样线性 HDR，按曝光缩放，套上 Stephen Hill 拟合的 ACES 曲线，再为 UNORM 交换链做 gamma 编码。没有顶点缓冲：三个角点用裁剪空间位置生成 UV。
 
 ```glsl
 // shaders/tonemap.frag (lines 16–29)
@@ -105,7 +105,7 @@ HDR 纹理
 交换链
 ```
 
-Spark 用 `tonemap.vert` 画一条 **两三角形的条带**：三个顶点，UV 来自位置。通道盖满帧缓冲时，交换链的加载操作可以是 `DONT_CARE`。
+Afire 用 `tonemap.vert` 画一条 **两三角形的条带**：三个顶点，UV 来自位置。通道盖满帧缓冲时，交换链的加载操作可以是 `DONT_CARE`。
 
 
 ### 曝光乘数
@@ -116,7 +116,7 @@ Spark 用 `tonemap.vert` 画一条 **两三角形的条带**：三个顶点，UV
 hdrScaled = hdrLinear * exposure
 ```
 
-曝光是 **线性乘数**，不是 EV。曝光翻倍，辐射亮度翻倍。Spark 传入 CPU 解析得到的 `resolvedLighting.exposure`（全局值加上第 4 章的后处理体积）。室外常见大约 0.4–1.5，取决于太阳强度和画面意图。
+曝光是 **线性乘数**，不是 EV。曝光翻倍，辐射亮度翻倍。Afire 传入 CPU 解析得到的 `resolvedLighting.exposure`（全局值加上第 4 章的后处理体积）。室外常见大约 0.4–1.5，取决于太阳强度和画面意图。
 
 曝光在色调映射通道里 **对所有像素一视同仁**，它不代替每盏灯的强度。用它把画面放进胶片曲线好用的那一段，而不必重做灯光能量。
 
@@ -149,7 +149,7 @@ hdrScaled = hdrLinear * exposure
 ldr = pow(ldr, vec3(1.0 / gamma));   // gamma ≈ 2.2
 ```
 
-交换链格式是 **不带 sRGB 标志的 UNORM** 时，GPU 不会套传输函数，着色器必须自己编码。若交换链是 **`VK_FORMAT_B8G8R8A8_SRGB`**，有的引擎会跳过着色器 gamma。Spark 仍用推送常量 `invGamma`，方便美术调节。
+交换链格式是 **不带 sRGB 标志的 UNORM** 时，GPU 不会套传输函数，着色器必须自己编码。若交换链是 **`VK_FORMAT_B8G8R8A8_SRGB`**，有的引擎会跳过着色器 gamma。Afire 仍用推送常量 `invGamma`，方便美术调节。
 
 **重复编码**（sRGB 反照率解码 + 色调映射 gamma + sRGB 交换链）会让画面发闷。反照率只在输入时解码 **一次**；显示输出只编码 **一次**。
 
@@ -186,7 +186,7 @@ gl_Position = vec4(inPos, 0.0, 1.0);
 从反照率文件追一个纹素到显示器：
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 ```
 
 多做一次 `pow(..., 2.2)`，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 **超过 1.0** 时才有用。用 RenderDoc 的纹理检视确认。
@@ -201,13 +201,13 @@ sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → g
 
 ### 实操深度
 
-Spark 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
+Afire 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
 
-**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
+**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
 
 **在飞帧索引**必须前后一致：CPU 写 UBO 槽 *i* 时，GPU 可能还在读上一帧提交留下的槽 *i*。`WriteUniformBuffer(frameIndex)` 上传的阴影矩阵，必须和传给 `RecordShadowMapPass`、以及场景通道描述符绑定的 `frameIndex` 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。
 
-扩展 Spark 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
+扩展 Afire 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
 
 
 ### ACES 与 Reinhard 的色相
@@ -224,7 +224,7 @@ Reinhard 的 `x/(1+x)` 会把很亮的黄和蓝以不同方式去饱和，天空
 
 ### Gamma 与交换链格式
 
-交换链若是 **sRGB 格式**，有的引擎会跳过着色器 gamma。Spark 仍为 UNORM 目标和美术调节保留 `invGamma` 推送常量。把你的引擎走哪条路写下来。重复 gamma 是 HDR 迁移里很常见的 bug。
+交换链若是 **sRGB 格式**，有的引擎会跳过着色器 gamma。Afire 仍为 UNORM 目标和美术调节保留 `invGamma` 推送常量。把你的引擎走哪条路写下来。重复 gamma 是 HDR 迁移里很常见的 bug。
 
 
 ### 在 RenderDoc 里查 HDR
@@ -252,7 +252,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 单独的色调映射渲染通道
 
@@ -262,7 +262,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 单独一条对准交换链的通道：关深度测试、关混合、全屏三角形。显示编码和场景光照代码分开。
 
-**在 Spark 里：** `hdrTonemapPass.RecordTonemap` 写入呈现帧缓冲。
+**在 Afire 里：** `hdrTonemapPass.RecordTonemap` 写入呈现帧缓冲。
 
 ### 曝光来自 CPU 的 resolvedLighting.exposure
 
@@ -272,7 +272,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 全局光照解析和后处理体积每帧汇成一个浮点数。玩法代码不用碰 Vulkan 就能改曝光。
 
-**在 Spark 里：** 第 362 行的 `RecordTonemap(..., resolvedLighting.exposure)`。
+**在 Afire 里：** 第 362 行的 `RecordTonemap(..., resolvedLighting.exposure)`。
 
 ### tonemap.frag 里的 acesTonemap
 
@@ -282,7 +282,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 曝光相乘之后，对 RGB 每个通道套同一个函数。自定义 LUT 之前，这是业界起点。
 
-**在 Spark 里：** `shaders/tonemap.frag` 第 16–23 行。
+**在 Afire 里：** `shaders/tonemap.frag` 第 16–23 行。
 
 ### SSAO 可以成为色调映射的输入
 
@@ -292,7 +292,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** SSAO 开启时，`UpdateTonemapDescriptor` 指向 SSAO 输出视图；否则指向原始 HDR 颜色视图。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 334–353 行的 SSAO 分支。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 334–353 行的 SSAO 分支。
 
 ### invGamma 推送常量
 
@@ -302,7 +302,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 美术可以调 gamma，不必重编译。UNORM 交换链的典型默认接近 2.2。
 
-**在 Spark 里：** `tonemap.frag` 第 7–12 行的 `TonemapPush` 块。
+**在 Afire 里：** `tonemap.frag` 第 7–12 行的 `TonemapPush` 块。
 
 ### 程序化的 tonemap.vert
 
@@ -312,7 +312,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 不必分配顶点缓冲。三个顶点，用显式缓冲配合 `gl_VertexIndex` 式的索引。
 
-**在 Spark 里：** `shaders/tonemap.vert`，UV 来自位置。
+**在 Afire 里：** `shaders/tonemap.vert`，UV 来自位置。
 
 ### 包含 color_space.glsl
 
@@ -322,7 +322,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景和 UI 里采样反照率的路径共用一个 sRGB 解码函数。
 
-**在 Spark 里：** `shaders/color_space.glsl` 的 sparkSrgbToLinear。
+**在 Afire 里：** `shaders/color_space.glsl` 的 afireSrgbToLinear。
 
 ### VulkanHdrTonemapPass 与 VulkanScreenSpaceEffectsPass 分开
 
@@ -332,19 +332,19 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景模块从不引入交换链呈现通道，只拿 HDR 句柄。
 
-**在 Spark 里：** `include/spark/render/post/` 的模块拆分。
+**在 Afire 里：** `include/afire/render/post/` 的模块拆分。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/tonemap.frag`
 - `shaders/tonemap.vert`
-- `src/spark/render/post/VulkanHdrTonemapPass.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `src/spark/render/lighting/SceneLightingProfile.cpp`
+- `src/afire/render/post/VulkanHdrTonemapPass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `src/afire/render/lighting/SceneLightingProfile.cpp`
 
 ### 步骤 1 — 读 tonemap.frag
 
@@ -398,7 +398,7 @@ void main() {
 *SSAO 分支，以及带曝光的色调映射录制*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 334–362)
+// src/afire/render/core/VulkanRenderer.cpp (lines 334–362)
     const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;
     if (ssaoActive && frameIndex < sceneDescriptors.DescriptorSetCount() && hdrTonemapPass.HasFlight(frameIndex) &&
         screenSpaceEffectsPass.HasFlight(frameIndex)) {
@@ -477,7 +477,7 @@ void main() {
 
 ## 小结
 
-ACES 色调映射是一条全屏通道：采样 HDR，乘上曝光，套胶片曲线，再编码给显示器。Spark 把它记在 SSAO 之后、UI 之前，每帧传入解析后的光照曝光。
+ACES 色调映射是一条全屏通道：采样 HDR，乘上曝光，套胶片曲线，再编码给显示器。Afire 把它记在 SSAO 之后、UI 之前，每帧传入解析后的光照曝光。
 
 ---
 

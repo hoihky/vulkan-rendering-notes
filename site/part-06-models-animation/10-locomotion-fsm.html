@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 locomotion fsm · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1083,12 +1083,12 @@ speed &gt;= 4.0 → Run clip (if sprint held)
       speed down         speed down
 </code></pre>
 <p><strong>Crossfade on transition:</strong> FSM calls <code>SetClipIndexWithCrossfade</code> — Animator blends poses over ~0.15s so feet don't pop.</p>
-<p><strong>Clip name heuristics:</strong> Spark searches clip names like <code>"Walk"</code>, <code>"Run"</code>, <code>"Idle"</code> on the skeleton — Khronos samples often match; custom rigs may need explicit indices.</p>
+<p><strong>Clip name heuristics:</strong> Afire searches clip names like <code>"Walk"</code>, <code>"Run"</code>, <code>"Idle"</code> on the skeleton — Khronos samples often match; custom rigs may need explicit indices.</p>
 <p><strong>Component order:</strong> <code>Character3DAnimFsmComponent</code> updates <strong>before</strong> <code>AnimatorComponent</code> on same entity — FSM sets desired clip, Animator advances time.</p>
 <p>Part VI complete: mesh → glTF → skeleton → animator → GPU skinning → locomotion FSM.</p>
-<h2 id="b.concept-deep-dive-fsm-logic-in-spark">1b. Concept Deep Dive — FSM Logic in Spark</h2>
+<h2 id="b.concept-deep-dive-fsm-logic-in-afire">1b. Concept Deep Dive — FSM Logic in Afire</h2>
 <h3 id="locomotionclipset-resolved-from-skeleton-clip-names">LocomotionClipSet — resolved from skeleton clip names</h3>
-<pre><code class="language-cpp">// include/spark/animation/LocomotionClipSet.hpp
+<pre><code class="language-cpp">// include/afire/animation/LocomotionClipSet.hpp
 constexpr std::uint32_t kInvalidAnimClipIndex = 0xFFFFFFFFu;
 
 struct LocomotionClipSet {
@@ -1100,7 +1100,7 @@ struct LocomotionClipSet {
 </code></pre>
 <p><code>ResolveLocomotionClipsFromSkeleton</code> searches clip names case-insensitively for <code>"idle"</code>, <code>"walk"</code>, <code>"run"</code>, <code>"attack"</code> substrings — Khronos sample assets usually match out of the box.</p>
 <h3 id="full-onupdate-decision-tree">Full OnUpdate decision tree</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
 const bool holdingAttack = attackOk &amp;&amp; cur == attackClip &amp;&amp; !anim-&gt;IsClipFinished();
 if (holdingAttack) {
     want = attackClip;
@@ -1146,40 +1146,40 @@ float crossfadeDuration = 0.18F;
 <h3 id="input-override-path">Input override path</h3>
 <p><code>SetLocomotionInput(moving, sprint)</code> lets gameplay drive gait directly (WASD demos) instead of inferring speed from transform delta — reduces foot sliding when physics moves the root.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="character3danimfsmcomponent">Character3DAnimFsmComponent</h3>
 <p><strong>Concept:</strong> FSM vs Animator responsibilities</p>
 <p><strong>Decision:</strong> Character3DAnimFsmComponent</p>
 <p><strong>Why:</strong> ApplyClip_ calls SetClipIndexWithCrossfade on sibling Animator — no duplicate playback state.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp</code></p>
 <h3 id="measurelocomotionspeed">MeasureLocomotionSpeed_</h3>
 <p><strong>Concept:</strong> Speed thresholds on XZ plane</p>
 <p><strong>Decision:</strong> MeasureLocomotionSpeed_</p>
 <p><strong>Why:</strong> Uses Rigidbody3D velocity when present; else differentiates transform translation.</p>
-<p><strong>In Spark:</strong> <code>Character3DAnimFsmComponent.cpp</code> — MeasureLocomotionSpeed_</p>
+<p><strong>In Afire:</strong> <code>Character3DAnimFsmComponent.cpp</code> — MeasureLocomotionSpeed_</p>
 <h3 id="locomotionclipset-helper">LocomotionClipSet helper</h3>
 <p><strong>Concept:</strong> ResolveLocomotionClipsFromSkeleton</p>
 <p><strong>Decision:</strong> LocomotionClipSet helper</p>
 <p><strong>Why:</strong> Centralizes name heuristics so demos and games share the same clip resolution rules.</p>
-<p><strong>In Spark:</strong> <code>src/spark/animation/LocomotionClipSet.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/animation/LocomotionClipSet.cpp</code></p>
 <h3 id="animationdriver-before-animatorplayback">AnimationDriver before AnimatorPlayback</h3>
 <p><strong>Concept:</strong> Update priority ordering</p>
 <p><strong>Decision:</strong> AnimationDriver before AnimatorPlayback</p>
 <p><strong>Why:</strong> Documented in component header — add FSM before Animator on the GameObject.</p>
-<p><strong>In Spark:</strong> <code>Character3DAnimFsmComponent.hpp</code> comment lines 20–21</p>
+<p><strong>In Afire:</strong> <code>Character3DAnimFsmComponent.hpp</code> comment lines 20–21</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp</code></li>
-<li><code>src/spark/animation/LocomotionClipSet.cpp</code></li>
-<li><code>src/spark/demo/CharacterCameraDemo.cpp</code></li>
+<li><code>include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp</code></li>
+<li><code>src/afire/animation/LocomotionClipSet.cpp</code></li>
+<li><code>src/afire/demo/CharacterCameraDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-fsm-public-api">Step 1 — Read FSM public API</h3>
 <p><em>ConfigureLocomotionFromSkeleton, thresholds, SetLocomotionInput.</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
+<pre><code class="language-cpp">// include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
 /**
  * Selects &lt;c&gt;AnimatorComponent&lt;/c&gt; locomotion clips from horizontal speed (XZ plane).
  * Optional one-shot attack clip uses &lt;c&gt;AnimLoopMode::Once&lt;/c&gt;. Locomotion changes crossfade.
@@ -1216,7 +1216,7 @@ public:
 </code></pre>
 <h3 id="step-2-resolve-clips-by-name">Step 2 — Resolve clips by name</h3>
 <p><em>idle/walk/run/attack name heuristics.</em></p>
-<pre><code class="language-cpp">// src/spark/animation/LocomotionClipSet.cpp (lines 25–51)
+<pre><code class="language-cpp">// src/afire/animation/LocomotionClipSet.cpp (lines 25–51)
 LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
         const Skeleton&amp; skeleton,
         const std::uint32_t walkFallback) noexcept {
@@ -1247,7 +1247,7 @@ LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
 </code></pre>
 <h3 id="step-3-configure-on-spawn">Step 3 — Configure on spawn</h3>
 <p><em>ConfigureLocomotionFromSkeleton + walk/run thresholds.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
 if (charAnimFsm != nullptr) {
     charAnimFsm-&gt;ClearManualClip();
     charAnimFsm-&gt;ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);
@@ -1257,7 +1257,7 @@ if (charAnimFsm != nullptr) {
 </code></pre>
 <h3 id="step-4-trace-onupdate-clip-selection">Step 4 — Trace OnUpdate clip selection</h3>
 <p><em>Attack overlay, manual clip, speed/input → want clip → ApplyClip_.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
 void Character3DAnimFsmComponent::OnUpdate(
         const FrameTiming&amp; timing,
         GameObject&amp; owner,
@@ -1327,7 +1327,7 @@ void Character3DAnimFsmComponent::OnUpdate(
 </code></pre>
 <h3 id="step-5-measure-speed-from-physics-or-transform">Step 5 — Measure speed from physics or transform</h3>
 <p><em>Rigidbody3D velocity XZ length or position delta.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
 float Character3DAnimFsmComponent::MeasureLocomotionSpeed_(
         const GameObject&amp; owner,
         const FrameTiming&amp; timing) noexcept {
@@ -1404,7 +1404,7 @@ into MeasureLocomotionSpeed_. <strong>Animator</strong> and <strong>GPU Skinning
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-fsm-logic-in-spark">1b. Concept Deep Dive — FSM Logic in Spark</a>
+                          <a href="#1b-concept-deep-dive-fsm-logic-in-afire">1b. Concept Deep Dive — FSM Logic in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1472,7 +1472,7 @@ into MeasureLocomotionSpeed_. <strong>Animator</strong> and <strong>GPU Skinning
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

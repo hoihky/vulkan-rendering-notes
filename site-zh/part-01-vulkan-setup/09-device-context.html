@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 RenderDevice —— 集中掌管 GPU · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1065,7 +1065,7 @@
 <li>在尺寸变化或 <code>OUT_OF_DATE</code> 之后安全地调用 <code>RecreateSwapchain</code>。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>到现在你已经把实例创建、设备选择和交换链搭建看成分开的步骤。引擎长大之后，这些句柄会散落到各个文件里，重建逻辑也会重复。Spark 引入 <strong><code>VulkanDeviceContext</code></strong>，作为 GPU 设备生命周期资源的<strong>唯一主人</strong>。</p>
+<p>到现在你已经把实例创建、设备选择和交换链搭建看成分开的步骤。引擎长大之后，这些句柄会散落到各个文件里，重建逻辑也会重复。Afire 引入 <strong><code>VulkanDeviceContext</code></strong>，作为 GPU 设备生命周期资源的<strong>唯一主人</strong>。</p>
 <p><code>VulkanRenderer</code> 随后专注于通道、命令缓冲和场景绘制——它<strong>使用</strong>设备上下文，但不会在每次尺寸变化时重建实例。这一章讲这个拆分，让你的迷你引擎一直到第 XVI 部分都还能维护。</p>
 <h3 id="devicecontext-renderer">为什么把 DeviceContext 从 Renderer 拆开？</h3>
 <p>初学者常常把<strong>一切</strong>放进一个巨大的 <code>VulkanRenderer</code> 类。教程里能工作，但下面这些情况一来就塌：</p>
@@ -1074,7 +1074,7 @@
 <li>单元测试想要一个无头设备，而不要完整渲染器。</li>
 <li>你要加第二个窗口，或一条离线捕获路径。</li>
 </ul>
-<p>Spark 的拆分：</p>
+<p>Afire 的拆分：</p>
 <pre><code class="language-text">VulkanDeviceContext  — "I own the GPU connection"
   ├── instance, surface, physical/logical device
   ├── queues
@@ -1086,7 +1086,7 @@ VulkanRenderer       — "I own how we draw each frame"
   └── scene / post / UI passes
 </code></pre>
 <p><strong>经验法则：</strong> 如果它在窗口尺寸变化后原样活下来，它大概属于渲染器的持久资源或一个专门的池——不属于 DeviceContext。如果它<strong>必须</strong>匹配交换链范围，它就在 <code>RecreateSwapchain</code> 里重建。</p>
-<h3 id="spark-i">Spark 里的构造顺序（第 I 部分完整回顾）</h3>
+<h3 id="afire-i">Afire 里的构造顺序（第 I 部分完整回顾）</h3>
 <pre><code class="language-cpp">// VulkanDeviceContext constructor (conceptual)
 CreateInstance();
 CreateDebugMessenger();
@@ -1104,7 +1104,7 @@ frameSync.Create();
 <p>用户改变窗口大小时，只有 <code>RecreateSwapchain</code> 和依赖它的东西重建——不是整个实例或逻辑设备。</p>
 <h2 id="b.devicecontext-gpu">1b. 概念深挖 —— DeviceContext 作为 GPU 服务边界</h2>
 <h3 id="section-1">把启动和帧编排拆开</h3>
-<p>到第 8 章，你已经在导读的各节里看到实例、设备和交换链按顺序创建。生产引擎把这些句柄收成一项<strong>设备服务</strong>，这样重建逻辑、取值访问和销毁顺序都活在同一个地方。Spark 的 <code>VulkanDeviceContext</code> 回答每个通道都要问的三个问题：<em>哪个 <code>VkDevice</code></em>、<em>哪些队列</em>、<em>现在有哪些交换链图像</em>。</p>
+<p>到第 8 章，你已经在导读的各节里看到实例、设备和交换链按顺序创建。生产引擎把这些句柄收成一项<strong>设备服务</strong>，这样重建逻辑、取值访问和销毁顺序都活在同一个地方。Afire 的 <code>VulkanDeviceContext</code> 回答每个通道都要问的三个问题：<em>哪个 <code>VkDevice</code></em>、<em>哪些队列</em>、<em>现在有哪些交换链图像</em>。</p>
 <p><code>VulkanRenderer</code> 拥有帧怎样被画出来——渲染通道、管线、命令池、场景通道——但把生命周期委托给 <code>deviceContext</code>。窗口改大小时，<code>RecreateSwapchain</code> 等到空闲，销毁图像视图和旧的 <code>VkSwapchainKHR</code>，重新查询帧缓冲范围（最小化为零尺寸时转圈等待），再重建图像。逻辑设备和实例活下来；阴影图集和着色器模块保持已加载。这个范围上的差别，就是拆分存在的主要理由。</p>
 <p><code>TryGetDrawableSize</code> 经 <code>EngineContext</code> 把交换链范围暴露给 UI 和相机代码，交换链还没就绪时回退到 GLFW 的帧缓冲尺寸——投影矩阵和命中测试共用一个像素尺寸来源。</p>
 <h3 id="section-2">所有权拆分</h3>
@@ -1149,7 +1149,7 @@ VulkanPresentationSwapchain            VulkanFrameSync
 </table>
 <h3 id="section-3">构造函数 —— 先启动，交换链稍后再说</h3>
 <p>交换链的创建要等到渲染器有了渲染通道的格式兼容性；构造函数在逻辑设备之后就停：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 10–22)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 10–22)
 VulkanDeviceContext::VulkanDeviceContext(Window&amp; window) : boundWindow(&amp;window) {
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
         if (!VulkanRendererGpu::CheckValidationLayerSupport()) {
@@ -1165,7 +1165,7 @@ VulkanDeviceContext::VulkanDeviceContext(Window&amp; window) : boundWindow(&amp;
 }
 </code></pre>
 <h3 id="section-4">重建 —— 空闲、销毁、重建图像</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 57–72)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 57–72)
 void VulkanDeviceContext::RecreateSwapchain() {
     if (boundWindow == nullptr || device == VK_NULL_HANDLE) {
         return;
@@ -1184,7 +1184,7 @@ void VulkanDeviceContext::RecreateSwapchain() {
 }
 </code></pre>
 <h3 id="section-5">渲染器先构造上下文，再构造帧资源</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWindow), boundWindow(&amp;inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -1195,7 +1195,7 @@ VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWin
 </code></pre>
 <p>通道代码调用从 <code>deviceContext</code> 转发来的 <code>device()</code> 和 <code>presentSwapchain()</code>——通道类里从不重复存放 <code>VkDevice</code>。</p>
 <h3 id="ui">给 UI 和相机的可绘制尺寸</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 75–79)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 75–79)
 bool VulkanDeviceContext::TryGetDrawableSize(int&amp; outWidth, int&amp; outHeight) const noexcept {
     if (swapchain.khr == VK_NULL_HANDLE || swapchain.extent.width == 0 || swapchain.extent.height == 0) {
         return false;
@@ -1260,37 +1260,37 @@ bool VulkanDeviceContext::TryGetDrawableSize(int&amp; outWidth, int&amp; outHeig
 <h3 id="section-8">销毁之前先空闲</h3>
 <p>销毁交换链或设备之前 <code>WaitDeviceIdle</code>，保证没有已提交的工作还引用即将释放的图像。这很重，但是对的——生产引擎在尺寸变化和关机之外，用每帧栅栏（第 10 章），而不是全局空闲。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="vulkanrenderer">与 VulkanRenderer 分成两个类</h3>
 <p><strong>对应概念：</strong> DeviceContext 拥有什么</p>
 <p><strong>决策：</strong> <code>VulkanDeviceContext</code> 是成员，不是渲染器的基类</p>
 <p><strong>原因：</strong> 测试可以模拟设备上下文；渲染器代码路径保持可读；设备重建不会重编译着色器模块。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer</code> 持有 <code>VulkanDeviceContext deviceContext</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer</code> 持有 <code>VulkanDeviceContext deviceContext</code>。</p>
 <h3 id="section-10">用窗口指针做重建</h3>
 <p><strong>对应概念：</strong> RecreateSwapchain</p>
 <p><strong>决策：</strong> 保存 <code>Window* boundWindow</code>，供范围查询和零尺寸等待期间的事件轮询</p>
 <p><strong>原因：</strong> 重建需要活的帧缓冲尺寸，而不必把 GLFW 拉进每一个通道类。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanDeviceContext::RecreateSwapchain</code> —— 最小化时轮询窗口。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanDeviceContext::RecreateSwapchain</code> —— 最小化时轮询窗口。</p>
 <h3 id="section-11">交换链作为子对象</h3>
 <p><strong>对应概念：</strong> 交换链所有权</p>
 <p><strong>决策：</strong> <code>VulkanPresentationSwapchain swapchain</code> 成员，带 <code>Destroy()</code> 方法</p>
 <p><strong>原因：</strong> 图像视图必须在交换链之前销毁；捆在一起就不会留下孤儿视图。</p>
-<p><strong>在 Spark 里：</strong> <code>DestroySwapchain</code> 里的 <code>swapchain.Destroy(device)</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>DestroySwapchain</code> 里的 <code>swapchain.Destroy(device)</code>。</p>
 <h3 id="section-12">取值函数对交换链返回常引用</h3>
 <p><strong>对应概念：</strong> API 表面</p>
 <p><strong>决策：</strong> <code>GetSwapchain()</code> 的常与非常重载</p>
 <p><strong>原因：</strong> 帧缓冲搭建读取格式、范围和视图；常正确性能在录制期间抓住意外修改。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanDeviceContext.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanDeviceContext.hpp</code>。</p>
 <h2 id="section-13">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanDeviceContext.hpp</code></li>
-<li><code>src/spark/render/core/VulkanDeviceContext.cpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/render/core/VulkanDeviceContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanDeviceContext.cpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
 </ul>
 <h3 id="api">第 1 步 —— 读公开 API</h3>
-<pre><code class="language-cpp">// include/spark/render/core/VulkanDeviceContext.hpp (abbreviated)
+<pre><code class="language-cpp">// include/afire/render/core/VulkanDeviceContext.hpp (abbreviated)
 class VulkanDeviceContext {
 public:
     explicit VulkanDeviceContext(Window&amp; window);
@@ -1392,7 +1392,7 @@ const VulkanPresentationSwapchain&amp; presentSwapchain() const { return deviceC
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-i">Spark 里的构造顺序（第 I 部分完整回顾）</a>
+                          <a href="#afire-i">Afire 里的构造顺序（第 I 部分完整回顾）</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1472,7 +1472,7 @@ const VulkanPresentationSwapchain&amp; presentSwapchain() const { return deviceC
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

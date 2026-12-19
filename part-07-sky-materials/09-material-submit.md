@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Demo uses standard submit; draw and texture layer counts stable frame-to-frame.
 
-**Spark API note:** Production demos call **`world.Rendering().SubmitLit`** with **`LitSceneSubmitOptions`** (Part II Chapter 11). The legacy free function **`FillStandardLitSceneFromWorld`** still exists and delegates to the same **`LitSceneSubmitter`** gather — snippets below use that name when tracing internal steps.
+**Afire API note:** Production demos call **`world.Rendering().SubmitLit`** with **`LitSceneSubmitOptions`** (Part II Chapter 11). The legacy free function **`FillStandardLitSceneFromWorld`** still exists and delegates to the same **`LitSceneSubmitter`** gather — snippets below use that name when tracing internal steps.
 
 **You will learn:**
 
@@ -25,7 +25,7 @@ Your game stores objects in an **Entity Component System** (`GameWorld`, `GameOb
 - Bound pipelines, descriptor sets, vertex buffers
 - Push constants with matrices and material indices
 
-**Submit** is the translation layer. Once per frame, Spark walks the ECS and builds a flat, GPU-friendly struct: `SceneRenderParams`.
+**Submit** is the translation layer. Once per frame, Afire walks the ECS and builds a flat, GPU-friendly struct: `SceneRenderParams`.
 
 ```text
 GameWorld (ECS)  ──submit──►  SceneRenderParams  ──record──►  Vulkan commands
@@ -71,7 +71,7 @@ You do not call these steps manually in gameplay code — one function does the 
 ### Texture deduplication by pointer identity
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
 std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Texture2D>& tex, ...) {
     if (!tex) return -1;
     SharedPtr<Texture2D> resolved = tex->ResolveAtlasUv(uvScale, uvOffset);
@@ -86,7 +86,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Te
             return static_cast<std::int32_t>(i);  // dedupe hit
     }
     if (targetArray.GetSize() >= maxLayers) {
-        std::fprintf(stderr, "Spark: scene texture limit reached\n");
+        std::fprintf(stderr, "Afire: scene texture limit reached\n");
         return -1;
     }
     const std::int32_t layer = static_cast<std::int32_t>(targetArray.GetSize());
@@ -100,7 +100,7 @@ Same `SharedPtr` address → same layer index across all draws that frame. HDR f
 ### PopulateSkyDrawItem — separate from standard material path
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 void PopulateSkyDrawItem(SceneDrawItem& item, const SkyComponent& sky,
         const MaterialComponent* mat, const Matrix4& world, SceneRenderParams& params) {
     item.skyMode = sky.GetSkyMode();
@@ -119,7 +119,7 @@ Sky tint multiplies equirect sample in fragment shader; no metallic/roughness on
 ### FillStandardLitSceneFromWorld orchestration
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (concept)
+// src/afire/scene/submit/SceneSubmit.cpp (concept)
 sceneForCulling->ForEachSky([&](..., const SkyComponent& sk, ...) {
     SceneDrawItem item{};
     PopulateSkyDrawItem(item, sk, mc, mat, world, params);
@@ -169,7 +169,7 @@ After draws are collected, submit scans for first sky draw with texture to set I
 `PushRigidMeshDraws` is the function that connects `MultiMaterialComponent` + `MeshSubmesh` to flat `SceneDrawItem` arrays:
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 77–115)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 77–115)
 void PushRigidMeshDraws(
         Array<SceneDrawItem>& drawList,
         SceneDrawItem baseItem,
@@ -207,7 +207,7 @@ void PushRigidMeshDraws(
 The Vulkan pass does not rebind descriptors per material. `VulkanSceneOpaquePass::Record` writes one `ModelPushConstants` struct per draw:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
         push.textureLayer = d.textureLayer;
         push.metallic = d.metallic;
         push.roughness = d.roughness;
@@ -237,7 +237,7 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Single gather entry point
 
@@ -247,7 +247,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos call one function after camera fill — avoids duplicating ECS walks.
 
-**In Spark:** `src/spark/scene/SceneSubmit.cpp`
+**In Afire:** `src/afire/scene/SceneSubmit.cpp`
 
 ### Pointer equality on SharedPtr
 
@@ -257,7 +257,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stable layer indices when same texture used on many draws; respects MaxSceneTextures cap.
 
-**In Spark:** `SceneSubmitMaterial.cpp`
+**In Afire:** `SceneSubmitMaterial.cpp`
 
 ### Sky first, transparent split
 
@@ -267,7 +267,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Opaque pass gets sorted draws; transparent copied to separate array with depth sort.
 
-**In Spark:** `SceneSubmitDrawPartition.cpp`
+**In Afire:** `SceneSubmitDrawPartition.cpp`
 
 ### Callback per visible mesh
 
@@ -277,25 +277,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Frustum cull reuses same sink interface — material apply identical for culled path.
 
-**In Spark:** `SceneSubmit.cpp` RigidDrawableSubmitSink
+**In Afire:** `SceneSubmit.cpp` RigidDrawableSubmitSink
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
-- `include/spark/scene/SceneSubmit.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
+- `include/afire/scene/SceneSubmit.hpp`
 
 ### Step 1 — Open ApplyMaterialComponentToSceneDrawItem
 
 *Scalar copy + texture layer registration for normal/ORM/emissive.*
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp (lines 14–95)
+// src/afire/scene/SceneSubmitMaterial.cpp (lines 14–95)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem& item, const MaterialComponent* mat) noexcept {
     if (mat == nullptr) {
         return;
@@ -332,7 +332,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Te
     if (params.sceneTextures.GetSize() >= SceneRenderParams::MaxSceneTextures) {
         std::fprintf(
                 stderr,
-                "Spark: scene texture limit (%u) reached; dropping \"%s\"\n",
+                "Afire: scene texture limit (%u) reached; dropping \"%s\"\n",
                 SceneRenderParams::MaxSceneTextures,
                 tex->GetName().CStr());
         return -1;
@@ -385,7 +385,7 @@ void ApplyMaterialComponentToSceneDrawItem(
 *RigidDrawableSubmitSink — sky branch vs standard material pairing.*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 64–108)
+// src/afire/scene/SceneSubmit.cpp (lines 64–108)
     void OnDrawable(
             GameObject* o,
             const MeshComponent& mc,

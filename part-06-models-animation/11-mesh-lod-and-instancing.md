@@ -13,7 +13,7 @@
 
 Duplicating `MeshComponent` for every tree in a forest wastes CPU submit and GPU draw calls. **Instancing** shares one mesh/material template and many per-instance transforms.
 
-Hero props need **distance LOD** — high-poly near camera, low-poly or culled far away — without spawning separate entities per tier. Spark applies LOD **during lit submit**, not as a GPU morph pass.
+Hero props need **distance LOD** — high-poly near camera, low-poly or culled far away — without spawning separate entities per tier. Afire applies LOD **during lit submit**, not as a GPU morph pass.
 
 Build along: study `FoliageWindDemo` for `MeshLodComponent` + foliage instancing patterns; study `MeshInstancedSubmitTest` for rigid batch collection.
 
@@ -22,7 +22,7 @@ Build along: study `FoliageWindDemo` for `MeshLodComponent` + foliage instancing
 ### MeshLodComponent
 
 ```cpp
-// include/spark/ecs/components/rendering/MeshLodComponent.hpp (concept)
+// include/afire/ecs/components/rendering/MeshLodComponent.hpp (concept)
 // levels[]: MeshLodLevel { minDistance, meshSlot, rigidMesh, skinnedMesh, culled, paletteUpdateStride }
 ```
 
@@ -31,7 +31,7 @@ Build along: study `FoliageWindDemo` for `MeshLodComponent` + foliage instancing
 ### Resolve at collect
 
 ```cpp
-// src/spark/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
+// src/afire/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
 MeshLodResolvedDraw resolved = MeshLodResolveRigidDraw(mesh, lod, camera, objectWorld);
 if (resolved.culled) return;  // skip draw
 baseItem.mesh = resolved.slot;
@@ -45,7 +45,7 @@ Skinned path: `MeshLodResolveSkinnedDraw` may override `SkinnedMesh` and `palett
 ### Mesh LOD limits
 
 - Levels should be sorted by ascending `minDistance`; tier 0 at distance 0.
-- `RigidMeshInstancedBatchComponent`: LOD on batch **owner** culls or keeps **entire batch** — no per-instance GPU LOD bucket yet (see Spark `docs/FOLIAGE_ROADMAP.md`).
+- `RigidMeshInstancedBatchComponent`: LOD on batch **owner** culls or keeps **entire batch** — no per-instance GPU LOD bucket yet (see Afire `docs/FOLIAGE_ROADMAP.md`).
 
 ## 1c. Concept Deep Dive — Rigid Mesh Instancing
 
@@ -56,7 +56,7 @@ Skinned path: `MeshLodResolveSkinnedDraw` may override `SkinnedMesh` and `palett
 ### Snapshot arrays
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (excerpt)
+// include/afire/engine/SceneRenderParams.hpp (excerpt)
 Array<SceneMeshInstancedBatch> meshInstancedBatches;
 Array<MeshInstanceRecord> meshInstances;  // each: Matrix4 transform
 static constexpr std::uint32_t MaxRigidMeshInstances = 4096;
@@ -108,14 +108,14 @@ Instanced templates referencing `SceneMeshSlot::Custom` still pack through `Vulk
 
 ## 4. Implementation Walkthrough
 
-### Spark files
+### Afire files
 
-- `include/spark/scene/lod/MeshLodLevel.hpp`, `MeshLodSubmit.hpp`
-- `include/spark/ecs/components/rendering/MeshLodComponent.hpp`
-- `include/spark/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp`
-- `src/spark/scene/submit/MeshInstancedSceneCollector.cpp`
+- `include/afire/scene/lod/MeshLodLevel.hpp`, `MeshLodSubmit.hpp`
+- `include/afire/ecs/components/rendering/MeshLodComponent.hpp`
+- `include/afire/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp`
+- `src/afire/scene/submit/MeshInstancedSceneCollector.cpp`
 - `shaders/scene_instanced.vert`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp` — `RecordRigidInstancedBatches`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp` — `RecordRigidInstancedBatches`
 - `tests/scene/MeshInstancedSubmitTest.cpp`, `MeshLodSubmitTest.cpp`
 
 ### Milestone check

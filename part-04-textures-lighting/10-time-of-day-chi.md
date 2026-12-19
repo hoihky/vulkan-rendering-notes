@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** `SceneLightingProfile::Outdoor` 配合 `useTimeOfDay`，经 `ApplyTimeOfDayLighting` 驱动太阳方向、颜色、强度和半球环境光。
 
-**Spark API 说明：** 昼夜驱动在 **`world.Rendering().SubmitLit`** / **`FillLit`** 期间、`SceneLightingResolver::Resolve` 之前运行。**`FillStandardLitSceneFromWorld`** 是包住同一条 **`LitSceneSubmitter`** 路径的旧包装。
+**Afire API 说明：** 昼夜驱动在 **`world.Rendering().SubmitLit`** / **`FillLit`** 期间、`SceneLightingResolver::Resolve` 之前运行。**`FillStandardLitSceneFromWorld`** 是包住同一条 **`LitSceneSubmitter`** 路径的旧包装。
 
 **本章你会学会：**
 
@@ -20,7 +20,7 @@
 - 夜间地牢，太阳很暗，环境光探针很强
 - **一天中的时刻** — 日出橙、正午白、日落红、夜间蓝
 
-Spark 把这些编成 **`SceneLightingProfile` 预设**，再加上可选的 **`useTimeOfDay`** 动画。`SceneLightingResolver` 把预设、`SceneRenderParams` 上的覆盖，以及解析的太阳 / 环境光曲线，合并进 `ResolvedSceneLighting`，并改写快照上的太阳字段。
+Afire 把这些编成 **`SceneLightingProfile` 预设**，再加上可选的 **`useTimeOfDay`** 动画。`SceneLightingResolver` 把预设、`SceneRenderParams` 上的覆盖，以及解析的太阳 / 环境光曲线，合并进 `ResolvedSceneLighting`，并改写快照上的太阳字段。
 
 本章收束第四部分——你现在可以给网格贴图，并用感知配置档的前向着色给它们打光。
 
@@ -58,7 +58,7 @@ t = 0.35 (morning)
 ### 预设枚举驱动默认值
 
 ```cpp
-// include/spark/render/lighting/SceneLightingProfile.hpp
+// include/afire/render/lighting/SceneLightingProfile.hpp
 enum class SceneLightingProfile : std::uint8_t {
     Default = 0,
     Outdoor = 1,        // sun arc, long shadow fade, cool sky fill
@@ -74,7 +74,7 @@ enum class SceneLightingProfile : std::uint8_t {
 `ApplyTimeOfDayLighting` 把 `normalizedTime ∈ [0,1]` 映射到太阳方向、颜色和强度：
 
 ```cpp
-// src/spark/render/lighting/SceneLightingProfile.cpp (concept)
+// src/afire/render/lighting/SceneLightingProfile.cpp (concept)
 void ApplyTimeOfDayLighting(
         const float normalizedTime,
         const SceneLightingProfile profile,
@@ -236,7 +236,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 预设枚举，而不是每个场景一份 JSON
 
@@ -246,7 +246,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 **原因：** 快、类型安全，默认值不必加载资源；游戏以后可以用数据包一层。
 
-**Spark 中：** `SceneLightingProfile.cpp` 的 `LightingProfileSettingsFor`。
+**Afire 中：** `SceneLightingProfile.cpp` 的 `LightingProfileSettingsFor`。
 
 ### 覆盖放在 SceneRenderParams 上
 
@@ -256,7 +256,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 **原因：** 逐关卡调参，不必新增枚举值。
 
-**Spark 中：** `ResolveSceneLightingFromParams`。
+**Afire 中：** `ResolveSceneLightingFromParams`。
 
 ### 解析昼夜，而不是天空纹理
 
@@ -266,7 +266,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 **原因：** 没有美术也能工作；天空网格仍可以使用纹理层。
 
-**Spark 中：** `SceneLightingProfile.cpp`。
+**Afire 中：** `SceneLightingProfile.cpp`。
 
 ### Outdoor 默认开启昼夜
 
@@ -276,7 +276,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 **原因：** 开放场景开箱就是偏早晨的光照。
 
-**Spark 中：** `LightingProfileSettingsFor` 里的 Outdoor 分支。
+**Afire 中：** `LightingProfileSettingsFor` 里的 Outdoor 分支。
 
 ### 室内用环境光探针
 
@@ -286,17 +286,17 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 **原因：** 太阳很暗，封闭空间里仍能看见补光，不必到处假点光。
 
-**Spark 中：** NightInterior 预设行。
+**Afire 中：** NightInterior 预设行。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/lighting/SceneLightingProfile.hpp`
-- `src/spark/render/lighting/SceneLightingProfile.cpp`
-- `src/spark/render/lighting/SceneLightingResolver.cpp`
-- `src/spark/demo/TimeOfDayDemo.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`（环境光打包）
+- `include/afire/render/lighting/SceneLightingProfile.hpp`
+- `src/afire/render/lighting/SceneLightingProfile.cpp`
+- `src/afire/render/lighting/SceneLightingResolver.cpp`
+- `src/afire/demo/TimeOfDayDemo.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`（环境光打包）
 
 ### 步骤 1 — 扫一遍配置档
 
@@ -346,7 +346,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 
 ## 小结
 
-Spark 通过 `SceneLightingProfile` 预设（Default、Outdoor、Interior、NightInterior）给场景打光，由 `SceneLightingResolver` 解析，并可选逐场景覆盖。一天中的时刻用归一化相位上的解析曲线，动画太阳方向、颜色、强度和半球环境光。环境光的地面 / 天空 / 探针以及曝光进入 UBO 和色调映射路径。按关卡选择配置档，动画 `timeOfDay` 做昼夜循环，预设接近但还差一点时再覆盖单个字段。
+Afire 通过 `SceneLightingProfile` 预设（Default、Outdoor、Interior、NightInterior）给场景打光，由 `SceneLightingResolver` 解析，并可选逐场景覆盖。一天中的时刻用归一化相位上的解析曲线，动画太阳方向、颜色、强度和半球环境光。环境光的地面 / 天空 / 探针以及曝光进入 UBO 和色调映射路径。按关卡选择配置档，动画 `timeOfDay` 做昼夜循环，预设接近但还差一点时再覆盖单个字段。
 
 ---
 

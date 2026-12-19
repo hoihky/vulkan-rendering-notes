@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 render passes · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="render-passes-and-framebuffers">Render Passes and Framebuffers</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You understand <code>VkRenderPass</code>, attachment descriptions, and how Spark binds swapchain or HDR images to framebuffers.</p>
+<p><strong>Build-Along Milestone:</strong> You understand <code>VkRenderPass</code>, attachment descriptions, and how Afire binds swapchain or HDR images to framebuffers.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Vulkan does not draw to the screen directly. You <strong>begin a render pass</strong> on a <strong>framebuffer</strong> — a set of image views (color + optional depth) compatible with a <strong>render pass</strong> definition that describes load/store operations and layout transitions.</p>
-<p>If the render pass and framebuffer formats disagree, <code>vkCreateFramebuffer</code> fails. If you skip the render pass, no <code>vkCmdDraw</code> is valid. This chapter explains the objects Spark creates before any mesh draw — the canvas your pipelines paint on.</p>
+<p>If the render pass and framebuffer formats disagree, <code>vkCreateFramebuffer</code> fails. If you skip the render pass, no <code>vkCmdDraw</code> is valid. This chapter explains the objects Afire creates before any mesh draw — the canvas your pipelines paint on.</p>
 <h3 id="render-pass-as-a-contract-beginner">Render pass as a contract (beginner)</h3>
 <p>Think of <code>VkRenderPass</code> as a <strong>printed form</strong> that says:</p>
 <ul>
@@ -1109,10 +1109,10 @@ Framebuffer  = specific images at 1920×1080 (or HDR float buffer)
 </tr>
 </tbody>
 </table>
-<p>Spark's HDR pass clears color and depth at frame start. Transparent resume pass <strong>loads</strong> them so depth from opaque geometry is preserved.</p>
-<h2 id="b.concept-deep-dive-sparks-two-tier-render-passes">1b. Concept Deep Dive — Spark's Two-Tier Render Passes</h2>
+<p>Afire's HDR pass clears color and depth at frame start. Transparent resume pass <strong>loads</strong> them so depth from opaque geometry is preserved.</p>
+<h2 id="b.concept-deep-dive-afires-two-tier-render-passes">1b. Concept Deep Dive — Afire's Two-Tier Render Passes</h2>
 <h3 id="template-vs-instance-why-both-objects-exist">Template vs instance — why both objects exist</h3>
-<p>Vulkan separates the <strong>recipe</strong> (<code>VkRenderPass</code>) from the <strong>ingredients</strong> (<code>VkFramebuffer</code>). Spark creates render pass objects once (when formats are known) and rebuilds framebuffers when swapchain extent or image count changes:</p>
+<p>Vulkan separates the <strong>recipe</strong> (<code>VkRenderPass</code>) from the <strong>ingredients</strong> (<code>VkFramebuffer</code>). Afire creates render pass objects once (when formats are known) and rebuilds framebuffers when swapchain extent or image count changes:</p>
 <pre><code class="language-text">VkRenderPass (HDR)          VkFramebuffer[frameInFlight]
   attachment 0: HDR color  ←→  hdrColorImageView[frame]
   attachment 1: depth      ←→  sceneDepthImageView[frame]
@@ -1124,7 +1124,7 @@ VkRenderPass (Present)      VkFramebuffer[swapchainImage]
 <p>Pipelines are created <strong>compatible</strong> with a specific render pass handle — changing HDR format without recreating pipelines triggers validation errors on draw.</p>
 <h3 id="present-pass-attachment-descriptions">Present pass attachment descriptions</h3>
 <p><code>VulkanPresentRenderPass::Create</code> builds the swapchain-facing pass. Color clears on begin, stores on end, transitions to <code>PRESENT_SRC_KHR</code>:</p>
-<pre><code class="language-cpp">// src/spark/render/present/VulkanPresentRenderPass.cpp (lines 11–19)
+<pre><code class="language-cpp">// src/afire/render/present/VulkanPresentRenderPass.cpp (lines 11–19)
 VkAttachmentDescription colorAttachment{};
 colorAttachment.format = swapchainImageFormat;
 colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1137,8 +1137,8 @@ colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 </code></pre>
 <p>Depth is optional (<code>depthFormat == VK_FORMAT_UNDEFINED</code> for tonemap-only passes). When present, load/store ops differ: depth may use <code>STORE_OP_DONT_CARE</code> if nothing reads it after the pass.</p>
 <h3 id="hdr-scene-pass-begin-where-part-ii-draws-happen">HDR scene pass begin — where Part II draws happen</h3>
-<p>Scene geometry records inside <code>RecordSceneCommandBuffer</code> after uploads and shadow maps. Spark clears HDR color (black or <code>worldClearColor</code>) and depth to 1.0:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 263–290)
+<p>Scene geometry records inside <code>RecordSceneCommandBuffer</code> after uploads and shadow maps. Afire clears HDR color (black or <code>worldClearColor</code>) and depth to 1.0:</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 263–290)
 VkClearValue clearColors[2]{};
 clearColors[0].color.float32[0] = 0.0F;
 // ... optional worldClearColor from pendingScene ...
@@ -1154,7 +1154,7 @@ renderPassBeginInfo.pClearValues = clearColors;
 vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 </code></pre>
 <p>All <code>vkCmdDraw*</code> calls for opaque meshes occur <strong>between</strong> this begin and the matching <code>vkCmdEndRenderPass</code>.</p>
-<h3 id="loadstore-ops-across-sparks-frame-graph">Load/store ops across Spark's frame graph</h3>
+<h3 id="loadstore-ops-across-afires-frame-graph">Load/store ops across Afire's frame graph</h3>
 <table class="table">
 <thead>
 <tr>
@@ -1217,55 +1217,55 @@ vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENT
 </tr>
 </tbody>
 </table>
-<p>Subpasses reference which attachments are color vs depth. Spark's HDR scene pass uses <strong>one subpass</strong> with color + depth for simplicity in Part II.</p>
+<p>Subpasses reference which attachments are color vs depth. Afire's HDR scene pass uses <strong>one subpass</strong> with color + depth for simplicity in Part II.</p>
 <h3 id="framebuffer-image-views-for-one-frame">Framebuffer = image views for one frame</h3>
 <p>A <code>VkFramebuffer</code> binds concrete <code>VkImageView</code> handles to attachment indices defined in the render pass. Swapchain has <strong>N images</strong> → <strong>N framebuffers</strong> (one per swapchain image). Depth may be per-swapchain-image or per-frame-in-flight depending on engine design.</p>
 <pre><code class="language-text">RenderPass (template)  +  ImageViews (instances)  →  Framebuffer
 </code></pre>
 <h3 id="load-and-clear">Load and clear</h3>
-<p>When you <code>vkCmdBeginRenderPass</code> with clear values, the color attachment becomes your clear color and depth becomes 1.0 (far plane in Vulkan). Spark clears HDR color to black and depth to <code>1.0f</code> each frame before opaque draws.</p>
-<h3 id="sparks-two-tier-targets">Spark's two-tier targets</h3>
-<p>Spark does not always draw directly to the swapchain image:</p>
+<p>When you <code>vkCmdBeginRenderPass</code> with clear values, the color attachment becomes your clear color and depth becomes 1.0 (far plane in Vulkan). Afire clears HDR color to black and depth to <code>1.0f</code> each frame before opaque draws.</p>
+<h3 id="afires-two-tier-targets">Afire's two-tier targets</h3>
+<p>Afire does not always draw directly to the swapchain image:</p>
 <ol>
 <li><strong>HDR render pass</strong> — scene draws into floating-point color + depth (<code>VulkanHdrTonemapPass</code>)</li>
 <li><strong>Present render pass</strong> — tonemap + UI composite into swapchain (<code>VulkanPresentRenderPass</code>)</li>
 </ol>
 <p>Part II focuses on the HDR pass where <code>VulkanSceneOpaquePass</code> records draws. The pattern — render pass + framebuffer + <code>vkCmdBeginRenderPass</code> — is identical for both tiers.</p>
 <h3 id="attachment-layout-transitions">Attachment layout transitions</h3>
-<p>Render pass definitions include <code>initialLayout</code> and <code>finalLayout</code> for each attachment. Vulkan inserts barriers when you begin/end the pass. Manual barriers outside the pass are still needed when copying between HDR and swapchain — Spark handles those in tonemap and present passes.</p>
+<p>Render pass definitions include <code>initialLayout</code> and <code>finalLayout</code> for each attachment. Vulkan inserts barriers when you begin/end the pass. Manual barriers outside the pass are still needed when copying between HDR and swapchain — Afire handles those in tonemap and present passes.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="separate-vulkanpresentrenderpass-class">Separate VulkanPresentRenderPass class</h3>
 <p><strong>Concept:</strong> Render pass as template</p>
 <p><strong>Decision:</strong> <code>VulkanPresentRenderPass</code> owns only <code>VkRenderPass</code> for swapchain-format color (+ optional depth)</p>
 <p><strong>Why:</strong> Render pass lifetime exceeds individual framebuffers. Destroying swapchain images does not destroy the pass object if formats stay the same.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/present/VulkanPresentRenderPass.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/present/VulkanPresentRenderPass.hpp</code>.</p>
 <h3 id="framebuffers-in-dedicated-class">Framebuffers in dedicated class</h3>
 <p><strong>Concept:</strong> Framebuffer instances</p>
 <p><strong>Decision:</strong> <code>VulkanPresentationFramebuffers</code> creates one framebuffer per swapchain image view</p>
 <p><strong>Why:</strong> Recreate on resize destroys framebuffers but may reuse render pass when format unchanged.</p>
-<p><strong>In Spark:</strong> <code>VulkanPresentationFramebuffers::Create(device, renderPass, extent, colorImageViews, depthView)</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanPresentationFramebuffers::Create(device, renderPass, extent, colorImageViews, depthView)</code>.</p>
 <h3 id="hdr-pass-for-scene-geometry">HDR pass for scene geometry</h3>
 <p><strong>Concept:</strong> Two-tier targets</p>
 <p><strong>Decision:</strong> Scene draws target HDR color attachment, not swapchain directly</p>
 <p><strong>Why:</strong> Linear lighting, tonemap, and SSAO need floating-point color. Swapchain is often <code>sRGB</code> or <code>UNORM</code> unsuitable for accumulation.</p>
-<p><strong>In Spark:</strong> <code>RecordSceneCommandBuffer</code> uses <code>hdrTonemapPass.HdrRenderPass()</code> and per-flight HDR framebuffer.</p>
+<p><strong>In Afire:</strong> <code>RecordSceneCommandBuffer</code> uses <code>hdrTonemapPass.HdrRenderPass()</code> and per-flight HDR framebuffer.</p>
 <h3 id="clear-color-and-depth-each-frame">Clear color and depth each frame</h3>
 <p><strong>Concept:</strong> Load and clear</p>
 <p><strong>Decision:</strong> Two <code>VkClearValue</code> entries passed to <code>vkCmdBeginRenderPass</code></p>
 <p><strong>Why:</strong> Avoids ghosting from previous frame without full-screen quad overdraw. Depth clear enables correct occlusion for 3D meshes.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code> — <code>clearColors[0]</code> color, <code>clearColors[1]</code> depth.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code> — <code>clearColors[0]</code> color, <code>clearColors[1]</code> depth.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/present/VulkanPresentRenderPass.hpp</code></li>
-<li><code>include/spark/render/present/VulkanPresentationFramebuffers.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>RecordSceneCommandBuffer</code></li>
-<li><code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code></li>
+<li><code>include/afire/render/present/VulkanPresentRenderPass.hpp</code></li>
+<li><code>include/afire/render/present/VulkanPresentationFramebuffers.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>RecordSceneCommandBuffer</code></li>
+<li><code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code></li>
 </ul>
 <h3 id="step-1-present-render-pass-api">Step 1 — Present render pass API</h3>
-<pre><code class="language-cpp">// include/spark/render/present/VulkanPresentRenderPass.hpp
+<pre><code class="language-cpp">// include/afire/render/present/VulkanPresentRenderPass.hpp
 class VulkanPresentRenderPass {
 public:
     VkRenderPass vkPass = VK_NULL_HANDLE;
@@ -1277,7 +1277,7 @@ public:
 </code></pre>
 <p>Depth is optional for passes that only blit a full-screen triangle to the swapchain.</p>
 <h3 id="step-2-framebuffer-creation-signature">Step 2 — Framebuffer creation signature</h3>
-<pre><code class="language-cpp">// include/spark/render/present/VulkanPresentationFramebuffers.hpp
+<pre><code class="language-cpp">// include/afire/render/present/VulkanPresentationFramebuffers.hpp
 class VulkanPresentationFramebuffers {
 public:
     Array&lt;VkFramebuffer&gt; buffers;
@@ -1292,7 +1292,7 @@ public:
 </code></pre>
 <p>Each entry in <code>buffers</code> matches one swapchain image index.</p>
 <h3 id="step-3-begin-render-pass-in-command-buffer">Step 3 — Begin render pass in command buffer</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 247–269, abbreviated)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 247–269, abbreviated)
 VkClearValue clearColors[2]{};
 clearColors[0].color = { {0.0F, 0.0F, 0.0F, 1.0F} };
 clearColors[1].depthStencil = {1.0F, 0};
@@ -1329,12 +1329,12 @@ Depth view[frame]       ──► attached to HDR FB
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Sketch attachment descriptions for a pass with one color and one depth attachment.</li>
-<li>How many framebuffers does Spark need for 3 swapchain images and HDR per-flight buffers?</li>
+<li>How many framebuffers does Afire need for 3 swapchain images and HDR per-flight buffers?</li>
 <li>What changes in <code>RenderPassBeginInfo</code> when the window resizes?</li>
 <li>Read Vulkan spec on <code>initialLayout</code> — why must UNDEFINED images clear on first use?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Render passes define how attachments are used; framebuffers bind specific image views to that template. Spark begins an HDR render pass each frame, clears color and depth, then records scene draws. Master begin/end before worrying about shader details.</p>
+<p>Render passes define how attachments are used; framebuffers bind specific image views to that template. Afire begins an HDR render pass each frame, clears color and depth, then records scene draws. Master begin/end before worrying about shader details.</p>
 <hr>
 <p>Next: <a href="03-graphics-pipeline.html">Graphics Pipeline Fundamentals</a>.</p>
 </div>
@@ -1365,7 +1365,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparks-two-tier-render-passes">1b. Concept Deep Dive — Spark's Two-Tier Render Passes</a>
+                          <a href="#1b-concept-deep-dive-afires-two-tier-render-passes">1b. Concept Deep Dive — Afire's Two-Tier Render Passes</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1381,7 +1381,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#loadstore-ops-across-sparks-frame-graph">Load/store ops across Spark's frame graph</a>
+                          <a href="#loadstore-ops-across-afires-frame-graph">Load/store ops across Afire's frame graph</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1401,7 +1401,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparks-two-tier-targets">Spark's two-tier targets</a>
+                          <a href="#afires-two-tier-targets">Afire's two-tier targets</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1433,7 +1433,7 @@ Depth view[frame]       ──► attached to HDR FB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 编译参考工程 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1 is-active">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,22 +1056,22 @@
             <h1>03 编译参考工程</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> SparkDemo 能在你的机器上编译并跑起来；你知道着色器、资源和引擎可执行文件各在哪里。</p>
+<p><strong>同步动手里程碑：</strong> AfireDemo 能在你的机器上编译并跑起来；你知道着色器、资源和引擎可执行文件各在哪里。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
-<li>在 macOS、Linux 或 Windows 上装好 Spark 的工具链依赖。</li>
+<li>在 macOS、Linux 或 Windows 上装好 Afire 的工具链依赖。</li>
 <li>配置 CMake 预设，并看懂输出路径。</li>
 <li>找到引擎期望的 SPIR-V 着色器和运行时资源目录。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>参考工程编不过，你就没法跟着书做。在碰 Vulkan 理论之前，你需要一份<strong>可复现的 Spark 构建</strong>：编译器、Vulkan SDK、CMake，以及第一次拉取依赖时的网络。</p>
-<p>这一章很实际。在你自己的机器上把每一步走完。当 SparkDemo 弹出窗口（哪怕是空白或只是清屏颜色），第 I 部分后面的 Vulkan 章节就有一个正在跑的目标可以对照。</p>
-<h2 id="b.spark">1b. 概念深挖 —— Spark 从构建到运行的管线</h2>
+<p>参考工程编不过，你就没法跟着书做。在碰 Vulkan 理论之前，你需要一份<strong>可复现的 Afire 构建</strong>：编译器、Vulkan SDK、CMake，以及第一次拉取依赖时的网络。</p>
+<p>这一章很实际。在你自己的机器上把每一步走完。当 AfireDemo 弹出窗口（哪怕是空白或只是清屏颜色），第 I 部分后面的 Vulkan 章节就有一个正在跑的目标可以对照。</p>
+<h2 id="b.afire">1b. 概念深挖 —— Afire 从构建到运行的管线</h2>
 <h3 id="section-1">为什么着色器在构建时编译，而不是在发布时</h3>
-<p>Spark 把 SPIR-V 当成<strong>构建产物</strong>，而不是源码树里的常量。GLSL 放在 <code>shaders/</code> 下；CMake 的自定义目标 <code>SparkShaders</code> 对每个 <code>.vert</code> 和 <code>.frag</code> 调用 <code>glslangValidator</code>，把 <code>.spv</code> 写进构建树。引擎目标依赖 <code>SparkShaders</code>，所以改了着色器会在链接之前重新编译——你不会在不知情的情况下拿着过期字节码去跑。</p>
-<p>运行时路径作为编译定义烤进去：<code>SPARK_SHADER_SPV_DIR</code> 指向生成的 SPIR-V 目录；<code>SPARK_BUILD_ASSETS_DIR</code> 指向拷过去的字体、纹理和截图输出。因此 <code>./cmake-build-debug/SparkDemo</code> 相对可执行文件就能找到一切，不必设环境变量——CI 和同事拿到的布局是一样的。第 II 部分里，<code>VulkanSpvShaderLoader</code> 在创建 <code>VkShaderModule</code> 时把 <code>SPARK_SHADER_SPV_DIR</code> 和文件名拼在一起。</p>
-<p>资源走同一条路：CMake 的 <code>file(COPY ...)</code> 把运行时文件放进构建目录下的 <code>spark_runtime_assets/</code>。第一次配置可能会用 FetchContent 拉取 GLFW，并下载字体——第一次跑需要网络，这是预期行为。</p>
+<p>Afire 把 SPIR-V 当成<strong>构建产物</strong>，而不是源码树里的常量。GLSL 放在 <code>shaders/</code> 下；CMake 的自定义目标 <code>AfireShaders</code> 对每个 <code>.vert</code> 和 <code>.frag</code> 调用 <code>glslangValidator</code>，把 <code>.spv</code> 写进构建树。引擎目标依赖 <code>AfireShaders</code>，所以改了着色器会在链接之前重新编译——你不会在不知情的情况下拿着过期字节码去跑。</p>
+<p>运行时路径作为编译定义烤进去：<code>AFIRE_SHADER_SPV_DIR</code> 指向生成的 SPIR-V 目录；<code>AFIRE_BUILD_ASSETS_DIR</code> 指向拷过去的字体、纹理和截图输出。因此 <code>./cmake-build-debug/AfireDemo</code> 相对可执行文件就能找到一切，不必设环境变量——CI 和同事拿到的布局是一样的。第 II 部分里，<code>VulkanSpvShaderLoader</code> 在创建 <code>VkShaderModule</code> 时把 <code>AFIRE_SHADER_SPV_DIR</code> 和文件名拼在一起。</p>
+<p>资源走同一条路：CMake 的 <code>file(COPY ...)</code> 把运行时文件放进构建目录下的 <code>afire_runtime_assets/</code>。第一次配置可能会用 FetchContent 拉取 GLFW，并下载字体——第一次跑需要网络，这是预期行为。</p>
 <h3 id="section-2">从构建预设到运行时布局</h3>
 <table class="table">
 <thead>
@@ -1085,7 +1085,7 @@
 <tr>
 <td><code>debug</code></td>
 <td><code>cmake-build-debug/</code></td>
-<td><code>SPARK_BUILD_ASSETS_DIR</code>、<code>SPARK_SHADER_SPV_DIR</code></td>
+<td><code>AFIRE_BUILD_ASSETS_DIR</code>、<code>AFIRE_SHADER_SPV_DIR</code></td>
 </tr>
 <tr>
 <td><code>editor-debug</code></td>
@@ -1097,9 +1097,9 @@
 <pre><code class="language-text">cmake --preset debug
 cmake --build cmake-build-debug
         │
-        ├─► SparkShaders  →  cmake-build-debug/.../shaders/*.spv
-        ├─► file(COPY)    →  cmake-build-debug/spark_runtime_assets/
-        └─► SparkDemo     →  links engine + depends on SparkShaders
+        ├─► AfireShaders  →  cmake-build-debug/.../shaders/*.spv
+        ├─► file(COPY)    →  cmake-build-debug/afire_runtime_assets/
+        └─► AfireDemo     →  links engine + depends on AfireShaders
 </code></pre>
 <h3 id="spir-v.spv">SPIR-V 生成规则（一个着色器文件 → 一个 <code>.spv</code>）</h3>
 <pre><code class="language-cmake"># CMakeLists.txt (lines 432–443)
@@ -1114,13 +1114,13 @@ cmake --build cmake-build-debug
     list(APPEND SPV_FILES ${SPV})
 endforeach ()
 
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
 </code></pre>
 <p>共享的 <code>.glsl</code> 包含文件列在 <code>DEPENDS</code> 里，所以改了 <code>scene_ubo.glsl</code>，每个 <code>#include</code> 它的着色器都会重编。</p>
 <h3 id="section-3">运行时加载器从构建树读取</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–18)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–18)
 Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -1134,13 +1134,13 @@ Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const
 "configurePresets": [
   {
     "name": "debug",
-    "displayName": "Debug (SparkDemo)",
-    "description": "Default CLion profile: SparkDemo",
+    "displayName": "Debug (AfireDemo)",
+    "description": "Default CLion profile: AfireDemo",
     "binaryDir": "${sourceDir}/cmake-build-debug",
     "cacheVariables": {
       "CMAKE_BUILD_TYPE": "Debug",
-      "SPARK_BUILD_DEMO": "ON",
-      "SPARK_BUILD_INTEROP": "ON"
+      "AFIRE_BUILD_DEMO": "ON",
+      "AFIRE_BUILD_INTEROP": "ON"
     }
   }
 </code></pre>
@@ -1164,7 +1164,7 @@ Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const
 <tr>
 <td>C++ 编译器</td>
 <td>C++23</td>
-<td>Spark 引擎代码</td>
+<td>Afire 引擎代码</td>
 </tr>
 <tr>
 <td>Vulkan SDK</td>
@@ -1185,10 +1185,10 @@ vulkaninfo --summary   # or vkvia on some systems
 </code></pre>
 <p>如果找不到 <code>glslangValidator</code>，安装 <a href="https://vulkan.lunarg.com/">Vulkan SDK</a>，并把它的 <code>bin</code> 目录加进 <code>PATH</code>。</p>
 <h3 id="cmake">CMake 预设与构建树</h3>
-<p>Spark 用 <strong>CMake 预设</strong>，让 IDE 和命令行构建共用同一套标志：</p>
+<p>Afire 用 <strong>CMake 预设</strong>，让 IDE 和命令行构建共用同一套标志：</p>
 <pre><code class="language-bash">cmake --preset debug
 cmake --build cmake-build-debug -j
-./cmake-build-debug/SparkDemo
+./cmake-build-debug/AfireDemo
 </code></pre>
 <table class="table">
 <thead>
@@ -1202,95 +1202,95 @@ cmake --build cmake-build-debug -j
 <tr>
 <td><code>debug</code></td>
 <td><code>cmake-build-debug/</code></td>
-<td><code>SparkDemo</code>、测试</td>
+<td><code>AfireDemo</code>、测试</td>
 </tr>
 <tr>
 <td><code>editor-debug</code></td>
 <td><code>cmake-build-editor/</code></td>
-<td>只有 <code>SparkEditor</code>（更瘦）</td>
+<td>只有 <code>AfireEditor</code>（更瘦）</td>
 </tr>
 </tbody>
 </table>
-<p>debug 预设定义了 <code>SPARK_BUILD_ASSETS_DIR</code> 和 <code>SPARK_SHADER_SPV_DIR</code> 这类宏，它们指向构建树——正在跑的二进制从那里加载着色器和字体，而不是从源码目录。</p>
+<p>debug 预设定义了 <code>AFIRE_BUILD_ASSETS_DIR</code> 和 <code>AFIRE_SHADER_SPV_DIR</code> 这类宏，它们指向构建树——正在跑的二进制从那里加载着色器和字体，而不是从源码目录。</p>
 <h3 id="section-7">着色器构建管线</h3>
-<p>Spark 不会在 git 里为每个平台都放好预编译的 SPIR-V。CMake 建一个 <code>SparkShaders</code> 目标，对 <code>shaders/</code> 下每个 <code>.vert</code>、<code>.frag</code> 以及被包含的 <code>.glsl</code> 运行 <code>glslangValidator</code>。引擎可执行文件依赖 <code>SparkShaders</code>，所以改了着色器会在链接之前重新编译。</p>
-<p>运行时路径是：<code>SPARK_SHADER_SPV_DIR</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code>。如果后面几部分看到黑屏，先检查二进制旁边的着色器输出目录里有没有 <code>.spv</code> 文件。</p>
+<p>Afire 不会在 git 里为每个平台都放好预编译的 SPIR-V。CMake 建一个 <code>AfireShaders</code> 目标，对 <code>shaders/</code> 下每个 <code>.vert</code>、<code>.frag</code> 以及被包含的 <code>.glsl</code> 运行 <code>glslangValidator</code>。引擎可执行文件依赖 <code>AfireShaders</code>，所以改了着色器会在链接之前重新编译。</p>
+<p>运行时路径是：<code>AFIRE_SHADER_SPV_DIR</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code>。如果后面几部分看到黑屏，先检查二进制旁边的着色器输出目录里有没有 <code>.spv</code> 文件。</p>
 <h3 id="section-8">资源与截图</h3>
-<p>运行时资源（字体、模型、纹理）由 CMake 拷进构建目录。截图和录像默认落在 <code>SPARK_BUILD_ASSETS_DIR</code> 下：</p>
+<p>运行时资源（字体、模型、纹理）由 CMake 拷进构建目录。截图和录像默认落在 <code>AFIRE_BUILD_ASSETS_DIR</code> 下：</p>
 <ul>
-<li><code>screenshots/</code> —— SparkDemo 里按 F12</li>
+<li><code>screenshots/</code> —— AfireDemo 里按 F12</li>
 <li><code>recordings/</code> —— F9 录像</li>
 </ul>
 <p>知道这些路径，核对第 I 部分里程碑时才有依据（“呈现到底跑了没有？”）。</p>
-<h3 id="sparkdemo">SparkDemo 是启动器</h3>
-<p><code>SparkDemo</code> 不是单一款游戏——它是许多 <code>IGame</code> 示例的<strong>启动器</strong>（三维迷宫、材质展示、二维平台跳跃，等等）。第 I 部分只需要任何一个能打开窗口的模式。后面的部分会按名字点具体示例；现在跑默认的，或从菜单里选 “3D” 模式即可。</p>
+<h3 id="afiredemo">AfireDemo 是启动器</h3>
+<p><code>AfireDemo</code> 不是单一款游戏——它是许多 <code>IGame</code> 示例的<strong>启动器</strong>（三维迷宫、材质展示、二维平台跳跃，等等）。第 I 部分只需要任何一个能打开窗口的模式。后面的部分会按名字点具体示例；现在跑默认的，或从菜单里选 “3D” 模式即可。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="fetchcontent-glfw">用 FetchContent 获取 GLFW</h3>
 <p><strong>对应概念：</strong> 工具链要求</p>
 <p><strong>决策：</strong> 在配置时下载 GLFW，而不是把子模块放进仓库</p>
 <p><strong>原因：</strong> 仓库更小，并且在各平台上钉住一个已知的 GLFW 版本。第一次跑 <code>cmake</code> 需要网络。</p>
-<p><strong>在 Spark 里：</strong> 根目录 <code>CMakeLists.txt</code> —— <code>FetchContent_Declare(glfw ...)</code>。</p>
+<p><strong>在 Afire 里：</strong> 根目录 <code>CMakeLists.txt</code> —— <code>FetchContent_Declare(glfw ...)</code>。</p>
 <h3 id="cmake-1">着色器是一个专门的 CMake 目标</h3>
 <p><strong>对应概念：</strong> 着色器构建管线</p>
-<p><strong>决策：</strong> <code>add_custom_target(SparkShaders)</code>，并显式列出 <code>.spv</code> 输出</p>
+<p><strong>决策：</strong> <code>add_custom_target(AfireShaders)</code>，并显式列出 <code>.spv</code> 输出</p>
 <p><strong>原因：</strong> Ninja / Make 需要具体的输出文件才能做增量。把 <code>.glsl</code> 包含文件列为 <code>DEPENDS</code>，共享头一变，SPIR-V 就会重编。</p>
-<p><strong>在 Spark 里：</strong> <code>CMakeLists.txt</code> —— <code>SparkShaders</code> 目标；引擎通过 <code>add_dependencies</code> 挂上它。</p>
+<p><strong>在 Afire 里：</strong> <code>CMakeLists.txt</code> —— <code>AfireShaders</code> 目标；引擎通过 <code>add_dependencies</code> 挂上它。</p>
 <h3 id="section-10">用编译定义给出构建目录里的资源根</h3>
 <p><strong>对应概念：</strong> 资源与截图</p>
-<p><strong>决策：</strong> <code>SPARK_BUILD_ASSETS_DIR</code> 和 <code>SPARK_SHADER_SPV_DIR</code> 是编译期字符串</p>
+<p><strong>决策：</strong> <code>AFIRE_BUILD_ASSETS_DIR</code> 和 <code>AFIRE_SHADER_SPV_DIR</code> 是编译期字符串</p>
 <p><strong>原因：</strong> 从构建树运行时不必设环境变量。CI 和同事拿到的路径都相对可执行文件，彼此一致。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/config.hpp</code>（由 CMake 生成或定义）。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/config.hpp</code>（由 CMake 生成或定义）。</p>
 <h3 id="section-11">单独的编辑器预设</h3>
 <p><strong>对应概念：</strong> CMake 预设</p>
 <p><strong>决策：</strong> <code>editor-debug</code> 只构建编辑器目标</p>
 <p><strong>原因：</strong> 做工具时不必编译每一个示例和测试，迭代更快。</p>
-<p><strong>在 Spark 里：</strong> <code>CMakePresets.json</code> —— <code>editor-debug</code> 预设。</p>
+<p><strong>在 Afire 里：</strong> <code>CMakePresets.json</code> —— <code>editor-debug</code> 预设。</p>
 <h2 id="section-12">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>CMakeLists.txt</code></li>
 <li><code>CMakePresets.json</code></li>
 <li><code>README.md</code></li>
 <li><code>shaders/</code>（源文件）</li>
-<li><code>cmake-build-debug/SparkDemo</code>（输出的二进制）</li>
+<li><code>cmake-build-debug/AfireDemo</code>（输出的二进制）</li>
 </ul>
 <h3 id="section-13">第 1 步 —— 克隆并打开仓库</h3>
-<pre><code class="language-bash">git clone &lt;your-spark-remote&gt; spark
-cd spark
+<pre><code class="language-bash">git clone &lt;your-afire-remote&gt; afire
+cd afire
 </code></pre>
-<p>如果别处的脚本要用 <code>SPARK_ROOT</code>，就设上；对这本书来说，在 <code>vulkan-notes</code> 旁边放一个同级目录就够了：</p>
+<p>如果别处的脚本要用 <code>AFIRE_ROOT</code>，就设上；对这本书来说，在 <code>vulkan-notes</code> 旁边放一个同级目录就够了：</p>
 <pre><code class="language-text">Projects/
-spark/
+afire/
 vulkan-notes/
 </code></pre>
 <h3 id="debug">第 2 步 —— 用 debug 预设配置</h3>
 <pre><code class="language-bash">cmake --preset debug
 </code></pre>
-<p>第一次运行会下载 GLFW，也可能拉取资源。如果配置在验证层上报错，安装 Vulkan SDK——Spark 在 Debug 构建里会打开验证。</p>
-<h3 id="sparkdemo-1">第 3 步 —— 编译 SparkDemo</h3>
+<p>第一次运行会下载 GLFW，也可能拉取资源。如果配置在验证层上报错，安装 Vulkan SDK——Afire 在 Debug 构建里会打开验证。</p>
+<h3 id="afiredemo-1">第 3 步 —— 编译 AfireDemo</h3>
 <pre><code class="language-bash">cmake --build cmake-build-debug -j$(nproc 2&gt;/dev/null || sysctl -n hw.ncpu)
 </code></pre>
-<p>确认构建过程中 <code>SparkShaders</code> 有跑（干净构建时你应当看到 <code>glslangValidator</code> 被调用）。</p>
+<p>确认构建过程中 <code>AfireShaders</code> 有跑（干净构建时你应当看到 <code>glslangValidator</code> 被调用）。</p>
 <h3 id="section-14">第 4 步 —— 运行并确认窗口</h3>
-<pre><code class="language-bash">./cmake-build-debug/SparkDemo
+<pre><code class="language-bash">./cmake-build-debug/AfireDemo
 </code></pre>
 <p>你应当得到一个 GLFW 窗口，以及示例菜单或场景。如果有的话，按 <strong>F3</strong> 切换 FPS 叠加层——这能确认第 1 章的主循环是活的。</p>
 <h3 id="spir-v">第 5 步 —— 找到编译出来的 SPIR-V</h3>
 <pre><code class="language-bash">find cmake-build-debug -name 'scene.vert.spv' 2&gt;/dev/null | head -1
 </code></pre>
-<p>记下那个目录——<code>SPARK_SHADER_SPV_DIR</code> 指的就是那里。第 II 部分加载着色器失败时，把你的路径和这个位置对一下。</p>
+<p>记下那个目录——<code>AFIRE_SHADER_SPV_DIR</code> 指的就是那里。第 II 部分加载着色器失败时，把你的路径和这个位置对一下。</p>
 <h3 id="section-15">第 6 步 —— 截一张图</h3>
-<p>在 SparkDemo 里按 <strong>F12</strong>。到 <code>cmake-build-debug/.../screenshots/</code> 下找 PNG（路径用的是 <code>SPARK_BUILD_ASSETS_DIR</code>）。能存下一张截图，就证明交换链至少呈现过一帧。</p>
+<p>在 AfireDemo 里按 <strong>F12</strong>。到 <code>cmake-build-debug/.../screenshots/</code> 下找 PNG（路径用的是 <code>AFIRE_BUILD_ASSETS_DIR</code>）。能存下一张截图，就证明交换链至少呈现过一帧。</p>
 <h2 id="section-16">5. 它和引擎其余部分如何衔接</h2>
-<p>后面每一章都假定你改了着色器或 C++ 之后还能重新编译。第 <strong>III</strong> 部分会深入 <code>SparkShaders</code> 的 CMake 规则。第 <strong>II</strong> 部分需要一个正在跑的二进制来显示三角形。全书都留一个终端页，随时可以跑 <code>cmake --build cmake-build-debug -j</code>。</p>
+<p>后面每一章都假定你改了着色器或 C++ 之后还能重新编译。第 <strong>III</strong> 部分会深入 <code>AfireShaders</code> 的 CMake 规则。第 <strong>II</strong> 部分需要一个正在跑的二进制来显示三角形。全书都留一个终端页，随时可以跑 <code>cmake --build cmake-build-debug -j</code>。</p>
 <h2 id="section-17">6. 易错点与调试</h2>
 <ul>
 <li><strong>找不到 <code>glslangValidator</code></strong> —— Vulkan SDK 的 <code>bin</code> 不在 <code>PATH</code> 上；先修好，再去调试 Vulkan 代码。</li>
-<li><strong>在错误的工作目录里跑 SparkDemo</strong> —— 资源路径相对构建宏；始终从构建输出运行，或使用 <code>.run/</code> 里的 IDE 运行配置。</li>
-<li><strong>SPIR-V 过期</strong> —— 如果着色器输出看起来不对，碰一下 <code>.frag</code> 再重建；确认 <code>SparkShaders</code> 跑过。</li>
-<li><strong>Apple Silicon</strong> —— Spark 会设置可移植实例标志；使用 SDK 里的 MoltenVK；设备创建见 <code>SPARK_PLATFORM_APPLE</code>（第 7 章）。</li>
+<li><strong>在错误的工作目录里跑 AfireDemo</strong> —— 资源路径相对构建宏；始终从构建输出运行，或使用 <code>.run/</code> 里的 IDE 运行配置。</li>
+<li><strong>SPIR-V 过期</strong> —— 如果着色器输出看起来不对，碰一下 <code>.frag</code> 再重建；确认 <code>AfireShaders</code> 跑过。</li>
+<li><strong>Apple Silicon</strong> —— Afire 会设置可移植实例标志；使用 SDK 里的 MoltenVK；设备创建见 <code>AFIRE_PLATFORM_APPLE</code>（第 7 章）。</li>
 </ul>
 <h2 id="section-18">7. 练习</h2>
 <ol>
@@ -1300,7 +1300,7 @@ vulkan-notes/
 <li>读 <code>docs/ARCHITECTURE_AND_DEVELOPER_GUIDE.md</code> 的目录——给后面几部分留个书签。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>能编过的 Spark，是这本书的地基：CMake 预设、<code>SparkShaders</code>、构建目录里的资源，以及作为运行目标的 <code>SparkDemo</code>。你不是在背每一行 CMake——你是在确认，Vulkan 细节堆上来之前，你的机器已经能编译并运行这套参考引擎。</p>
+<p>能编过的 Afire，是这本书的地基：CMake 预设、<code>AfireShaders</code>、构建目录里的资源，以及作为运行目标的 <code>AfireDemo</code>。你不是在背每一行 CMake——你是在确认，Vulkan 细节堆上来之前，你的机器已经能编译并运行这套参考引擎。</p>
 <hr>
 <p>下一章：<a href="04-engine-loop.html">引擎主循环</a>。</p>
 </div>
@@ -1319,7 +1319,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖 —— Spark 从构建到运行的管线</a>
+                          <a href="#1b-afire">1b. 概念深挖 —— Afire 从构建到运行的管线</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1363,7 +1363,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkdemo">SparkDemo 是启动器</a>
+                          <a href="#afiredemo">AfireDemo 是启动器</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1391,7 +1391,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1403,7 +1403,7 @@ vulkan-notes/
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#3-sparkdemo">第 3 步 —— 编译 SparkDemo</a>
+                          <a href="#3-afiredemo">第 3 步 —— 编译 AfireDemo</a>
                         </li>
                         
                         <li class="toc-h3">

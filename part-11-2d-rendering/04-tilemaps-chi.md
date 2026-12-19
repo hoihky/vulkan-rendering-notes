@@ -12,7 +12,7 @@
 
 大的二维世界存成 **瓦片 ID 网格**，不是一张巨大的预制网格。每帧把每个格子都画一遍，CPU 预算会垮。正式引擎把 **可见瓦片批进实例池**，剔除屏幕外的块，再用很少几次实例化调用画出来。
 
-Spark 的 `SceneTilemapSubmitter` 和 `VulkanTilemapPass` 在 HDR 合成路径里、和精灵一起实现了这一点。里程碑：在 `TilemapShowcase2DDemo` 里渲染多层地图并做块剔除。镜头平移离开时，可见瓦片数下降，绘制调用不会爆。
+Afire 的 `SceneTilemapSubmitter` 和 `VulkanTilemapPass` 在 HDR 合成路径里、和精灵一起实现了这一点。里程碑：在 `TilemapShowcase2DDemo` 里渲染多层地图并做块剔除。镜头平移离开时，可见瓦片数下降，绘制调用不会爆。
 
 ## 1b. 概念深挖 — CPU 上的网格逻辑，GPU 上的实例化四边形
 
@@ -21,7 +21,7 @@ Spark 的 `SceneTilemapSubmitter` 和 `VulkanTilemapPass` 在 HDR 合成路径�
 瓦片地图按层存二维瓦片 ID，不是预先建好的网格。提交把 **可见** 格子转成 `SceneTilemapTileInstance` 记录，批在 `SceneTilemapDraw` 头下面，用 `[tileBegin, tileBegin + tileCount)` 指向共享池：
 
 ```cpp
-// src/spark/scene/submit/SceneSpriteTileCull.cpp (lines 10–14)
+// src/afire/scene/submit/SceneSpriteTileCull.cpp (lines 10–14)
 SceneSpriteTileCull::SceneSpriteTileCull(const Matrix4& viewProjection) noexcept
     : frustum(Frustum::FromColumnMajorViewProjection(viewProjection)) {}
 
@@ -44,9 +44,9 @@ bool SceneSpriteTileCull::IsAxisAlignedBoxVisible(const Vector3& boxMin, const V
 
 ### 瓦片网格与绘制实例
 
-**瓦片地图** 按层存一张二维 **瓦片 ID** 网格，资源文件里不是预先建好的网格。提交时，Spark 把可见格子转成 `SceneTilemapTileInstance` 记录 `{gridX, gridY, tileId, transformFlags, tint}`，批在 `SceneTilemapDraw` 头下面。每次绘制引用共享 `params.tilemapTiles` 池里的一段连续范围 `[tileBegin, tileBegin + tileCount)`。
+**瓦片地图** 按层存一张二维 **瓦片 ID** 网格，资源文件里不是预先建好的网格。提交时，Afire 把可见格子转成 `SceneTilemapTileInstance` 记录 `{gridX, gridY, tileId, transformFlags, tint}`，批在 `SceneTilemapDraw` 头下面。每次绘制引用共享 `params.tilemapTiles` 池里的一段连续范围 `[tileBegin, tileBegin + tileCount)`。
 
-每帧每个瓦片画一个四边形，会有成千上万次绘制调用。Spark 改为把 **可见瓦片收集进池**，按层和 Y 顺序排序，再让 `VulkanTilemapPass` 把每个实例展开到共享单位四边形（索引和精灵相同）。一层 200 个可见格子是一次实例化绘制，不是 200 次管线绑定。
+每帧每个瓦片画一个四边形，会有成千上万次绘制调用。Afire 改为把 **可见瓦片收集进池**，按层和 Y 顺序排序，再让 `VulkanTilemapPass` 把每个实例展开到共享单位四边形（索引和精灵相同）。一层 200 个可见格子是一次实例化绘制，不是 200 次管线绑定。
 
 SceneTilemapDraw 的 tileBegin 和 tileCount 指向共享池。begin 下标坏了，整层 UV 会乱。MaxTilemapTiles 的 stderr 警告意味着静默丢弃。池的预算要按关卡尺寸留。
 
@@ -57,13 +57,13 @@ SceneTilemapDraw 的 tileBegin 和 tileCount 指向共享池。begin 下标坏�
 
 ### 瓦片 ID 到图集 UV
 
-瓦片 ID 索引进定义图集格子的 **瓦片集**。Spark 在瓦片地图着色器里，按图集网格尺寸、边距和间距像素解析 UV（提交里的 `FillAtlasFields`）。TMX 的 **gid** 可能把翻转标志嵌在高位，导入 Tiled 地图时查找前用 `0x1FFFFFFF` 掩掉。
+瓦片 ID 索引进定义图集格子的 **瓦片集**。Afire 在瓦片地图着色器里，按图集网格尺寸、边距和间距像素解析 UV（提交里的 `FillAtlasFields`）。TMX 的 **gid** 可能把翻转标志嵌在高位，导入 Tiled 地图时查找前用 `0x1FFFFFFF` 掩掉。
 
 自动瓦片组件（`TilemapAutotileComponent`）在收集之前，于运行时改写依赖邻居的 ID：草地边缘和内部格子不同。动画瓦片用 `TilemapTileAnimatorComponent` 提供 `tileAnimationTimeSeconds`，传进 `CollectVisibleTiles` 做选帧。
 
 Autotile 的 RebuildIfNeeded 在提交遍历里跑。改了瓦片却不重建，错误的自动瓦片变体会多留一帧。gid 里的 TMX 翻转位必须在瓦片集查找前掩掉。
 
-瓦片集元数据把 **局部瓦片下标** 映射到图集 UV 范围，并计入 TMX 的边距和间距。Tiled 全局 ID 的翻转标志占高位。查找前剥掉，否则 UV 会不可预期地镜像。Spark 演示里的自动瓦片规则在地图加载时于 CPU 上算邻居掩码，不是每帧算。一层挂了多个瓦片集时，提交器按经 `findOrAddTexture` 登记的瓦片集句柄，为每个格子解析纹理层。瓦片集 PNG 和精灵图集走同一套 sRGB 流程，解码之后的 HDR 响应才一致。
+瓦片集元数据把 **局部瓦片下标** 映射到图集 UV 范围，并计入 TMX 的边距和间距。Tiled 全局 ID 的翻转标志占高位。查找前剥掉，否则 UV 会不可预期地镜像。Afire 演示里的自动瓦片规则在地图加载时于 CPU 上算邻居掩码，不是每帧算。一层挂了多个瓦片集时，提交器按经 `findOrAddTexture` 登记的瓦片集句柄，为每个格子解析纹理层。瓦片集 PNG 和精灵图集走同一套 sRGB 流程，解码之后的 HDR 响应才一致。
 
 导入 Tiled JSON 时保留每个瓦片集的 **firstgid**，局部下标才能对上。gid 差一，表现是贴错格子，不是绘制缺失。`FillAtlasFields` 里的间距和边距必须和美术导出的 PNG 网格一致。美术留了 2 像素边距、代码里边距是 0，每个 UV 都会偏一截，线性过滤时渗色。导入器改完之后，留一张带编号格子的参考瓦片集做视觉回归。
 
@@ -72,7 +72,7 @@ Autotile 的 RebuildIfNeeded 在提交遍历里跑。改了瓦片却不重建，
 
 `SceneSpriteTileCull::CollectVisibleTiles` 遍历 **16×16 瓦片块**（默认 `kDefaultTilemapChunkSize`）。对每一块建世界轴对齐盒，对视锥测试，再只发出块内非空格子。屏幕外的块从不追加进瓦片池。CPU 代价随 **可见** 瓦片缩放，不随地图面积缩放。
 
-同一个剔除辅助也服务精灵可见性（`IsSpriteVisible`），用变换后的单位四边形包围盒。第十二章的视锥剔除把同一个 `Frustum` 类扩展到三维网格绘制。二维瓦片剔除是 Spark 演示里块包围盒第一次明显划算的地方。
+同一个剔除辅助也服务精灵可见性（`IsSpriteVisible`），用变换后的单位四边形包围盒。第十二章的视锥剔除把同一个 `Frustum` 类扩展到三维网格绘制。二维瓦片剔除是 Afire 演示里块包围盒第一次明显划算的地方。
 
 默认块大小 16。块更小，剔除更细，循环开销更大。整张地图在屏幕外时，提早返回 appended 为 0，不必扫格子。
 
@@ -89,7 +89,7 @@ Autotile 的 RebuildIfNeeded 在提交遍历里跑。改了瓦片却不重建，
 
 StableSortTilemapDraws 和精灵一样用插入排序，键相等时稳定。sortWorldYAnchor 为伪 3/4 的 Y 排序模式打破平局。
 
-TMX 层映射成 `SceneTilemapSubmitter` 里的 **多次独立提交**，每次有自己的排序模式和层顺序。背景视差层的 `sortingLayerOrder` 可以低于前景碰撞装饰。Spark 支持层内按世界 Y 排序，给俯视地图做伪深度。玩法里关掉层可见性时，应整层跳过提交，不要用 alpha 为零的瓦片代替。两层共用一个瓦片集时，纹理层下标仍通过第四部分的共享场景纹理数组去重。
+TMX 层映射成 `SceneTilemapSubmitter` 里的 **多次独立提交**，每次有自己的排序模式和层顺序。背景视差层的 `sortingLayerOrder` 可以低于前景碰撞装饰。Afire 支持层内按世界 Y 排序，给俯视地图做伪深度。玩法里关掉层可见性时，应整层跳过提交，不要用 alpha 为零的瓦片代替。两层共用一个瓦片集时，纹理层下标仍通过第四部分的共享场景纹理数组去重。
 
 视差滚动常常是 **每层不同的滚动系数**，由玩法对每个瓦片地图实体偏移摄像机提交矩阵实现，不是靠着色器魔法。碰撞层在 TMX 里应用不同的层名，排序优先级低于视觉层，这样调试绘制可以藏起玩法层。一层用自动瓦片、另一层用手摆瓦片时，导入顺序重要。自动瓦片读邻居时，需要底层地形层的 ID 已经定稿。
 
@@ -128,7 +128,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 共享的 tilemapTiles 池
 
@@ -138,7 +138,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 很多层追加进一个 GPU 实例缓冲，比每层在 GPU 上各做一个向量分配更少。
 
-**在 Spark 里：** `include/spark/engine/SceneRenderParams.hpp` 的 `SceneTilemapTileInstance`。
+**在 Afire 里：** `include/afire/engine/SceneRenderParams.hpp` 的 `SceneTilemapTileInstance`。
 
 ### 提交时 FillAtlasFields
 
@@ -148,7 +148,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 瓦片集的边距和间距在每个绘制头上处理一次，着色器保持通用。
 
-**在 Spark 里：** `SceneTilemapSubmit.cpp` 第 18–36 行。
+**在 Afire 里：** `SceneTilemapSubmit.cpp` 第 18–36 行。
 
 ### SceneSpriteTileCull 的块循环
 
@@ -158,7 +158,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 扫格子之前先用视锥拒绝整块 16×16。复杂度随块数，不随地图。
 
-**在 Spark 里：** `SceneSpriteTileCull.cpp` 第 75–80 行。
+**在 Afire 里：** `SceneSpriteTileCull.cpp` 第 75–80 行。
 
 ### 每层一个 TilemapLayerSort
 
@@ -168,7 +168,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 层内按 Y 排瓦片以处理重叠；绘制按登记表层顺序排。
 
-**在 Spark 里：** `src/spark/scene/tilemap/TilemapLayerSort.cpp`。
+**在 Afire 里：** `src/afire/scene/tilemap/TilemapLayerSort.cpp`。
 
 ### 提交器类加 VulkanTilemapPass
 
@@ -178,7 +178,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 提交保持纯 CPU；通道只录制实例化四边形。
 
-**在 Spark 里：** `src/spark/scene/SceneTilemapSubmit.cpp`，`Submit` 从第 64 行起。
+**在 Afire 里：** `src/afire/scene/SceneTilemapSubmit.cpp`，`Submit` 从第 64 行起。
 
 ### 固定的 MaxTilemapTiles 上限
 
@@ -188,18 +188,18 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 
 **为什么：** 防止畸形地图把内存跑飞；逼你早点做剔除和流式设计。
 
-**在 Spark 里：** 头文件里的 `SceneRenderParams::MaxTilemapTiles`。
+**在 Afire 里：** 头文件里的 `SceneRenderParams::MaxTilemapTiles`。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/SceneTilemapSubmit.cpp`
-- `src/spark/scene/SceneSpriteTileCull.cpp`
-- `src/spark/render/sprites2d/VulkanTilemapPass.cpp`
-- `include/spark/demo/TilemapShowcase2DDemo.hpp`
+- `src/afire/scene/SceneTilemapSubmit.cpp`
+- `src/afire/scene/SceneSpriteTileCull.cpp`
+- `src/afire/render/sprites2d/VulkanTilemapPass.cpp`
+- `include/afire/demo/TilemapShowcase2DDemo.hpp`
 
 ### 步骤 1 — 跑 TilemapShowcase2DDemo
 
@@ -212,7 +212,7 @@ Reserve 能减少重新分配。大地图应在演示 Load() 里预先 reserve �
 *FillAtlasFields*
 
 ```cpp
-// src/spark/scene/SceneTilemapSubmit.cpp (lines 18–36)
+// src/afire/scene/SceneTilemapSubmit.cpp (lines 18–36)
 void FillAtlasFields(const TilemapComponent& tilemap, SceneTilemapDraw& draw) noexcept {
     draw.atlasTilesU = tilemap.GetAtlasTilesU();
     draw.atlasTilesV = tilemap.GetAtlasTilesV();
@@ -241,12 +241,12 @@ void FillAtlasFields(const TilemapComponent& tilemap, SceneTilemapDraw& draw) no
 *SceneTilemapSubmit*
 
 ```cpp
-// src/spark/scene/SceneTilemapSubmit.cpp (lines 102–150)
+// src/afire/scene/SceneTilemapSubmit.cpp (lines 102–150)
         for (std::uint32_t layerIndex = 0; layerIndex < tilemap->GetLayerCount(); ++layerIndex) {
             if (params.tilemaps.GetSize() >= SceneRenderParams::MaxTilemapDraws) {
                 std::fprintf(
                         stderr,
-                        "Spark: tilemap draw limit (%u) reached\n",
+                        "Afire: tilemap draw limit (%u) reached\n",
                         SceneRenderParams::MaxTilemapDraws);
                 return;
             }
@@ -262,7 +262,7 @@ void FillAtlasFields(const TilemapComponent& tilemap, SceneTilemapDraw& draw) no
             if (remainingTiles == 0) {
                 std::fprintf(
                         stderr,
-                        "Spark: tilemap tile pool limit (%u) reached\n",
+                        "Afire: tilemap tile pool limit (%u) reached\n",
                         SceneRenderParams::MaxTilemapTiles);
                 return;
             }
@@ -300,7 +300,7 @@ void FillAtlasFields(const TilemapComponent& tilemap, SceneTilemapDraw& draw) no
 *CollectVisibleTiles*
 
 ```cpp
-// src/spark/scene/SceneSpriteTileCull.cpp (lines 46–80)
+// src/afire/scene/SceneSpriteTileCull.cpp (lines 46–80)
 std::uint32_t SceneSpriteTileCull::CollectVisibleTiles(
         const Matrix4& world,
         const float tileWorldSize,
@@ -365,12 +365,12 @@ TilemapGameplayGrid 与渲染池分开。
 ## 6. 陷阱与调试
 
 - **改一个格子就重建整张地图** — 编辑器构建里只标脏块。
-- **瓦片 ID 0 和空格** — Tiled 用 0 表示空；Spark 在收集时跳过零格子。
+- **瓦片 ID 0 和空格** — Tiled 用 0 表示空；Afire 在收集时跳过零格子。
 - **gid 的翻转位** — 瓦片集查找前掩掉翻转标志，否则 UV 镜像是错的。
 - **地面和装饰用同一排序层** — 层与层之间会 z-fighting，alpha 也会打架。
 - **超过 MaxTilemapTiles** — stderr 警告之后静默截断。池的预算要按关卡尺寸留。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 平移时记下可见瓦片数，是检查块包围盒是否坏掉的最快办法。Tiled 的 gid 翻转位必须在自动瓦片邻居查找之前剥掉。瓦片上限的静默丢弃很隐蔽。调试构建里 `PushBack` 失败时应断言。
 

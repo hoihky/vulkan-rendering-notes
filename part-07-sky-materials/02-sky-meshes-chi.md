@@ -14,14 +14,14 @@
 
 跟着做：创建 `CreateSkySphere`，挂到天空实体下面，像 `SkyDemo::UpdateSkyTransform` 那样跟着相机走。
 
-## 1b. 概念深挖 — Spark 里的天空网格几何
+## 1b. 概念深挖 — Afire 里的天空网格几何
 
 ### CreateSkySphere — UV 球细分
 
-Spark 生成一个经纬球，法线朝外，UV 适合等距柱状图：
+Afire 生成一个经纬球，法线朝外，UV 适合等距柱状图：
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 329–371, concept)
+// src/afire/scene/mesh/Mesh.cpp (lines 329–371, concept)
 Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegments) {
     Mesh m(Utf8String("SkySphere"));
     for (int iy = 0; iy <= latitudeSegments; ++iy) {
@@ -45,7 +45,7 @@ Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegm
 ### CreateSkyBillboardPlane — 程序 Plane 模式
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 374–387)
+// src/afire/scene/mesh/Mesh.cpp (lines 374–387)
 Mesh Mesh::CreateSkyBillboardPlane(float halfWidth, float halfHeight) {
     Mesh m(Utf8String("SkyPlane"));
     m.vertices.PushBack({ {-hw, -hh, 0}, {0,0,1}, {0,0} });
@@ -81,7 +81,7 @@ if (push.skyMode != 0) {
 
 ### 光栅化仍然需要几何
 
-即使片元着色器重建视线，GPU 仍然必须 **光栅化三角形**。Spark 用低模 **天空球**（`Mesh::CreateSkySphere`），经 **自定义网格池** 上传；程序 Plane 模式则用 **广告牌平面**。
+即使片元着色器重建视线，GPU 仍然必须 **光栅化三角形**。Afire 用低模 **天空球**（`Mesh::CreateSkySphere`），经 **自定义网格池** 上传；程序 Plane 模式则用 **广告牌平面**。
 
 ### 以相机为中心的变换
 
@@ -97,7 +97,7 @@ if (push.skyMode != 0) {
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 经纬 UV 球生成器
 
@@ -107,7 +107,7 @@ if (push.skyMode != 0) {
 
 **原因：** 一个函数产出天空环境网格；示例共享拓扑，不必带资源文件。
 
-**在 Spark 中：** `src/spark/scene/Mesh.cpp` 的 CreateSkySphere
+**在 Afire 中：** `src/afire/scene/Mesh.cpp` 的 CreateSkySphere
 
 ### XY 平面、z=0 的单位四边形
 
@@ -117,7 +117,7 @@ if (push.skyMode != 0) {
 
 **原因：** 从 +Z 看是逆时针绕序，程序 Plane 回退时广告牌朝向相机。
 
-**在 Spark 中：** `Mesh.cpp` 的 CreateSkyBillboardPlane
+**在 Afire 中：** `Mesh.cpp` 的 CreateSkyBillboardPlane
 
 ### 重新放置并缩放天空外壳
 
@@ -127,7 +127,7 @@ if (push.skyMode != 0) {
 
 **原因：** Box / Dome / HDR Plane 跟着相机；程序 Plane 的广告牌要超出视锥切片。
 
-**在 Spark 中：** `SkyDemo::UpdateSkyTransform`
+**在 Afire 中：** `SkyDemo::UpdateSkyTransform`
 
 ### 导入网格和球体网格隐式使用 Custom 槽
 
@@ -137,24 +137,24 @@ if (push.skyMode != 0) {
 
 **原因：** 天空实体始终走动态 GPU 缓冲。
 
-**在 Spark 中：** `MeshComponent.hpp` 的构造函数
+**在 Afire 中：** `MeshComponent.hpp` 的构造函数
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/Mesh.cpp`
-- `src/spark/demo/SkyDemo.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/Mesh.cpp`
+- `src/afire/demo/SkyDemo.cpp`
 
 ### 步骤 1 — 读网格生成器
 
 *CreateSkySphere 的经纬索引；CreateSkyBillboardPlane 的四边形绕序。*
 
 ```cpp
-// src/spark/scene/Mesh.cpp (lines 250–307)
+// src/afire/scene/Mesh.cpp (lines 250–307)
 Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegments) {
     Mesh m(Utf8String("SkySphere"));
     if (latitudeSegments < 2) {
@@ -220,11 +220,11 @@ Mesh Mesh::CreateSkyBillboardPlane(float halfWidth, float halfHeight) {
 *SkyDemo 用生成器分配 skyBoxMesh 和 skyPlaneMesh。*
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (lines 10–13)
-        skyBoxMesh = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("SkyEnvSphere"));
-        *skyBoxMesh = Spark::Mesh::CreateSkySphere(1.0F, 20, 40);
-        skyPlaneMesh = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("SkyPlaneMesh"));
-        *skyPlaneMesh = Spark::Mesh::CreateSkyBillboardPlane(1.0F, 1.0F);
+// src/afire/demo/SkyDemo.cpp (lines 10–13)
+        skyBoxMesh = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("SkyEnvSphere"));
+        *skyBoxMesh = Afire::Mesh::CreateSkySphere(1.0F, 20, 40);
+        skyPlaneMesh = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("SkyPlaneMesh"));
+        *skyPlaneMesh = Afire::Mesh::CreateSkyBillboardPlane(1.0F, 1.0F);
 ```
 
 ### 步骤 3 — 在天空实体上挂 MeshComponent
@@ -240,7 +240,7 @@ skyMesh = skyObject->AddComponent<MeshComponent>(skyBoxMesh, Vector3::One);
 *UpdateSkyTransform：相机位置、大缩放，Plane 还有广告牌数学。*
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (lines 315–351)
+// src/afire/demo/SkyDemo.cpp (lines 315–351)
 void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
 {
         if (skyTransform == nullptr) {
@@ -248,7 +248,7 @@ void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
         }
         if (skyModeIndex < 2 || (skyModeIndex == 2 && skyHasEquirect)) {
             skyTransform->SetTranslation(camera.position);
-            skyTransform->SetRotation(Spark::Quaternion::Identity);
+            skyTransform->SetRotation(Afire::Quaternion::Identity);
             // Large enough that clip-space z stays inside (0,w) after sky vertex offset; sphere avoids cube seams.
             const float sc = (skyModeIndex == 1) ? 92.0F : 98.0F;
             skyTransform->SetUniformScale(sc);
@@ -258,22 +258,22 @@ void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
             // when yaw/pitch (HDR uses per-pixel rays, but fragments only exist under the mesh).
             constexpr float kBackDist = 40.0F;
             constexpr float kFovMargin = 1.72F;
-            const Spark::Vector3 f = camera.Forward().Normalized();
-            const Spark::Vector3 center = camera.position - f * kBackDist;
+            const Afire::Vector3 f = camera.Forward().Normalized();
+            const Afire::Vector3 center = camera.position - f * kBackDist;
             // Same handedness as FlyCamera / Matrix4::LookAt: right = f × worldUp, up = right × f.
-            Spark::Vector3 r = Spark::Vector3::Cross(f, Spark::Vector3::UnitY);
+            Afire::Vector3 r = Afire::Vector3::Cross(f, Afire::Vector3::UnitY);
             if (r.LengthSquared() < 1.0e-10F) {
-                r = Spark::Vector3::Cross(f, Spark::Vector3::UnitX);
+                r = Afire::Vector3::Cross(f, Afire::Vector3::UnitX);
                 if (r.LengthSquared() < 1.0e-10F) {
-                    r = Spark::Vector3::UnitX;
+                    r = Afire::Vector3::UnitX;
                 }
             }
             r = r.Normalized();
-            const Spark::Vector3 u = Spark::Vector3::Cross(r, f).Normalized();
-            const Spark::Quaternion q = QuaternionFromRotationColumns(r, u, f).Normalized();
+            const Afire::Vector3 u = Afire::Vector3::Cross(r, f).Normalized();
+            const Afire::Quaternion q = QuaternionFromRotationColumns(r, u, f).Normalized();
             skyTransform->SetTranslation(center);
             skyTransform->SetRotation(q);
-            const float tanHalf = std::tan(Spark::DegreesToRadians(kSkyDemoFovYDeg) * 0.5F);
+            const float tanHalf = std::tan(Afire::DegreesToRadians(kSkyDemoFovYDeg) * 0.5F);
             const float halfH = tanHalf * kBackDist * kFovMargin;
             const float halfW = halfH * aspect;
             skyTransform->SetScale({halfW, halfH, 1.0F});
@@ -296,7 +296,7 @@ void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
 
 - **球太小** — 相对地形出现视差；缩放到大约 90 以上，或在顶点着色器里把裁剪 z 推远。
 - **广告牌四边形太紧** — 旋转时屏幕边缘露出清屏色；超出视锥（见 `kFovMargin`）。
-- **Dome 网格做成半球** — 朝天顶会有光栅洞；Spark 的 Dome 模式也用完整球体。
+- **Dome 网格做成半球** — 朝天顶会有光栅洞；Afire 的 Dome 模式也用完整球体。
 - **忘记更新变换** — 天空比相机滞后一帧；提交之前调用 UpdateSkyTransform。
 
 ## 7. 练习

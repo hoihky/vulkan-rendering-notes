@@ -1,6 +1,6 @@
 # 着色器构建管线
 
-> **跟着做的里程碑：** 你能从 `shaders/scene.vert` 的一次 GLSL 修改，追到 CMake `SparkShaders`，再到运行时的 `vkCreateShaderModule`。
+> **跟着做的里程碑：** 你能从 `shaders/scene.vert` 的一次 GLSL 修改，追到 CMake `AfireShaders`，再到运行时的 `vkCreateShaderModule`。
 
 **你将学会：**
 
@@ -12,7 +12,7 @@
 
 第 2 部分加载了 SPIR-V 字节并创建了管线。第 3 部分是你**编写**这些程序的地方。编译循环如果很痛苦——路径不对、忘了重编、头文件悄悄过期——你就会回避着色器工作，渲染器在画面上停住。
 
-Spark 的工作流是业界标准模式：
+Afire 的工作流是业界标准模式：
 
 ```text
 Edit GLSL → glslangValidator (-V) → .spv in build tree → VkShaderModule → VkPipeline
@@ -22,7 +22,7 @@ Edit GLSL → glslangValidator (-V) → .spv in build tree → VkShaderModule �
 
 ### 什么是着色器？（完全入门）
 
-**着色器**是跑在 **GPU** 上、不在 CPU 上的小程序。Spark 为三维网格用两种：
+**着色器**是跑在 **GPU** 上、不在 CPU 上的小程序。Afire 为三维网格用两种：
 
 | 着色器 | 跑多少次 | 工作 |
 |--------|---------------------|-----|
@@ -47,21 +47,21 @@ OpenGL 在你调用 `glCompileShader` 时编译着色器。Vulkan **要求**离�
 2. **错误确定**——编译在构建时失败，而不是玩家启动时。
 3. **跨厂商一致**——SPIR-V 是契约；驱动从那里开始优化。
 
-如果缺少 `scene.vert.spv`，Spark 会在创建管线时抛出——检查 CMake 构建是否跑过 `SparkShaders` 目标。
+如果缺少 `scene.vert.spv`，Afire 会在创建管线时抛出——检查 CMake 构建是否跑过 `AfireShaders` 目标。
 
 ### 你的第一次着色器修改工作流
 
 1. 打开 `shaders/triangle.frag`（或 `scene.frag`）。
 2. 把 `outColor = vec4(1, 0, 0, 1)` 改成绿色。
 3. 重编工程（`cmake --build`——会触发 SPIR-V 重新生成）。
-4. 跑 SparkDemo——确认颜色变了。
+4. 跑 AfireDemo——确认颜色变了。
 5. 没变的话，你是从错误的构建目录加载了过期的 `.spv`。
 
-## 1b. 概念深入——SparkShaders 的 CMake 图与入口
+## 1b. 概念深入——AfireShaders 的 CMake 图与入口
 
 ### 正式构建里的编译循环
 
-Spark 根目录的 `CMakeLists.txt` 定位 `glslangValidator`，把 `.spv` 写到 `${CMAKE_BINARY_DIR}/shaders/`，并接上汇总目标 `SparkShaders`，让 `SparkEngine` 总是先构建着色器：
+Afire 根目录的 `CMakeLists.txt` 定位 `glslangValidator`，把 `.spv` 写到 `${CMAKE_BINARY_DIR}/shaders/`，并接上汇总目标 `AfireShaders`，让 `AfireEngine` 总是先构建着色器：
 
 ```cmake
 # CMakeLists.txt (lines 404–443)
@@ -83,7 +83,7 @@ foreach (SHADER ${SHADER_SOURCES})
             DEPENDS ${SHADER} ${SHADER_DIR}/scene_ubo.glsl ${SHADER_DIR}/scene_push.glsl ...
     )
 endforeach ()
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
 ```
 
 `-I${SHADER_DIR}` 让 `#include "scene_ubo.glsl"` 能解析——没有它，即使 `scene.vert` 本身合法，离线编译也会失败。
@@ -110,7 +110,7 @@ add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
 
 ### GLSL 450 与 Vulkan 语义
 
-Spark 着色器以这些开头：
+Afire 着色器以这些开头：
 
 ```glsl
 #version 450
@@ -138,7 +138,7 @@ SPIR-V 是**二进制中间表示**——不是机器码，也不是给人编辑
 
 代价：每次改 GLSL 都要重跑 `glslangValidator`。
 
-### Spark 使用的 glslangValidator 标志
+### Afire 使用的 glslangValidator 标志
 
 ```bash
 glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.spv
@@ -153,15 +153,15 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.sp
 
 `--target-env` 错了，可能改变 `gl_Position` 约定或关掉扩展。
 
-### CMake 自定义命令与 SparkShaders 目标
+### CMake 自定义命令与 AfireShaders 目标
 
-每个着色器源有一条 `add_custom_command`，在 `${CMAKE_BINARY_DIR}/shaders/` 里产出一个 `.spv`。汇总目标 `SparkShaders` 依赖全部输出。`SparkEngine` 依赖 `SparkShaders`——链接引擎会**强迫**着色器先构建。
+每个着色器源有一条 `add_custom_command`，在 `${CMAKE_BINARY_DIR}/shaders/` 里产出一个 `.spv`。汇总目标 `AfireShaders` 依赖全部输出。`AfireEngine` 依赖 `AfireShaders`——链接引擎会**强迫**着色器先构建。
 
 关键：`DEPENDS` 必须列出**被包含的** `.glsl` 文件。改了 `scene_ubo.glsl` 却没把它列进 DEPENDS，Ninja 不会重编 `scene.vert.spv`——这是最烦人的过期构建 bug 之一。
 
-### 运行时路径 SPARK_SHADER_SPV_DIR
+### 运行时路径 AFIRE_SHADER_SPV_DIR
 
-编译时 Spark 把 `SPARK_SHADER_SPV_DIR` 定义成构建输出的着色器目录。`VulkanSpvShaderLoader::ReadSpvFile("scene.vert.spv")` 打开：
+编译时 Afire 把 `AFIRE_SHADER_SPV_DIR` 定义成构建输出的着色器目录。`VulkanSpvShaderLoader::ReadSpvFile("scene.vert.spv")` 打开：
 
 ```text
 <build-dir>/shaders/scene.vert.spv
@@ -171,11 +171,11 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.sp
 
 ### 模块寿命与管线寿命
 
-`vkCreateGraphicsPipelines` 之后可以销毁 `VkShaderModule`，**只要**你保住管线——驱动已经拷走相关部分。Spark 把模块留到 `DestroyGraphicsPipeline`，方便重载调试。两种模式都合法；知道你的引擎用哪一种。
+`vkCreateGraphicsPipelines` 之后可以销毁 `VkShaderModule`，**只要**你保住管线——驱动已经拷走相关部分。Afire 把模块留到 `DestroyGraphicsPipeline`，方便重载调试。两种模式都合法；知道你的引擎用哪一种。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 在 CMake 里离线编译，运行时从不编译
 
@@ -185,7 +185,7 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.sp
 
 **原因：** 错误可预期，CMake 正确之后迭代更快，可执行文件更小。
 
-**在 Spark 中：** 根目录 `CMakeLists.txt`——缺少时 `find_program(GLSLANG_VALIDATOR)` 让配置失败。
+**在 Afire 中：** 根目录 `CMakeLists.txt`——缺少时 `find_program(GLSLANG_VALIDATOR)` 让配置失败。
 
 ### 共享头上显式的包含 DEPENDS
 
@@ -195,17 +195,17 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.sp
 
 **原因：** 只改头文件也必须让所有包含它的阶段失效。
 
-**在 Spark 中：** `foreach (SHADER ...)` 自定义命令的 DEPENDS，第 334 行。
+**在 Afire 中：** `foreach (SHADER ...)` 自定义命令的 DEPENDS，第 334 行。
 
 ### VulkanSpvShaderLoader 抽象
 
-**概念：** 运行时的 SPARK_SHADER_SPV_DIR
+**概念：** 运行时的 AFIRE_SHADER_SPV_DIR
 
 **决策：** 一个类为所有通道读字节并创建模块
 
 **原因：** 路径逻辑和错误信息只住一处；场景、精灵和 UI 通道共用它。
 
-**在 Spark 中：** `src/spark/render/gpu/VulkanSpvShaderLoader.cpp`。
+**在 Afire 中：** `src/afire/render/gpu/VulkanSpvShaderLoader.cpp`。
 
 ### .vert 和 .frag 分成两个 SPIR-V 文件
 
@@ -215,29 +215,29 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.sp
 
 **原因：** Vulkan 创建管线时期望按阶段给模块；跨片元变体复用顶点的情况很少。
 
-**在 Spark 中：** `VulkanScenePipeline` 加载 `scene.vert.spv` 和 `scene.frag.spv`。
+**在 Afire 中：** `VulkanScenePipeline` 加载 `scene.vert.spv` 和 `scene.frag.spv`。
 
 ### 钉死 target-env vulkan1.0
 
 **概念：** glslangValidator 标志
 
-**决策：** 与 `VkApplicationInfo::apiVersion` 策略对齐（Spark 实例目标是 1.3，着色器用 vulkan1.0 环境）
+**决策：** 与 `VkApplicationInfo::apiVersion` 策略对齐（Afire 实例目标是 1.3，着色器用 vulkan1.0 环境）
 
 **原因：** glslang 特性集保持保守；避免在较老的校验上出意外。
 
-**在 Spark 中：** CMake 的 `-V --target-env vulkan1.0`。
+**在 Afire 中：** CMake 的 `-V --target-env vulkan1.0`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `CMakeLists.txt`（第 294–341 行）
-- `src/spark/render/gpu/VulkanSpvShaderLoader.cpp`
+- `src/afire/render/gpu/VulkanSpvShaderLoader.cpp`
 - `shaders/scene.vert`、`shaders/scene.frag`
 - `shaders/scene_ubo.glsl`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
 
 ### 步骤 1——核对工具链
 
@@ -265,18 +265,18 @@ foreach (SHADER ${SHADER_SOURCES})
             DEPENDS ${SHADER} ${SHADER_DIR}/scene_ubo.glsl ...
     )
 endforeach ()
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
-add_dependencies(SparkEngine SparkShaders)
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
+add_dependencies(AfireEngine AfireShaders)
 ```
 
-**跟着做：** 在 `scene.frag` 里加一行注释，运行 `cmake --build cmake-build-debug --target SparkShaders`。确认只有受影响的 `.spv` 重编。
+**跟着做：** 在 `scene.frag` 里加一行注释，运行 `cmake --build cmake-build-debug --target AfireShaders`。确认只有受影响的 `.spv` 重编。
 
 ### 步骤 3——手工编译（调试用）
 
 CMake 路径把你搞糊涂时，手工编一个文件：
 
 ```bash
-cd /path/to/spark
+cd /path/to/afire
 glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/scene.vert.spv
 ```
 
@@ -287,7 +287,7 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/
 ```cpp
 // VulkanSpvShaderLoader.cpp (lines 12–53)
 Array<char> VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     // fopen, fread entire file ...
@@ -320,7 +320,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 
 1. 编辑 `shaders/scene.frag`
 2. `cmake --build cmake-build-debug -j`
-3. 跑 SparkDemo（除非往 `SHADER_SOURCES` 加了新着色器文件，否则不必重新配置）
+3. 跑 AfireDemo（除非往 `SHADER_SOURCES` 加了新着色器文件，否则不必重新配置）
 4. 改动看不见时用 RenderDoc 抓帧——核对管线时间戳
 
 ## 5. 与引擎其余部分的关系
@@ -331,7 +331,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 
 ## 6. 陷阱与调试
 
-- **`failed to open shader`**——SPIR-V 从没构建，或 `SPARK_SHADER_SPV_DIR` 不对；重编 `SparkShaders`。
+- **`failed to open shader`**——SPIR-V 从没构建，或 `AFIRE_SHADER_SPV_DIR` 不对；重编 `AfireShaders`。
 - **改了 .glsl，画面没变**——缺 DEPENDS；碰一下 `.vert` 或做干净构建。
 - **`vkCreateShaderModule` 失败**——文件损坏；重编；检查 git 有没有提交坏掉的 SPIR-V。
 - **新的着色器没进 SHADER_SOURCES**——CMake 永远不会编译它。
@@ -347,7 +347,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 
 ## 小结
 
-Spark 编写 GLSL 450，经 CMake `SparkShaders` 编译成 SPIR-V，用 `VulkanSpvShaderLoader` 加载字节，创建图形管线时挂上模块。掌握包含文件的 DEPENDS 和 `SPARK_SHADER_SPV_DIR`——第 3 部分其余内容都假定这条循环可靠工作。
+Afire 编写 GLSL 450，经 CMake `AfireShaders` 编译成 SPIR-V，用 `VulkanSpvShaderLoader` 加载字节，创建图形管线时挂上模块。掌握包含文件的 DEPENDS 和 `AFIRE_SHADER_SPV_DIR`——第 3 部分其余内容都假定这条循环可靠工作。
 
 ---
 

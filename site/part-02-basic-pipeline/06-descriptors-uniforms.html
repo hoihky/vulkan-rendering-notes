@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 descriptors uniforms · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1072,7 +1072,7 @@
 <tr>
 <th>Mechanism</th>
 <th>Best for</th>
-<th>Spark usage</th>
+<th>Afire usage</th>
 </tr>
 </thead>
 <tbody>
@@ -1091,8 +1091,8 @@
 <p><strong>Descriptor sets</strong> bind UBOs, texture arrays, and SSBOs to shader slots. This chapter covers the UBO path — without it, shaders read uninitialized memory and everything renders black or magenta validation errors.</p>
 <h2 id="b.concept-deep-dive-scene-descriptor-set-0">1b. Concept Deep Dive — Scene Descriptor Set 0</h2>
 <h3 id="layout-mirrors-glsl-bindings-binding-0-is-sceneubo">Layout mirrors GLSL bindings — binding 0 is SceneUBO</h3>
-<p>Spark's <code>VulkanSceneDescriptors::CreateSetLayout</code> declares 14 bindings matching <code>scene.vert</code> / <code>scene.frag</code>. Part II focuses on binding 0 — the per-frame uniform buffer both stages read:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
+<p>Afire's <code>VulkanSceneDescriptors::CreateSetLayout</code> declares 14 bindings matching <code>scene.vert</code> / <code>scene.frag</code>. Part II focuses on binding 0 — the per-frame uniform buffer both stages read:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
 void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
     VkDescriptorSetLayoutBinding bindings[14]{};
     bindings[0].binding = 0;
@@ -1143,8 +1143,8 @@ void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
 </table>
 <p>The layout handle is passed to <code>vkCreatePipelineLayout</code> before any graphics pipeline exists.</p>
 <h3 id="per-flight-uniform-buffers-cpu-writes-while-gpu-reads-prior-frame">Per-flight uniform buffers — CPU writes while GPU reads prior frame</h3>
-<p>With two frames in flight, Spark allocates one host-visible UBO per flight index. Each buffer is mapped once at creation and <code>memcpy</code>'d every frame after the fence wait:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
+<p>With two frames in flight, Afire allocates one host-visible UBO per flight index. Each buffer is mapped once at creation and <code>memcpy</code>'d every frame after the fence wait:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
 void VulkanSceneDescriptors::CreateUniformBuffers(
         VkPhysicalDevice physicalDevice, VkDevice device, std::uint32_t framesInFlight) {
     constexpr VkDeviceSize bufferSize = kSceneUniformGpuBytes;
@@ -1163,7 +1163,7 @@ Frame 1: CPU writes uniformBuffersMapped[1]  →  GPU still reading flight 0 UBO
 </code></pre>
 <h3 id="vulkansceneuniformwriter-cpu-struct-must-match-std140">VulkanSceneUniformWriter — CPU struct must match std140</h3>
 <p><code>WriteUniformBuffer</code> calls <code>VulkanSceneUniformWriter::Write</code>, which packs <code>SceneRenderParams</code> and resolved lighting into the GPU layout with static asserts on every field offset:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
 void VulkanSceneUniformWriter::Write(
         void* mappedUbo,
         const SceneRenderParams&amp; scene,
@@ -1184,7 +1184,7 @@ void VulkanSceneUniformWriter::Write(
 <p>Misaligned CPU packing causes subtle bugs — wrong light direction but no validation error.</p>
 <h3 id="bind-descriptor-set-before-draw">Bind descriptor set before draw</h3>
 <p><code>VulkanSceneOpaquePass::Record</code> binds set 0 once per pass, then loops draws with push constants for per-object data:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
 vkCmdBindDescriptorSets(
         commandBuffer,
         VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -1249,42 +1249,42 @@ uniformBuffers[1]  ← written when currentFrame == 1
 </code></pre>
 <p>Map once at creation (<code>HOST_VISIBLE</code>), <code>memcpy</code> each frame after fence wait.</p>
 <h3 id="descriptor-pool-and-sets">Descriptor pool and sets</h3>
-<p><code>VkDescriptorPool</code> allocates <code>VkDescriptorSet</code> handles from the layout. Spark creates one set per flight index and updates bindings when textures change (Part IV).</p>
+<p><code>VkDescriptorPool</code> allocates <code>VkDescriptorSet</code> handles from the layout. Afire creates one set per flight index and updates bindings when textures change (Part IV).</p>
 <p>Typical allocation flags: <code>FREE_DESCRIPTOR_SET</code> optional; pool sizes count UBO + combined image sampler slots.</p>
 <h3 id="binding-before-draw">Binding before draw</h3>
 <pre><code class="language-cpp">vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &amp;descriptorSet, 0, nullptr);
 </code></pre>
 <p>Set index <code>0</code> matches <code>set = 0</code> in GLSL. Push constants use <code>vkCmdPushConstants</code> separately — not part of descriptor sets.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkanscenedescriptors-owns-layout-pool-sets">VulkanSceneDescriptors owns layout + pool + sets</h3>
 <p><strong>Concept:</strong> Descriptor set layout</p>
 <p><strong>Decision:</strong> One class creates layout, uniform buffers, pool, and per-flight sets</p>
 <p><strong>Why:</strong> Binding slots 0–9 evolve together; splitting risks mismatch between layout and updates.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code>.</p>
 <h3 id="sceneubo-at-binding-0-only-for-part-ii-essentials">SceneUBO at binding 0 only for Part II essentials</h3>
 <p><strong>Concept:</strong> std140 UBO</p>
 <p><strong>Decision:</strong> <code>VulkanSceneUniformWriter</code> fills viewProj, camera, directional light, ambient</p>
 <p><strong>Why:</strong> Enough data for lit cube in Part II; shadow and cluster bindings added without changing the pattern.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter.cpp</code> + <code>scene_ubo.glsl</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter.cpp</code> + <code>scene_ubo.glsl</code>.</p>
 <h3 id="mapped-uniform-memory">Mapped uniform memory</h3>
 <p><strong>Concept:</strong> Per-flight buffers</p>
 <p><strong>Decision:</strong> <code>vkMapMemory</code> at init; <code>UniformMapped(frameIndex)</code> returns pointer for <code>memcpy</code></p>
 <p><strong>Why:</strong> Avoids <code>vkMapMemory</code> per frame; coherent host memory visible to GPU after write.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneDescriptors::UniformMapped</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneDescriptors::UniformMapped</code>.</p>
 <h3 id="descriptor-set-bound-in-opaque-pass">Descriptor set bound in opaque pass</h3>
 <p><strong>Concept:</strong> Binding before draw</p>
 <p><strong>Decision:</strong> <code>VulkanSceneOpaquePass::Record</code> binds <code>sceneDescriptors.DescriptorSet(frameIndex)</code></p>
 <p><strong>Why:</strong> All lit draws share frame UBO; per-draw model uses push constants after bind.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass.cpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
 </ul>
 <h3 id="step-1-shader-ubo-block">Step 1 — Shader UBO block</h3>
 <pre><code class="language-glsl">// shaders/scene_ubo.glsl (lines 4–23, abbreviated)
@@ -1311,7 +1311,7 @@ public:
 };
 </code></pre>
 <h3 id="step-3-write-uniforms-each-frame">Step 3 — Write uniforms each frame</h3>
-<p>After <code>WaitForCurrentFrameFence</code> in <code>DrawFrame</code>, Spark calls <code>WriteUniformBuffer(currentFrame)</code> which copies resolved lighting and <code>pendingScene.viewProjection</code> into the mapped buffer for that flight index.</p>
+<p>After <code>WaitForCurrentFrameFence</code> in <code>DrawFrame</code>, Afire calls <code>WriteUniformBuffer(currentFrame)</code> which copies resolved lighting and <code>pendingScene.viewProjection</code> into the mapped buffer for that flight index.</p>
 <p><strong>Build-along:</strong> Find <code>WriteUniformBuffer</code> in <code>VulkanRenderer.cpp</code> and list which <code>SceneRenderParams</code> fields feed the UBO.</p>
 <h3 id="step-4-bind-descriptor-set-in-pass">Step 4 — Bind descriptor set in pass</h3>
 <pre><code class="language-cpp">// VulkanSceneOpaquePass.cpp (after pipeline bind)
@@ -1340,12 +1340,12 @@ vkCmdBindDescriptorSets(
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Open RenderDoc, capture a frame, inspect descriptor set 0 contents at a draw call.</li>
-<li>How many uniform buffers does Spark allocate for two frames in flight?</li>
+<li>How many uniform buffers does Afire allocate for two frames in flight?</li>
 <li>Why are push constants used for <code>model</code> but not for <code>viewProj</code>?</li>
 <li>List bindings 0–3 in <code>VulkanSceneDescriptors</code> comments — which are Part II vs Part IV?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Descriptor sets connect CPU-owned buffers to shader bindings. Spark's <code>SceneUBO</code> at set 0 binding 0 carries per-frame view and lighting; per-flight buffers prevent GPU races. Bind the descriptor set once per pass, then issue draws with push constants for per-object data.</p>
+<p>Descriptor sets connect CPU-owned buffers to shader bindings. Afire's <code>SceneUBO</code> at set 0 binding 0 carries per-frame view and lighting; per-flight buffers prevent GPU races. Bind the descriptor set once per pass, then issue draws with push constants for per-object data.</p>
 <hr>
 <p>Next: <a href="07-first-triangle.html">Drawing Your First Triangle</a>.</p>
 </div>
@@ -1436,7 +1436,7 @@ vkCmdBindDescriptorSets(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

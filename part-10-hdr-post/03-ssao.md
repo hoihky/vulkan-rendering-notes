@@ -13,7 +13,7 @@
 
 Direct lighting and shadow maps handle **sun visibility**, but indirect ambient still fills creases uniformly — indoor corners look like open parking lots. **SSAO** approximates short-range ambient shadowing by sampling depth around each pixel in view space.
 
-It is not physically exact, yet it is cheap and convincing when tuned. Spark implements SSAO in `VulkanScreenSpaceEffectsPass` between the HDR scene pass and tonemap — you will trace depth copy, composite, and the renderer branch that selects SSAO output for tonemap input.
+It is not physically exact, yet it is cheap and convincing when tuned. Afire implements SSAO in `VulkanScreenSpaceEffectsPass` between the HDR scene pass and tonemap — you will trace depth copy, composite, and the renderer branch that selects SSAO output for tonemap input.
 
 ## 1b. Concept Deep Dive — Screen-Space Ambient Occlusion Before Tonemap
 
@@ -22,7 +22,7 @@ It is not physically exact, yet it is cheap and convincing when tuned. Spark imp
 Main scene depth is bound as `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` during the HDR pass — not safely sampleable for random kernel reads on all drivers. `RecordDepthCopy` transitions scene depth to transfer source, copies into per-flight `depthSampleImage`, then restores layouts:
 
 ```cpp
-// src/spark/render/post/VulkanScreenSpaceEffectsPass.cpp (lines 525–536)
+// src/afire/render/post/VulkanScreenSpaceEffectsPass.cpp (lines 525–536)
     barriers[0].oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     barriers[0].image = sceneDepth.image;
@@ -40,7 +40,7 @@ SSAO runs in **linear HDR** before tonemap — applying occlusion after display 
 Push constants carry tuning without pipeline rebuild:
 
 ```cpp
-// include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp — PostPushConstants
+// include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp — PostPushConstants
 float ssaoRadius = 0.35F;
 float ssaoBias = 0.02F;
 float ssaoStrength = 0.65F;
@@ -76,7 +76,7 @@ SSAO is **not** physically correct global illumination — it is a cheap percept
 | Normals | Reconstructed from depth or scene UBO | Kernel orientation |
 | Scene UBO | set 0 binding 0 | Inverse projection helpers |
 
-Main scene depth stays **attachment-only** during SSAO — Spark copies depth to a `SAMPLED` image in `RecordDepthCopy` to avoid layout hazards on the live depth buffer.
+Main scene depth stays **attachment-only** during SSAO — Afire copies depth to a `SAMPLED` image in `RecordDepthCopy` to avoid layout hazards on the live depth buffer.
 
 SSAO runs in **linear HDR** before tonemap — applying AO after display encoding produces wrong contrast.
 
@@ -89,7 +89,7 @@ SSAO quality depends on **sample radius in world/view units**:
 occlusion ≈ Σ weight(i) * [depth(sample_i) closer than surface?]
 ```
 
-Too small a radius — only sub-pixel noise. Too large — false occlusion on background through thin foreground geometry. Spark exposes `ssaoRadius`, `ssaoBias`, and `ssaoStrength` via push constants (defaults in `PostPushConstants`).
+Too small a radius — only sub-pixel noise. Too large — false occlusion on background through thin foreground geometry. Afire exposes `ssaoRadius`, `ssaoBias`, and `ssaoStrength` via push constants (defaults in `PostPushConstants`).
 
 **Bias** pushes samples off the surface to reduce self-occlusion stripes on flat floors. **Strength** scales how much ambient is removed — typical 0.5–0.8.
 
@@ -101,10 +101,10 @@ Full-res SSAO at 1080p costs ~2M kernel evaluations per frame. Common optimizati
 | Technique | Tradeoff |
 |-----------|----------|
 | Half-res SSAO | 4× fewer taps; needs bilateral upsample |
-| Rotated kernel | Reduces banding; Spark rotates offsets per pixel |
-| Temporal accumulation | Smoother; requires motion vectors (Spark: single-frame) |
+| Rotated kernel | Reduces banding; Afire rotates offsets per pixel |
+| Temporal accumulation | Smoother; requires motion vectors (Afire: single-frame) |
 
-Spark runs composite at **full resolution** but tunable radius keeps cost acceptable on integrated GPUs for demo scenes.
+Afire runs composite at **full resolution** but tunable radius keeps cost acceptable on integrated GPUs for demo scenes.
 
 
 ### Composite model
@@ -134,7 +134,7 @@ When false, renderer skips `screenSpaceEffectsPass.Record` and tonemap binds raw
 Trace one texel from albedo file to monitor:
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 ```
 
 Any extra `pow(..., 2.2)` or missing decode step washes out contrast. HDR headroom only helps if sun values **exceed 1.0** in the float buffer before tonemap — verify in RenderDoc texture inspect.
@@ -149,13 +149,13 @@ Tonemap and SSAO share the **fullscreen triangle** pattern but target different 
 
 ### Operational depth
 
-Spark's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
+Afire's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
 
-**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
+**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
 
 **Frame-in-flight indexing** must stay consistent: CPU writes UBO slot *i* while GPU may read slot *i* from the previous frame's submit. Shadow matrices uploaded in `WriteUniformBuffer(frameIndex)` must match the `frameIndex` passed to `RecordShadowMapPass` and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.
 
-When extending Spark's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
+When extending Afire's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
 
 
 ### Depth copy rationale
@@ -198,7 +198,7 @@ Violating order 4 with UI before tonemap makes widgets exposure-scaled. Violatin
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanScreenSpaceEffectsPass
 
@@ -208,7 +208,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Dedicated class owns depth copy, composite render pass, pipeline, and scratch targets — keeps scene.frag free of multi-pass AO logic.
 
-**In Spark:** Header comment: 'SSAO composite pass (HDR → scratch, before tonemap)'.
+**In Afire:** Header comment: 'SSAO composite pass (HDR → scratch, before tonemap)'.
 
 ### Depth copy to sample image
 
@@ -218,7 +218,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scene depth buffer remains bound for attachment layout; SSAO copies to `depthSampleImage` safe for random kernel reads.
 
-**In Spark:** `RecordDepthCopy` in `VulkanScreenSpaceEffectsPass.cpp`.
+**In Afire:** `RecordDepthCopy` in `VulkanScreenSpaceEffectsPass.cpp`.
 
 ### Push constants for tuning
 
@@ -228,7 +228,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `PostPushConstants` carries enabled flag, radius, bias, strength, depthFlipV — tweak in ImGui without pipeline rebuild.
 
-**In Spark:** `VulkanScreenSpaceEffectsPass.hpp` lines 76–85.
+**In Afire:** `VulkanScreenSpaceEffectsPass.hpp` lines 76–85.
 
 ### Scratch HDR target per flight
 
@@ -238,7 +238,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Separate RGBA16F image avoids read-modify-write on scene HDR during composite; tonemap descriptor switches input view.
 
-**In Spark:** `UpdateTonemapDescriptor(device, frameIndex, ssaoOutputView)`.
+**In Afire:** `UpdateTonemapDescriptor(device, frameIndex, ssaoOutputView)`.
 
 ### pendingScene.ssaoEnabled
 
@@ -248,7 +248,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Renderer branch at line 334 — zero cost path when disabled (no Record, raw HDR tonemap).
 
-**In Spark:** `const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;`
+**In Afire:** `const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;`
 
 ### Full-res default with tunable radius
 
@@ -256,9 +256,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Full-res default with tunable radius
 
-**Why:** Spark prioritizes clarity in demos over half-res upsample complexity; radius default 0.35 world units.
+**Why:** Afire prioritizes clarity in demos over half-res upsample complexity; radius default 0.35 world units.
 
-**In Spark:** `PostPushConstants::ssaoRadius = 0.35F`.
+**In Afire:** `PostPushConstants::ssaoRadius = 0.35F`.
 
 ### color_space.glsl include
 
@@ -268,7 +268,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single sRGB decode function shared across scene and UI paths that sample albedo.
 
-**In Spark:** `shaders/color_space.glsl` sparkSrgbToLinear.
+**In Afire:** `shaders/color_space.glsl` afireSrgbToLinear.
 
 ### Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass
 
@@ -278,20 +278,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scene module never imports swapchain present pass — only HDR handle.
 
-**In Spark:** `include/spark/render/post/` module split.
+**In Afire:** `include/afire/render/post/` module split.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp`
-- `src/spark/render/post/VulkanScreenSpaceEffectsPass.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/RenderVolumes.cpp`
+- `include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp`
+- `src/afire/render/post/VulkanScreenSpaceEffectsPass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/RenderVolumes.cpp`
 
 ### Step 1 — Read ScreenSpaceEffectsPass header
 
@@ -300,7 +300,7 @@ Understand flight targets, depth copy image, and push constant tuning fields bef
 *SSAO pass structure and PostPushConstants*
 
 ```cpp
-// include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp (lines 15–85)
+// include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp (lines 15–85)
 /** SSAO composite pass (HDR → scratch, before tonemap). */
 class VulkanScreenSpaceEffectsPass {
 public:
@@ -381,7 +381,7 @@ When active: update descriptors with scene UBO + HDR flight + effects flight, re
 *SSAO active path and tonemap descriptor update*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 334–353)
+// src/afire/render/core/VulkanRenderer.cpp (lines 334–353)
     const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;
     if (ssaoActive && frameIndex < sceneDescriptors.DescriptorSetCount() && hdrTonemapPass.HasFlight(frameIndex) &&
         screenSpaceEffectsPass.HasFlight(frameIndex)) {
@@ -455,7 +455,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-SSAO darkens ambient based on nearby depth in screen space. Spark copies scene depth for sampling, composites into HDR scratch via VulkanScreenSpaceEffectsPass, and routes scratch to tonemap when enabled.
+SSAO darkens ambient based on nearby depth in screen space. Afire copies scene depth for sampling, composites into HDR scratch via VulkanScreenSpaceEffectsPass, and routes scratch to tonemap when enabled.
 
 ---
 

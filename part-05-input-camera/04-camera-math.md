@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Use Spark's column-major `Matrix4` aligned with GLSL.
+- Use Afire's column-major `Matrix4` aligned with GLSL.
 - Build perspective and orthographic projections for Vulkan depth [0,1].
 - Construct view matrices with `LookAt`.
 - Compose view and projection without transposing errors.
@@ -18,7 +18,7 @@ A camera is two matrices:
 
 Shaders multiply `viewProj * vec4(worldPos, 1)`. One transposed multiply spins the scene. One wrong clip Y flip inverts the image vertically. One OpenGL-style depth range breaks depth testing.
 
-Spark centralizes math in `Matrix4` with **Vulkan-specific** `*Vulkan` helpers. This chapter is the numeric foundation for every camera rig in Part V.
+Afire centralizes math in `Matrix4` with **Vulkan-specific** `*Vulkan` helpers. This chapter is the numeric foundation for every camera rig in Part V.
 
 ### What is a camera in 3D graphics?
 
@@ -46,7 +46,7 @@ If `viewProj` is wrong, the entire world renders incorrectly — not one mesh.
 | Perspective | Converge to horizon | 3D gameplay camera |
 | Orthographic | Stay parallel | 2D games, shadow maps, editor top view |
 
-Spark's `Matrix4::PerspectiveVulkan(fovY, aspect, near, far)` uses **Vulkan depth range [0, 1]** — not OpenGL's [-1, 1]. Using the wrong helper inverts or clips depth.
+Afire's `Matrix4::PerspectiveVulkan(fovY, aspect, near, far)` uses **Vulkan depth range [0, 1]** — not OpenGL's [-1, 1]. Using the wrong helper inverts or clips depth.
 
 ### LookAt intuition
 
@@ -68,7 +68,7 @@ Part V implements each pattern on top of the same `viewProj` upload to the scene
 
 ### Column-major storage matches GLSL
 
-Spark stores `Matrix4::m[16]` in **column-major** order — the same layout GLSL `mat4` expects. Vertex shaders multiply:
+Afire stores `Matrix4::m[16]` in **column-major** order — the same layout GLSL `mat4` expects. Vertex shaders multiply:
 
 ```glsl
 gl_Position = ubo.viewProj * push.model * vec4(inPosition, 1.0);
@@ -125,7 +125,7 @@ Matches GLSL `mat4` memory layout — `memcpy` to UBO safe. **Not** row-major Di
 
 ### Right-handed coordinate system
 
-Spark uses **Y-up, right-handed** world:
+Afire uses **Y-up, right-handed** world:
 
 - **Forward** for cameras: typically **−Z** (OpenGL/Vulkan convention)
 - **Right**: +X
@@ -148,7 +148,7 @@ static Matrix4 LookAt(const Vector3& eye, const Vector3& target, const Vector3& 
 }
 ```
 
-Degenerate case: `f` parallel to `up` — Spark falls back to alternate up vector in `FlyCamera::ViewMatrix`.
+Degenerate case: `f` parallel to `up` — Afire falls back to alternate up vector in `FlyCamera::ViewMatrix`.
 
 ### Perspective projection (Vulkan Z)
 
@@ -177,7 +177,7 @@ static Matrix4 PerspectiveVulkan(float fovYRad, float aspect, float nearZ, float
 }
 ```
 
-Vulkan framebuffer Y grows **down**; without negating Y scale, world +Y appears inverted when viewport height is positive. **Always** use `PerspectiveVulkan` / `OrthographicVulkan` with Spark's renderer — do not negate viewport height instead unless you know the full pipeline.
+Vulkan framebuffer Y grows **down**; without negating Y scale, world +Y appears inverted when viewport height is positive. **Always** use `PerspectiveVulkan` / `OrthographicVulkan` with Afire's renderer — do not negate viewport height instead unless you know the full pipeline.
 
 ### Orthographic projection
 
@@ -233,7 +233,7 @@ Resize swapchain → aspect changes → projection must update every frame.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Column-major native
 
@@ -243,7 +243,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Zero transpose at GPU upload; matches GLSL spec.
 
-**In Spark:** `Matrix4.hpp`.
+**In Afire:** `Matrix4.hpp`.
 
 ### Vulkan Z [0,1]
 
@@ -253,7 +253,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches depth buffer clear 1.0 far plane in render pass.
 
-**In Spark:** `Perspective` comment and implementation.
+**In Afire:** `Perspective` comment and implementation.
 
 ### *Vulkan Y negation in matrix
 
@@ -263,7 +263,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Positive viewport height in `vkCmdSetViewport`; matrix absorbs NDC Y convention.
 
-**In Spark:** All 3D demos use `PerspectiveVulkan`.
+**In Afire:** All 3D demos use `PerspectiveVulkan`.
 
 ### viewProj = proj * view
 
@@ -273,7 +273,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Consistent across manual rigs and ECS.
 
-**In Spark:** `ThreeDDemo`, `CameraComponent.cpp`.
+**In Afire:** `ThreeDDemo`, `CameraComponent.cpp`.
 
 ### Separate cameraPositionWorld
 
@@ -283,16 +283,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shaders need world position for specular, fog, sky — not trivially extracted from view matrix alone after projection multiply.
 
-**In Spark:** Chapter 10.
+**In Afire:** Chapter 10.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/math/Matrix4.hpp`
-- `include/spark/math/Constants.hpp` (`DegreesToRadians`)
-- `include/spark/ecs/components/camera/CameraComponent.cpp`
-- `src/spark/scene/Camera2D.cpp` (ortho)
+- `include/afire/math/Matrix4.hpp`
+- `include/afire/math/Constants.hpp` (`DegreesToRadians`)
+- `include/afire/ecs/components/camera/CameraComponent.cpp`
+- `src/afire/scene/Camera2D.cpp` (ortho)
 
 ### Step 1 — Identity chain
 
@@ -338,11 +338,11 @@ Camera math errors are **high visibility** — master this chapter before rig co
 2. Implement `Matrix4::operator*` unit test with known translation × rotation.
 3. Plot effect of FOV 45° vs 90° on same scene screenshot.
 4. When is `OrthographicVulkan` ill-conditioned (near ≈ far)?
-5. Extract camera forward from view matrix columns — which column sign for Spark −Z forward?
+5. Extract camera forward from view matrix columns — which column sign for Afire −Z forward?
 
 ## Summary
 
-Spark cameras use column-major `Matrix4` with `LookAt` view and `PerspectiveVulkan` / `OrthographicVulkan` projection for Vulkan depth and Y conventions. Compose `viewProj = projection * view` using framebuffer aspect ratio. Match this math in C++, UBO upload, and `scene.vert` — transpose or wrong Vulkan variant breaks the entire 3D pipeline.
+Afire cameras use column-major `Matrix4` with `LookAt` view and `PerspectiveVulkan` / `OrthographicVulkan` projection for Vulkan depth and Y conventions. Compose `viewProj = projection * view` using framebuffer aspect ratio. Match this math in C++, UBO upload, and `scene.vert` — transpose or wrong Vulkan variant breaks the entire 3D pipeline.
 
 ---
 

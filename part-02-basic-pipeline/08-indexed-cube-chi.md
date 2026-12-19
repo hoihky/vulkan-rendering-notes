@@ -1,6 +1,6 @@
 # 索引绘制——立方体与地面
 
-> **跟着做的里程碑：** 你能提交一个 `UnitCube` 的 `SceneDrawItem` 和一个 `GroundPlane` 的，并在 SparkDemo 里同时看到它们。
+> **跟着做的里程碑：** 你能提交一个 `UnitCube` 的 `SceneDrawItem` 和一个 `GroundPlane` 的，并在 AfireDemo 里同时看到它们。
 
 **你将学会：**
 
@@ -10,7 +10,7 @@
 
 ## 1. 要解决的问题
 
-一个三角形证明管线能工作。真实场景需要**很多物体**共用 GPU 内存。Spark 的静态缓冲里放着**单位立方体**和**地面**，索引区间分开。每个 `SceneDrawItem` 选一个槽位；不透明通道用正确的 `firstIndex` 和 `indexCount` 发出 `vkCmdDrawIndexed`。
+一个三角形证明管线能工作。真实场景需要**很多物体**共用 GPU 内存。Afire 的静态缓冲里放着**单位立方体**和**地面**，索引区间分开。每个 `SceneDrawItem` 选一个槽位；不透明通道用正确的 `firstIndex` 和 `indexCount` 发出 `vkCmdDrawIndexed`。
 
 这一章是 `SceneRenderParams` 第一次变成**看得见的几何**——第 1 到第 6 章的回报。
 
@@ -21,7 +21,7 @@
 不透明通道不在循环里按网格类型分支。`ResolveSceneMeshDrawRange` 把 `SceneDrawItem::mesh` 映射成 `firstIndex`、`indexCount` 和缓冲绑定：
 
 ```cpp
-// src/spark/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
+// src/afire/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
 SceneMeshDrawRange ResolveSceneMeshDrawRange(
         const SceneDrawItem& draw,
         const std::size_t drawIndex,
@@ -53,7 +53,7 @@ SceneMeshDrawRange ResolveSceneMeshDrawRange(
 每次绘制前，把 `SceneDrawItem::model` 拷进 `ModelPushConstants`。描述符整段通道保持绑定——每次网格只改推送常量：
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
         std::memcpy(push.model, d.model.m, sizeof(push.model));
         push.albedo[0] = d.albedo.x;
         push.albedo[1] = d.albedo.y;
@@ -76,7 +76,7 @@ SceneMeshDrawRange ResolveSceneMeshDrawRange(
 `RecordSceneCommandBuffer` 把静态缓冲句柄和子区间计数放进不透明通道上下文——初始化时填一次：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 304–316)
+// src/afire/render/core/VulkanRenderer.cpp (lines 304–316)
                 .meshBindings =
                         {
                                 .staticVertexBuffer = vertexBuffer,
@@ -139,7 +139,7 @@ worldPos = model * localPos
 clipPos  = viewProj * worldPos
 ```
 
-Spark 用**推送常量**传递 `model`，避免每个网格都重新绑定描述符。
+Afire 用**推送常量**传递 `model`，避免每个网格都重新绑定描述符。
 
 ### 地面的缩放
 
@@ -160,7 +160,7 @@ params.draws.PushBack(cubeItem);
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 内置几何在渲染器初始化时准备
 
@@ -170,7 +170,7 @@ params.draws.PushBack(cubeItem);
 
 **原因：** 演示只填 `SceneDrawItem`；它们自己从不上传立方体顶点缓冲。
 
-**在 Spark 中：** `VulkanRenderer::CreateSceneGeometry`。
+**在 Afire 中：** `VulkanRenderer::CreateSceneGeometry`。
 
 ### 模型矩阵用推送常量
 
@@ -180,7 +180,7 @@ params.draws.PushBack(cubeItem);
 
 **原因：** 每次绘制更新，不必更新描述符集——物体多时 CPU 开销更低。
 
-**在 Spark 中：** `VulkanSceneOpaquePass`——每次 `vkCmdDrawIndexed` 之前 `vkCmdPushConstants`。
+**在 Afire 中：** `VulkanSceneOpaquePass`——每次 `vkCmdDrawIndexed` 之前 `vkCmdPushConstants`。
 
 ### 地面索引用逆时针
 
@@ -188,9 +188,9 @@ params.draws.PushBack(cubeItem);
 
 **决策：** 索引顺序选成在背面剔除开启时法线指向 +Y
 
-**原因：** 绕序错了会把整块平面剔掉——Spark 在 `CreateSceneGeometry` 的注释里写了修正。
+**原因：** 绕序错了会把整块平面剔掉——Afire 在 `CreateSceneGeometry` 的注释里写了修正。
 
-**在 Spark 中：** `VulkanRenderer.cpp` 里平面的索引三元组。
+**在 Afire 中：** `VulkanRenderer.cpp` 里平面的索引三元组。
 
 ### SceneDrawItem 默认 UnitCube
 
@@ -200,16 +200,16 @@ params.draws.PushBack(cubeItem);
 
 **原因：** 调试绘制不必把每个字段都设一遍。
 
-**在 Spark 中：** `SceneRenderParams.hpp`。
+**在 Afire 中：** `SceneRenderParams.hpp`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
 - `shaders/scene.vert` — 推送常量 + `ubo.viewProj`
 - 任何填写 `SceneRenderParams` 的演示（例如 `ThreeDDemo`）
 
@@ -245,7 +245,7 @@ void MyDemo::OnRender(IRenderFrame&, IEngineContext& context) {
 }
 ```
 
-用类似逻辑跑 SparkDemo 的三维模式——你应该看到地板和立方体。
+用类似逻辑跑 AfireDemo 的三维模式——你应该看到地板和立方体。
 
 ### 步骤 2——不透明通道的绘制循环
 
@@ -258,7 +258,7 @@ void MyDemo::OnRender(IRenderFrame&, IEngineContext& context) {
     }
 ```
 
-到 Spark 源码里读真正的 `ResolveBuiltinRange` 或等价函数，核对确切字段名。
+到 Afire 源码里读真正的 `ResolveBuiltinRange` 或等价函数，核对确切字段名。
 
 ### 步骤 3——核对索引区间
 
@@ -295,7 +295,7 @@ void MyDemo::OnRender(IRenderFrame&, IEngineContext& context) {
 1. 用不同的 `model` 平移叠三个立方体——有多少次绘制调用？
 2. 用非均匀的 `model` 矩阵缩放地板——光照看起来还对吗？
 3. 在本地构建里关掉深度测试——立方体和平面相交时会怎样？
-4. 找出哪个 SparkDemo 模式最适合测立方体 + 地面。
+4. 找出哪个 AfireDemo 模式最适合测立方体 + 地面。
 
 ## 小结
 

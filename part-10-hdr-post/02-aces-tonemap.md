@@ -13,13 +13,13 @@
 
 HDR scene color holds values far above 1.0 — a physically plausible sun term can reach 5–20 in linear space. Monitors expect **display-referred** signals in 0–1. Without tonemapping, either highlights clip to white or the entire scene looks dim.
 
-**Tonemapping** compresses dynamic range while preserving hue. **ACES** is the industry starting point before artists apply LUTs or grade in compositing. Spark's `tonemap.frag` is a minimal, readable reference: exposure multiply, fitted ACES, gamma encode.
+**Tonemapping** compresses dynamic range while preserving hue. **ACES** is the industry starting point before artists apply LUTs or grade in compositing. Afire's `tonemap.frag` is a minimal, readable reference: exposure multiply, fitted ACES, gamma encode.
 
 You will follow `RecordTonemap` in the frame graph and reproduce the fullscreen pass in your engine.
 
 ### Where tonemap sits in the full rendering pipeline
 
-Tonemap is the bridge between **scene-referred HDR** and **display-referred swapchain**. In Spark's frame graph it runs after all world content and optional SSAO:
+Tonemap is the bridge between **scene-referred HDR** and **display-referred swapchain**. In Afire's frame graph it runs after all world content and optional SSAO:
 
 ```text
 Shadow passes
@@ -45,7 +45,7 @@ Emissive materials authored in Part VII can exceed 1.0 in the HDR buffer **befor
 
 ### Tonemap is a fullscreen pass with push constants, not a UBO
 
-Spark's tonemap shader samples linear HDR, scales by exposure, applies Stephen Hill's ACES fitted curve, then gamma-encodes for UNORM swapchain output. No vertex buffer — three corners generate UVs from clip-space positions:
+Afire's tonemap shader samples linear HDR, scales by exposure, applies Stephen Hill's ACES fitted curve, then gamma-encodes for UNORM swapchain output. No vertex buffer — three corners generate UVs from clip-space positions:
 
 ```glsl
 // shaders/tonemap.frag (lines 16–29)
@@ -101,7 +101,7 @@ Uniform: exposure, invGamma (push constants)
                       └──────────────┘
 ```
 
-Spark draws a **two-triangle strip** via `tonemap.vert` — three vertices, UV from position. Load op on swapchain can be `DONT_CARE` when the pass covers the full framebuffer.
+Afire draws a **two-triangle strip** via `tonemap.vert` — three vertices, UV from position. Load op on swapchain can be `DONT_CARE` when the pass covers the full framebuffer.
 
 
 ### Exposure multiplier
@@ -112,7 +112,7 @@ Before tonemap, scale HDR linear color:
 hdrScaled = hdrLinear * exposure
 ```
 
-Exposure is a **linear multiplier**, not EV — doubling exposure doubles radiance. Spark passes `resolvedLighting.exposure` from CPU resolve (global + post volumes in Chapter 4). Typical outdoor values range 0.4–1.5 depending on sun intensity and artistic intent.
+Exposure is a **linear multiplier**, not EV — doubling exposure doubles radiance. Afire passes `resolvedLighting.exposure` from CPU resolve (global + post volumes in Chapter 4). Typical outdoor values range 0.4–1.5 depending on sun intensity and artistic intent.
 
 Exposure affects **all pixels equally** in the tonemap pass — it does not replace per-light intensity. Use it to frame the scene inside the filmic curve's sweet spot without re-authoring light energies.
 
@@ -145,7 +145,7 @@ After tonemap, apply **display gamma**:
 ldr = pow(ldr, vec3(1.0 / gamma));   // gamma ≈ 2.2
 ```
 
-When the swapchain format is **UNORM without sRGB flag**, the GPU does not apply transfer function — the shader must encode. If the swapchain is **`VK_FORMAT_B8G8R8A8_SRGB`**, some engines skip shader gamma — Spark uses push constant `invGamma` for artist tuning regardless.
+When the swapchain format is **UNORM without sRGB flag**, the GPU does not apply transfer function — the shader must encode. If the swapchain is **`VK_FORMAT_B8G8R8A8_SRGB`**, some engines skip shader gamma — Afire uses push constant `invGamma` for artist tuning regardless.
 
 **Double-encoding** (sRGB albedo decode + tonemap gamma + sRGB swapchain) makes images dull. Decode albedo **once** on input; encode **once** at display output.
 
@@ -182,7 +182,7 @@ Descriptor set binds `hdrColor` at set 0 binding 0. Push constants carry exposur
 Trace one texel from albedo file to monitor:
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 ```
 
 Any extra `pow(..., 2.2)` or missing decode step washes out contrast. HDR headroom only helps if sun values **exceed 1.0** in the float buffer before tonemap — verify in RenderDoc texture inspect.
@@ -197,13 +197,13 @@ Tonemap and SSAO share the **fullscreen triangle** pattern but target different 
 
 ### Operational depth
 
-Spark's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
+Afire's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
 
-**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
+**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
 
 **Frame-in-flight indexing** must stay consistent: CPU writes UBO slot *i* while GPU may read slot *i* from the previous frame's submit. Shadow matrices uploaded in `WriteUniformBuffer(frameIndex)` must match the `frameIndex` passed to `RecordShadowMapPass` and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.
 
-When extending Spark's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
+When extending Afire's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
 
 
 ### ACES vs Reinhard hue
@@ -220,7 +220,7 @@ Exposure scales **tonemap input**, not sun `lightColor` in scene pass. Artists c
 
 ### Gamma and swapchain format
 
-If swapchain is **sRGB format**, some engines skip shader gamma — Spark keeps `invGamma` push for UNORM targets and artist tuning. Document which path your engine uses; double gamma is a common HDR migration bug.
+If swapchain is **sRGB format**, some engines skip shader gamma — Afire keeps `invGamma` push for UNORM targets and artist tuning. Document which path your engine uses; double gamma is a common HDR migration bug.
 
 
 ### HDR debugging in RenderDoc
@@ -248,7 +248,7 @@ Violating order 4 with UI before tonemap makes widgets exposure-scaled. Violatin
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Dedicated tonemap render pass
 
@@ -258,7 +258,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Separate pass targeting swapchain — depth test off, blend off, full-screen triangle. Isolates display encoding from scene lighting code.
 
-**In Spark:** `hdrTonemapPass.RecordTonemap` writes present framebuffer.
+**In Afire:** `hdrTonemapPass.RecordTonemap` writes present framebuffer.
 
 ### resolvedLighting.exposure from CPU
 
@@ -268,7 +268,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Global lighting resolve and post volumes feed one float per frame — no gameplay code touches Vulkan for exposure tweaks.
 
-**In Spark:** `RecordTonemap(..., resolvedLighting.exposure)` at line 362.
+**In Afire:** `RecordTonemap(..., resolvedLighting.exposure)` at line 362.
 
 ### acesTonemap in tonemap.frag
 
@@ -278,7 +278,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single function applied per RGB channel after exposure multiply. Industry-standard starting point before custom LUTs.
 
-**In Spark:** `shaders/tonemap.frag` lines 16–23.
+**In Afire:** `shaders/tonemap.frag` lines 16–23.
 
 ### SSAO may feed tonemap input
 
@@ -288,7 +288,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** When SSAO active, `UpdateTonemapDescriptor` points at SSAO output view; otherwise raw HDR color view.
 
-**In Spark:** `VulkanRenderer.cpp` lines 334–353 SSAO branch.
+**In Afire:** `VulkanRenderer.cpp` lines 334–353 SSAO branch.
 
 ### invGamma push constant
 
@@ -298,7 +298,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artist-tunable gamma without recompile — typical default near 2.2 for UNORM swapchains.
 
-**In Spark:** `TonemapPush` block in `tonemap.frag` lines 7–12.
+**In Afire:** `TonemapPush` block in `tonemap.frag` lines 7–12.
 
 ### Procedural tonemap.vert
 
@@ -308,7 +308,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No vertex buffer allocation — three-vertex draw indexed by `gl_VertexIndex` pattern via explicit buffer.
 
-**In Spark:** `shaders/tonemap.vert` — UV from position.
+**In Afire:** `shaders/tonemap.vert` — UV from position.
 
 ### color_space.glsl include
 
@@ -318,7 +318,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single sRGB decode function shared across scene and UI paths that sample albedo.
 
-**In Spark:** `shaders/color_space.glsl` sparkSrgbToLinear.
+**In Afire:** `shaders/color_space.glsl` afireSrgbToLinear.
 
 ### Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass
 
@@ -328,20 +328,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scene module never imports swapchain present pass — only HDR handle.
 
-**In Spark:** `include/spark/render/post/` module split.
+**In Afire:** `include/afire/render/post/` module split.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/tonemap.frag`
 - `shaders/tonemap.vert`
-- `src/spark/render/post/VulkanHdrTonemapPass.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `src/spark/render/lighting/SceneLightingProfile.cpp`
+- `src/afire/render/post/VulkanHdrTonemapPass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `src/afire/render/lighting/SceneLightingProfile.cpp`
 
 ### Step 1 — Read tonemap.frag
 
@@ -395,7 +395,7 @@ Tonemap records after optional SSAO, before screen UI and ImGui. Note the presen
 *SSAO branch and tonemap record with exposure*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 334–362)
+// src/afire/render/core/VulkanRenderer.cpp (lines 334–362)
     const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;
     if (ssaoActive && frameIndex < sceneDescriptors.DescriptorSetCount() && hdrTonemapPass.HasFlight(frameIndex) &&
         screenSpaceEffectsPass.HasFlight(frameIndex)) {
@@ -474,7 +474,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-ACES tonemapping is a fullscreen pass: sample HDR, multiply exposure, apply filmic curve, encode for display. Spark records it after SSAO and before UI, passing exposure from resolved lighting each frame.
+ACES tonemapping is a fullscreen pass: sample HDR, multiply exposure, apply filmic curve, encode for display. Afire records it after SSAO and before UI, passing exposure from resolved lighting each frame.
 
 ---
 

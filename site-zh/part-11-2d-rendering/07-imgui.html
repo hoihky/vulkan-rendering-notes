@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 Dear ImGui · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,10 +1066,10 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>调 HDR 曝光、生成调试实体、查看帧标志，都需要 <strong>迭代很快的 UI</strong>。Dear ImGui 每帧生成绘制列表；引擎像屏幕 UI 一样上传它们，但用自己的 Vulkan 后端和描述符池。</p>
-<p>Spark 在呈现通道里、紧接 <code>screenUi</code> 之后录制 ImGui。里程碑：曝光滑条当场调色调映射；鼠标悬在 ImGui 面板上时，玩法输入暂停。</p>
+<p>Afire 在呈现通道里、紧接 <code>screenUi</code> 之后录制 ImGui。里程碑：曝光滑条当场调色调映射；鼠标悬在 ImGui 面板上时，玩法输入暂停。</p>
 <h2 id="b.ui">1b. 概念深挖 — 呈现通道上的立即模式调试 UI</h2>
 <h3 id="imgui-ui">ImGui 每帧重建；屏幕 UI 是保留数组</h3>
-<p>Dear ImGui 是 <strong>立即模式</strong>：每一拍你调用 <code>ImGui::Button</code>，ImGui 从零建出临时控件状态和绘制列表。Spark 的正式屏幕 UI（第 6 章）推的是保留的 <code>ScreenRectDraw</code> 结构体。ImGui 擅长开发工具：曝光滑条、生成菜单、帧统计。</p>
+<p>Dear ImGui 是 <strong>立即模式</strong>：每一拍你调用 <code>ImGui::Button</code>，ImGui 从零建出临时控件状态和绘制列表。Afire 的正式屏幕 UI（第 6 章）推的是保留的 <code>ScreenRectDraw</code> 结构体。ImGui 擅长开发工具：曝光滑条、生成菜单、帧统计。</p>
 <pre><code class="language-cpp">// Typical integration loop (concept)
 ImGui_ImplVulkan_NewFrame();
 ImGui_ImplGlfw_NewFrame();
@@ -1081,11 +1081,11 @@ RecordImGuiDrawData(commandBuffer);  // after tonemap + screenUi
 <h3 id="ui">和屏幕 UI 同一条呈现通道，在色调映射之后</h3>
 <p><code>VulkanRenderer::RecordImGuiDrawData</code> 跑在呈现通道末尾，控件颜色才和对显示空间一致。NewFrame 发生在演示的 <code>OnUpdate</code> 里、快照提交 <strong>之前</strong>。绘制数据必须在色调映射目标已绑定时再录。</p>
 <h3 id="wantcapturemouse-wantcapturekeyboard">用 WantCaptureMouse 和 WantCaptureKeyboard 捕获输入</h3>
-<p>在玩法摄像机控制之前轮询 ImGui 的 IO 标志。鼠标悬在面板上时，关掉飞行摄像机输入，滑条才不会和 WASD 打架。Spark 用 <code>IImGuiLayer</code> 包住 ImGui。发行构建可以剥掉这一层，同时保留屏幕 UI 的 HUD 美术。</p>
+<p>在玩法摄像机控制之前轮询 ImGui 的 IO 标志。鼠标悬在面板上时，关掉飞行摄像机输入，滑条才不会和 WASD 打架。Afire 用 <code>IImGuiLayer</code> 包住 ImGui。发行构建可以剥掉这一层，同时保留屏幕 UI 的 HUD 美术。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="ui-1">立即模式与保留 UI</h3>
-<p><strong>Dear ImGui</strong> 是 <strong>立即模式</strong>：每帧你调用 <code>ImGui::Button("Spawn")</code>，ImGui 从零建出临时控件状态、布局和绘制列表。Spark 的屏幕 UI（第 6 章）是 <strong>保留的</strong>：你推的 <code>ScreenRectDraw</code> 结构体是准备发行的。</p>
-<p>ImGui 擅长 <strong>开发者工具</strong>：曝光滑条、生成菜单、碰撞调试叠层、帧统计。它不代替面向玩家的 HUD 美术。Spark 用 <code>IImGuiLayer</code> 包住 ImGui，绘制列表走和 <code>screenUi</code> 相同的呈现渲染通道，在色调映射之后，控件颜色才和对显示空间一致。</p>
+<p><strong>Dear ImGui</strong> 是 <strong>立即模式</strong>：每帧你调用 <code>ImGui::Button("Spawn")</code>，ImGui 从零建出临时控件状态、布局和绘制列表。Afire 的屏幕 UI（第 6 章）是 <strong>保留的</strong>：你推的 <code>ScreenRectDraw</code> 结构体是准备发行的。</p>
+<p>ImGui 擅长 <strong>开发者工具</strong>：曝光滑条、生成菜单、碰撞调试叠层、帧统计。它不代替面向玩家的 HUD 美术。Afire 用 <code>IImGuiLayer</code> 包住 ImGui，绘制列表走和 <code>screenUi</code> 相同的呈现渲染通道，在色调映射之后，控件颜色才和对显示空间一致。</p>
 <p>ImGui 每帧重建控件状态，引擎侧没有保留树。屏幕 UI 数组按帧快照保留。不要把 ImGui 混进 ScreenRectDraw，录制路径是分开的。</p>
 <p>Dear ImGui 从 UI 函数调用 <strong>每帧</strong> 重建绘制列表，GPU 内存里没有持久控件树。这适合引擎工具：滑条、复选框、调试曲线。发行游戏菜单仍可以先用 ImGui 快速迭代，再迁到屏幕 UI 矩形。每一 ImGui 帧调用 <code>NewFrame</code>、面板代码，然后 <code>Render</code>，产出绘制列表交给 Vulkan 后端。状态隐含在你绑到控件上的 C++ 变量里。写下 ImGui 面板改哪些全局量（曝光、生成标志）。</p>
 <p>控件 ID 字符串（<code>ImGui::PushID</code>）防止多个面板露出同名滑条时撞车。用实体 id 或通道名当 ID 作用域。调试窗口里的多列布局，便于并排对比精灵光照预设，控件不会叠在一起。ImGui 的 <code>.ini</code> 布局文件只在开发构建里保留。发行构建不应在可执行文件旁边写 imgui.ini。</p>
@@ -1098,12 +1098,12 @@ ImGui::NewFrame();
 ImGui::Render();
 backend-&gt;RecordDrawData(commandBuffer);
 </code></pre>
-<p>Spark 在呈现通道末尾调用 <code>RecordImGuiDrawData</code>（第 369 行）。NewFrame 发生在演示 <code>OnUpdate</code> 或编辑器挂钩里，<strong>早于</strong> 快照提交。绘制数据必须在色调映射目标已绑定 <strong>之后</strong> 再录。否则控件会继承错误的色彩空间和渲染通道兼容性。</p>
-<p>先 NewFrame，再写控件；先 Render，再 RecordDrawData。Spark 的 RecordImGuiDrawData 在呈现通道末尾，和 screenUi 同一条命令缓冲。</p>
-<p>顺序重要：<strong><code>ImGui_ImplVulkan_NewFrame</code></strong>、<strong><code>ImGui_ImplGlfw_NewFrame</code></strong>、<code>ImGui::NewFrame</code>、玩法 ImGui 代码、<code>ImGui::Render</code>，然后引擎在呈现通道里 <code>RecordImGuiDrawData</code>。NewFrame 调用两次，或跳过 Render，会留下过期的绘制列表。输入轮询应跟上 ImGui IO 的捕获标志，悬在控件上时关掉摄像机控制。多视口 ImGui 不在 Spark 基线里，只有单视口。把 ImGui 开销和玩法提交分开剖析。很重的调试窗口会把帧卡在 CPU 上。</p>
+<p>Afire 在呈现通道末尾调用 <code>RecordImGuiDrawData</code>（第 369 行）。NewFrame 发生在演示 <code>OnUpdate</code> 或编辑器挂钩里，<strong>早于</strong> 快照提交。绘制数据必须在色调映射目标已绑定 <strong>之后</strong> 再录。否则控件会继承错误的色彩空间和渲染通道兼容性。</p>
+<p>先 NewFrame，再写控件；先 Render，再 RecordDrawData。Afire 的 RecordImGuiDrawData 在呈现通道末尾，和 screenUi 同一条命令缓冲。</p>
+<p>顺序重要：<strong><code>ImGui_ImplVulkan_NewFrame</code></strong>、<strong><code>ImGui_ImplGlfw_NewFrame</code></strong>、<code>ImGui::NewFrame</code>、玩法 ImGui 代码、<code>ImGui::Render</code>，然后引擎在呈现通道里 <code>RecordImGuiDrawData</code>。NewFrame 调用两次，或跳过 Render，会留下过期的绘制列表。输入轮询应跟上 ImGui IO 的捕获标志，悬在控件上时关掉摄像机控制。多视口 ImGui 不在 Afire 基线里，只有单视口。把 ImGui 开销和玩法提交分开剖析。很重的调试窗口会把帧卡在 CPU 上。</p>
 <p>在 ImGui NewFrame 之前轮询 GLFW 事件，鼠标位置才和 ImGui 读到的输入状态一致。若上传发生在录制之前，在玩法提交之后、命令缓冲录制之前 Render ImGui，滑条改动能影响同一帧的 GPU 常量。提早返回的路径上漏了 <code>ImGui::End()</code>，会把栈弄坏。快速迭代时，在调试面板函数里用 RAII 作用域守卫。</p>
 <h3 id="vulkan">Vulkan 后端负责什么</h3>
-<p><code>imgui_impl_vulkan</code>（由 Spark 的 <code>IImGuiVulkanBackend</code> 包住）处理：</p>
+<p><code>imgui_impl_vulkan</code>（由 Afire 的 <code>IImGuiVulkanBackend</code> 包住）处理：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1135,7 +1135,7 @@ backend-&gt;RecordDrawData(commandBuffer);
 <p>后端创建 <strong>字体图像</strong>、采样器、描述符集，以及和色调映射之后所用交换链渲染通道兼容的管线。<code>RecordImGuiDrawData</code> 把 ImDrawData 译成索引绘制，用动态顶点、索引缓冲，或每帧的暂存缓冲。若你加图像控件，描述符池大小必须算上 ImGui 纹理上传。默认字体是一张纹理。管线混合状态符合 ImGui 绘制列表对预乘 alpha 的预期。创建管线时渲染通道句柄错了，绘制时会失败，校验错误往往不透明。句柄要和 <code>VulkanScreenUiPass</code> 的通道句柄一致。</p>
 <p>字体纹理上传用和第四部分纹理一样的暂存缓冲。第一次引用字体描述符的绘制之前，要跟踪完成。每个在飞帧一个动态顶点缓冲环，避免 GPU 还在读上一帧时把 ImGui 几何孤儿化。后端关闭顺序：等待空闲，销毁管线，销毁池，再销毁 ImGui 上下文。顺序反了，退出时会有校验错误。开发里无害，但很吵。</p>
 <h3 id="section-3">输入捕获的分流</h3>
-<p>ImGui 在控件需要焦点时设置 <code>io.WantCaptureMouse</code> 和 <code>io.WantCaptureKeyboard</code>。Spark 演示在玩法摄像机或移动处理 <strong>之前</strong> 检查这些标志：</p>
+<p>ImGui 在控件需要焦点时设置 <code>io.WantCaptureMouse</code> 和 <code>io.WantCaptureKeyboard</code>。Afire 演示在玩法摄像机或移动处理 <strong>之前</strong> 检查这些标志：</p>
 <pre><code class="language-cpp">if (!ImGui::GetIO().
 
 WantCaptureMouse) {
@@ -1145,64 +1145,64 @@ OnMouseMove(...);
 }
 </code></pre>
 <p>没有分流的话，点曝光滑条同时也会在场景里点选实体，或转动飞行摄像机。键盘焦点冲突（文本框里的 WASD 对玩家移动）用同一道门。在 <code>OnUpdate</code> 里处理捕获，不要在 Vulkan 录制里处理。</p>
-<p>WantCaptureKeyboard 在 ImGui 文本框打字时挡住玩法移动。在壳演示的输入处理里分流，要在平台跳跃移动之前。<code>ImGui::GetIO().WantCaptureMouse</code> 和 <code>WantCaptureKeyboard</code> 在 ImGui 帧建完之后给玩法输入把门。Spark 演示在捕获为真时跳过摄像机鼠标拖动。在你的引擎输入门面里照做。没有分流时，点滑条也会点到面板后面的世界物体。若把 GLFW 模式移植到移动构建，触摸输入需要平行的捕获标志。诊断调节时摄像机“卡住”，把捕获状态记在调试叠层里。</p>
-<p>文本输入控件的键盘焦点需要 WantCaptureKeyboard。在 ImGui 文本框里给实体改名时，平台跳跃的跳跃键不得触发。ImGui 的手柄支持需要单独的 IO 后端接线，Spark 基线桌面路径没覆盖。全屏 ImGui 窗口重叠、调节时摄像机漂移，把输入捕获标志打出来。</p>
+<p>WantCaptureKeyboard 在 ImGui 文本框打字时挡住玩法移动。在壳演示的输入处理里分流，要在平台跳跃移动之前。<code>ImGui::GetIO().WantCaptureMouse</code> 和 <code>WantCaptureKeyboard</code> 在 ImGui 帧建完之后给玩法输入把门。Afire 演示在捕获为真时跳过摄像机鼠标拖动。在你的引擎输入门面里照做。没有分流时，点滑条也会点到面板后面的世界物体。若把 GLFW 模式移植到移动构建，触摸输入需要平行的捕获标志。诊断调节时摄像机“卡住”，把捕获状态记在调试叠层里。</p>
+<p>文本输入控件的键盘焦点需要 WantCaptureKeyboard。在 ImGui 文本框里给实体改名时，平台跳跃的跳跃键不得触发。ImGui 的手柄支持需要单独的 IO 后端接线，Afire 基线桌面路径没覆盖。全屏 ImGui 窗口重叠、调节时摄像机漂移，把输入捕获标志打出来。</p>
 <h3 id="section-4">当场调节的挂钩</h3>
 <p>ImGui 滑条常常直接绑到已经上传给 GPU 的 CPU 指针，例如 <code>ResolvedLighting</code> 里的色调映射曝光浮点，或场景参数里的 SSAO 半径。因为 ImGui 跑在提交之前，改动 <strong>同一帧</strong> 就出现，不必重编译。写下哪些指针可以安全地当场改（每帧拷贝的值），哪些需要重建（交换链尺寸、渲染通道句柄）。</p>
 <p>ThreeDDemo 和 TerrainDemo 用这种方式暴露光照开关。给二维演示调第 2 章的精灵光照参数时，照这个模式做。</p>
 <p>滑条绑在栈上的局部变量，下一帧会把 GPU 写坏。绑到提交时会拷贝的成员变量。色调映射曝光住在每帧上传的解析光照结构体里。</p>
-<p>曝光、雾密度和精灵光照参数很适合暴露给 ImGui 滑条，因为它们改的是渲染前上传的 <strong>场景参数或 UBO 字段</strong>。不要在 ImGui 回调里调用 Vulkan。把参数变化排队，下一帧再上传。滑条标上单位（曝光档、脉冲的赫兹），设计师才能和工程沟通。离开调节场次时把调好的值序列化成 JSON，玩法默认才能变好，不必再拖一遍滑条。ImGui 调节在发行构建里只属于开发。用 <code>#ifdef SPARK_EDITOR</code> 或等价物把面板剥掉。</p>
+<p>曝光、雾密度和精灵光照参数很适合暴露给 ImGui 滑条，因为它们改的是渲染前上传的 <strong>场景参数或 UBO 字段</strong>。不要在 ImGui 回调里调用 Vulkan。把参数变化排队，下一帧再上传。滑条标上单位（曝光档、脉冲的赫兹），设计师才能和工程沟通。离开调节场次时把调好的值序列化成 JSON，玩法默认才能变好，不必再拖一遍滑条。ImGui 调节在发行构建里只属于开发。用 <code>#ifdef AFIRE_EDITOR</code> 或等价物把面板剥掉。</p>
 <p>滑条直接绑到场景参数浮点，会传到下一次 UBO 上传。若以后拆线程，不要在没有同步的情况下从 ImGui 线程改 GPU 映射内存。恢复默认的按钮应拷贝写好的演示基线结构体，不要把内存清零。曝光清零会把场景打黑。把调好的参数和关卡文件一起序列化成 JSON，设计师报 bug 才能复现。</p>
 <h3 id="section-5">发行与编译标志</h3>
-<p>Spark 用 <code>SPARK_ENABLE_IMGUI</code> 给 ImGui 把门。宏关掉时，<code>RecordImGuiDrawData</code> 编译成空。正式构建剥掉开发者叠层，同时保留 <code>screenUi</code> 游戏 HUD。字体图集上传的代价在初始化时付一次；每帧代价是把绘制列表译成 Vulkan。在第十六部分剖析低端目标时，面板数量要克制。</p>
-<p>SPARK_ENABLE_IMGUI 关掉时，RecordImGuiDrawData 编译成空。核对发行配置把宏关掉。字体图集的 GPU 内存在渲染器关闭时释放。</p>
+<p>Afire 用 <code>AFIRE_ENABLE_IMGUI</code> 给 ImGui 把门。宏关掉时，<code>RecordImGuiDrawData</code> 编译成空。正式构建剥掉开发者叠层，同时保留 <code>screenUi</code> 游戏 HUD。字体图集上传的代价在初始化时付一次；每帧代价是把绘制列表译成 Vulkan。在第十六部分剖析低端目标时，面板数量要克制。</p>
+<p>AFIRE_ENABLE_IMGUI 关掉时，RecordImGuiDrawData 编译成空。核对发行配置把宏关掉。字体图集的 GPU 内存在渲染器关闭时释放。</p>
 <p>发行配置里关掉 ImGui 的 <strong>初始化和录制</strong>，才能丢掉描述符池和后端内存。面向玩家的 HUD 保留屏幕 UI，它的依赖比 ImGui 少。若 PC 调试构建仍保留 ImGui，用编译标志守住，认证路径里不要链接进去。嵌入字体对二进制体积影响不大；纹理图集在运行时生成。确认禁用时呈现通道录制干净地跳过 ImGui。后端指针上的空检查，能防止初始化顺序变化时崩溃。</p>
 <p>发行时用编译定义剥掉 ImGui 链接依赖。所有包含用同一个宏守住。面向玩家的元素仍用屏幕 UI，第三方足迹比完整 ImGui 小。主机认证构建常常禁止 ImGui 里暴露的运行时着色器重编译开关。需要的话，单独做 QA 可执行文件。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="iimguilayer">IImGuiLayer 抽象</h3>
 <p><strong>概念：</strong> 立即模式与保留 UI</p>
 <p><strong>决策：</strong> IImGuiLayer 抽象</p>
 <p><strong>为什么：</strong> 游戏代码只在演示或编辑器翻译单元里包含 ImGui 头。若要剥构建，核心引擎库里不包含。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/imgui/IImGuiLayer.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/imgui/IImGuiLayer.hpp</code>。</p>
 <h3 id="screenui">记在 screenUi 之后</h3>
 <p><strong>概念：</strong> 每一拍的帧流程</p>
 <p><strong>决策：</strong> 记在 screenUi 之后</p>
 <p><strong>为什么：</strong> 游戏 HUD 先画；ImGui 把调试叠在上面，不必重排 paintOrder 数组。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer.cpp</code> 第 363–369 行。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer.cpp</code> 第 363–369 行。</p>
 <h3 id="imgui-vulkan">专用的 ImGui Vulkan 后端实现</h3>
 <p><strong>概念：</strong> Vulkan 后端负责什么</p>
 <p><strong>决策：</strong> 专用的 ImGui Vulkan 后端实现</p>
 <p><strong>为什么：</strong> 把描述符池和管线与游戏资源隔开。</p>
-<p><strong>在 Spark 里：</strong> <code>RecordImGuiDrawData</code> 转到 <code>IImGuiVulkanBackend::RecordDrawData</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>RecordImGuiDrawData</code> 转到 <code>IImGuiVulkanBackend::RecordDrawData</code>。</p>
 <h3 id="wantcapture">演示里检查 WantCapture*</h3>
 <p><strong>概念：</strong> 输入捕获的分流</p>
 <p><strong>决策：</strong> 演示里检查 WantCapture*</p>
 <p><strong>为什么：</strong> 防止调试 UI 弄坏玩法输入路径。</p>
-<p><strong>在 Spark 里：</strong> ThreeDDemo 和壳演示的输入处理。</p>
+<p><strong>在 Afire 里：</strong> ThreeDDemo 和壳演示的输入处理。</p>
 <h3 id="float">色调映射和曝光上的 Float*</h3>
 <p><strong>概念：</strong> 当场调节的挂钩</p>
 <p><strong>决策：</strong> 色调映射和曝光上的 Float*</p>
 <p><strong>为什么：</strong> 给美术调 HDR 后处理链的同一帧反馈回路。</p>
-<p><strong>在 Spark 里：</strong> 第十部分的色调映射 uniform 路径。</p>
-<h3 id="spark_enable_imgui">SPARK_ENABLE_IMGUI 守卫</h3>
+<p><strong>在 Afire 里：</strong> 第十部分的色调映射 uniform 路径。</p>
+<h3 id="afire_enable_imgui">AFIRE_ENABLE_IMGUI 守卫</h3>
 <p><strong>概念：</strong> 发行与编译标志</p>
-<p><strong>决策：</strong> SPARK_ENABLE_IMGUI 守卫</p>
+<p><strong>决策：</strong> AFIRE_ENABLE_IMGUI 守卫</p>
 <p><strong>为什么：</strong> 宏关掉时，发行里录制代价为零。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer::RecordImGuiDrawData</code> 第 835–841 行。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer::RecordImGuiDrawData</code> 第 835–841 行。</p>
 <h2 id="section-7">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/imgui/IImGuiLayer.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/imgui/IImGuiLayer.hpp</code></li>
 </ul>
 <h3 id="recordimguidrawdata">步骤 1 — 找到 RecordImGuiDrawData</h3>
 <p>后端的 RecordDrawData 挂钩。</p>
 <p><em>RecordImGuiDrawData</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 835–841)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 835–841)
 void VulkanRenderer::RecordImGuiDrawData(const VkCommandBuffer commandBuffer) {
-#if SPARK_ENABLE_IMGUI
+#if AFIRE_ENABLE_IMGUI
     if (IImGuiVulkanBackend* backend = TryGetImGuiVulkanBackend(imguiLayer.Get())) {
         backend-&gt;RecordDrawData(commandBuffer);
     }
@@ -1212,7 +1212,7 @@ void VulkanRenderer::RecordImGuiDrawData(const VkCommandBuffer commandBuffer) {
 <h3 id="section-8">步骤 2 — 确认呈现通道顺序</h3>
 <p>色调映射、screenUi、ImGui。</p>
 <p><em>呈现顺序</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 355–371)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 355–371)
 hdrTonemapPass.RecordTonemap(
         commandBuffer,
         imageIndex,
@@ -1255,18 +1255,18 @@ vkCmdEndRenderPass(commandBuffer);
 <li><strong>共享描述符池耗尽</strong> — 规模上来之后，单独的 ImGui 池是必须的。</li>
 <li><strong>忘了 WantCapture</strong>* — 调试时摄像机“有 bug”；始终分流输入。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
 <p>管线渲染通道对不上，是 ImGui Vulkan 失败的首要模式。交换链通道句柄变化时重建管线。RecordDrawData 之前忘了 <code>Render()</code>，叠层是空的，而且没有校验错误。</p>
 <h2 id="section-16">7. 练习</h2>
 <ol>
 <li>在 ThreeDDemo 上显示 ImGui 演示窗口。</li>
 <li>加一个滑条，钩到 SSAO 或曝光 uniform。</li>
-<li>关掉 <code>SPARK_ENABLE_IMGUI</code>，确认链接和 ImGui 录制代价为零。</li>
+<li>关掉 <code>AFIRE_ENABLE_IMGUI</code>，确认链接和 ImGui 录制代价为零。</li>
 <li>抓 RenderDoc：ImGui 绘制在色调映射之后使用交换链格式。</li>
 <li>确认悬在面板上时，<code>WantCaptureMouse</code> 挡住玩法输入。</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>Dear ImGui 生成立即模式叠层绘制列表。Spark 在色调映射之后，经 RecordImGuiDrawData 和专用 Vulkan 后端录制它们，并在演示更新循环里用输入捕获把门。</p>
+<p>Dear ImGui 生成立即模式叠层绘制列表。Afire 在色调映射之后，经 RecordImGuiDrawData 和专用 Vulkan 后端录制它们，并在演示更新循环里用输入捕获把门。</p>
 <hr>
 <p>下一章：<a href="08-platformer-2d.html">二维游戏管线</a>。</p>
 </div>
@@ -1353,7 +1353,7 @@ vkCmdEndRenderPass(commandBuffer);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkenableimgui">SPARK_ENABLE_IMGUI 守卫</a>
+                          <a href="#afireenableimgui">AFIRE_ENABLE_IMGUI 守卫</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1361,7 +1361,7 @@ vkCmdEndRenderPass(commandBuffer);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

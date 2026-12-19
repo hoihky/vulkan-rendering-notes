@@ -16,13 +16,13 @@ Shaders expect vertex attributes at `location` 0..N. Vulkan delivers them from *
 2. Copied to GPU memory with `TRANSFER_DST` usage
 3. Referenced by draws with correct **index ranges**
 
-Spark packs cube, ground plane, and sprite quad into **one** static VB/IB pair in `CreateSceneGeometry` — efficient for small built-in geometry and the pattern you will reuse for imported meshes in Part VI.
+Afire packs cube, ground plane, and sprite quad into **one** static VB/IB pair in `CreateSceneGeometry` — efficient for small built-in geometry and the pattern you will reuse for imported meshes in Part VI.
 
 ## 1b. Concept Deep Dive — CreateSceneGeometry Packed Buffer
 
 ### One VB/IB, three submeshes — subrange drawing
 
-Spark uploads cube, ground plane, and sprite quad into a **single** device-local vertex buffer and index buffer. Draw items select geometry by index range, not by rebinding buffers:
+Afire uploads cube, ground plane, and sprite quad into a **single** device-local vertex buffer and index buffer. Draw items select geometry by index range, not by rebinding buffers:
 
 ```text
 Interleaved vertex buffer (device-local):
@@ -44,7 +44,7 @@ Index buffer:
 `CreateSceneGeometry` converts ergonomic CPU vertices to the float layout `VulkanSceneVertexLayout` expects, then appends plane and sprite corners:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 742–762)
+// src/afire/render/core/VulkanRenderer.cpp (lines 742–762)
 void VulkanRenderer::CreateSceneGeometry() {
     Mesh cubeMesh = Mesh::CreateUnitCube();
     Array<float> interleaved;
@@ -63,10 +63,10 @@ The same helper path is reused when glTF meshes upload in Part VI — one interl
 
 ### Index packing — CCW winding for +Y ground normal
 
-Plane triangles use **absolute** vertex indices (`planeVertexBase + corner`). Spark explicitly sets `planeVertexOffset = 0` because adding the base again would double-offset and read past the buffer:
+Plane triangles use **absolute** vertex indices (`planeVertexBase + corner`). Afire explicitly sets `planeVertexOffset = 0` because adding the base again would double-offset and read past the buffer:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 780–802)
+// src/afire/render/core/VulkanRenderer.cpp (lines 780–802)
     planeFirstIndex = static_cast<std::uint32_t>(indices.GetSize());
     planeIndexCount = 6;
     indices.PushBack(planeVertexBase);
@@ -85,10 +85,10 @@ Wrong winding here makes back-face culling hide the entire ground plane.
 
 ### Staging upload — host-visible → device-local
 
-Final buffers use `TRANSFER_DST | VERTEX_BUFFER_BIT` (or `INDEX_BUFFER_BIT`) with `DEVICE_LOCAL` memory. Spark maps staging, memcpy's, records one copy command, then destroys staging:
+Final buffers use `TRANSFER_DST | VERTEX_BUFFER_BIT` (or `INDEX_BUFFER_BIT`) with `DEVICE_LOCAL` memory. Afire maps staging, memcpy's, records one copy command, then destroys staging:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 807–848)
+// src/afire/render/core/VulkanRenderer.cpp (lines 807–848)
     VulkanRendererGpu::CreateBuffer(
             physicalDevice(), device(), vbSize,
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -120,7 +120,7 @@ Staging buffers add `HOST_VISIBLE | HOST_COHERENT` for CPU `memcpy`, then copy t
 
 ### Interleaved vs separate buffers
 
-**Interleaved** (Spark default): position, normal, UV, ... per vertex in one struct — one binding, one stride.
+**Interleaved** (Afire default): position, normal, UV, ... per vertex in one struct — one binding, one stride.
 
 ```text
 [V0: pos|n|uv|...][V1: pos|n|uv|...][V2: ...]
@@ -141,7 +141,7 @@ Reuse corners of a cube (8 vertices, 36 indices) instead of 36 full vertices.
 
 ### Submesh ranges in one buffer
 
-Spark stores:
+Afire stores:
 
 | Range | `firstIndex` | `indexCount` | `vertexOffset` |
 |-------|--------------|--------------|----------------|
@@ -160,11 +160,11 @@ Spark stores:
 5. Destroy or reuse staging
 ```
 
-Spark does this once at init for static geometry; dynamic meshes use `VulkanCustomMeshPool` per frame (Part VI).
+Afire does this once at init for static geometry; dynamic meshes use `VulkanCustomMeshPool` per frame (Part VI).
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Single static VB/IB for builtins
 
@@ -174,7 +174,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One bind per pass for all builtin draws; only push constants and index ranges change.
 
-**In Spark:** `VulkanRenderer::CreateSceneGeometry`.
+**In Afire:** `VulkanRenderer::CreateSceneGeometry`.
 
 ### AppendRigidMeshVertexToInterleaved helper
 
@@ -184,7 +184,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** CPU `Mesh` type stays ergonomic; GPU layout stays identical for pipeline and importers.
 
-**In Spark:** `VulkanGpuMeshInterleaved.hpp` / `.cpp`.
+**In Afire:** `VulkanGpuMeshInterleaved.hpp` / `.cpp`.
 
 ### DEVICE_LOCAL vertex/index buffers
 
@@ -194,7 +194,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Vertex fetch every frame should hit VRAM, not host-visible memory.
 
-**In Spark:** `CreateSceneGeometry` — `CreateBuffer` with `DEVICE_LOCAL`.
+**In Afire:** `CreateSceneGeometry` — `CreateBuffer` with `DEVICE_LOCAL`.
 
 ### Index type UINT32
 
@@ -204,18 +204,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** glTF and large meshes exceed 65k vertices; consistent type avoids ushort overflows.
 
-**In Spark:** `vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)`.
+**In Afire:** `vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/render/gpu/VulkanGpuBufferImage.cpp` — buffer creation helpers
+- `src/afire/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/render/gpu/VulkanGpuBufferImage.cpp` — buffer creation helpers
 
 ### Step 1 — Build interleaved CPU array
 
@@ -247,7 +247,7 @@ void VulkanRenderer::CreateSceneGeometry() {
     // ... two CCW triangles for +Y normal ground plane
 ```
 
-Note comment in Spark: indices use **absolute** vertex indices; `vertexOffset` in draw must be 0 when using this scheme.
+Note comment in Afire: indices use **absolute** vertex indices; `vertexOffset` in draw must be 0 when using this scheme.
 
 ### Step 3 — Staging copy to device buffers
 
@@ -285,7 +285,7 @@ Buffers are the bridge between `SceneDrawItem` and `vkCmdDrawIndexed`.
 
 - **Wrong stride** — vertices look scrambled; verify `kStrideBytes`.
 - **Index order winding** — back-face culling hides mesh; flip triangle order or cull mode.
-- **vertexOffset double-applied** — Spark comment warns plane indices already absolute.
+- **vertexOffset double-applied** — Afire comment warns plane indices already absolute.
 - **Forgot transfer barrier** — GPU reads staging garbage; validation may catch layout.
 
 ## 7. Exercises
@@ -297,7 +297,7 @@ Buffers are the bridge between `SceneDrawItem` and `vkCmdDrawIndexed`.
 
 ## Summary
 
-Vertex and index buffers store mesh geometry in device-local memory. Spark uploads interleaved cube and plane data once, shares one VB/IB, and selects subranges per `SceneMeshSlot`. Staging copy and correct usage flags are the pattern for all future mesh loading.
+Vertex and index buffers store mesh geometry in device-local memory. Afire uploads interleaved cube and plane data once, shares one VB/IB, and selects subranges per `SceneMeshSlot`. Staging copy and correct usage flags are the pattern for all future mesh loading.
 
 ---
 

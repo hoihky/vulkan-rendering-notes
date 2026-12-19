@@ -18,7 +18,7 @@
 3. **布局转换**（UNDEFINED → TRANSFER_DST → SHADER_READ_ONLY）
 4. 供着色器绑定的 **采样器** 和 **图像视图**
 
-Spark 用 `VulkanSceneTextureUploader` 包住这些：一张二维数组图集，16 层，每层 512×512 纹素，单级 mip。本章走创建、每帧脏标记，以及命令缓冲录制。
+Afire 用 `VulkanSceneTextureUploader` 包住这些：一张二维数组图集，16 层，每层 512×512 纹素，单级 mip。本章走创建、每帧脏标记，以及命令缓冲录制。
 
 ### 把像素送上 GPU（入门）
 
@@ -44,16 +44,16 @@ CPU 的 `Texture2D` 字节在内存里。GPU 纹理单元读的是显卡上的 *
 
 **屏障**（`vkCmdPipelineBarrier`）告诉驱动：拷贝完成之后着色器才能采样——跳过它会触发校验错误，或采到垃圾纹素。
 
-Spark 在每帧场景绘制 **之前**，于 `deferredUploadBatch.Record` 里批量上传——只有 **脏** 层（内容指纹变了）才会再拷一次。
+Afire 在每帧场景绘制 **之前**，于 `deferredUploadBatch.Record` 里批量上传——只有 **脏** 层（内容指纹变了）才会再拷一次。
 
 ## 1b. 概念深入 — VulkanSceneTextureUploader 的生命周期
 
 ### 固定的图集尺寸
 
-Spark 把全部场景材质打进一张设备本地的二维数组：
+Afire 把全部场景材质打进一张设备本地的二维数组：
 
 ```cpp
-// include/spark/render/scene/VulkanSceneTextureUploader.hpp
+// include/afire/render/scene/VulkanSceneTextureUploader.hpp
 class VulkanSceneTextureUploader {
 public:
     static constexpr std::uint32_t kLayerSize = 1024;
@@ -96,7 +96,7 @@ bool pendingLayerDirty[kLayerCount]{};
 
 ### 为什么用二维纹理数组
 
-Spark 不建 16 张独立 `VkImage`、也不做 16 个描述符绑定，而是把材质打进 **一张数组图像**：
+Afire 不建 16 张独立 `VkImage`、也不做 16 个描述符绑定，而是把材质打进 **一张数组图像**：
 
 ```text
 sceneTextures CPU[0..15]  →  GPU array layers 0..15
@@ -149,7 +149,7 @@ stagingSize = layerPitch * 16 = 16 MB
 
 Vulkan 图像有一台 **布局** 状态机。采样要求 `SHADER_READ_ONLY_OPTIMAL`；拷贝要求 `TRANSFER_DST_OPTIMAL`。
 
-Spark 用 `VulkanRendererGpu::SceneTexBarrier`——一个辅助函数，为全部数组层发出带正确 `VkImageMemoryBarrier` 的 `vkCmdPipelineBarrier`：
+Afire 用 `VulkanRendererGpu::SceneTexBarrier`——一个辅助函数，为全部数组层发出带正确 `VkImageMemoryBarrier` 的 `vkCmdPipelineBarrier`：
 
 ```text
 Initial create:  UNDEFINED → TRANSFER_DST  (first white fill)
@@ -160,7 +160,7 @@ Per-frame upload: SHADER_READ_ONLY → TRANSFER_DST → SHADER_READ_ONLY
 
 ### 没有 GPU mipmap
 
-Spark **不** 调用 `vkCmdBlitImage`，也不生成 mip。采样器使用 `minLod = maxLod = 0`。远处闪烁靠这些缓解：
+Afire **不** 调用 `vkCmdBlitImage`，也不生成 mip。采样器使用 `minLod = maxLod = 0`。远处闪烁靠这些缓解：
 
 - 512² 图集分辨率（中距离道具够用）
 - 单级 mip 上的线性过滤
@@ -201,7 +201,7 @@ Draw:
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 固定 512² 的图集层
 
@@ -211,7 +211,7 @@ Draw:
 
 **原因：** 显存可预期（16 MB 颜色加上开销）；着色器里 `clamp(layer, 0, 15)` 简单；符合移动端预算的教学设定。
 
-**Spark 中：** `VulkanSceneTextureUploader.hpp` 里的常量。
+**Afire 中：** `VulkanSceneTextureUploader.hpp` 里的常量。
 
 ### 用 UNORM 而不是 SRGB 格式
 
@@ -221,7 +221,7 @@ Draw:
 
 **原因：** 反照率、法线、ORM 数据纹理用同一格式；只有反照率需要伽马解码（第 5 章）。
 
-**Spark 中：** 上传器头文件里的注释；片元着色器里的 `sparkSrgbToLinear`。
+**Afire 中：** 上传器头文件里的注释；片元着色器里的 `afireSrgbToLinear`。
 
 ### 单块暂存缓冲放下所有层
 
@@ -231,7 +231,7 @@ Draw:
 
 **原因：** 一次分配；在一次 `RecordUploads` 里顺序拷贝。
 
-**Spark 中：** `VulkanSceneTextureUploader.cpp` 的 `CreateResources`。
+**Afire 中：** `VulkanSceneTextureUploader.cpp` 的 `CreateResources`。
 
 ### CPU 最近邻重采样
 
@@ -241,7 +241,7 @@ Draw:
 
 **原因：** 快；风格化美术像素锐利；需要时可以换成双线性。
 
-**Spark 中：** `PrepareUploads` 循环。
+**Afire 中：** `PrepareUploads` 循环。
 
 ### 初始填白
 
@@ -251,16 +251,16 @@ Draw:
 
 **原因：** 未分配的层采到白色（中性相乘），而不是黑色或垃圾。
 
-**Spark 中：** `CreateResources` 里一次性命令缓冲。
+**Afire 中：** `CreateResources` 里一次性命令缓冲。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/scene/VulkanSceneTextureUploader.hpp`
-- `src/spark/render/scene/VulkanSceneTextureUploader.cpp`
-- `include/spark/render/gpu/VulkanGpuBufferImage.hpp`（辅助函数）
-- `src/spark/render/scene/VulkanDeferredUploadBatch.cpp`
+- `include/afire/render/scene/VulkanSceneTextureUploader.hpp`
+- `src/afire/render/scene/VulkanSceneTextureUploader.cpp`
+- `include/afire/render/gpu/VulkanGpuBufferImage.hpp`（辅助函数）
+- `src/afire/render/scene/VulkanDeferredUploadBatch.cpp`
 
 ### 步骤 1 — 初始化时创建资源
 
@@ -313,7 +313,7 @@ sceneTextureUploader.CreateResources(physicalDevice, device, commandPool, graphi
 ## 7. 练习
 
 1. 算出数组图像的精确显存（512×512×16×4 字节）再加上暂存（主机）。
-2. 改一层的像素——确认 16 层都会拷贝（Spark 当前行为）。
+2. 改一层的像素——确认 16 层都会拷贝（Afire 当前行为）。
 3. 在 `NeedsUpload` 里加日志，列出哪一层的指纹变了。
 4. 为 `SceneTexBarrier` 草拟屏障的 `srcStageMask` / `dstStageMask`（传输对片元着色器）。
 5. 比较画质：高分辨率照片最近邻与双线性重采样到 512²。

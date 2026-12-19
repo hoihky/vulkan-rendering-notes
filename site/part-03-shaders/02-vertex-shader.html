@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 vertex shader · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Part II created a graphics pipeline and drew geometry. The <strong>vertex shader</strong> is the first programmable stage — it runs once per vertex and decides where that vertex lands on screen, plus what data the <strong>fragment shader</strong> receives via interpolation.</p>
 <p>If vertex locations in GLSL disagree with C++ vertex layout, validation may pass but meshes explode or collapse. If matrix multiplication order is wrong, objects spin or slide. If normals are transformed with the model matrix instead of its inverse-transpose, lighting looks flat or inverted.</p>
-<p>Spark's <code>scene.vert</code> is a production-grade example: six vertex attributes, per-frame UBO, per-draw push constants, optional skinning, and nine varyings. This chapter walks through it line by line so your build-along engine can match Spark's contract.</p>
+<p>Afire's <code>scene.vert</code> is a production-grade example: six vertex attributes, per-frame UBO, per-draw push constants, optional skinning, and nine varyings. This chapter walks through it line by line so your build-along engine can match Afire's contract.</p>
 <h3 id="what-the-vertex-shader-actually-does-one-paragraph">What the vertex shader actually does (one paragraph)</h3>
 <p>For <strong>each vertex</strong> of <strong>each triangle</strong> being drawn, the GPU runs <code>scene.vert</code> once. That program:</p>
 <ol>
@@ -1081,7 +1081,7 @@
 </ol>
 <p>The fragment shader does <strong>not</strong> know about individual vertices — only interpolated values across the triangle interior.</p>
 <h3 id="matrix-multiply-order-the-1-beginner-bug">Matrix multiply order (the #1 beginner bug)</h3>
-<p>Spark uses column-major matrices matching GLSL:</p>
+<p>Afire uses column-major matrices matching GLSL:</p>
 <pre><code class="language-glsl">vec4 worldPos = push.model * vec4(inPosition, 1.0);
 gl_Position = ubo.viewProj * worldPos;
 </code></pre>
@@ -1121,7 +1121,7 @@ in vec2 vTexCoord;  // smooth blend between three corner UVs
 <p>If <code>vTexCoord</code> is wrong at vertices, textures swim across the surface. Fix vertex layout and locations before debugging <code>texture()</code> in the fragment shader.</p>
 <h2 id="b.concept-deep-dive-scene.vert-inputs-skinning-and-clip-output">1b. Concept Deep Dive — scene.vert Inputs, Skinning, and Clip Output</h2>
 <h3 id="vertex-attribute-contract-locations-07">Vertex attribute contract (locations 0–7)</h3>
-<p>Spark's production vertex shader binds a single interleaved stream matching <code>VulkanSceneVertexLayout</code>:</p>
+<p>Afire's production vertex shader binds a single interleaved stream matching <code>VulkanSceneVertexLayout</code>:</p>
 <pre><code class="language-glsl">// shaders/scene.vert (lines 4–11)
 layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
@@ -1193,7 +1193,7 @@ model         (combined in viewProj)      ÷w    viewport
 <tr>
 <th>Space</th>
 <th>Meaning</th>
-<th>Spark source</th>
+<th>Afire source</th>
 </tr>
 </thead>
 <tbody>
@@ -1224,7 +1224,7 @@ model         (combined in viewProj)      ÷w    viewport
 </tr>
 </tbody>
 </table>
-<p>Spark pre-multiplies view × projection on the CPU into <code>ubo.viewProj</code>. The vertex shader does <strong>not</strong> multiply view and projection separately — fewer uniforms, one matrix multiply per vertex.</p>
+<p>Afire pre-multiplies view × projection on the CPU into <code>ubo.viewProj</code>. The vertex shader does <strong>not</strong> multiply view and projection separately — fewer uniforms, one matrix multiply per vertex.</p>
 <h3 id="vertex-inputs-and-layoutlocation-n">Vertex inputs and <code>layout(location = N)</code></h3>
 <p>Vulkan binds vertex buffers to <strong>locations</strong> declared in GLSL:</p>
 <pre><code class="language-glsl">layout(location = 0) in vec3 inPosition;
@@ -1234,7 +1234,7 @@ layout(location = 3) in vec4 inTangent;
 layout(location = 4) in vec4 inJointsPacked;
 layout(location = 5) in vec4 inWeights;
 </code></pre>
-<p>Each <code>location</code> must match <code>VkVertexInputAttributeDescription::location</code> in <code>VulkanScenePipeline.cpp</code>. Spark uses one binding (binding 0) with stride <strong>80 bytes</strong> (20 floats):</p>
+<p>Each <code>location</code> must match <code>VkVertexInputAttributeDescription::location</code> in <code>VulkanScenePipeline.cpp</code>. Afire uses one binding (binding 0) with stride <strong>80 bytes</strong> (20 floats):</p>
 <table class="table">
 <thead>
 <tr>
@@ -1381,7 +1381,7 @@ mat3 nMat = transpose(inverse(R));
 vec3 nW = nMat * inNormal;
 vNormal = normalize(nW);
 </code></pre>
-<p>Uniform scale commutes with normal transform; non-uniform scale (stretched meshes) requires inverse-transpose or lighting breaks. Spark guards near-singular matrices with determinant checks and falls back to <code>(0, 1, 0)</code>.</p>
+<p>Uniform scale commutes with normal transform; non-uniform scale (stretched meshes) requires inverse-transpose or lighting breaks. Afire guards near-singular matrices with determinant checks and falls back to <code>(0, 1, 0)</code>.</p>
 <p>Tangents transform with the linear part of the model matrix (or blended skin matrix for skinned meshes) to build a TBN basis in <code>scene.frag</code>.</p>
 <h3 id="gpu-skinning">GPU skinning</h3>
 <p>When <code>push.useSkinning != 0</code>, up to four bone influences blend:</p>
@@ -1396,7 +1396,7 @@ vNormal = normalize(nW);
 <p>Joint indices are stored as <strong>float bit patterns</strong> (<code>floatBitsToUint</code>) because some MoltenVK paths had issues with integer vertex attributes — a portability decision documented in the shader header.</p>
 <p>The CPU uploads the joint palette to an SSBO each draw (<code>VulkanSceneOpaquePass.cpp</code> memcpy into mapped SSBO memory) before <code>vkCmdPushConstants</code> and <code>vkCmdDrawIndexed</code>.</p>
 <h3 id="sky-mode-clip-space-hack">Sky mode clip-space hack</h3>
-<p>Sky geometry must render behind everything. Spark's sky pipeline disables depth test, but the vertex shader also nudges clip Z:</p>
+<p>Sky geometry must render behind everything. Afire's sky pipeline disables depth test, but the vertex shader also nudges clip Z:</p>
 <pre><code class="language-glsl">if (push.skyMode != 0) {
     float zw = max(clip.w, 1e-5);
     gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
@@ -1404,41 +1404,41 @@ vNormal = normalize(nW);
 </code></pre>
 <p>This pushes NDC depth slightly below 1.0 (far plane) so sky pixels win when depth is enabled on other passes. The fragment shader then reconstructs view rays from <code>invViewProj</code> instead of trusting interpolated <code>vWorldPos</code> for equirect skies — avoiding swimming artifacts.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="interleaved-20-float-vertex">Interleaved 20-float vertex</h3>
 <p><strong>Concept:</strong> Vertex inputs and locations</p>
 <p><strong>Decision:</strong> Single binding, 80-byte stride, all attributes interleaved</p>
 <p><strong>Why:</strong> Matches glTF-style packing; one <code>vkCmdBindVertexBuffers</code> per mesh batch; cache-friendly for position-first access.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneVertexLayout.hpp</code>, <code>VulkanScenePipeline.cpp</code> lines 71–102.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneVertexLayout.hpp</code>, <code>VulkanScenePipeline.cpp</code> lines 71–102.</p>
 <h3 id="combined-viewproj-in-ubo">Combined viewProj in UBO</h3>
 <p><strong>Concept:</strong> Coordinate spaces</p>
 <p><strong>Decision:</strong> CPU multiplies view × projection once; shader uses single <code>mat4</code></p>
 <p><strong>Why:</strong> Saves one <code>mat4</code> multiply and one uniform update per frame; standard for forward renderers.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter::Write</code> → <code>u.viewProj</code>; <code>scene_ubo.glsl</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter::Write</code> → <code>u.viewProj</code>; <code>scene_ubo.glsl</code>.</p>
 <h3 id="push-constants-for-model-matrix">Push constants for model matrix</h3>
 <p><strong>Concept:</strong> Per-frame UBO vs per-draw push</p>
 <p><strong>Decision:</strong> <code>model</code> and material fields in 192-byte push block, not dynamic UBO offsets</p>
 <p><strong>Why:</strong> Push constants are ideal for small, per-draw data — no descriptor churn, visible in RenderDoc.</p>
-<p><strong>In Spark:</strong> <code>ModelPushConstants</code> in <code>VulkanSceneOpaquePass.hpp</code>; duplicated <code>Push</code> block in vert + frag.</p>
+<p><strong>In Afire:</strong> <code>ModelPushConstants</code> in <code>VulkanSceneOpaquePass.hpp</code>; duplicated <code>Push</code> block in vert + frag.</p>
 <h3 id="packed-joint-indices-as-float">Packed joint indices as float</h3>
 <p><strong>Concept:</strong> GPU skinning</p>
 <p><strong>Decision:</strong> <code>inJointsPacked</code> as <code>vec4</code> of floats, decoded with <code>floatBitsToUint</code></p>
 <p><strong>Why:</strong> MoltenVK compatibility on Apple GPUs; avoids <code>R32G32B32A32_UINT</code> fetch quirks.</p>
-<p><strong>In Spark:</strong> <code>scene.vert</code> lines 8–10, 58–62.</p>
+<p><strong>In Afire:</strong> <code>scene.vert</code> lines 8–10, 58–62.</p>
 <h3 id="world-space-varyings">World-space varyings</h3>
 <p><strong>Concept:</strong> Outputs and interpolation</p>
 <p><strong>Decision:</strong> Pass <code>vWorldPos</code>, <code>vNormal</code> in world space, not view space</p>
 <p><strong>Why:</strong> Lighting, shadows, and IBL in <code>scene.frag</code> share one space; avoids per-light view transforms in the fragment shader.</p>
-<p><strong>In Spark:</strong> <code>vWorldPos = worldPos</code> after model/skin transform.</p>
+<p><strong>In Afire:</strong> <code>vWorldPos = worldPos</code> after model/skin transform.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. Open <code>shaders/scene.vert</code> in Spark alongside your engine.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. Open <code>shaders/scene.vert</code> in Afire alongside your engine.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/scene.vert</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code> (vertex input state)</li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code> (push + skin SSBO)</li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code> (vertex input state)</li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code> (push + skin SSBO)</li>
 </ul>
 <h3 id="step-1-verify-vertex-layout-parity">Step 1 — Verify vertex layout parity</h3>
 <p>Compare your <code>VkVertexInputAttributeDescription</code> array against <code>VulkanSceneVertexLayout</code> constants. A single wrong offset shifts every attribute after it — normals point sideways, UVs scroll.</p>
@@ -1458,7 +1458,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
 <li><code>vWorldPos</code> → distance-based grayscale</li>
 </ol>
 <h3 id="step-4-normal-transform">Step 4 — Normal transform</h3>
-<p>Copy Spark's inverse-transpose path with determinant guard. Compare lit result against flat normal transform — stretched cubes show the difference immediately.</p>
+<p>Copy Afire's inverse-transpose path with determinant guard. Compare lit result against flat normal transform — stretched cubes show the difference immediately.</p>
 <h3 id="step-5-skinning-optional-milestone">Step 5 — Skinning (optional milestone)</h3>
 <p>Enable skinning only after static meshes work:</p>
 <ol>
@@ -1474,7 +1474,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
 <p>The vertex shader is the <strong>data contract</strong> between mesh assets and shading — get locations and transforms right before investing in PBR math.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
-<li><strong>Winding / culling makes mesh invisible</strong> — Spark uses <code>VK_FRONT_FACE_CLOCKWISE</code>; glTF is often CCW. Flip <code>frontFace</code> or flip index order, not both.</li>
+<li><strong>Winding / culling makes mesh invisible</strong> — Afire uses <code>VK_FRONT_FACE_CLOCKWISE</code>; glTF is often CCW. Flip <code>frontFace</code> or flip index order, not both.</li>
 <li><strong>Transposed matrix</strong> — C++ column-major <code>Matrix4</code> must match GLSL <code>mat4</code> memory layout; use <code>static_assert(sizeof(Matrix4) == 64)</code>.</li>
 <li><strong>Wrong location index</strong> — Validation error <code>VUID-VkGraphicsPipelineCreateInfo-pVertexInput-08930</code> means attribute location mismatch.</li>
 <li><strong>Skinning explodes mesh</strong> — joint indices out of range or SSBO not updated for current frame slot.</li>
@@ -1604,7 +1604,7 @@ gl_Position = ubo.viewProj * vec4(worldPos, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

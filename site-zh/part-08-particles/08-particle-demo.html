@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 粒子演示 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,10 +1058,10 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> ParticleDemo 跑起来，四种不同效果，滑条可以现场调节。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 正式的受光演示通过 <strong><code>world.Rendering().SubmitLit</code></strong> 合并粒子；ParticleDemo 为了教学可能手工建 <code>params</code>。<strong><code>FillStandardLitSceneFromWorld</code></strong> 指的是 <strong><code>LitSceneSubmitter</code></strong> 内部同一套合并逻辑。</p>
+<p><strong>Afire API 说明：</strong> 正式的受光演示通过 <strong><code>world.Rendering().SubmitLit</code></strong> 合并粒子；ParticleDemo 为了教学可能手工建 <code>params</code>。<strong><code>FillStandardLitSceneFromWorld</code></strong> 指的是 <strong><code>LitSceneSubmitter</code></strong> 内部同一套合并逻辑。</p>
 <p><strong>你将学到：</strong></p>
 <ul>
-<li>跑 Spark 的 ParticleDemo，看四种预设发射器原型。</li>
+<li>跑 Afire 的 ParticleDemo，看四种预设发射器原型。</li>
 <li>用手工粒子收集和网格绘制构建 SceneRenderParams。</li>
 <li>通过演示 UI 现场调节发射器参数。</li>
 </ul>
@@ -1070,7 +1070,7 @@
 <p>跟着做：跑 ParticleDemo，看 Load / OnRender，按清单核对四个预设。</p>
 <h2 id="b.particledemo">1b. 概念深挖——ParticleDemo 纵向切片</h2>
 <h3 id="applyparticlepreset">ApplyParticlePreset 里的四种原型</h3>
-<pre><code class="language-cpp">// include/spark/demo/ParticleDemoDetail.hpp
+<pre><code class="language-cpp">// include/afire/demo/ParticleDemoDetail.hpp
 inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&amp; pe) {
     switch (presetIndex) {
     case 0: // Fire — rate 110, upward cone, warm→red fade, low gravity
@@ -1084,7 +1084,7 @@ inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&
     case 2: // Smoke — slow rise, gray expand (sizeEnd &gt; sizeStart)
         pe.SetMaxParticles(500);
         break;
-    default: // Magic — purple spark trail
+    default: // Magic — purple afire trail
         pe.SetMaxParticles(900);
         break;
     }
@@ -1092,7 +1092,7 @@ inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&
 </code></pre>
 <p>每个预设独立调节速率、寿命、尺寸曲线、颜色淡出、重力、散布和速度。游戏代码用的就是同一个 <code>ParticleEmitterComponent</code> API。</p>
 <h3 id="params-scenesubmit">手工建 params，镜像 SceneSubmit</h3>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (OnRender, concept)
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (OnRender, concept)
 params.particles.Clear();
 for (each emitter entity) {
     pe.CollectInstances(chunk);
@@ -1112,61 +1112,61 @@ for (each emitter entity) {
 <h3 id="section-3">参考场景道具</h3>
 <p>地面和单位立方体提供深度遮挡和光照上下文，用来判断粒子混合。</p>
 <h2 id="section-4">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="applyparticlepreset-1">ApplyParticlePreset 表</h3>
 <p><strong>概念：</strong> 四个预设发射器</p>
 <p><strong>决定：</strong> ApplyParticlePreset 表</p>
 <p><strong>原因：</strong> 一个场景里对照教学：速率、重力、散布按效果原型不同。</p>
-<p><strong>Spark 中：</strong> <code>ParticleDemoDetail.hpp</code> 的 switch 分支</p>
+<p><strong>Afire 中：</strong> <code>ParticleDemoDetail.hpp</code> 的 switch 分支</p>
 <h3 id="submitstandardlitscene">粒子段落不用 SubmitStandardLitScene</h3>
 <p><strong>概念：</strong> 手工构建 params</p>
 <p><strong>决定：</strong> 粒子段落不用 SubmitStandardLitScene</p>
 <p><strong>原因：</strong> 显式收集把提交内部讲清楚；绘制仍由 ForEachDrawable 填入。</p>
-<p><strong>Spark 中：</strong> <code>ParticleDemo.cpp</code> 里 OnRender 的 params 块</p>
+<p><strong>Afire 中：</strong> <code>ParticleDemo.cpp</code> 里 OnRender 的 params 块</p>
 <h3 id="imgui">绑在发射器字段上的 ImGui 风格滑条</h3>
 <p><strong>概念：</strong> 保留式 UI 调节</p>
 <p><strong>决定：</strong> 绑在发射器字段上的 ImGui 风格滑条</p>
 <p><strong>原因：</strong> 现场微调可以验证参数那一章，不用重编译。</p>
-<p><strong>Spark 中：</strong> <code>ParticleDemo::BuildRetainedUi</code></p>
+<p><strong>Afire 中：</strong> <code>ParticleDemo::BuildRetainedUi</code></p>
 <h3 id="groundplane-unitcube">GroundPlane + UnitCube 网格</h3>
 <p><strong>概念：</strong> 参考场景道具</p>
 <p><strong>决定：</strong> GroundPlane + UnitCube 网格</p>
 <p><strong>原因：</strong> 遮挡和尺度参考。粒子通道对立方体做深度测试。</p>
-<p><strong>Spark 中：</strong> <code>ParticleDemo::Load</code></p>
+<p><strong>Afire 中：</strong> <code>ParticleDemo::Load</code></p>
 <h2 id="section-5">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/demo/ParticleDemo.cpp</code></li>
-<li><code>include/spark/demo/ParticleDemoDetail.hpp</code></li>
-<li><code>include/spark/demo/ParticleDemo.hpp</code></li>
+<li><code>src/afire/demo/ParticleDemo.cpp</code></li>
+<li><code>include/afire/demo/ParticleDemoDetail.hpp</code></li>
+<li><code>include/afire/demo/ParticleDemo.hpp</code></li>
 </ul>
 <h3 id="section-6">步骤 1——加载演示场景</h3>
 <p><em>地面、参考立方体、四个带预设和变换的发射器。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (lines 96–146)
-void ParticleDemo::Load(Spark::GameWorld&amp; w, Spark::IEngineContext&amp; context)
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (lines 96–146)
+void ParticleDemo::Load(Afire::GameWorld&amp; w, Afire::IEngineContext&amp; context)
 {
         roots.Clear();
-        groundAsset = Spark::MakeShared&lt;Spark::Mesh&gt;(Spark::Utf8String("ParticleDemoGround"));
-        *groundAsset = Spark::Mesh::CreateGroundPlane(Spark::kSceneGroundHalfExtent);
+        groundAsset = Afire::MakeShared&lt;Afire::Mesh&gt;(Afire::Utf8String("ParticleDemoGround"));
+        *groundAsset = Afire::Mesh::CreateGroundPlane(Afire::kSceneGroundHalfExtent);
         groundObject = w.CreateGameObject();
-        groundObject-&gt;GetName() = Spark::Utf8String("Ground");
-        groundObject-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
-        groundObject-&gt;AddComponent&lt;Spark::MeshComponent&gt;(
-                groundAsset, Spark::SceneMeshSlot::GroundPlane, Spark::Vector3{0.35F, 0.4F, 0.36F});
+        groundObject-&gt;GetName() = Afire::Utf8String("Ground");
+        groundObject-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
+        groundObject-&gt;AddComponent&lt;Afire::MeshComponent&gt;(
+                groundAsset, Afire::SceneMeshSlot::GroundPlane, Afire::Vector3{0.35F, 0.4F, 0.36F});
         roots.PushBack(groundObject);
 
-        unitCubeAsset = Spark::MakeShared&lt;Spark::Mesh&gt;(Spark::Utf8String("ParticleDemoCube"));
-        *unitCubeAsset = Spark::Mesh::CreateUnitCube();
+        unitCubeAsset = Afire::MakeShared&lt;Afire::Mesh&gt;(Afire::Utf8String("ParticleDemoCube"));
+        *unitCubeAsset = Afire::Mesh::CreateUnitCube();
         cubeObject = w.CreateGameObject();
-        cubeObject-&gt;GetName() = Spark::Utf8String("RefCube");
+        cubeObject-&gt;GetName() = Afire::Utf8String("RefCube");
         {
-            Spark::TransformComponent* tr = cubeObject-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
+            Afire::TransformComponent* tr = cubeObject-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
             tr-&gt;SetTranslation({1.8F, 0.85F, -1.2F});
             tr-&gt;SetUniformScale(0.9F);
         }
-        cubeObject-&gt;AddComponent&lt;Spark::MeshComponent&gt;(
-                unitCubeAsset, Spark::SceneMeshSlot::UnitCube, Spark::Vector3{0.75F, 0.5F, 0.22F});
+        cubeObject-&gt;AddComponent&lt;Afire::MeshComponent&gt;(
+                unitCubeAsset, Afire::SceneMeshSlot::UnitCube, Afire::Vector3{0.75F, 0.5F, 0.22F});
         roots.PushBack(cubeObject);
 
         static constexpr float kFxPos[Detail::kParticleDemoEffectCount][3] = {
@@ -1182,14 +1182,14 @@ void ParticleDemo::Load(Spark::GameWorld&amp; w, Spark::IEngineContext&amp; cont
                 "MagicEmitter",
         };
         for (int i = 0; i &lt; Detail::kParticleDemoEffectCount; ++i) {
-            Spark::GameObject* go = w.CreateGameObject();
-            go-&gt;GetName() = Spark::Utf8String(kFxNames[static_cast&lt;std::size_t&gt;(i)]);
-            Spark::TransformComponent* tr = go-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
+            Afire::GameObject* go = w.CreateGameObject();
+            go-&gt;GetName() = Afire::Utf8String(kFxNames[static_cast&lt;std::size_t&gt;(i)]);
+            Afire::TransformComponent* tr = go-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
             tr-&gt;SetTranslation(
                     {kFxPos[static_cast&lt;std::size_t&gt;(i)][0],
                      kFxPos[static_cast&lt;std::size_t&gt;(i)][1],
                      kFxPos[static_cast&lt;std::size_t&gt;(i)][2]});
-            Spark::ParticleEmitterComponent* pe = go-&gt;AddComponent&lt;Spark::ParticleEmitterComponent&gt;();
+            Afire::ParticleEmitterComponent* pe = go-&gt;AddComponent&lt;Afire::ParticleEmitterComponent&gt;();
             Detail::ApplyParticlePreset(i, *pe);
             effectObjects[static_cast&lt;std::size_t&gt;(i)] = go;
             effectEmitters[static_cast&lt;std::size_t&gt;(i)] = pe;
@@ -1198,33 +1198,33 @@ void ParticleDemo::Load(Spark::GameWorld&amp; w, Spark::IEngineContext&amp; cont
 </code></pre>
 <h3 id="params-1">步骤 2——每帧构建 params</h3>
 <p><em>viewProj、光照、摄像机基向量、粒子收集。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (lines 232–262)
-Spark::SceneRenderParams params{};
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (lines 232–262)
+Afire::SceneRenderParams params{};
 params.viewProjection = viewProj;
 params.cameraPositionWorld = camera.position;
-params.lightDirectionWorld = Spark::Vector3{0.4F, 0.85F, 0.2F}.Normalized();
+params.lightDirectionWorld = Afire::Vector3{0.4F, 0.85F, 0.2F}.Normalized();
 params.lightColor = {1.0F, 0.98F, 0.92F};
 params.lightIntensity = 0.92F;
 params.ambientColor = {0.10F, 0.11F, 0.14F};
 
-const Spark::Vector3 f = camera.Forward();
-Spark::Vector3 r = Spark::Vector3::Cross(Spark::Vector3::UnitY, f);
+const Afire::Vector3 f = camera.Forward();
+Afire::Vector3 r = Afire::Vector3::Cross(Afire::Vector3::UnitY, f);
 if (r.LengthSquared() &lt; 1.0e-10F) {
-    r = Spark::Vector3::UnitX;
+    r = Afire::Vector3::UnitX;
 } else {
     r = r.Normalized();
 }
-const Spark::Vector3 u = Spark::Vector3::Cross(f, r).Normalized();
+const Afire::Vector3 u = Afire::Vector3::Cross(f, r).Normalized();
 params.particleCameraRight = r;
 params.particleCameraUp = u;
 
 params.particles.Clear();
-scene.ForEachParticleEmitter([&amp;params](const Spark::ParticleEmitterComponent&amp; pe,
-                                            const Spark::Matrix4&amp; /*world*/) {
-    Spark::Array&lt;Spark::SceneParticleInstance&gt; chunk;
+scene.ForEachParticleEmitter([&amp;params](const Afire::ParticleEmitterComponent&amp; pe,
+                                            const Afire::Matrix4&amp; /*world*/) {
+    Afire::Array&lt;Afire::SceneParticleInstance&gt; chunk;
     pe.CollectInstances(chunk);
     for (std::size_t ci = 0; ci &lt; chunk.GetSize(); ++ci) {
-        if (params.particles.GetSize() &gt;= Spark::SceneRenderParams::MaxParticles) {
+        if (params.particles.GetSize() &gt;= Afire::SceneRenderParams::MaxParticles) {
             return;
         }
         params.particles.PushBack(chunk[ci]);
@@ -1233,19 +1233,19 @@ scene.ForEachParticleEmitter([&amp;params](const Spark::ParticleEmitterComponent
 </code></pre>
 <h3 id="section-7">步骤 3——填入网格绘制</h3>
 <p><em>ForEachDrawable → 地面和立方体的 SceneDrawItem。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (lines 278–296)
-scene.ForEachDrawable([&amp;](Spark::GameObject* obj, const Spark::MeshComponent&amp; mc,
-                             const Spark::MaterialComponent* mat, const Spark::Matrix4&amp; world) {
-    if (obj != nullptr &amp;&amp; obj-&gt;GetComponent&lt;Spark::SkyComponent&gt;() != nullptr) {
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (lines 278–296)
+scene.ForEachDrawable([&amp;](Afire::GameObject* obj, const Afire::MeshComponent&amp; mc,
+                             const Afire::MaterialComponent* mat, const Afire::Matrix4&amp; world) {
+    if (obj != nullptr &amp;&amp; obj-&gt;GetComponent&lt;Afire::SkyComponent&gt;() != nullptr) {
         return;
     }
-    Spark::SceneDrawItem item{};
+    Afire::SceneDrawItem item{};
     item.model = world;
     item.mesh = mc.GetSlot();
-    if (mc.GetSlot() == Spark::SceneMeshSlot::Custom) {
+    if (mc.GetSlot() == Afire::SceneMeshSlot::Custom) {
         item.customMesh = mc.GetMesh();
     }
-    Spark::Vector3 alb = mc.GetAlbedo();
+    Afire::Vector3 alb = mc.GetAlbedo();
     item.textureLayer = -1;
     if (mat != nullptr) {
         ApplyMaterialComponentToSceneDrawItem(item, mat, &amp;params);
@@ -1254,9 +1254,9 @@ scene.ForEachDrawable([&amp;](Spark::GameObject* obj, const Spark::MeshComponent
     params.draws.PushBack(item);
 });
 </code></pre>
-<h3 id="spark-particledemo">步骤 4——运行 Spark ParticleDemo</h3>
-<pre><code class="language-bash"># From Spark build directory
-./spark_particle_demo   # or launch ParticleDemo from engine menu
+<h3 id="afire-particledemo">步骤 4——运行 Afire ParticleDemo</h3>
+<pre><code class="language-bash"># From Afire build directory
+./afire_particle_demo   # or launch ParticleDemo from engine menu
 </code></pre>
 <p>飞行摄像机，把四种效果并排比较。</p>
 <h3 id="ui-2">步骤 5——在 UI 面板里选发射器</h3>
@@ -1363,7 +1363,7 @@ scene.ForEachDrawable([&amp;](Spark::GameObject* obj, const Spark::MeshComponent
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1379,7 +1379,7 @@ scene.ForEachDrawable([&amp;](Spark::GameObject* obj, const Spark::MeshComponent
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#4-spark-particledemo">步骤 4——运行 Spark ParticleDemo</a>
+                          <a href="#4-afire-particledemo">步骤 4——运行 Afire ParticleDemo</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 terrain component · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1071,7 +1071,7 @@
 <h2 id="b.concept-deep-dive-runtime-height-ownership-and-rebuild">1b. Concept Deep Dive — Runtime Height Ownership and Rebuild</h2>
 <h3 id="terraincomponent-owns-samples-materialcomponent-owns-shading">TerrainComponent owns samples; MaterialComponent owns shading</h3>
 <p>The component wraps three concerns: generator settings (subdiv, extents, noise), mutable <code>heightSamples[]</code>, and fallback albedo tint. Shading maps live on sibling <code>MaterialComponent</code> — same pattern as static meshes:</p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
 void TerrainComponent::RegenerateMesh(GameObject&amp; owner) {
     EnsureHeightBuffer(owner);
     SharedPtr&lt;Mesh&gt; mesh = MakeShared&lt;Mesh&gt;(Utf8String("ProceduralTerrain"));
@@ -1126,50 +1126,50 @@ MaterialComponent* m = terrainObject-&gt;AddComponent&lt;MaterialComponent&gt;(.
 </code></pre>
 <p>Generator supplies positions, normals, and planar UVs; material supplies texture layers, metallic/roughness, and normal strength. Shadow cast/receive flags come from draw item defaults — enable receive so props cast shadows onto ground (Chapter 3).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="terraincomponent-onattach-regenerate">TerrainComponent OnAttach regenerate</h3>
 <p><strong>Concept:</strong> Component ownership model</p>
 <p><strong>Decision:</strong> TerrainComponent OnAttach regenerate</p>
 <p><strong>Why:</strong> Guarantees valid mesh first frame entity is active — no lazy-init footgun in demos.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent.cpp</code> lines 20–22.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent.cpp</code> lines 20–22.</p>
 <h3 id="single-rebuild-function">Single rebuild function</h3>
 <p><strong>Concept:</strong> RegenerateMesh pipeline</p>
 <p><strong>Decision:</strong> Single rebuild function</p>
 <p><strong>Why:</strong> Brush, reset, and attach all share upload path — consistent custom pool behavior.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent::RegenerateMesh</code> lines 37–49.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent::RegenerateMesh</code> lines 37–49.</p>
 <h3 id="local-vs-world-variants">Local vs world variants</h3>
 <p><strong>Concept:</strong> Height brush APIs</p>
 <p><strong>Decision:</strong> Local vs world variants</p>
 <p><strong>Why:</strong> World API matches editor camera picks; local API matches procedural tools in object space.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent.hpp</code> lines 47–51.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent.hpp</code> lines 47–51.</p>
 <h3 id="triangle-walk-on-height-grid">Triangle walk on height grid</h3>
 <p><strong>Concept:</strong> Raycast for tooling</p>
 <p><strong>Decision:</strong> Triangle walk on height grid</p>
 <p><strong>Why:</strong> Accurate on slopes without analytical heightfield ray-march approximations.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent::TryRaycastWorld</code> in cpp.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent::TryRaycastWorld</code> in cpp.</p>
 <h3 id="resetheightstoprocedural">ResetHeightsToProcedural</h3>
 <p><strong>Concept:</strong> Reset and procedural fallback</p>
 <p><strong>Decision:</strong> ResetHeightsToProcedural</p>
 <p><strong>Why:</strong> One-call return to demo baseline after sculpt experiments.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent.hpp</code> line 31.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent.hpp</code> line 31.</p>
 <h3 id="separate-materialcomponent">Separate MaterialComponent</h3>
 <p><strong>Concept:</strong> Material pairing on entity</p>
 <p><strong>Decision:</strong> Separate MaterialComponent</p>
 <p><strong>Why:</strong> Same split as all meshes — terrain is not a special shading case.</p>
-<p><strong>In Spark:</strong> TerrainDemo entity setup.</p>
+<p><strong>In Afire:</strong> TerrainDemo entity setup.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/TerrainComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/rendering/TerrainComponent.cpp</code></li>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/TerrainComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/TerrainComponent.cpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
 </ul>
 <h3 id="step-1-read-terraincomponent-public-api">Step 1 — Read TerrainComponent public API</h3>
 <p>Brush, raycast, reset API.</p>
 <p><em>TerrainComponent API</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
 class TerrainComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Terrain;
@@ -1209,7 +1209,7 @@ public:
 <h3 id="step-2-study-onattach-and-regeneratemesh">Step 2 — Study OnAttach and RegenerateMesh</h3>
 <p>Height ensure and mesh rebuild.</p>
 <p><em>RegenerateMesh</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
 void TerrainComponent::OnAttach(GameObject&amp; owner) {
     RegenerateMesh(owner);
 }
@@ -1244,7 +1244,7 @@ void TerrainComponent::RegenerateMesh(GameObject&amp; owner) {
 <h3 id="step-3-study-brush-falloff">Step 3 — Study brush falloff</h3>
 <p>Smoothstep kernel in local brush.</p>
 <p><em>ApplyHeightBrushLocal</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
 void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 centerXZ, float radiusXZ, float deltaY) {
   // ...
             const float t = 1.0F - dist / radiusXZ;
@@ -1270,7 +1270,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
 <p>Part <strong>VII</strong> materials apply to terrain draws. Part <strong>XIII</strong> editor may call brush/raycast from viewport. Part <strong>IX</strong> shadows require cast/receive on terrain entity. Chapter 3 integrates terrain into the standard lit opaque pass.</p>
 <p><strong>Frame graph reminder:</strong> simulation and component updates happen in <code>OnUpdate</code>; snapshot fill in <code>OnRender</code> or dedicated submit; GPU work in <code>PresentFrame</code>. No chapter in Part XI or XII introduces new Vulkan calls from gameplay — only new arrays on the snapshot and record slots in <code>VulkanRenderer</code>. Cross-reference Part X HDR ordering whenever you add a draw type: world content belongs in the HDR subpass; display UI belongs after tonemap.</p>
-<p><code>RegenerateMesh</code> triggers the same Custom slot upload as Chapter 1 initial build. Material from Part VII determines final look — geometry alone is gray in the scene pass. Brush sculpting is synchronous in Spark baseline — treat <code>RegenerateMesh</code> milliseconds as a hard UX budget when planning editor features.</p>
+<p><code>RegenerateMesh</code> triggers the same Custom slot upload as Chapter 1 initial build. Material from Part VII determines final look — geometry alone is gray in the scene pass. Brush sculpting is synchronous in Afire baseline — treat <code>RegenerateMesh</code> milliseconds as a hard UX budget when planning editor features.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
 <li><strong>Regenerating without updating MeshComponent</strong> — stale CPU mesh until RegenerateMesh completes.</li>
@@ -1279,7 +1279,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
 <li><strong>Full mesh rebuild every stroke at high subdiv</strong> — frame hitch; plan chunking for production.</li>
 <li><strong>Raycast maxDistance too short</strong> — misses far terrain under shallow grazing angles.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <p>Log <code>heightSamples.GetSize()</code> vs <code>HeightSampleCount(settings)</code> after every brush release in development — silent early-return from size mismatch looks like a broken brush when code is correct but counts diverged.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1389,7 +1389,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

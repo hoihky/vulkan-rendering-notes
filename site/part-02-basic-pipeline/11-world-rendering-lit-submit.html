@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>11 world rendering lit submit · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,12 +1067,12 @@
 <li>Know when to use <code>FillLit</code> vs <code>SubmitLit</code> vs <code>SubmitLitWithCamera</code>.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Chapter 10 taught ECS → <code>SceneRenderParams</code> with free functions in <code>SceneSubmit.hpp</code>. Spark refactored that path: demos now call <strong><code>world.Rendering()</code></strong>, a thin facet on <code>GameWorld</code> that forwards to <code>LitScene::Fill</code> / <code>LitScene::Submit</code> and the internal <strong><code>LitSceneSubmitter</code></strong>.</p>
+<p>Chapter 10 taught ECS → <code>SceneRenderParams</code> with free functions in <code>SceneSubmit.hpp</code>. Afire refactored that path: demos now call <strong><code>world.Rendering()</code></strong>, a thin facet on <code>GameWorld</code> that forwards to <code>LitScene::Fill</code> / <code>LitScene::Submit</code> and the internal <strong><code>LitSceneSubmitter</code></strong>.</p>
 <p>Long positional argument lists (sun direction, ambient, particle basis, sprite sort mode) are error-prone. <strong><code>LitSceneSubmitOptions</code></strong> groups per-frame inputs. Frustum culling hooks through <code>WithSceneForCulling(&amp;scene)</code> instead of ad-hoc flags scattered in demos.</p>
 <p>Build along: open any current 3D demo <code>OnRender</code>, trace <code>world.Rendering().SubmitLit</code> or <code>SubmitLitWithCamera</code>, and compare to the legacy helper name still in older book excerpts.</p>
 <h2 id="b.concept-deep-dive-blessed-api-vs-legacy-helpers">1b. Concept Deep Dive — Blessed API vs Legacy Helpers</h2>
 <h3 id="worldrendering-facet">WorldRendering facet</h3>
-<pre><code class="language-cpp">// include/spark/scene/core/world/WorldRendering.hpp
+<pre><code class="language-cpp">// include/afire/scene/core/world/WorldRendering.hpp
 class WorldRendering final : public WorldView {
 public:
     void FillLit(IEngineContext&amp; context, const Matrix4&amp; viewProjection,
@@ -1088,7 +1088,7 @@ public:
 };
 </code></pre>
 <p>Access: <code>gameWorld.Rendering().SubmitLit(...)</code>. Same pattern as other world facets — zero extra storage on <code>GameWorld</code>.</p>
-<h3 id="typical-demo-onrender-current-spark">Typical demo OnRender (current Spark)</h3>
+<h3 id="typical-demo-onrender-current-afire">Typical demo OnRender (current Afire)</h3>
 <pre><code class="language-cpp">LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(sunDir, sunColor, sunIntensity)
     .WithAmbient(ambientColor)
@@ -1140,9 +1140,9 @@ context.SetSceneRenderParams(params);
 </tr>
 </tbody>
 </table>
-<p>New game code should cite <strong><code>docs/LIT_RENDER_API.md</code></strong> in Spark, not add new call sites on <code>SceneSubmit::*</code> free functions.</p>
+<p>New game code should cite <strong><code>docs/LIT_RENDER_API.md</code></strong> in Afire, not add new call sites on <code>SceneSubmit::*</code> free functions.</p>
 <h3 id="litscenesubmitoptions-fields">LitSceneSubmitOptions fields</h3>
-<pre><code class="language-cpp">// include/spark/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
 struct LitSceneSubmitOptions {
     Vector3 lightDirectionWorld;
     Vector3 lightColor;
@@ -1168,12 +1168,12 @@ struct LitSceneSubmitOptions {
 <p><strong>Options struct vs positional args</strong> — adding a new per-frame flag (e.g. foliage wind time) extends <code>LitSceneSubmitOptions</code> once instead of breaking every demo signature.</p>
 <p><strong>Single submitter class</strong> — one place to add mesh instancing, LOD resolve, and layer sort (Parts VI and XI).</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files">Spark files</h3>
+<h3 id="afire-files">Afire files</h3>
 <ul>
-<li><code>include/spark/scene/core/world/WorldRendering.hpp</code></li>
-<li><code>include/spark/scene/submit/LitSceneSubmitter.hpp</code></li>
-<li><code>src/spark/scene/submit/LitSceneSubmitter.cpp</code></li>
-<li><code>include/spark/scene/submit/LitSceneSubmitOptions.hpp</code></li>
+<li><code>include/afire/scene/core/world/WorldRendering.hpp</code></li>
+<li><code>include/afire/scene/submit/LitSceneSubmitter.hpp</code></li>
+<li><code>src/afire/scene/submit/LitSceneSubmitter.cpp</code></li>
+<li><code>include/afire/scene/submit/LitSceneSubmitOptions.hpp</code></li>
 <li><code>docs/LIT_RENDER_API.md</code></li>
 </ul>
 <h3 id="milestone-check">Milestone check</h3>
@@ -1222,7 +1222,7 @@ struct LitSceneSubmitOptions {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#typical-demo-onrender-current-spark">Typical demo OnRender (current Spark)</a>
+                          <a href="#typical-demo-onrender-current-afire">Typical demo OnRender (current Afire)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1266,7 +1266,7 @@ struct LitSceneSubmitOptions {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files">Spark files</a>
+                          <a href="#afire-files">Afire files</a>
                         </li>
                         
                         <li class="toc-h3">

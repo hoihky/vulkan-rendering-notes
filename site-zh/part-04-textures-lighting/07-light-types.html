@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 光源类型 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1094,7 +1094,7 @@
 </tbody>
 </table>
 <p>每种都需要 <strong>CPU 表示</strong>（ECS → <code>SceneRenderParams</code>）和 <strong>GPU 表示</strong>（UBO 或 SSBO 字段）。C++ 结构体布局和 GLSL 对不上，光源就会漂移、闪烁或消失。</p>
-<p>Spark 在 UBO 里放 <strong>一盏方向光</strong>，在 SSBO 绑定点 4 里放最多 <strong>256 盏点光 + 128 盏聚光</strong>。本章定义这份契约的两侧。</p>
+<p>Afire 在 UBO 里放 <strong>一盏方向光</strong>，在 SSBO 绑定点 4 里放最多 <strong>256 盏点光 + 128 盏聚光</strong>。本章定义这份契约的两侧。</p>
 <h3 id="section-1">用白话讲三种光源</h3>
 <p><strong>方向光（太阳）：</strong></p>
 <ul>
@@ -1131,7 +1131,7 @@ PointLightComponent / SpotLightComponent on lamps
 </code></pre>
 <h2 id="b.ecs-gpu">1b. 概念深入 — 从 ECS 组件到 GPU 结构体</h2>
 <h3 id="cpu-ssbo">CPU 快照结构体镜像着色器 SSBO 布局</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -1220,12 +1220,12 @@ vec4 pointColorIntensity[256];  // rgb = color, w = intensity
 <pre><code class="language-glsl">vec3 toL = clusterLights.pointPositionRange[i].xyz - vWorldPos;
 float dist = length(toL);
 vec3 Lp = toL / max(dist, 1e-4);
-float att = sparkPointAttenuation(dist, range);
+float att = afirePointAttenuation(dist, range);
 vec3 rad = color * intensity * att;
 Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 </code></pre>
 <h3 id="section-4">点光衰减函数</h3>
-<pre><code class="language-glsl">float sparkPointAttenuation(float dist, float range) {
+<pre><code class="language-glsl">float afirePointAttenuation(float dist, float range) {
     float att = max(1.0 - dist / max(range, 1e-3), 0.0);
     return att * att;  // squared linear falloff
 }
@@ -1251,7 +1251,7 @@ vec4 spotColorIntensity[128];
 vec4 spotCosInner[128];           // x = cos(inner/2)
 </code></pre>
 <p>角度衰减：</p>
-<pre><code class="language-glsl">float sparkSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
+<pre><code class="language-glsl">float afireSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
                                   float cosOuter, float cosInner) {
     float cosTheta = dot(normalize(toLightDir), normalize(-spotEmissionDir));
     return smoothstep(cosOuter, cosInner, cosTheta);
@@ -1313,39 +1313,39 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 </table>
 <p>提交遍历活动物体，追加到 <code>params.pointLights</code> / <code>params.spotLights</code> 数组。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="ubo-ssbo">方向光在 UBO，局部光源在 SSBO</h3>
 <p><strong>概念：</strong> 方向光与点光的存储</p>
 <p><strong>决策：</strong> 太阳是帧全局的；局部光源在 std430 SSBO 里</p>
 <p><strong>原因：</strong> UBO 大小有限；256 盏以上的灯需要 SSBO 打包。</p>
-<p><strong>Spark 中：</strong> 场景布局里的绑定点 0 对 4。</p>
+<p><strong>Afire 中：</strong> 场景布局里的绑定点 0 对 4。</p>
 <h3 id="section-8">平方线性衰减</h3>
 <p><strong>概念：</strong> 点光衰减</p>
 <p><strong>决策：</strong> <code>(1 - d/r)²</code>，不是 <code>1/r²</code></p>
 <p><strong>原因：</strong> 范围截止可控，没有无穷长的尾巴。</p>
-<p><strong>Spark 中：</strong> <code>clustered_lights.glsl</code> 的 <code>sparkPointAttenuation</code>。</p>
+<p><strong>Afire 中：</strong> <code>clustered_lights.glsl</code> 的 <code>afirePointAttenuation</code>。</p>
 <h3 id="cpu">CPU 上存完整锥角</h3>
 <p><strong>概念：</strong> 聚光锥</p>
 <p><strong>决策：</strong> CPU 存弧度；为 GPU 转成 cos(一半)</p>
 <p><strong>原因：</strong> 美术用锥的度数思考；GPU 比较余弦更高效。</p>
-<p><strong>Spark 中：</strong> <code>VulkanClusteredForwardLights::BuildAndUpload</code> 的打包。</p>
+<p><strong>Afire 中：</strong> <code>VulkanClusteredForwardLights::BuildAndUpload</code> 的打包。</p>
 <h3 id="section-9">只要第一盏方向光</h3>
 <p><strong>概念：</strong> ECS 方向光</p>
 <p><strong>决策：</strong> <code>ApplyEcsDirectionalLight</code> 里只有一颗太阳</p>
 <p><strong>原因：</strong> 一套阴影级联；前向基线里多太阳很少见。</p>
-<p><strong>Spark 中：</strong> <code>SceneSubmitLighting.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>SceneSubmitLighting.cpp</code>。</p>
 <h3 id="vec4.w">强度放在 vec4.w</h3>
 <p><strong>概念：</strong> 点光 / 聚光颜色打包</p>
 <p><strong>决策：</strong> RGB 颜色 × 标量强度</p>
 <p><strong>原因：</strong> 与方向光 UBO 的模式一致；HDR 局部光源。</p>
-<p><strong>Spark 中：</strong> <code>pointColorIntensity[i].w</code>。</p>
+<p><strong>Afire 中：</strong> <code>pointColorIntensity[i].w</code>。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code>（点光 / 聚光收集）</li>
-<li><code>src/spark/scene/SceneSubmitLighting.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanClusteredLightGpu.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code>（点光 / 聚光收集）</li>
+<li><code>src/afire/scene/SceneSubmitLighting.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanClusteredLightGpu.hpp</code></li>
 <li><code>shaders/clustered_lights.glsl</code></li>
 </ul>
 <h3 id="section-11">步骤 1 — 只有太阳的场景</h3>
@@ -1366,7 +1366,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 <h2 id="section-17">6. 陷阱与调试</h2>
 <ul>
 <li><strong>聚光指错方向</strong> — 角度衰减里发射方向与 <code>toLightDir</code> 的符号。</li>
-<li><strong>锥用了度数还是弧度</strong> — Spark 在 CPU 上用弧度。</li>
+<li><strong>锥用了度数还是弧度</strong> — Afire 在 CPU 上用弧度。</li>
 <li><strong>内角大于外角</strong> — 衰减未定义；提交时校验。</li>
 <li><strong>灯在网格原点</strong> — dist ≈ 0，归一化稳定，但衰减拉满。</li>
 <li><strong>SSBO std430 填充错了</strong> — 聚光数组错位；用镜像的 C++ 结构体。</li>
@@ -1374,13 +1374,13 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 <h2 id="section-18">7. 练习</h2>
 <ol>
 <li>用 <code>innerConeRadians</code> / <code>outerConeRadians</code> 画聚光锥的调试辅助体。</li>
-<li>直观比较平方反比与 Spark 的平方线性衰减。</li>
+<li>直观比较平方反比与 Afire 的平方线性衰减。</li>
 <li>记下 <code>ClusterLightsGpu</code> 里 <code>spotCosInner[0]</code> 的字节偏移。</li>
-<li>再加一盏方向光——确认只有第一盏影响场景（Spark 现状）。</li>
+<li>再加一盏方向光——确认只有第一盏影响场景（Afire 现状）。</li>
 <li>写一个 <code>SceneAreaLight</code> 桩——它该住在 UBO 还是 SSBO？</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>Spark 的方向光太阳住在帧 UBO（<code>lightDir</code>、<code>lightColor</code>）。点光和聚光打包进 SSBO 绑定点 4，带位置、范围、颜色、强度，以及聚光锥余弦。点光用平方线性范围衰减，聚光在余弦上做 <code>smoothstep</code>。ECS 组件填入 <code>SceneRenderParams</code> 数组，再由分簇前向上传路径消费。</p>
+<p>Afire 的方向光太阳住在帧 UBO（<code>lightDir</code>、<code>lightColor</code>）。点光和聚光打包进 SSBO 绑定点 4，带位置、范围、颜色、强度，以及聚光锥余弦。点光用平方线性范围衰减，聚光在余弦上做 <code>smoothstep</code>。ECS 组件填入 <code>SceneRenderParams</code> 数组，再由分簇前向上传路径消费。</p>
 <hr>
 <p>下一章：<a href="08-gather-lights.html">收集光源</a>。</p>
 </div>
@@ -1483,7 +1483,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

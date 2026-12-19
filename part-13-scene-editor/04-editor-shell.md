@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Editor viewport renders bootstrap scene with working fly camera and panel shell.
 
-**Spark API note:** Editor viewport rendering uses **`world.Rendering().SubmitLit`** / **`FillLit`** like runtime demos. This chapter still references **`FillStandardLitSceneFromWorld`** when diffing against older snippets — that name delegates to **`LitSceneSubmitter`**.
+**Afire API note:** Editor viewport rendering uses **`world.Rendering().SubmitLit`** / **`FillLit`** like runtime demos. This chapter still references **`FillStandardLitSceneFromWorld`** when diffing against older snippets — that name delegates to **`LitSceneSubmitter`**.
 
 **You will learn:**
 
@@ -14,7 +14,7 @@
 
 ## 1. The Problem We Are Solving
 
-Designers need a **viewport + hierarchy + inspector** without maintaining a second tech stack. Spark's `EditorApplication` bootstraps a default lit scene, runs the normal render path, and hosts dock panels through the same UI canvas system as Part XI overlays.
+Designers need a **viewport + hierarchy + inspector** without maintaining a second tech stack. Afire's `EditorApplication` bootstraps a default lit scene, runs the normal render path, and hosts dock panels through the same UI canvas system as Part XI overlays.
 
 You will trace bootstrap, confirm submit matches ThreeDDemo, and wire EditorContext so Chapter 5 panels can list and edit entities live.
 
@@ -27,7 +27,7 @@ Milestone: launch editor — HDR lit viewport with ground, sun, sample cube, and
 `EditorApplication` does not fork a second renderer. It implements the same `OnUpdate` / `OnRender` hooks as ThreeDDemo, layering dock panels and selection on top:
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp
+// src/afire/editor/EditorApplication.cpp
 void EditorApplication::OnUpdate(const FrameTiming& timing, Scene& scene, IEngineContext& engineContext) {
     context.world = &scene.GetWorld();
     context.selection = &selection;
@@ -73,7 +73,7 @@ Bootstrap entities are typically **excluded** from save predicates — only user
 
 Panels and tools read/write through `EditorContext`: pointer to `GameWorld`, `EditorSelection`, project paths, workspace mode, status line buffer. Avoid globals — multiple editor modes swap context fields without recompiling panels.
 
-Selection drives inspector and highlight pass; project root drives asset browser listing under `SPARK_BUILD_ASSETS_DIR` or user-opened folder.
+Selection drives inspector and highlight pass; project root drives asset browser listing under `AFIRE_BUILD_ASSETS_DIR` or user-opened folder.
 
 ### Viewport camera vs authored camera
 
@@ -105,7 +105,7 @@ OnRender: world.Rendering().SubmitLit → scissor → PaintUiCanvases
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### EditorApplication scene hooks
 
@@ -115,7 +115,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Reuses ISceneApplication pattern from demos — one engine binary hosts editor mode.
 
-**In Spark:** `include/spark/editor/EditorApplication.hpp`
+**In Afire:** `include/afire/editor/EditorApplication.hpp`
 
 ### BootstrapDefaultScene on OnAttach
 
@@ -125,7 +125,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Immediate lit viewport; ground extent matches kSceneGroundHalfExtent.
 
-**In Spark:** `EditorApplication::BootstrapDefaultScene`
+**In Afire:** `EditorApplication::BootstrapDefaultScene`
 
 ### EditorContext struct passed to panels
 
@@ -135,7 +135,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** World, selection, project, statusLine — no singleton GameWorld access.
 
-**In Spark:** `include/spark/editor/EditorContext.hpp`
+**In Afire:** `include/afire/editor/EditorContext.hpp`
 
 ### Editor-owned ViewportCamera
 
@@ -145,7 +145,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Navigation independent of saved CameraComponent; expected for DCC-style editors.
 
-**In Spark:** `UpdateViewportCamera` in EditorApplication.cpp
+**In Afire:** `UpdateViewportCamera` in EditorApplication.cpp
 
 ### world.Rendering().SubmitLit in OnRender
 
@@ -155,7 +155,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Identical lit gather as runtime; dock scissor for panel layout only.
 
-**In Spark:** `EditorApplication::OnRender`
+**In Afire:** `EditorApplication::OnRender`
 
 ### Emissive bump on MaterialComponent
 
@@ -165,18 +165,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cheap visual feedback without extra render pass.
 
-**In Spark:** `HighlightSelection`
+**In Afire:** `HighlightSelection`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/editor/EditorApplication.cpp`
-- `include/spark/editor/EditorApplication.hpp`
-- `include/spark/editor/EditorContext.hpp`
+- `src/afire/editor/EditorApplication.cpp`
+- `include/afire/editor/EditorApplication.hpp`
+- `include/afire/editor/EditorContext.hpp`
 
 ### Step 1 — Read BootstrapDefaultScene
 
@@ -185,11 +185,11 @@ Ground registration, sun point light, sample cube with material.
 *BootstrapDefaultScene entity creation*
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp (lines 39–70)
+// src/afire/editor/EditorApplication.cpp (lines 39–70)
 void EditorApplication::BootstrapDefaultScene(GameWorld& world) {
     groundMesh = MakeShared<Mesh>(Utf8String("EditorGround"));
     *groundMesh = Mesh::CreateGroundPlane(kSceneGroundHalfExtent);
-    world.RegisterMesh(groundMesh, "spark/editor/ground");
+    world.RegisterMesh(groundMesh, "afire/editor/ground");
 
     GameObject* ground = world.CreateGameObject();
     ground->GetName() = Utf8String("Ground");
@@ -217,7 +217,7 @@ Spatial partition, fonts, bootstrap, BuildEditorUi — order matters for first-f
 *OnAttach hook*
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp (lines 191–198)
+// src/afire/editor/EditorApplication.cpp (lines 191–198)
 void EditorApplication::OnAttach(Scene& scene, IEngineContext& /*context*/) {
     scene.SetSpatialPartitionKind(ScenePartitionKind::BoundingVolumeHierarchy);
     MountEditorUiFonts(scene.GetWorld());
@@ -235,7 +235,7 @@ Creates Hierarchy, Inspector, Project panels; binds EditorContext; loads dock la
 *BuildEditorUi panel setup*
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp (lines 68–117)
+// src/afire/editor/EditorApplication.cpp (lines 68–117)
 void EditorApplication::BuildEditorUi(GameWorld& world) {
     hierarchyPanel = MakeUnique<HierarchyPanel>();
     inspectorPanel = MakeUnique<InspectorPanel>();
@@ -263,7 +263,7 @@ void EditorApplication::BuildEditorUi(GameWorld& world) {
 
 ### Step 4 — Launch editor target
 
-Build and run Spark editor application — confirm viewport shows ground, sun lighting, sample cube.
+Build and run Afire editor application — confirm viewport shows ground, sun lighting, sample cube.
 
 ### Step 5 — Study OnUpdate input routing
 
@@ -272,7 +272,7 @@ ProcessUiCanvasesInput before fly camera — RMB must not scroll hierarchy.
 *OnUpdate tick order*
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp (lines 227–241)
+// src/afire/editor/EditorApplication.cpp (lines 227–241)
 void EditorApplication::OnUpdate(const FrameTiming& timing, Scene& scene, IEngineContext& context) {
     ProcessUiCanvasesInput(scene, context.GetInput(), fbW, fbH, contentScaleX, contentScaleY);
     UpdateViewportCamera(timing, context);
@@ -290,7 +290,7 @@ world.Rendering().SubmitLit, viewport scissor from dock, PaintUiCanvases for edi
 *OnRender scene submit + UI paint*
 
 ```cpp
-// src/spark/editor/EditorApplication.cpp (lines 243–290)
+// src/afire/editor/EditorApplication.cpp (lines 243–290)
 void EditorApplication::OnRender(Scene& scene, IEngineContext& context) {
     HighlightSelection(scene);
     LitSceneSubmitOptions opts{}; /* lights, culling, … */

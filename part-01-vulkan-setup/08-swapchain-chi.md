@@ -1,6 +1,6 @@
 # 交换链与呈现
 
-> **同步动手里程碑：** 你理解交换链图像数量、surface 格式的选择、呈现模式，以及 Spark 怎样创建图像视图。
+> **同步动手里程碑：** 你理解交换链图像数量、surface 格式的选择、呈现模式，以及 Afire 怎样创建图像视图。
 
 **你将学会：**
 
@@ -12,7 +12,7 @@
 
 GPU 渲染进**离屏图像**。**交换链**是呈现引擎拿到屏幕上显示的一队图像——通常是双缓冲或三缓冲。你获取一张图像，渲染进去，再把它呈现出来。
 
-创建交换链，是窗口像素尺寸、显示器刷新率和 GPU 能力交汇的地方。范围错了，图像会被拉变形；选 `FIFO` 还是 `MAILBOX`，是在用延迟换撕裂。这一章解释 Spark 在 `VulkanDeviceContext::CreateSwapchainImages` 里的选择。
+创建交换链，是窗口像素尺寸、显示器刷新率和 GPU 能力交汇的地方。范围错了，图像会被拉变形；选 `FIFO` 还是 `MAILBOX`，是在用延迟换撕裂。这一章解释 Afire 在 `VulkanDeviceContext::CreateSwapchainImages` 里的选择。
 
 ### 为什么不能直接画到显示器上
 
@@ -61,9 +61,9 @@ Image 2: waiting in queue
 
 交换链是呈现引擎拥有的一池 `VkImage`，不是你的分配器拥有的。你从不对交换链图像单独 `vkDestroyImage`——交换链销毁时它们一起消失。每一帧你**获取**池中的一个索引，经 `VkImageView` 和帧缓冲渲染，再把这个索引**呈现**回合成器。
 
-Spark 对每块物理设备查询一次 surface 能力，然后选择格式（有的话用 `B8G8R8A8` sRGB）、呈现模式（优先 `MAILBOX` 以降低延迟，否则回退到保证垂直同步的 `FIFO`）和范围（帧缓冲像素，夹在 `minImageExtent` / `maxImageExtent` 之间）。图像数量是 `minImageCount + 1`，驱动设了上限时再被 `maxImageCount` 封顶——通常得到双缓冲或三缓冲。
+Afire 对每块物理设备查询一次 surface 能力，然后选择格式（有的话用 `B8G8R8A8` sRGB）、呈现模式（优先 `MAILBOX` 以降低延迟，否则回退到保证垂直同步的 `FIFO`）和范围（帧缓冲像素，夹在 `minImageExtent` / `maxImageExtent` 之间）。图像数量是 `minImageCount + 1`，驱动设了上限时再被 `maxImageCount` 封顶——通常得到双缓冲或三缓冲。
 
-`imageUsage` 包含 `COLOR_ATTACHMENT | TRANSFER_SRC`，这样截图和录像可以直接读交换链，不必再做一个解析目标。图形队列族和呈现队列族不同时，`VK_SHARING_MODE_CONCURRENT` 让两个队列都能访问同一张图像——Spark 在 `CreateSwapchainImages` 里相应地设置族索引。
+`imageUsage` 包含 `COLOR_ATTACHMENT | TRANSFER_SRC`，这样截图和录像可以直接读交换链，不必再做一个解析目标。图形队列族和呈现队列族不同时，`VK_SHARING_MODE_CONCURRENT` 让两个队列都能访问同一张图像——Afire 在 `CreateSwapchainImages` 里相应地设置族索引。
 
 ### 获取 → 渲染 → 呈现（图像索引）
 
@@ -79,7 +79,7 @@ Swapchain images [0] [1] [2]
     compositor ──► monitor
 ```
 
-| 选择 | Spark 辅助函数 | 典型结果 |
+| 选择 | Afire 辅助函数 | 典型结果 |
 |--------|--------------|----------------|
 | 格式 | `ChooseSwapSurfaceFormat` | `B8G8R8A8_SRGB` |
 | 呈现模式 | `ChooseSwapPresentMode` | `MAILBOX` 或 `FIFO` |
@@ -89,7 +89,7 @@ Swapchain images [0] [1] [2]
 ### 事先查询 surface 能力
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuSwapchain.cpp (lines 22–43)
+// src/afire/render/gpu/VulkanGpuSwapchain.cpp (lines 22–43)
 SwapchainSupportDetails VulkanGpuSwapchain::QuerySwapchainSupport(
         VkPhysicalDevice physicalDevice,
         VkSurfaceKHR surface) {
@@ -105,7 +105,7 @@ SwapchainSupportDetails VulkanGpuSwapchain::QuerySwapchainSupport(
 ### 呈现模式偏好 —— 先 MAILBOX，再 FIFO
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuSwapchain.cpp (lines 56–63)
+// src/afire/render/gpu/VulkanGpuSwapchain.cpp (lines 56–63)
 VkPresentModeKHR VulkanGpuSwapchain::ChooseSwapPresentMode(const Array<VkPresentModeKHR>& presentModes) {
     for (std::size_t i = 0; i < presentModes.GetSize(); ++i) {
         const VkPresentModeKHR presentMode = presentModes[i];
@@ -120,7 +120,7 @@ VkPresentModeKHR VulkanGpuSwapchain::ChooseSwapPresentMode(const Array<VkPresent
 ### `vkCreateSwapchainKHR` —— 范围、用途、图像数量
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 229–250)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 229–250)
 void VulkanDeviceContext::CreateSwapchainImages() {
     const VulkanRendererGpu::SwapchainSupportDetails swapchainSupport =
             VulkanRendererGpu::QuerySwapchainSupport(physicalDevice, surface);
@@ -155,7 +155,7 @@ void VulkanDeviceContext::CreateSwapchainImages() {
 | `vkGetPhysicalDeviceSurfaceFormatsKHR` | 像素格式（例如 `B8G8R8A8_UNORM`） |
 | `vkGetPhysicalDevicePresentModesKHR` | `FIFO`、`MAILBOX`、`IMMEDIATE` |
 
-Spark 把这些包在 `VulkanGpuSwapchain::QuerySwapchainSupport` 里。
+Afire 把这些包在 `VulkanGpuSwapchain::QuerySwapchainSupport` 里。
 
 ### 图像数量
 
@@ -179,7 +179,7 @@ uint32_t imageCount = capabilities.minImageCount + 1;
 | `VK_PRESENT_MODE_MAILBOX_KHR` | 三缓冲，支持时延迟低 | 支持时给游戏用 |
 | `VK_PRESENT_MODE_IMMEDIATE_KHR` | 可能撕裂 | 只用于基准测试 |
 
-Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
+Afire 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 ### 范围
 
@@ -191,7 +191,7 @@ Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### VulkanPresentationSwapchain 结构体
 
@@ -201,7 +201,7 @@ Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 **原因：** 创建帧缓冲（第 II 部分）需要格式、视图和范围捆在一起；一个结构体避免状态对不上。
 
-**在 Spark 里：** `include/spark/render/present/VulkanPresentationSwapchain.hpp`。
+**在 Afire 里：** `include/afire/render/present/VulkanPresentationSwapchain.hpp`。
 
 ### 交换链图像带上 TRANSFER_SRC
 
@@ -211,7 +211,7 @@ Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 **原因：** 截图和录像可以从交换链回读，不必再做一个拷贝目标（见 `VulkanRenderer` 的捕获路径）。
 
-**在 Spark 里：** `CreateSwapchainImages` —— `swapchainCreateInfo.imageUsage`。
+**在 Afire 里：** `CreateSwapchainImages` —— `swapchainCreateInfo.imageUsage`。
 
 ### 队列族不同时用 CONCURRENT 共享
 
@@ -221,7 +221,7 @@ Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 **原因：** 交换链图像必须能被两个队列读取，而不必每一帧做显式所有权转移。
 
-**在 Spark 里：** `CreateSwapchainImages` —— 共享模式分支。
+**在 Afire 里：** `CreateSwapchainImages` —— 共享模式分支。
 
 ### RecreateSwapchain 先等到空闲
 
@@ -231,17 +231,17 @@ Spark 的 `ChooseSwapPresentMode` 有 `MAILBOX` 就用它，否则用 `FIFO`。
 
 **原因：** 飞行中的帧可能仍引用旧的交换链图像；空闲等待比较粗，但学习阶段是对的。
 
-**在 Spark 里：** `VulkanDeviceContext::RecreateSwapchain`。
+**在 Afire 里：** `VulkanDeviceContext::RecreateSwapchain`。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/render/core/VulkanDeviceContext.cpp` —— `CreateSwapchainImages`、`RecreateSwapchain`
-- `include/spark/render/present/VulkanPresentationSwapchain.hpp`
-- `src/spark/render/gpu/VulkanGpuSwapchain.cpp` —— 格式 / 模式 / 范围辅助函数
+- `src/afire/render/core/VulkanDeviceContext.cpp` —— `CreateSwapchainImages`、`RecreateSwapchain`
+- `include/afire/render/present/VulkanPresentationSwapchain.hpp`
+- `src/afire/render/gpu/VulkanGpuSwapchain.cpp` —— 格式 / 模式 / 范围辅助函数
 
 ### 第 1 步 —— 查询并选择参数
 
@@ -323,7 +323,7 @@ void VulkanDeviceContext::RecreateSwapchain() {
 
 ### 第 5 步 —— 测试尺寸变化
 
-跑 SparkDemo，拖窗口角，最小化再恢复。交换链重建不应当崩溃；第 I 部分里短暂闪一下可以接受。
+跑 AfireDemo，拖窗口角，最小化再恢复。交换链重建不应当崩溃；第 I 部分里短暂闪一下可以接受。
 
 ## 5. 它和引擎其余部分如何衔接
 
@@ -335,7 +335,7 @@ void VulkanDeviceContext::RecreateSwapchain() {
 
 - **获取时 `OUT_OF_DATE`** —— 范围变了；重建交换链（第 10 章）。
 - **范围用错（窗口尺寸对帧缓冲尺寸）** —— Retina 上输出发虚；用 `glfwGetFramebufferSize`。
-- **没有传入旧交换链** —— 重建时设置 `oldSwapchain` 才能正确交接（Spark 在空闲销毁之后设成空——完全空闲时可以接受）。
+- **没有传入旧交换链** —— 重建时设置 `oldSwapchain` 才能正确交接（Afire 在空闲销毁之后设成空——完全空闲时可以接受）。
 - **到处用 IMMEDIATE 呈现** —— 生产环境会撕裂；优先 FIFO 或 MAILBOX。
 
 ## 7. 练习
@@ -343,11 +343,11 @@ void VulkanDeviceContext::RecreateSwapchain() {
 1. 启动时打印呈现模式——你的 GPU 上有 MAILBOX 吗？
 2. 把窗口拉成非标准宽高比——范围和帧缓冲像素一致吗？
 3. 数交换链图像——是不是 min+1？
-4. 读 Spark 里的 `ChooseSwapExtent` —— 它什么时候直接用 `currentExtent`？
+4. 读 Afire 里的 `ChooseSwapExtent` —— 它什么时候直接用 `currentExtent`？
 
 ## 小结
 
-交换链把 Vulkan 渲染接到显示器上：查询支持，选择格式、模式和范围，创建图像和视图，尺寸变化时重建。Spark 把存储封在 `VulkanPresentationSwapchain` 里，并在逻辑设备创建之后由 `VulkanDeviceContext` 把它建出来。
+交换链把 Vulkan 渲染接到显示器上：查询支持，选择格式、模式和范围，创建图像和视图，尺寸变化时重建。Afire 把存储封在 `VulkanPresentationSwapchain` 里，并在逻辑设备创建之后由 `VulkanDeviceContext` 把它建出来。
 
 ---
 

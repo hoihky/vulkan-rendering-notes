@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 帧同步 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>10 帧同步</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你能画出获取 → 等待 → 录制 → 提交 → 呈现，并说明 Spark 的两帧在飞。</p>
+<p><strong>同步动手里程碑：</strong> 你能画出获取 → 等待 → 录制 → 提交 → 呈现，并说明 Afire 的两帧在飞。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1071,7 +1071,7 @@
 <li>呈现一张还在被写的图像（撕裂）。</li>
 <li>提交的工作引用了另一帧拥有的交换链图像。</li>
 </ul>
-<p>这一章完成<strong>第 I 部分</strong>：之后，Spark 每一帧都能用正确的 Vulkan 同步清屏或渲染到交换链。第 II 部分的一切，都是在同一副同步骨架里加绘制。</p>
+<p>这一章完成<strong>第 I 部分</strong>：之后，Afire 每一帧都能用正确的 Vulkan 同步清屏或渲染到交换链。第 II 部分的一切，都是在同一副同步骨架里加绘制。</p>
 <h3 id="section-1">为什么要有同步（现实类比）</h3>
 <p>想象工厂里有两个工人：</p>
 <ul>
@@ -1083,7 +1083,7 @@
 <strong>信号量</strong>让 GPU 自己协调：“获取完成 → 现在可以渲染 → 渲染完成 → 现在可以呈现。”</p>
 <p>没有同步，Vulkan 验证层会尖叫。同步做错了，你会得到<strong>海森堡 bug</strong>——在一块 GPU 上能跑，换一块就失败。</p>
 <h3 id="section-2">两帧在飞 —— 简单说明</h3>
-<p>Spark 使用 <strong>2 帧在飞</strong>（<code>kMaxFramesInFlight = 2</code>）：</p>
+<p>Afire 使用 <strong>2 帧在飞</strong>（<code>kMaxFramesInFlight = 2</code>）：</p>
 <pre><code class="language-text">CPU frame A: writes UBO slot 0, submits work using slot 0
 CPU frame B: writes UBO slot 1, submits work using slot 1  (while GPU still on A)
 CPU frame C: must WAIT for slot 0 fence before overwriting slot 0 again
@@ -1093,14 +1093,14 @@ CPU frame C: must WAIT for slot 0 fence before overwriting slot 0 again
 <h3 id="section-3">每帧三个信号量（概念上）</h3>
 <pre><code class="language-text">imageAvailableSemaphore  — swapchain image ready to render into
 renderFinishedSemaphore  — rendering done, safe to present
-(acquire/present pair per swapchain image in Spark)
+(acquire/present pair per swapchain image in Afire)
 </code></pre>
 <p>CPU 在获取发出 <code>imageAvailable</code> 之后录制命令。呈现要等 <code>renderFinished</code>，才把图像显示出来。</p>
 <h2 id="b.cpugpu">1b. 概念深挖 —— 没有竞争的 CPU–GPU 并行</h2>
 <h3 id="section-4">两条必须安全会合的时间线</h3>
-<p>CPU 可以在 GPU 还在执行第 <em>N</em> 帧时录制第 <em>N+1</em> 帧。这段重叠是想要的——它把 16 ms 的预算填满——但前提是你从不复用 GPU 还在读的资源。Spark 使用<strong>两帧在飞</strong>（<code>kMaxFramesInFlight = 2</code>）：两个栅栏槽、两个 <code>imageAvailable</code> 信号量，以及后面几部分里按飞行帧索引的 uniform 和描述符。</p>
+<p>CPU 可以在 GPU 还在执行第 <em>N</em> 帧时录制第 <em>N+1</em> 帧。这段重叠是想要的——它把 16 ms 的预算填满——但前提是你从不复用 GPU 还在读的资源。Afire 使用<strong>两帧在飞</strong>（<code>kMaxFramesInFlight = 2</code>）：两个栅栏槽、两个 <code>imageAvailable</code> 信号量，以及后面几部分里按飞行帧索引的 uniform 和描述符。</p>
 <p><strong>栅栏</strong>把 CPU 和 GPU 完成同步起来：<code>WaitForCurrentFrameFence</code> 阻塞到标了这个槽的提交结束，然后在再次录制之前 <code>ResetCurrentFrameFence</code>。栅栏创建时是<strong>已发出信号</strong>的，这样第一帧的等待不会死锁。<strong>信号量</strong>同步 GPU 阶段：获取发出 <code>imageAvailable</code>，提交等待它并发出 <code>renderFinished[imageIndex]</code>，呈现等待 <code>renderFinished</code>。信号量从不阻塞 CPU——它们把队列操作串起来。</p>
-<p>交换链图像数量常常和在飞帧数不同（三张图像，两个在飞槽）。因此 Spark 用<strong>获取到的图像索引</strong>而不是 <code>currentFrame</code> 来索引 <code>renderFinishedSemaphores</code>，这样即使图像数 ≠ 2，呈现也始终等待正确的完成信号。</p>
+<p>交换链图像数量常常和在飞帧数不同（三张图像，两个在飞槽）。因此 Afire 用<strong>获取到的图像索引</strong>而不是 <code>currentFrame</code> 来索引 <code>renderFinishedSemaphores</code>，这样即使图像数 ≠ 2，呈现也始终等待正确的完成信号。</p>
 <h3 id="section-5">每帧的同步原语</h3>
 <pre><code class="language-text">CPU                          GPU (graphics queue)              GPU (present)
 ───                          ────────────────────              ─────────────
@@ -1119,7 +1119,7 @@ AdvanceFrame (currentFrame ^= 1)
 <tr>
 <th>原语</th>
 <th>CPU 会阻塞吗？</th>
-<th>Spark 数组按什么索引</th>
+<th>Afire 数组按什么索引</th>
 </tr>
 </thead>
 <tbody>
@@ -1141,7 +1141,7 @@ AdvanceFrame (currentFrame ^= 1)
 </tbody>
 </table>
 <h3 id="section-6">创建按飞行帧的栅栏（已发出信号）和信号量</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 7–23)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 7–23)
 void VulkanFrameSync::Create(VkDevice device) {
     imageAvailableSemaphores.Resize(kMaxFramesInFlight);
     inFlightFences.Resize(kMaxFramesInFlight);
@@ -1157,7 +1157,7 @@ void VulkanFrameSync::Create(VkDevice device) {
 }
 </code></pre>
 <h3 id="section-7">提交 —— 等待获取，发出渲染完成，附上栅栏</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 127–146)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 127–146)
 void VulkanFrameSync::SubmitFrame(
         VkQueue graphicsQueue,
         VkCommandBuffer commandBuffer,
@@ -1178,7 +1178,7 @@ void VulkanFrameSync::SubmitFrame(
 }
 </code></pre>
 <h3 id="section-8">呈现 —— 等待这张图像的渲染完成信号量</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameSync.cpp (lines 153–164)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameSync.cpp (lines 153–164)
 VkResult VulkanFrameSync::PresentFrame(
         VkQueue presentQueue,
         VkSwapchainKHR swapchain,
@@ -1193,7 +1193,7 @@ VkResult VulkanFrameSync::PresentFrame(
 }
 </code></pre>
 <h3 id="drawframe"><code>DrawFrame</code> 编排这一串</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 433–437, abbreviated)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 433–437, abbreviated)
 void VulkanRenderer::DrawFrame() {
     if (framebufferResized) {
         RecreateSwapchain();
@@ -1219,7 +1219,7 @@ Frame N+1 (CPU):                              write UBO → ...
 <th>原语</th>
 <th>CPU 等待？</th>
 <th>GPU 等待？</th>
-<th>Spark 用法</th>
+<th>Afire 用法</th>
 </tr>
 </thead>
 <tbody>
@@ -1239,9 +1239,9 @@ Frame N+1 (CPU):                              write UBO → ...
 </table>
 <p>栅栏是 <strong>CPU–GPU</strong> 同步。信号量是队列操作之间的 <strong>GPU–GPU</strong> 同步。</p>
 <h3 id="section-11">在飞帧</h3>
-<p>Spark 使用 <strong><code>kMaxFramesInFlight = 2</code></strong>：GPU 还在做上一次提交时，CPU 可以并行录两份。帧数更多会增加延迟；一帧更容易调试，但每次呈现都会把 CPU 堵住。</p>
+<p>Afire 使用 <strong><code>kMaxFramesInFlight = 2</code></strong>：GPU 还在做上一次提交时，CPU 可以并行录两份。帧数更多会增加延迟；一帧更容易调试，但每次呈现都会把 CPU 堵住。</p>
 <h3 id="section-12">交换链图像与帧索引</h3>
-<p>交换链可能有 <strong>3 张图像</strong>，而你只有 <strong>2 帧在飞</strong>。Spark 追踪：</p>
+<p>交换链可能有 <strong>3 张图像</strong>，而你只有 <strong>2 帧在飞</strong>。Afire 追踪：</p>
 <ul>
 <li><code>currentFrame</code> —— 索引按飞行帧的栅栏和 <code>imageAvailable</code> 信号量</li>
 <li><code>imageIndex</code> —— 这次提交获取到的是哪张交换链图像</li>
@@ -1255,34 +1255,34 @@ vkQueuePresentKHR     → wait renderFinished[imageIndex]
 </code></pre>
 <p>获取或呈现返回 <code>OUT_OF_DATE</code> 时，触发交换链重建（第 8 章）。</p>
 <h2 id="section-14">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="vulkanframesync">VulkanFrameSync 拥有全部同步对象</h3>
 <p><strong>对应概念：</strong> 栅栏与信号量</p>
 <p><strong>决策：</strong> 专门的类；渲染器调用 <code>WaitForCurrentFrameFence</code>、<code>SubmitFrame</code>、<code>PresentFrame</code></p>
 <p><strong>原因：</strong> <code>DrawFrame</code> 已经很长——把同步隔开，避免在各个示例里复制粘贴出错。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/render/core/VulkanFrameSync.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/render/core/VulkanFrameSync.hpp</code>。</p>
 <h3 id="section-15">栅栏创建时已发出信号</h3>
 <p><strong>对应概念：</strong> 在飞帧</p>
 <p><strong>决策：</strong> 创建时带 <code>VK_FENCE_CREATE_SIGNALED_BIT</code></p>
 <p><strong>原因：</strong> 否则第一帧的 <code>WaitForFences</code> 会永远阻塞——没有先前的提交给这个栅栏发过信号。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanFrameSync::Create</code> —— 栅栏创建信息的标志。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanFrameSync::Create</code> —— 栅栏创建信息的标志。</p>
 <h3 id="imagesinflight">每张交换链图像一份 imagesInFlight</h3>
 <p><strong>对应概念：</strong> 交换链图像与帧索引</p>
 <p><strong>决策：</strong> 写入获取到的图像之前先 <code>WaitForSwapchainImageFence</code></p>
 <p><strong>原因：</strong> 同一张交换链图像不能在 GPU 还在用它做更早的提交时被获取两次。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanFrameSync::TrackSwapchainImageInFlight</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanFrameSync::TrackSwapchainImageInFlight</code>。</p>
 <h3 id="section-16">等待之后、录制之前复位栅栏</h3>
 <p><strong>对应概念：</strong> CPU–GPU 时间线</p>
 <p><strong>决策：</strong> 等待之后、命令缓冲录制之前 <code>ResetCurrentFrameFence</code></p>
 <p><strong>原因：</strong> 下一次提交到同一个槽，需要一个未发出信号的栅栏挂到 <code>vkQueueSubmit</code> 上。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer::DrawFrame</code> —— 在上传之后、<code>vkResetCommandBuffer</code> 之前。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer::DrawFrame</code> —— 在上传之后、<code>vkResetCommandBuffer</code> 之前。</p>
 <h2 id="section-17">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanFrameSync.hpp</code></li>
-<li><code>src/spark/render/core/VulkanFrameSync.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> —— <code>DrawFrame</code></li>
+<li><code>include/afire/render/core/VulkanFrameSync.hpp</code></li>
+<li><code>src/afire/render/core/VulkanFrameSync.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> —— <code>DrawFrame</code></li>
 </ul>
 <h3 id="section-18">第 1 步 —— 创建按飞行帧的同步</h3>
 <pre><code class="language-cpp">// VulkanFrameSync.cpp (lines 7–23)
@@ -1389,7 +1389,7 @@ VkResult VulkanFrameSync::PresentFrame(
 }
 </code></pre>
 <h3 id="i">第 5 步 —— 第 I 部分里程碑检查</h3>
-<p>跑 SparkDemo。改变大小、最小化、恢复。控制台里没有验证同步错误，就说明你的骨架和 Spark 一致。第 II 部分会在 <code>RecordSceneCommandBuffer</code> 里加绘制调用，而不改变这层外同步。</p>
+<p>跑 AfireDemo。改变大小、最小化、恢复。控制台里没有验证同步错误，就说明你的骨架和 Afire 一致。第 II 部分会在 <code>RecordSceneCommandBuffer</code> 里加绘制调用，而不改变这层外同步。</p>
 <h2 id="section-21">5. 它和引擎其余部分如何衔接</h2>
 <p>第 <strong>II</strong> 部分在复位和提交之间录制绘制命令。第 <strong>IV</strong> 部分在 <code>WaitForCurrentFrameFence</code> 之后写 uniform 缓冲。第 <strong>XVI</strong> 部分可能会加三缓冲和异步计算队列——词汇仍然是同一套栅栏和信号量。</p>
 <p>记住获取 / 提交 / 呈现这张图；每个 Vulkan 引擎面试都会出现它。</p>
@@ -1403,13 +1403,13 @@ VkResult VulkanFrameSync::PresentFrame(
 </ul>
 <h2 id="section-23">7. 练习</h2>
 <ol>
-<li>在正在跑的 Spark 构建里数栅栏、信号量和命令缓冲——再乘以在飞帧数。</li>
+<li>在正在跑的 Afire 构建里数栅栏、信号量和命令缓冲——再乘以在飞帧数。</li>
 <li>临时去掉呈现等待的信号量（看完立刻改回来！）——描述你看到什么。</li>
 <li>如果你的 GPU 两种呈现模式都报告了，比较 FIFO 和 MAILBOX 的 FPS。</li>
 <li>为两帧在飞、三张交换链图像画一张时间线图。</li>
 </ol>
 <h2 id="section-24">小结</h2>
-<p>帧同步把 CPU 录制接到 GPU 执行和显示上：栅栏把守按飞行帧的数据，信号量把获取 → 渲染 → 呈现串起来。Spark 的 <code>VulkanFrameSync</code> 实现了 <code>DrawFrame</code> 每一帧都用的这个模式——这套骨架带着清屏或空通道稳定跑起来，<strong>第 I 部分就完成了</strong>。</p>
+<p>帧同步把 CPU 录制接到 GPU 执行和显示上：栅栏把守按飞行帧的数据，信号量把获取 → 渲染 → 呈现串起来。Afire 的 <code>VulkanFrameSync</code> 实现了 <code>DrawFrame</code> 每一帧都用的这个模式——这套骨架带着清屏或空通道稳定跑起来，<strong>第 I 部分就完成了</strong>。</p>
 <hr>
 <p>下一章：<a href="../part-02-basic-pipeline/index.html">第 II 部分 —— 基础渲染管线</a>。</p>
 </div>
@@ -1516,7 +1516,7 @@ VkResult VulkanFrameSync::PresentFrame(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

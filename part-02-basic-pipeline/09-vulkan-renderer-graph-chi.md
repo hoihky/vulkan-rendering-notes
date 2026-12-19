@@ -4,7 +4,7 @@
 
 **你将学会：**
 
-- 把 Spark 每帧的 GPU 顺序读成一张帧图。
+- 把 Afire 每帧的 GPU 顺序读成一张帧图。
 - 认出上传、场景通道、后处理、二维和 UI 各在哪里。
 - 知道哪些步骤是第 2 部分必需的，哪些是后面才加的。
 
@@ -34,11 +34,11 @@ Frame N:
   [Show on screen]
 ```
 
-顺序有意义。场景还没画就不能做色调映射。阴影贴图还没渲染就不能采样。Spark 把这个顺序编码在一个函数里：`VulkanRenderer::RecordSceneCommandBuffer`——不是花哨的图编辑器，但和 AAA 引擎用更多工具做的是同一件事。
+顺序有意义。场景还没画就不能做色调映射。阴影贴图还没渲染就不能采样。Afire 把这个顺序编码在一个函数里：`VulkanRenderer::RecordSceneCommandBuffer`——不是花哨的图编辑器，但和 AAA 引擎用更多工具做的是同一件事。
 
 ### CPU 与 GPU：每一帧谁做什么
 
-| 阶段 | 跑在 | Spark 入口 | 做什么 |
+| 阶段 | 跑在 | Afire 入口 | 做什么 |
 |-------|---------|-------------------|--------------|
 | 玩法 | CPU | `game->OnUpdate` | 移动实体、物理、输入 |
 | 收集场景 | CPU | `world.Rendering().SubmitLit` / `FillLit` | 从组件建绘制列表（第 11 章） |
@@ -49,7 +49,7 @@ Frame N:
 
 初学者常常只分析 GPU，却奇怪为什么掉帧——CPU 可能还在截止时间之后拼 `SceneRenderParams`。垂直同步之前两边都得做完。
 
-### 完整的 Spark 帧（展开）
+### 完整的 Afire 帧（展开）
 
 ```text
 Engine::Run loop (every frame):
@@ -85,7 +85,7 @@ Engine::Run loop (every frame):
 
 ### 一份命令缓冲里的完整 GPU 时间线
 
-`RecordSceneCommandBuffer` 是写成命令式 C++ 的 Spark 帧图。顺序固定——后面的通道依赖前面的输出：
+`RecordSceneCommandBuffer` 是写成命令式 C++ 的 Afire 帧图。顺序固定——后面的通道依赖前面的输出：
 
 ```text
 vkBeginCommandBuffer
@@ -113,7 +113,7 @@ vkEndCommandBuffer
 函数开头做资源上传和阴影录制，再转换深度并开始 HDR 通道：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 217–290)
+// src/afire/render/core/VulkanRenderer.cpp (lines 217–290)
 void VulkanRenderer::RecordSceneCommandBuffer(
         VkCommandBuffer commandBuffer, std::uint32_t imageIndex, std::uint32_t frameIndex) {
     vkBeginCommandBuffer(commandBuffer, &beginInfo);
@@ -131,10 +131,10 @@ void VulkanRenderer::RecordSceneCommandBuffer(
 
 ### 不透明通道上下文——第 2 部分接在一起的一切
 
-HDR 渲染通道内部，Spark 组装一个结构，带着场景快照、管线、描述符和网格绑定：
+HDR 渲染通道内部，Afire 组装一个结构，带着场景快照、管线、描述符和网格绑定：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 292–320)
+// src/afire/render/core/VulkanRenderer.cpp (lines 292–320)
         const VulkanSceneOpaqueRecordContext opaqueCtx{
                 .scene = &pendingScene,
                 .sceneParamsValid = sceneParamsValid,
@@ -153,7 +153,7 @@ HDR 渲染通道内部，Spark 组装一个结构，带着场景快照、管线�
 帧图的 CPU 一半在调用 `RecordSceneCommandBuffer` 之前的 `DrawFrame` 里跑：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 460–495)
+// src/afire/render/core/VulkanRenderer.cpp (lines 460–495)
     frameSync.WaitForSwapchainImageFence(device(), imageIndex);
     deferredUploadBatch.Prepare(/* texture upload scheduling */);
     customMeshPool.UpdateFromScene(pendingScene, submittedFrameCounter, kMaxFramesInFlight);
@@ -179,7 +179,7 @@ Wait fence → Acquire image → Wait image fence → Reset fence
 
 ### RecordSceneCommandBuffer 的高层顺序
 
-Spark 的场景命令缓冲大致如下：
+Afire 的场景命令缓冲大致如下：
 
 ```text
 1. Begin command buffer
@@ -199,7 +199,7 @@ Spark 的场景命令缓冲大致如下：
 
 ### 每张交换链图像一份主命令缓冲
 
-Spark 每帧重置并录制 `commandBuffers[imageIndex]`。那一帧的所有通道都追加到同一份缓冲里，图个简单——不是 AAA 引擎那种完整 DAG 调度器，但是你可以自上而下读的**显式顺序**。
+Afire 每帧重置并录制 `commandBuffers[imageIndex]`。那一帧的所有通道都追加到同一份缓冲里，图个简单——不是 AAA 引擎那种完整 DAG 调度器，但是你可以自上而下读的**显式顺序**。
 
 ### 绘制之前的上传批次
 
@@ -215,10 +215,10 @@ Spark 每帧重置并录制 `commandBuffers[imageIndex]`。那一帧的所有通
 
 ### 引导：第一次绘制之前已经存在什么
 
-Spark 的渲染器构造函数按固定顺序搭建 GPU 基础设施。自己实现 Vulkan 引擎时，把这当成清单：
+Afire 的渲染器构造函数按固定顺序搭建 GPU 基础设施。自己实现 Vulkan 引擎时，把这当成清单：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–54)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–54)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
     CreateCommandPool();
@@ -236,7 +236,7 @@ VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow)
 
 ### 透明绘制与 HDR 恢复通道
 
-`pendingScene.transparentDraws` 非空时，Spark **提前结束** HDR 渲染通道，把不透明 HDR 颜色拷到 `opaqueBackground`，再用 `LOAD`（不是 `CLEAR`）**恢复** HDR，从而保留不透明几何的深度：
+`pendingScene.transparentDraws` 非空时，Afire **提前结束** HDR 渲染通道，把不透明 HDR 颜色拷到 `opaqueBackground`，再用 `LOAD`（不是 `CLEAR`）**恢复** HDR，从而保留不透明几何的深度：
 
 ```text
 vkCmdBeginRenderPass (HDR, CLEAR)
@@ -266,7 +266,7 @@ binding 13 — sceneOpaqueColor (transmission background)
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### RecordSceneCommandBuffer 集中排序
 
@@ -276,7 +276,7 @@ binding 13 — sceneOpaqueColor (transmission background)
 
 **原因：** 避免 `vkCmd*` 散落在各个演示里；顺序 bug 在一个文件里修。
 
-**在 Spark 中：** `VulkanRenderer::RecordSceneCommandBuffer`。
+**在 Afire 中：** `VulkanRenderer::RecordSceneCommandBuffer`。
 
 ### VulkanSceneOpaquePass 作为子录制器
 
@@ -286,7 +286,7 @@ binding 13 — sceneOpaqueColor (transmission background)
 
 **原因：** 让上千行的渲染器文件还能管；场景通道可以用模拟上下文测试。
 
-**在 Spark 中：** `VulkanSceneOpaquePass::Record` / `RecordTransparent`。
+**在 Afire 中：** `VulkanSceneOpaquePass::Record` / `RecordTransparent`。
 
 ### HDR 在呈现通道之前
 
@@ -296,7 +296,7 @@ binding 13 — sceneOpaqueColor (transmission background)
 
 **原因：** 第 10 部分的线性光照和曝光需要屏幕外的 HDR 缓冲。
 
-**在 Spark 中：** `VulkanHdrTonemapPass` 夹在场景和呈现之间。
+**在 Afire 中：** `VulkanHdrTonemapPass` 夹在场景和呈现之间。
 
 ### 每张图像一份命令缓冲
 
@@ -306,17 +306,17 @@ binding 13 — sceneOpaqueColor (transmission background)
 
 **原因：** 获取到的 `imageIndex` 决定录哪一份缓冲——与图像寿命一致。
 
-**在 Spark 中：** `VulkanRenderer` 成员 `commandBuffers`。
+**在 Afire 中：** `VulkanRenderer` 成员 `commandBuffers`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `DrawFrame`、`RecordSceneCommandBuffer`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `include/spark/render/post/VulkanHdrTonemapPass.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp` — `DrawFrame`、`RecordSceneCommandBuffer`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `include/afire/render/post/VulkanHdrTonemapPass.hpp`
 
 ### 步骤 1——从 DrawFrame 进入
 
@@ -377,7 +377,7 @@ Acquire → Record: [ Clear HDR+Depth → Draw meshes ] → Submit → Present
 
 ### 步骤 5——追踪一帧演示
 
-在 `sceneOpaquePass.Record` 上打断点。跑 SparkDemo 三维模式。断点命中时确认 `pendingScene.draws` 非空。
+在 `sceneOpaquePass.Record` 上打断点。跑 AfireDemo 三维模式。断点命中时确认 `pendingScene.draws` 非空。
 
 ## 5. 与引擎其余部分的关系
 
@@ -402,7 +402,7 @@ Acquire → Record: [ Clear HDR+Depth → Draw meshes ] → Submit → Present
 1. 打印 `RecordSceneCommandBuffer` 里每个主要段落的行号。
 2. `pendingScene.draws` 为空但 UI 仍活动时，哪些通道会跑？
 3. 为什么 `WriteUniformBuffer` 在录制之前调用，而不是之后？
-4. 把 Spark 帧图和第 1 部分的三层图对照——GPU 落在哪里？
+4. 把 Afire 帧图和第 1 部分的三层图对照——GPU 落在哪里？
 
 ## 小结
 

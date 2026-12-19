@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 蒙皮 glTF · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1089,7 +1089,7 @@ Per-entity components:
 <p><strong>和刚性 glTF 不是一回事：</strong> 刚性用的是四个权重为 0；蒙皮需要 <code>scene.vert</code> 的蒙皮分支（<code>push.useSkinning</code>）。</p>
 <h2 id="b.ecs">1b. 概念深挖 — 蒙皮导入与 ECS 接线</h2>
 <h3 id="skinnedmeshvertex">SkinnedMesh::Vertex — 刚性布局再加关节</h3>
-<pre><code class="language-cpp">// include/spark/scene/mesh/SkinnedMesh.hpp
+<pre><code class="language-cpp">// include/afire/scene/mesh/SkinnedMesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -1103,7 +1103,7 @@ struct Vertex {
 </code></pre>
 <p>glTF 数据权重和不为 1.0 时，导入器会归一化。关节索引按 glTF 蒙皮的 <code>Skeleton</code> 关节数组顺序引用。</p>
 <h3 id="tryloadskinnedcharacterfromgltf">TryLoadSkinnedCharacterFromGltf — 找到蒙皮节点，建网格和骨骼</h3>
-<pre><code class="language-cpp">// src/spark/scene/mesh/skinned_mesh_gltf.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/mesh/skinned_mesh_gltf.cpp (concept)
 // 1. cgltf_parse file
 // 2. Scan scene for first node with mesh + skin
 // 3. GltfSkinNodeLoader::TryBuildSkinNode → SkinnedMesh + Skeleton
@@ -1122,7 +1122,7 @@ go-&gt;AddComponent&lt;AnimatorComponent&gt;(asset.skeleton, asset.walkClipIndex
 </code></pre>
 <p><code>SkinnedMeshComponent</code> 持有 <code>SharedPtr&lt;SkinnedMesh&gt;</code>，以及可选的 <code>SharedPtr&lt;Skeleton&gt;</code>。没有动画器时用它画绑定姿势。</p>
 <h3 id="scenesubmit">SceneSubmit 的蒙皮收集</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (concept)
 baseItem.mesh = SceneMeshSlot::Custom;
 baseItem.skinnedMesh = smc.GetMesh();
 baseItem.jointPalette.Resize(jointCount);
@@ -1141,39 +1141,39 @@ SkinnedMeshPalette::TryFill(smc, anim, baseItem.jointPalette.GetData(), Skeleton
 <h3 id="section-3">绑定对齐偏移</h3>
 <p>SkinnedGltfAsset 带着 <code>bindUpAlignment</code> 和 <code>bindFacingYawOffset</code>。CharacterCameraDemo 旋转视觉根，让各种 glTF 绑定姿势都能在地面上站直。</p>
 <h2 id="section-4">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="joints4-weights4-skinnedmeshvertex">带 joints[4] 和 weights[4] 的 SkinnedMesh::Vertex</h3>
 <p><strong>概念：</strong> SkinnedMesh 顶点布局</p>
 <p><strong>决策：</strong> 带 joints[4] 和 weights[4] 的 SkinnedMesh::Vertex</p>
 <p><strong>原因：</strong> 和 scene.vert 的打包关节读取对齐；AppendRigidMeshAsSkinned 可以把刚性网格升级成蒙皮做测试。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/scene/SkinnedMesh.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/scene/SkinnedMesh.hpp</code></p>
 <h3 id="tryloadfromgltf">和刚性 TryLoadFromGltf 分开</h3>
 <p><strong>概念：</strong> TryLoadSkinnedCharacterFromGltf</p>
 <p><strong>决策：</strong> 和刚性 TryLoadFromGltf 分开</p>
 <p><strong>原因：</strong> 蒙皮权重不进刚性 Mesh 路径；一个函数同时返回网格、骨骼和片段。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/scene/skinned_mesh_gltf.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/scene/skinned_mesh_gltf.cpp</code></p>
 <h3 id="skinnedmeshcomponent-animatorcomponent">SkinnedMeshComponent + AnimatorComponent</h3>
 <p><strong>概念：</strong> ECS 三件套</p>
 <p><strong>决策：</strong> SkinnedMeshComponent + AnimatorComponent</p>
 <p><strong>原因：</strong> 场景提交同时需要网格和动画器；缺任何一个就跳过蒙皮绘制。</p>
-<p><strong>在 Spark 中：</strong> <code>SkinnedSubmitSink::OnSkinnedDrawable</code> — SceneSubmit.cpp</p>
+<p><strong>在 Afire 中：</strong> <code>SkinnedSubmitSink::OnSkinnedDrawable</code> — SceneSubmit.cpp</p>
 <h3 id="scenedrawitem-jointpalette">SceneDrawItem 上的 jointPalette</h3>
 <p><strong>概念：</strong> 提交蒙皮绘制项</p>
 <p><strong>决策：</strong> SceneDrawItem 上的 jointPalette</p>
 <p><strong>原因：</strong> 调色板在提交时计算，不存在组件上。tick 顺序错了也不会把过期数据送到 GPU。</p>
-<p><strong>在 Spark 中：</strong> <code>item.jointPalette.Resize(jc)</code> 加上 ComputeJointPalette</p>
+<p><strong>在 Afire 中：</strong> <code>item.jointPalette.Resize(jc)</code> 加上 ComputeJointPalette</p>
 <h2 id="section-5">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/SkinnedMesh.hpp</code></li>
-<li><code>src/spark/scene/skinned_mesh_gltf.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/CharacterCameraDemo.cpp</code></li>
+<li><code>include/afire/scene/SkinnedMesh.hpp</code></li>
+<li><code>src/afire/scene/skinned_mesh_gltf.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/CharacterCameraDemo.cpp</code></li>
 </ul>
 <h3 id="skinnedmesh-1">步骤 1 — 读 SkinnedMesh 顶点</h3>
 <p><em>位置、法线、UV、切线，以及最多四根骨骼的影响。</em></p>
-<pre><code class="language-cpp">// include/spark/scene/SkinnedMesh.hpp (lines 17–31)
+<pre><code class="language-cpp">// include/afire/scene/SkinnedMesh.hpp (lines 17–31)
 /**
  * Mesh with up to 4 bone influences per vertex (glTF JOINTS_0 / WEIGHTS_0).
  * Vertices are stored in bind pose; GPU applies joint palette * inverse bind.
@@ -1192,7 +1192,7 @@ public:
 </code></pre>
 <h3 id="section-6">步骤 2 — 打开蒙皮导入入口</h3>
 <p><em>解析 glTF，找到蒙皮节点，校验关节数。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/skinned_mesh_gltf.cpp (lines 472–546)
+<pre><code class="language-cpp">// src/afire/scene/skinned_mesh_gltf.cpp (lines 472–546)
 bool TryLoadSkinnedCharacterFromGltf(
         const char* path,
         SkinnedMesh&amp; outMesh,
@@ -1271,7 +1271,7 @@ bool TryLoadSkinnedCharacterFromGltf(
 </code></pre>
 <h3 id="section-7">步骤 3 — 从缓存加载包</h3>
 <p><em>LoadSkinnedGltf → SharedPtr 网格 + 骨骼 + walkClipIndex。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 97–123)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 97–123)
 SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
     SkinnedGltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -1302,27 +1302,27 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 </code></pre>
 <h3 id="section-8">步骤 4 — 生成角色组件</h3>
 <p><em>SkinnedMeshComponent + Character3DAnimFsm + AnimatorComponent + Material。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 943–958)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 943–958)
 if (characterVisual == nullptr) {
     characterVisual = characterRoot-&gt;GetWorld().CreateGameObject();
-    characterVisual-&gt;GetName() = Spark::Utf8String("PlayerVisual");
+    characterVisual-&gt;GetName() = Afire::Utf8String("PlayerVisual");
     characterVisual-&gt;SetParent(characterRoot);
-    characterVisualTr = characterVisual-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
-    characterSkinnedMesh = characterVisual-&gt;AddComponent&lt;Spark::SkinnedMeshComponent&gt;(asset.mesh);
-    charAnimFsm = characterVisual-&gt;AddComponent&lt;Spark::Character3DAnimFsmComponent&gt;();
-    playerAnimator = characterVisual-&gt;AddComponent&lt;Spark::AnimatorComponent&gt;(
+    characterVisualTr = characterVisual-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
+    characterSkinnedMesh = characterVisual-&gt;AddComponent&lt;Afire::SkinnedMeshComponent&gt;(asset.mesh);
+    charAnimFsm = characterVisual-&gt;AddComponent&lt;Afire::Character3DAnimFsmComponent&gt;();
+    playerAnimator = characterVisual-&gt;AddComponent&lt;Afire::AnimatorComponent&gt;(
             asset.skeleton, asset.walkClipIndex, 1.0F);
     if (asset.baseColorTexture) {
-        characterMaterial = characterVisual-&gt;AddComponent&lt;Spark::MaterialComponent&gt;(
-                asset.baseColorTexture, Spark::Vector3::One);
+        characterMaterial = characterVisual-&gt;AddComponent&lt;Afire::MaterialComponent&gt;(
+                asset.baseColorTexture, Afire::Vector3::One);
         characterMaterial-&gt;SetMetallic(0.0F);
         characterMaterial-&gt;SetRoughness(0.55F);
     } else {
-        characterMaterial = characterVisual-&gt;AddComponent&lt;Spark::MaterialComponent&gt;();
+        characterMaterial = characterVisual-&gt;AddComponent&lt;Afire::MaterialComponent&gt;();
 </code></pre>
 <h3 id="section-9">步骤 5 — 顺着提交时的调色板填充走</h3>
 <p><em>SkinnedSubmitSink：skinnedMesh、jointPalette、ComputeJointPalette。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 288–319)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 288–319)
 void OnSkinnedDrawable(GameObject* /*object*/,
         const SkinnedMeshComponent&amp; smc,
         const MaterialComponent* mat,
@@ -1358,23 +1358,23 @@ void OnSkinnedDrawable(GameObject* /*object*/,
 </code></pre>
 <h3 id="section-10">步骤 6 — 应用绑定对齐</h3>
 <p><em>角色根旋转上的 bindUpAlignment 和偏航偏移。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 866–941)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 866–941)
 humanModelBindFix = asset.bindUpAlignment.Normalized();
-humanModelYawOffset = isFox ? -Spark::HalfPi : asset.bindFacingYawOffset;
+humanModelYawOffset = isFox ? -Afire::HalfPi : asset.bindFacingYawOffset;
 rig.characterFacingYawOffset = humanModelYawOffset;
 rig.characterRootBindOrientation = humanModelBindFix;
 
-Spark::Vector3 alignedMin{};
-Spark::Vector3 alignedMax{};
+Afire::Vector3 alignedMin{};
+Afire::Vector3 alignedMax{};
 bool haveBounds = false;
 float minAlignY = 0.0F;
 {
-    const Spark::Array&lt;Spark::SkinnedMesh::Vertex&gt;&amp; sv = asset.mesh-&gt;GetVertices();
+    const Afire::Array&lt;Afire::SkinnedMesh::Vertex&gt;&amp; sv = asset.mesh-&gt;GetVertices();
     if (!sv.IsEmpty()) {
         haveBounds = true;
         bool first = true;
         for (std::size_t vi = 0; vi &lt; sv.GetSize(); ++vi) {
-            const Spark::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
+            const Afire::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
             if (first) {
                 alignedMin = p;
                 alignedMax = p;
@@ -1400,7 +1400,7 @@ if (haveBounds) {
     sc = kTargetHeightM / h;
 }
 
-Spark::Vector3 visualLocalOffset{};
+Afire::Vector3 visualLocalOffset{};
 if (haveBounds) {
     characterVisualFootOffsetY = -minAlignY * sc;
     visualLocalOffset = {
@@ -1426,19 +1426,19 @@ if (haveBounds) {
     rig.thirdPersonCameraLift = 0.5F;
 }
 
-characterAvatarHudName = isFox ? Spark::Utf8String("Khronos Fox")
-                               : Spark::Utf8String("Khronos CesiumMan robot");
+characterAvatarHudName = isFox ? Afire::Utf8String("Khronos Fox")
+                               : Afire::Utf8String("Khronos CesiumMan robot");
 
 characterRootTr-&gt;SetUniformScale(1.0F);
 characterRootTr-&gt;SetRotation(
-        (Spark::Quaternion::FromAxisAngle(
-                 Spark::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
+        (Afire::Quaternion::FromAxisAngle(
+                 Afire::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
          * humanModelBindFix)
                 .Normalized());
 </code></pre>
 <h3 id="section-11">步骤 7 — 从骨骼配置移动片段</h3>
 <p><em>生成之后调用 ConfigureLocomotionFromSkeleton。</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
 if (charAnimFsm != nullptr) {
     charAnimFsm-&gt;ClearManualClip();
     charAnimFsm-&gt;ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);
@@ -1555,7 +1555,7 @@ if (charAnimFsm != nullptr) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

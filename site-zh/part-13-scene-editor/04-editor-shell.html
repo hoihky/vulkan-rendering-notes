@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 编辑器应用 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 编辑器视口能画出引导场景，飞行相机和面板外壳都能用。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 编辑器视口渲染和运行时演示一样，走 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong>。对照旧片段时，本章仍会提到 <strong><code>FillStandardLitSceneFromWorld</code></strong>。那个名字委托给 <strong><code>LitSceneSubmitter</code></strong>。</p>
+<p><strong>Afire API 说明：</strong> 编辑器视口渲染和运行时演示一样，走 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong>。对照旧片段时，本章仍会提到 <strong><code>FillStandardLitSceneFromWorld</code></strong>。那个名字委托给 <strong><code>LitSceneSubmitter</code></strong>。</p>
 <p><strong>你会学到：</strong></p>
 <ul>
 <li>围绕现有引擎的 Update/Render 循环搭编辑器外壳。</li>
@@ -1068,13 +1068,13 @@
 <li>用停靠视口的裁剪矩形，让 3D 场景只画在中央面板区域。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>设计师需要 <strong>视口 + 层级 + 检视器</strong>，同时不必维护第二套技术栈。Spark 的 <code>EditorApplication</code> 引导一个默认受光场景，跑正常渲染路径，并用和第十一篇叠加层相同的 UI 画布系统托管停靠面板。</p>
+<p>设计师需要 <strong>视口 + 层级 + 检视器</strong>，同时不必维护第二套技术栈。Afire 的 <code>EditorApplication</code> 引导一个默认受光场景，跑正常渲染路径，并用和第十一篇叠加层相同的 UI 画布系统托管停靠面板。</p>
 <p>你会跟踪引导过程，确认提交和 ThreeDDemo 一致，并接上 EditorContext，让第 5 章的面板能实时列出和编辑实体。</p>
 <p>里程碑：启动编辑器。在接保存菜单之前，HDR 受光视口里有地面、太阳、示例立方体，以及能用的 WASD + 右键飞行相机。</p>
 <h2 id="b.editorapplication">1b. 概念深挖 — EditorApplication 的更新循环</h2>
 <h3 id="ui">同一条引擎循环，多几块 UI 画布</h3>
 <p><code>EditorApplication</code> 不另开渲染器。它实现和 ThreeDDemo 相同的 <code>OnUpdate</code> / <code>OnRender</code> 钩子，再在上面叠停靠面板和选择：</p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp
 void EditorApplication::OnUpdate(const FrameTiming&amp; timing, Scene&amp; scene, IEngineContext&amp; engineContext) {
     context.world = &amp;scene.GetWorld();
     context.selection = &amp;selection;
@@ -1106,7 +1106,7 @@ void EditorApplication::OnUpdate(const FrameTiming&amp; timing, Scene&amp; scene
 <p>引导实体通常被 <strong>排除</strong> 在保存谓词之外，只有用户摆放的道具会持久化。</p>
 <h3 id="editorcontext-1">EditorContext 共享状态</h3>
 <p>面板和工具通过 <code>EditorContext</code> 读写：指向 <code>GameWorld</code> 的指针、<code>EditorSelection</code>、工程路径、工作区模式、状态行缓冲。避免全局变量。多种编辑器模式换上下文字段，面板不用重编译。</p>
-<p>选择驱动检视器和高亮通道；工程根驱动资源浏览器，列出 <code>SPARK_BUILD_ASSETS_DIR</code> 或用户打开的文件夹。</p>
+<p>选择驱动检视器和高亮通道；工程根驱动资源浏览器，列出 <code>AFIRE_BUILD_ASSETS_DIR</code> 或用户打开的文件夹。</p>
 <h3 id="section-5">视口相机与创作相机</h3>
 <p>编辑器飞行相机（<code>UpdateViewportCamera</code>）独立于序列化的 <code>CameraComponent</code> 实体。WASD + 右键观察用来导航 <strong>视图</strong>；场景里的游戏相机只在播放模式跑完整游戏逻辑时才渲染。编辑器相机在 <code>OnRender</code> 里填 viewProj，不写进场景文件。</p>
 <p>F1 切换光标捕获；滚轮缩放尊重 <code>UiConsumesGamePointer</code>，面板先吃掉滚轮事件。</p>
@@ -1141,53 +1141,53 @@ OnRender: world.Rendering().SubmitLit → scissor → PaintUiCanvases
 </tbody>
 </table>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="editorapplication">EditorApplication 的场景钩子</h3>
 <p><strong>概念：</strong> 编辑器循环与运行时游戏循环</p>
 <p><strong>决策：</strong> EditorApplication 的场景钩子</p>
 <p><strong>原因：</strong> 复用演示里的 ISceneApplication 模式，一个引擎二进制承载编辑器模式。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/editor/EditorApplication.hpp</code></p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/editor/EditorApplication.hpp</code></p>
 <h3 id="onattach-bootstrapdefaultscene">OnAttach 时 BootstrapDefaultScene</h3>
 <p><strong>概念：</strong> 引导默认场景</p>
 <p><strong>决策：</strong> OnAttach 时 BootstrapDefaultScene</p>
 <p><strong>原因：</strong> 立刻有受光视口；地面范围与 kSceneGroundHalfExtent 一致。</p>
-<p><strong>在 Spark 里：</strong> <code>EditorApplication::BootstrapDefaultScene</code></p>
+<p><strong>在 Afire 里：</strong> <code>EditorApplication::BootstrapDefaultScene</code></p>
 <h3 id="editorcontext-2">传给面板的 EditorContext 结构体</h3>
 <p><strong>概念：</strong> EditorContext 共享状态</p>
 <p><strong>决策：</strong> 把 EditorContext 结构体传给面板</p>
 <p><strong>原因：</strong> 世界、选择、工程、statusLine，面板不通过单例访问 GameWorld。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/editor/EditorContext.hpp</code></p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/editor/EditorContext.hpp</code></p>
 <h3 id="viewportcamera">编辑器自有的 ViewportCamera</h3>
 <p><strong>概念：</strong> 视口相机与创作相机</p>
 <p><strong>决策：</strong> 编辑器自有的 ViewportCamera</p>
 <p><strong>原因：</strong> 导航独立于保存下来的 CameraComponent，DCC 风格编辑器都这么预期。</p>
-<p><strong>在 Spark 里：</strong> EditorApplication.cpp 里的 <code>UpdateViewportCamera</code></p>
+<p><strong>在 Afire 里：</strong> EditorApplication.cpp 里的 <code>UpdateViewportCamera</code></p>
 <h3 id="onrender-world.rendering.submitlit">OnRender 里的 world.Rendering().SubmitLit</h3>
 <p><strong>概念：</strong> 提交路径不变</p>
 <p><strong>决策：</strong> OnRender 里的 <code>world.Rendering().SubmitLit</code>（旧名 <code>FillStandardLitSceneFromWorld</code>）</p>
 <p><strong>原因：</strong> 和运行时相同的受光收集；停靠裁剪只为面板布局服务。</p>
-<p><strong>在 Spark 里：</strong> <code>EditorApplication::OnRender</code></p>
+<p><strong>在 Afire 里：</strong> <code>EditorApplication::OnRender</code></p>
 <h3 id="materialcomponent">MaterialComponent 上的自发光抬升</h3>
 <p><strong>概念：</strong> 选择高亮反馈</p>
 <p><strong>决策：</strong> MaterialComponent 上的自发光抬升</p>
 <p><strong>原因：</strong> 便宜的视觉反馈，不用额外渲染通道。</p>
-<p><strong>在 Spark 里：</strong> <code>HighlightSelection</code></p>
+<p><strong>在 Afire 里：</strong> <code>HighlightSelection</code></p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/editor/EditorApplication.cpp</code></li>
-<li><code>include/spark/editor/EditorApplication.hpp</code></li>
-<li><code>include/spark/editor/EditorContext.hpp</code></li>
+<li><code>src/afire/editor/EditorApplication.cpp</code></li>
+<li><code>include/afire/editor/EditorApplication.hpp</code></li>
+<li><code>include/afire/editor/EditorContext.hpp</code></li>
 </ul>
 <h3 id="bootstrapdefaultscene">步骤 1 — 读 BootstrapDefaultScene</h3>
 <p>地面注册、太阳点光源、带材质的示例立方体。</p>
 <p><em>BootstrapDefaultScene 创建实体</em></p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp (lines 39–70)
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp (lines 39–70)
 void EditorApplication::BootstrapDefaultScene(GameWorld&amp; world) {
     groundMesh = MakeShared&lt;Mesh&gt;(Utf8String("EditorGround"));
     *groundMesh = Mesh::CreateGroundPlane(kSceneGroundHalfExtent);
-    world.RegisterMesh(groundMesh, "spark/editor/ground");
+    world.RegisterMesh(groundMesh, "afire/editor/ground");
 
     GameObject* ground = world.CreateGameObject();
     ground-&gt;GetName() = Utf8String("Ground");
@@ -1210,7 +1210,7 @@ void EditorApplication::BootstrapDefaultScene(GameWorld&amp; world) {
 <h3 id="onattach">步骤 2 — 跟踪 OnAttach 顺序</h3>
 <p>空间划分、字体、引导、BuildEditorUi。第一帧能画出来，顺序很重要。</p>
 <p><em>OnAttach 钩子</em></p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp (lines 191–198)
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp (lines 191–198)
 void EditorApplication::OnAttach(Scene&amp; scene, IEngineContext&amp; /*context*/) {
     scene.SetSpatialPartitionKind(ScenePartitionKind::BoundingVolumeHierarchy);
     MountEditorUiFonts(scene.GetWorld());
@@ -1223,7 +1223,7 @@ void EditorApplication::OnAttach(Scene&amp; scene, IEngineContext&amp; /*context
 <h3 id="buildeditorui">步骤 3 — BuildEditorUi 和面板接线</h3>
 <p>创建层级、检视器、工程面板；绑定 EditorContext；加载停靠布局。</p>
 <p><em>BuildEditorUi 的面板设置</em></p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp (lines 68–117)
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp (lines 68–117)
 void EditorApplication::BuildEditorUi(GameWorld&amp; world) {
     hierarchyPanel = MakeUnique&lt;HierarchyPanel&gt;();
     inspectorPanel = MakeUnique&lt;InspectorPanel&gt;();
@@ -1249,11 +1249,11 @@ void EditorApplication::BuildEditorUi(GameWorld&amp; world) {
 }
 </code></pre>
 <h3 id="section-10">步骤 4 — 启动编辑器目标</h3>
-<p>编译并运行 Spark 编辑器应用。确认视口里有地面、太阳光照和示例立方体。</p>
+<p>编译并运行 Afire 编辑器应用。确认视口里有地面、太阳光照和示例立方体。</p>
 <h3 id="onupdate">步骤 5 — 看 OnUpdate 的输入路由</h3>
 <p>飞行相机之前先 ProcessUiCanvasesInput。右键不能去滚层级。</p>
 <p><em>OnUpdate 的 tick 顺序</em></p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp (lines 227–241)
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp (lines 227–241)
 void EditorApplication::OnUpdate(const FrameTiming&amp; timing, Scene&amp; scene, IEngineContext&amp; context) {
     ProcessUiCanvasesInput(scene, context.GetInput(), fbW, fbH, contentScaleX, contentScaleY);
     UpdateViewportCamera(timing, context);
@@ -1266,7 +1266,7 @@ void EditorApplication::OnUpdate(const FrameTiming&amp; timing, Scene&amp; scene
 <h3 id="onrender">步骤 6 — 确认 OnRender 提交</h3>
 <p>world.Rendering().SubmitLit，裁剪矩形来自停靠，PaintUiCanvases 画编辑器边框。</p>
 <p><em>OnRender 的场景提交加 UI 绘制</em></p>
-<pre><code class="language-cpp">// src/spark/editor/EditorApplication.cpp (lines 243–290)
+<pre><code class="language-cpp">// src/afire/editor/EditorApplication.cpp (lines 243–290)
 void EditorApplication::OnRender(Scene&amp; scene, IEngineContext&amp; context) {
     HighlightSelection(scene);
     LitSceneSubmitOptions opts{}; /* lights, culling, … */
@@ -1405,7 +1405,7 @@ void EditorApplication::OnRender(Scene&amp; scene, IEngineContext&amp; context) 
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

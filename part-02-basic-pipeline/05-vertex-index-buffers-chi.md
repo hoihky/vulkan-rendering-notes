@@ -16,13 +16,13 @@
 2. 以 `TRANSFER_DST` 用途拷到 GPU 内存
 3. 绘制时用正确的**索引区间**引用
 
-Spark 在 `CreateSceneGeometry` 里把立方体、地面和精灵四边形打进**一对**静态 VB/IB——小块内置几何这样很省，第 6 部分导入网格时也会复用这个模式。
+Afire 在 `CreateSceneGeometry` 里把立方体、地面和精灵四边形打进**一对**静态 VB/IB——小块内置几何这样很省，第 6 部分导入网格时也会复用这个模式。
 
 ## 1b. 概念深入——CreateSceneGeometry 的打包缓冲
 
 ### 一块 VB/IB，三个子网格——按子区间绘制
 
-Spark 把立方体、地面和精灵四边形上传到**同一块**设备本地顶点缓冲和索引缓冲。绘制项用索引区间选几何，而不是重新绑定缓冲：
+Afire 把立方体、地面和精灵四边形上传到**同一块**设备本地顶点缓冲和索引缓冲。绘制项用索引区间选几何，而不是重新绑定缓冲：
 
 ```text
 Interleaved vertex buffer (device-local):
@@ -44,7 +44,7 @@ Index buffer:
 `CreateSceneGeometry` 把好用的 CPU 顶点转成 `VulkanSceneVertexLayout` 期望的浮点布局，再追加平面和精灵的角点：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 742–762)
+// src/afire/render/core/VulkanRenderer.cpp (lines 742–762)
 void VulkanRenderer::CreateSceneGeometry() {
     Mesh cubeMesh = Mesh::CreateUnitCube();
     Array<float> interleaved;
@@ -63,10 +63,10 @@ void VulkanRenderer::CreateSceneGeometry() {
 
 ### 索引打包——+Y 地面法线用逆时针绕序
 
-平面三角形使用**绝对**顶点索引（`planeVertexBase + corner`）。Spark 明确把 `planeVertexOffset = 0`，因为再加一次基址会双重偏移，读到缓冲外面：
+平面三角形使用**绝对**顶点索引（`planeVertexBase + corner`）。Afire 明确把 `planeVertexOffset = 0`，因为再加一次基址会双重偏移，读到缓冲外面：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 780–802)
+// src/afire/render/core/VulkanRenderer.cpp (lines 780–802)
     planeFirstIndex = static_cast<std::uint32_t>(indices.GetSize());
     planeIndexCount = 6;
     indices.PushBack(planeVertexBase);
@@ -85,10 +85,10 @@ void VulkanRenderer::CreateSceneGeometry() {
 
 ### 暂存上传——主机可见 → 设备本地
 
-最终缓冲使用 `TRANSFER_DST | VERTEX_BUFFER_BIT`（或 `INDEX_BUFFER_BIT`）和 `DEVICE_LOCAL` 内存。Spark 映射暂存缓冲、memcpy、录一条拷贝命令，然后销毁暂存缓冲：
+最终缓冲使用 `TRANSFER_DST | VERTEX_BUFFER_BIT`（或 `INDEX_BUFFER_BIT`）和 `DEVICE_LOCAL` 内存。Afire 映射暂存缓冲、memcpy、录一条拷贝命令，然后销毁暂存缓冲：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 807–848)
+// src/afire/render/core/VulkanRenderer.cpp (lines 807–848)
     VulkanRendererGpu::CreateBuffer(
             physicalDevice(), device(), vbSize,
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -120,7 +120,7 @@ void VulkanRenderer::CreateSceneGeometry() {
 
 ### 交错与分开的缓冲
 
-**交错**（Spark 默认）：每个顶点的位置、法线、UV 等放在同一个结构里——一次绑定、一个步长。
+**交错**（Afire 默认）：每个顶点的位置、法线、UV 等放在同一个结构里——一次绑定、一个步长。
 
 ```text
 [V0: pos|n|uv|...][V1: pos|n|uv|...][V2: ...]
@@ -141,7 +141,7 @@ vkCmdDrawIndexed(count, instanceCount, firstIndex, vertexOffset, firstInstance)
 
 ### 一块缓冲里的子网格区间
 
-Spark 保存：
+Afire 保存：
 
 | 区间 | `firstIndex` | `indexCount` | `vertexOffset` |
 |-------|--------------|--------------|----------------|
@@ -160,11 +160,11 @@ Spark 保存：
 5. Destroy or reuse staging
 ```
 
-Spark 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCustomMeshPool`（第 6 部分）。
+Afire 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCustomMeshPool`（第 6 部分）。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 内置几何共用一对静态 VB/IB
 
@@ -174,7 +174,7 @@ Spark 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCus
 
 **原因：** 一次通道里所有内置绘制只绑定一次；变的只有推送常量和索引区间。
 
-**在 Spark 中：** `VulkanRenderer::CreateSceneGeometry`。
+**在 Afire 中：** `VulkanRenderer::CreateSceneGeometry`。
 
 ### AppendRigidMeshVertexToInterleaved 辅助函数
 
@@ -184,7 +184,7 @@ Spark 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCus
 
 **原因：** CPU 上的 `Mesh` 类型保持好用；GPU 布局对管线和导入器保持一致。
 
-**在 Spark 中：** `VulkanGpuMeshInterleaved.hpp` / `.cpp`。
+**在 Afire 中：** `VulkanGpuMeshInterleaved.hpp` / `.cpp`。
 
 ### 顶点/索引缓冲用 DEVICE_LOCAL
 
@@ -194,7 +194,7 @@ Spark 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCus
 
 **原因：** 每帧取顶点应该打到显存，而不是主机可见内存。
 
-**在 Spark 中：** `CreateSceneGeometry`——`CreateBuffer` 使用 `DEVICE_LOCAL`。
+**在 Afire 中：** `CreateSceneGeometry`——`CreateBuffer` 使用 `DEVICE_LOCAL`。
 
 ### 索引类型用 UINT32
 
@@ -204,18 +204,18 @@ Spark 对静态几何在初始化时做一次；动态网格每帧用 `VulkanCus
 
 **原因：** glTF 和大网格会超过 6.5 万顶点；类型统一可以避免 ushort 溢出。
 
-**在 Spark 中：** `vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)`。
+**在 Afire 中：** `vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/render/gpu/VulkanGpuBufferImage.cpp` — 缓冲创建辅助函数
+- `src/afire/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/render/gpu/VulkanGpuBufferImage.cpp` — 缓冲创建辅助函数
 
 ### 步骤 1——组装交错的 CPU 数组
 
@@ -247,7 +247,7 @@ void VulkanRenderer::CreateSceneGeometry() {
     // ... two CCW triangles for +Y normal ground plane
 ```
 
-注意 Spark 里的注释：索引用的是**绝对**顶点索引；采用这套方案时，绘制里的 `vertexOffset` 必须为 0。
+注意 Afire 里的注释：索引用的是**绝对**顶点索引；采用这套方案时，绘制里的 `vertexOffset` 必须为 0。
 
 ### 步骤 3——经暂存拷贝到设备缓冲
 
@@ -285,7 +285,7 @@ void VulkanRenderer::CreateSceneGeometry() {
 
 - **步长不对**——顶点看起来乱了；核对 `kStrideBytes`。
 - **索引绕序不对**——背面剔除把网格藏起来；翻转三角形顺序或剔除模式。
-- **vertexOffset 加了两次**——Spark 的注释警告平面索引已经是绝对的。
+- **vertexOffset 加了两次**——Afire 的注释警告平面索引已经是绝对的。
 - **忘了传输屏障**——GPU 读到暂存里的垃圾；校验有时能抓住布局问题。
 
 ## 7. 练习
@@ -297,7 +297,7 @@ void VulkanRenderer::CreateSceneGeometry() {
 
 ## 小结
 
-顶点缓冲和索引缓冲把网格几何放在设备本地内存里。Spark 一次上传交错的立方体和平面数据，共用一对 VB/IB，再按 `SceneMeshSlot` 选子区间。暂存拷贝和正确的用途标志，是以后所有网格加载的模式。
+顶点缓冲和索引缓冲把网格几何放在设备本地内存里。Afire 一次上传交错的立方体和平面数据，共用一对 VB/IB，再按 `SceneMeshSlot` 选子区间。暂存拷贝和正确的用途标志，是以后所有网格加载的模式。
 
 ---
 

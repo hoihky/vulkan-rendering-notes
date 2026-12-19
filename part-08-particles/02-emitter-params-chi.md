@@ -21,7 +21,7 @@
 每个活着的槽位存着渲染器永远看不到的、只用于模拟的字段：
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
 struct SimParticle {
     bool alive = false;
     Vector3 position{};
@@ -40,7 +40,7 @@ struct SimParticle {
 ### spawnDebt：任意帧率下的分数发射
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
 spawnDebt += emissionRate * dt;
 while (spawnDebt >= 1.0F) {
     spawnDebt -= 1.0F;
@@ -82,7 +82,7 @@ Vector3 dir = basis + jitter;
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 固定的 SimParticle 槽位
 
@@ -92,7 +92,7 @@ Vector3 dir = basis + jitter;
 
 **原因：** 更新是 O(maxParticles)，与存活数无关；移动端和编辑器调节时内存可预测。
 
-**Spark 中：** `ParticleEmitterComponent::slots` 私有数组
+**Afire 中：** `ParticleEmitterComponent::slots` 私有数组
 
 ### 分数生成累加器
 
@@ -102,7 +102,7 @@ Vector3 dir = basis + jitter;
 
 **原因：** 144 Hz 下每秒 48 个粒子会均匀生成，不会在帧边界上成团爆出。
 
-**Spark 中：** OnUpdate 里的 `spawnDebt`
+**Afire 中：** OnUpdate 里的 `spawnDebt`
 
 ### 方向加散布角
 
@@ -112,7 +112,7 @@ Vector3 dir = basis + jitter;
 
 **原因：** 火向上（+Y），雪向下（-Y），魔法向四周爆开。一套 API 覆盖全部预设。
 
-**Spark 中：** `SetEmissionDirection`、`SetSpreadAngleRadians`
+**Afire 中：** `SetEmissionDirection`、`SetSpreadAngleRadians`
 
 ### CPU 侧的颜色 / 尺寸插值
 
@@ -122,24 +122,24 @@ Vector3 dir = basis + jitter;
 
 **原因：** GPU 收到的是这一帧的最终值；着色器保持简单的圆盘加 alpha。
 
-**Spark 中：** `CollectInstances` 里 t = age / maxAge
+**Afire 中：** `CollectInstances` 里 t = age / maxAge
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp`
-- `include/spark/demo/ParticleDemoDetail.hpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp`
+- `include/afire/demo/ParticleDemoDetail.hpp`
 
 ### 步骤 1——读公开调节 API
 
 *速率、寿命、尺寸、颜色、重力、方向、散布、速度的 setter。*
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
     [[nodiscard]] bool IsEmitterEnabled() const noexcept { return enabled; }
     void SetEmitterEnabled(bool e) noexcept { enabled = e; }
 
@@ -167,7 +167,7 @@ Vector3 dir = basis + jitter;
 *找死亡槽，随机寿命，锥方向，赋速度。*
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
 void ParticleEmitterComponent::SpawnOne(const Vector3& origin) {
     EnsureSlotCapacity();
     const std::uint32_t cap = static_cast<std::uint32_t>(slots.GetSize());
@@ -202,7 +202,7 @@ void ParticleEmitterComponent::SpawnOne(const Vector3& origin) {
 *发射欠账循环，重力积分，按年龄杀死。*
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
 void ParticleEmitterComponent::OnUpdate(const FrameTiming& timing, GameObject& owner, IEngineContext&) {
     if (!enabled) {
         return;
@@ -254,7 +254,7 @@ pe->SetStartEndColor({1, 0.6F, 0.1F, 1}, {0.8F, 0.05F, 0, 0});
 *火焰预设：速率、重力、散布调成向上爆发。*
 
 ```cpp
-// include/spark/demo/ParticleDemoDetail.hpp (lines 12–25)
+// include/afire/demo/ParticleDemoDetail.hpp (lines 12–25)
 inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent& pe) {
     pe.SetEmitterEnabled(true);
     switch (presetIndex) {

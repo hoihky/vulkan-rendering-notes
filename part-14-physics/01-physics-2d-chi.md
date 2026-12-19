@@ -5,7 +5,7 @@
 **本节你会学到：**
 
 - 在构建渲染快照之前先做完二维刚体模拟。
-- 按阶段跟上 Spark 的 PhysicsWorld2D::Simulate。
+- 按阶段跟上 Afire 的 PhysicsWorld2D::Simulate。
 - 经 TransformComponent 把物理变换写进精灵绘制项。
 - 从游戏 Update 里接上 PhysicsSubsystem::Simulate2D。
 
@@ -13,7 +13,7 @@
 
 第十一部分已经有二维精灵和瓦片地图，变换由玩法代码直接改。**碰撞和响应**需要单独的物理步，并且必须在 `SceneSubmit` 收集精灵矩阵之前改完位置。否则角色会穿地、停在看不见的偏移上，或者画面比输入晚一帧。
 
-Spark 的 `PhysicsWorld2D::Simulate` 故意做成**与渲染器无关**：没有 Vulkan 类型，也不改 `SceneRenderParams`。它每帧从组件重建碰撞几何，积分刚体，解接触，再解关节。面向渲染的输出只有更新后的 `TransformComponent`，以及着地之类的玩法信号。
+Afire 的 `PhysicsWorld2D::Simulate` 故意做成**与渲染器无关**：没有 Vulkan 类型，也不改 `SceneRenderParams`。它每帧从组件重建碰撞几何，积分刚体，解接触，再解关节。面向渲染的输出只有更新后的 `TransformComponent`，以及着地之类的玩法信号。
 
 里程碑：跑 Platformer2DDemo。角色下落、落在瓦片上，同一帧里精灵的 Y 和物理刚体一致。
 
@@ -38,7 +38,7 @@ OnRender:
 
 物理若排在提交**之后**，精灵会比碰撞晚一帧画出来。即便求解是对的，手感也会像“穿进地板”。
 
-Spark 让物理**不碰 Vulkan**。`PhysicsWorld2D` 从不读写 `SceneRenderParams`，只更新 `TransformComponent` 和碰撞状态。渲染不需要知道求解迭代次数，也不需要接触流形。
+Afire 让物理**不碰 Vulkan**。`PhysicsWorld2D` 从不读写 `SceneRenderParams`，只更新 `TransformComponent` 和碰撞状态。渲染不需要知道求解迭代次数，也不需要接触流形。
 
 ### 二维物理在模拟什么
 
@@ -59,7 +59,7 @@ Spark 让物理**不碰 Vulkan**。`PhysicsWorld2D` 从不读写 `SceneRenderPar
 `PhysicsWorld2D::Simulate` 每帧按固定顺序走：重建碰撞体、积分、解接触、解关节。
 
 ```cpp
-// src/spark/physics/PhysicsWorld2D.cpp
+// src/afire/physics/PhysicsWorld2D.cpp
 void PhysicsWorld2D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const float dt = std::min(timing.deltaTimeSeconds, kMaxPhysicsStepSeconds2D);
 
@@ -78,10 +78,10 @@ void PhysicsWorld2D::Simulate(GameWorld& world, const FrameTiming& timing) {
 
 ### Platformer2DDemo 的顺序：输入 → 物理 → 战斗
 
-Spark 先由玩法写入速度，再模拟，然后用模拟之后的位置生成子弹和动画：
+Afire 先由玩法写入速度，再模拟，然后用模拟之后的位置生成子弹和动画：
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp
+// src/afire/demo/Platformer2DDemo.cpp
 playerRb->SetVelocity(v);          // gameplay sets intent
 physics.Simulate2D(world, timing); // physics writes Transform
 playerCombat.TryFireOnAttackPressed(..., playerTr->GetLocalTransform().translation, ...);
@@ -97,7 +97,7 @@ playerCombat.TryFireOnAttackPressed(..., playerTr->GetLocalTransform().translati
 
 ### PhysicsWorld2D 在引擎里的角色
 
-二维物理负责积分速度、解碰撞、解关节。它**不会**绑纹理、录 Vulkan 命令，也不会直接写 `SceneRenderParams`。Spark 的 `PhysicsWorld2D::Simulate` 是一次纯粹的 ECS 改写：读碰撞体和刚体组件，更新内部碰撞数组，再把结果写回 `TransformComponent` 和 `Rigidbody2DComponent` 的速度字段。
+二维物理负责积分速度、解碰撞、解关节。它**不会**绑纹理、录 Vulkan 命令，也不会直接写 `SceneRenderParams`。Afire 的 `PhysicsWorld2D::Simulate` 是一次纯粹的 ECS 改写：读碰撞体和刚体组件，更新内部碰撞数组，再把结果写回 `TransformComponent` 和 `Rigidbody2DComponent` 的速度字段。
 
 `Physics2DTriggerOverlap` 这类信号在模拟步里发出。玩法通过 `SignalId` 订阅，不走渲染回调。
 
@@ -115,7 +115,7 @@ Rebuild colliders → Integrate dynamics → Static contacts → Dynamic pairs �
 
 ### 固定时间步与可变的渲染 dt
 
-Spark 把 `FrameTiming::deltaTimeSeconds` 直接交给 Simulate，也就是每帧可变的 dt。要让堆叠稳定、跳跃高度一致，正式项目通常会**累积** dt，再按固定的 `1/60` 秒步进，并加上限（最多 4 个子步），避免卡顿之后掉进死亡螺旋。
+Afire 把 `FrameTiming::deltaTimeSeconds` 直接交给 Simulate，也就是每帧可变的 dt。要让堆叠稳定、跳跃高度一致，正式项目通常会**累积** dt，再按固定的 `1/60` 秒步进，并加上限（最多 4 个子步），避免卡顿之后掉进死亡螺旋。
 
 Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate 内部再加重力。
 
@@ -137,7 +137,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### PhysicsSubsystem::Simulate2D
 
@@ -147,7 +147,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **原因：** 子系统归引擎所有；游戏只从 Update 调用。
 
-**在 Spark 中：** `src/spark/physics/PhysicsSubsystem.cpp`
+**在 Afire 中：** `src/afire/physics/PhysicsSubsystem.cpp`
 
 ### PhysicsWorld2D::Simulate 的有序调用
 
@@ -157,7 +157,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **原因：** 重建 → 积分 → 求解 → 关节，阶段清楚，方便做性能分析。
 
-**在 Spark 中：** `src/spark/physics/PhysicsWorld2D.cpp`
+**在 Afire 中：** `src/afire/physics/PhysicsWorld2D.cpp`
 
 ### 以 FrameTiming.deltaTimeSeconds 为输入
 
@@ -165,9 +165,9 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **决策：** 输入 FrameTiming.deltaTimeSeconds
 
-**原因：** Spark 的基线用可变 dt；游戏可以再包一层累加器。
+**原因：** Afire 的基线用可变 dt；游戏可以再包一层累加器。
 
-**在 Spark 中：** `PhysicsWorld2D::Simulate` 里的 dt 保护
+**在 Afire 中：** `PhysicsWorld2D::Simulate` 里的 dt 保护
 
 ### RigidbodyIntegrator2D 改写 TransformComponent
 
@@ -177,7 +177,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **原因：** 物理之后，渲染矩阵只有这一处来源。
 
-**在 Spark 中：** `src/spark/physics/simulation/RigidbodyIntegrator2D.cpp`
+**在 Afire 中：** `src/afire/physics/simulation/RigidbodyIntegrator2D.cpp`
 
 ### Simulate2D 同步查询网格的格子尺寸
 
@@ -187,7 +187,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **原因：** 查询和模拟共用同一套宽相尺度。
 
-**在 Spark 中：** `PhysicsSubsystem::SetBroadPhaseCellSize2D`
+**在 Afire 中：** `PhysicsSubsystem::SetBroadPhaseCellSize2D`
 
 ### 每个实体只用一套组件
 
@@ -197,18 +197,18 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 
 **原因：** 没有自动耦合，玩法自己选二维或三维栈。
 
-**在 Spark 中：** Platformer2DDemo 对比 PhysicsBallThrow3DDemo
+**在 Afire 中：** Platformer2DDemo 对比 PhysicsBallThrow3DDemo
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/physics/PhysicsWorld2D.cpp`
-- `include/spark/physics/PhysicsWorld2D.hpp`
-- `src/spark/physics/PhysicsSubsystem.cpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
+- `src/afire/physics/PhysicsWorld2D.cpp`
+- `include/afire/physics/PhysicsWorld2D.hpp`
+- `src/afire/physics/PhysicsSubsystem.cpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
 
 ### 第 1 步 — 读 PhysicsWorld2D::Simulate
 
@@ -217,7 +217,7 @@ Platformer2DDemo 在 Simulate 之前设置角色速度；积分器在 Simulate �
 *二维模拟流水线*
 
 ```cpp
-// src/spark/physics/PhysicsWorld2D.cpp (lines 15–35)
+// src/afire/physics/PhysicsWorld2D.cpp (lines 15–35)
 void PhysicsWorld2D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const float dt = timing.deltaTimeSeconds;
     if (dt <= 0.0F) {
@@ -248,7 +248,7 @@ void PhysicsWorld2D::Simulate(GameWorld& world, const FrameTiming& timing) {
 *积分动态刚体*
 
 ```cpp
-// src/spark/physics/simulation/RigidbodyIntegrator2D.cpp (lines 15–50)
+// src/afire/physics/simulation/RigidbodyIntegrator2D.cpp (lines 15–50)
 void RigidbodyIntegrator2D::Integrate(
         GameWorld& world, const float deltaTimeSeconds, const PhysicsWorld2DSettings& settings) noexcept {
     world.ForEachActiveGameObject([&](GameObject* o) {
@@ -289,8 +289,8 @@ void OnUpdate(FrameTiming t) {
 *Simulate2D 之前先设速度*
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-        Spark::Vector2 v = playerRb->GetVelocity();
+// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+        Afire::Vector2 v = playerRb->GetVelocity();
         v.x = run * 10.0F;
         const bool jumpPressed = playerRb->IsGrounded() && in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
         if (jumpPressed) {
@@ -308,7 +308,7 @@ void OnUpdate(FrameTiming t) {
 *从仍在活动的 GameObject 重建*
 
 ```cpp
-// src/spark/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
+// src/afire/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
 void ColliderBakePipeline2D::Rebuild(
         GameWorld& world, const float cellWorldSize,
         Array<Collider2D>& outColliders, SpatialHashGrid2D& outGrid) {
@@ -365,7 +365,7 @@ void ColliderBakePipeline2D::Rebuild(
 
 ## 小结
 
-二维物理在 Update 里由 PhysicsWorld2D 推进，并在 SceneSubmit 之前把变换写回 ECS。Spark 每步都通过 ColliderBakePipeline2D 从组件重建碰撞体。
+二维物理在 Update 里由 PhysicsWorld2D 推进，并在 SceneSubmit 之前把变换写回 ECS。Afire 每步都通过 ColliderBakePipeline2D 从组件重建碰撞体。
 
 ---
 

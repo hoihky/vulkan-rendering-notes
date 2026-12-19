@@ -48,7 +48,7 @@ SceneSubmit sees SkinnedMeshComponent
 ### SkinnedMesh::Vertex — 刚性布局再加关节
 
 ```cpp
-// include/spark/scene/mesh/SkinnedMesh.hpp
+// include/afire/scene/mesh/SkinnedMesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -66,7 +66,7 @@ glTF 数据权重和不为 1.0 时，导入器会归一化。关节索引按 glT
 ### TryLoadSkinnedCharacterFromGltf — 找到蒙皮节点，建网格和骨骼
 
 ```cpp
-// src/spark/scene/mesh/skinned_mesh_gltf.cpp (concept)
+// src/afire/scene/mesh/skinned_mesh_gltf.cpp (concept)
 // 1. cgltf_parse file
 // 2. Scan scene for first node with mesh + skin
 // 3. GltfSkinNodeLoader::TryBuildSkinNode → SkinnedMesh + Skeleton
@@ -92,7 +92,7 @@ go->AddComponent<AnimatorComponent>(asset.skeleton, asset.walkClipIndex);
 ### SceneSubmit 的蒙皮收集
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (concept)
+// src/afire/scene/submit/SceneSubmit.cpp (concept)
 baseItem.mesh = SceneMeshSlot::Custom;
 baseItem.skinnedMesh = smc.GetMesh();
 baseItem.jointPalette.Resize(jointCount);
@@ -125,7 +125,7 @@ SkinnedGltfAsset 带着 `bindUpAlignment` 和 `bindFacingYawOffset`。CharacterC
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 带 joints[4] 和 weights[4] 的 SkinnedMesh::Vertex
 
@@ -135,7 +135,7 @@ SkinnedGltfAsset 带着 `bindUpAlignment` 和 `bindFacingYawOffset`。CharacterC
 
 **原因：** 和 scene.vert 的打包关节读取对齐；AppendRigidMeshAsSkinned 可以把刚性网格升级成蒙皮做测试。
 
-**在 Spark 中：** `include/spark/scene/SkinnedMesh.hpp`
+**在 Afire 中：** `include/afire/scene/SkinnedMesh.hpp`
 
 ### 和刚性 TryLoadFromGltf 分开
 
@@ -145,7 +145,7 @@ SkinnedGltfAsset 带着 `bindUpAlignment` 和 `bindFacingYawOffset`。CharacterC
 
 **原因：** 蒙皮权重不进刚性 Mesh 路径；一个函数同时返回网格、骨骼和片段。
 
-**在 Spark 中：** `src/spark/scene/skinned_mesh_gltf.cpp`
+**在 Afire 中：** `src/afire/scene/skinned_mesh_gltf.cpp`
 
 ### SkinnedMeshComponent + AnimatorComponent
 
@@ -155,7 +155,7 @@ SkinnedGltfAsset 带着 `bindUpAlignment` 和 `bindFacingYawOffset`。CharacterC
 
 **原因：** 场景提交同时需要网格和动画器；缺任何一个就跳过蒙皮绘制。
 
-**在 Spark 中：** `SkinnedSubmitSink::OnSkinnedDrawable` — SceneSubmit.cpp
+**在 Afire 中：** `SkinnedSubmitSink::OnSkinnedDrawable` — SceneSubmit.cpp
 
 ### SceneDrawItem 上的 jointPalette
 
@@ -165,25 +165,25 @@ SkinnedGltfAsset 带着 `bindUpAlignment` 和 `bindFacingYawOffset`。CharacterC
 
 **原因：** 调色板在提交时计算，不存在组件上。tick 顺序错了也不会把过期数据送到 GPU。
 
-**在 Spark 中：** `item.jointPalette.Resize(jc)` 加上 ComputeJointPalette
+**在 Afire 中：** `item.jointPalette.Resize(jc)` 加上 ComputeJointPalette
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/SkinnedMesh.hpp`
-- `src/spark/scene/skinned_mesh_gltf.cpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
+- `include/afire/scene/SkinnedMesh.hpp`
+- `src/afire/scene/skinned_mesh_gltf.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
 
 ### 步骤 1 — 读 SkinnedMesh 顶点
 
 *位置、法线、UV、切线，以及最多四根骨骼的影响。*
 
 ```cpp
-// include/spark/scene/SkinnedMesh.hpp (lines 17–31)
+// include/afire/scene/SkinnedMesh.hpp (lines 17–31)
 /**
  * Mesh with up to 4 bone influences per vertex (glTF JOINTS_0 / WEIGHTS_0).
  * Vertices are stored in bind pose; GPU applies joint palette * inverse bind.
@@ -206,7 +206,7 @@ public:
 *解析 glTF，找到蒙皮节点，校验关节数。*
 
 ```cpp
-// src/spark/scene/skinned_mesh_gltf.cpp (lines 472–546)
+// src/afire/scene/skinned_mesh_gltf.cpp (lines 472–546)
 bool TryLoadSkinnedCharacterFromGltf(
         const char* path,
         SkinnedMesh& outMesh,
@@ -289,7 +289,7 @@ bool TryLoadSkinnedCharacterFromGltf(
 *LoadSkinnedGltf → SharedPtr 网格 + 骨骼 + walkClipIndex。*
 
 ```cpp
-// src/spark/scene/GameWorldAssetCache.cpp (lines 97–123)
+// src/afire/scene/GameWorldAssetCache.cpp (lines 97–123)
 SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
     SkinnedGltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -324,23 +324,23 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 *SkinnedMeshComponent + Character3DAnimFsm + AnimatorComponent + Material。*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 943–958)
+// src/afire/demo/CharacterCameraDemo.cpp (lines 943–958)
     if (characterVisual == nullptr) {
         characterVisual = characterRoot->GetWorld().CreateGameObject();
-        characterVisual->GetName() = Spark::Utf8String("PlayerVisual");
+        characterVisual->GetName() = Afire::Utf8String("PlayerVisual");
         characterVisual->SetParent(characterRoot);
-        characterVisualTr = characterVisual->AddComponent<Spark::TransformComponent>();
-        characterSkinnedMesh = characterVisual->AddComponent<Spark::SkinnedMeshComponent>(asset.mesh);
-        charAnimFsm = characterVisual->AddComponent<Spark::Character3DAnimFsmComponent>();
-        playerAnimator = characterVisual->AddComponent<Spark::AnimatorComponent>(
+        characterVisualTr = characterVisual->AddComponent<Afire::TransformComponent>();
+        characterSkinnedMesh = characterVisual->AddComponent<Afire::SkinnedMeshComponent>(asset.mesh);
+        charAnimFsm = characterVisual->AddComponent<Afire::Character3DAnimFsmComponent>();
+        playerAnimator = characterVisual->AddComponent<Afire::AnimatorComponent>(
                 asset.skeleton, asset.walkClipIndex, 1.0F);
         if (asset.baseColorTexture) {
-            characterMaterial = characterVisual->AddComponent<Spark::MaterialComponent>(
-                    asset.baseColorTexture, Spark::Vector3::One);
+            characterMaterial = characterVisual->AddComponent<Afire::MaterialComponent>(
+                    asset.baseColorTexture, Afire::Vector3::One);
             characterMaterial->SetMetallic(0.0F);
             characterMaterial->SetRoughness(0.55F);
         } else {
-            characterMaterial = characterVisual->AddComponent<Spark::MaterialComponent>();
+            characterMaterial = characterVisual->AddComponent<Afire::MaterialComponent>();
 ```
 
 ### 步骤 5 — 顺着提交时的调色板填充走
@@ -348,7 +348,7 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 *SkinnedSubmitSink：skinnedMesh、jointPalette、ComputeJointPalette。*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 288–319)
+// src/afire/scene/SceneSubmit.cpp (lines 288–319)
         void OnSkinnedDrawable(GameObject* /*object*/,
                 const SkinnedMeshComponent& smc,
                 const MaterialComponent* mat,
@@ -388,23 +388,23 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 *角色根旋转上的 bindUpAlignment 和偏航偏移。*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 866–941)
+// src/afire/demo/CharacterCameraDemo.cpp (lines 866–941)
     humanModelBindFix = asset.bindUpAlignment.Normalized();
-    humanModelYawOffset = isFox ? -Spark::HalfPi : asset.bindFacingYawOffset;
+    humanModelYawOffset = isFox ? -Afire::HalfPi : asset.bindFacingYawOffset;
     rig.characterFacingYawOffset = humanModelYawOffset;
     rig.characterRootBindOrientation = humanModelBindFix;
 
-    Spark::Vector3 alignedMin{};
-    Spark::Vector3 alignedMax{};
+    Afire::Vector3 alignedMin{};
+    Afire::Vector3 alignedMax{};
     bool haveBounds = false;
     float minAlignY = 0.0F;
     {
-        const Spark::Array<Spark::SkinnedMesh::Vertex>& sv = asset.mesh->GetVertices();
+        const Afire::Array<Afire::SkinnedMesh::Vertex>& sv = asset.mesh->GetVertices();
         if (!sv.IsEmpty()) {
             haveBounds = true;
             bool first = true;
             for (std::size_t vi = 0; vi < sv.GetSize(); ++vi) {
-                const Spark::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
+                const Afire::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
                 if (first) {
                     alignedMin = p;
                     alignedMax = p;
@@ -430,7 +430,7 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
         sc = kTargetHeightM / h;
     }
 
-    Spark::Vector3 visualLocalOffset{};
+    Afire::Vector3 visualLocalOffset{};
     if (haveBounds) {
         characterVisualFootOffsetY = -minAlignY * sc;
         visualLocalOffset = {
@@ -456,13 +456,13 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
         rig.thirdPersonCameraLift = 0.5F;
     }
 
-    characterAvatarHudName = isFox ? Spark::Utf8String("Khronos Fox")
-                                   : Spark::Utf8String("Khronos CesiumMan robot");
+    characterAvatarHudName = isFox ? Afire::Utf8String("Khronos Fox")
+                                   : Afire::Utf8String("Khronos CesiumMan robot");
 
     characterRootTr->SetUniformScale(1.0F);
     characterRootTr->SetRotation(
-            (Spark::Quaternion::FromAxisAngle(
-                     Spark::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
+            (Afire::Quaternion::FromAxisAngle(
+                     Afire::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
              * humanModelBindFix)
                     .Normalized());
 ```
@@ -472,7 +472,7 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 *生成之后调用 ConfigureLocomotionFromSkeleton。*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
     if (charAnimFsm != nullptr) {
         charAnimFsm->ClearManualClip();
         charAnimFsm->ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);

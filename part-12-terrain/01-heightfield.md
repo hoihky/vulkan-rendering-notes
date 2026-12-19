@@ -10,7 +10,7 @@
 
 ## 1. The Problem We Are Solving
 
-Open outdoor scenes need large ground surfaces. A **heightfield** extrudes an XZ grid using height samples — procedural fBM for demos, brushes or imported maps later. Spark implements generation in **`TerrainMeshGenerator`** as pure CPU code; GPU sees only the resulting custom mesh like any other prop.
+Open outdoor scenes need large ground surfaces. A **heightfield** extrudes an XZ grid using height samples — procedural fBM for demos, brushes or imported maps later. Afire implements generation in **`TerrainMeshGenerator`** as pure CPU code; GPU sees only the resulting custom mesh like any other prop.
 
 Milestone: run `TerrainDemo` and verify lit hills with correct normals and visible winding under back-face cull.
 
@@ -31,7 +31,7 @@ Top view (XZ grid):          Side view (heights):
   ●───●───●
 ```
 
-Spark's `TerrainMeshGenerator` runs on **CPU** at load or when brushes edit height — same `Mesh` + `Custom` slot path as glTF props. The fragment shader does not know "this is terrain"; it only sees normals and albedo like any mesh.
+Afire's `TerrainMeshGenerator` runs on **CPU** at load or when brushes edit height — same `Mesh` + `Custom` slot path as glTF props. The fragment shader does not know "this is terrain"; it only sees normals and albedo like any mesh.
 
 **Normals from height:** for each vertex, sample neighboring heights to estimate slope — steeper slope → normal tilts → grass looks darker on hillsides under directional sun.
 
@@ -39,10 +39,10 @@ Spark's `TerrainMeshGenerator` runs on **CPU** at load or when brushes edit heig
 
 ### fBM fills height samples; BuildIntoFromHeights emits topology
 
-Spark generates outdoor ground as a regular XZ grid. `FillProceduralHeights` evaluates layered smooth noise; `BuildIntoFromHeights` places vertices, indexes triangles, then derives normals from neighbor height differences:
+Afire generates outdoor ground as a regular XZ grid. `FillProceduralHeights` evaluates layered smooth noise; `BuildIntoFromHeights` places vertices, indexes triangles, then derives normals from neighbor height differences:
 
 ```cpp
-// src/spark/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
+// src/afire/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
             const float h = (Fbm(nxw, nzw, settings) * 2.0F - 1.0F) * settings.heightScale;
             outHeights.PushBack(h);
 // ...
@@ -66,7 +66,7 @@ Triangle winding in `BuildIntoFromHeights` matches unit cube / Vulkan back-face 
 
 ### Heightfield grid topology
 
-Outdoor ground is commonly a **heightfield**: a regular XZ grid where each vertex height comes from a scalar sample. Spark derives counts from `TerrainGeneratorSettings`:
+Outdoor ground is commonly a **heightfield**: a regular XZ grid where each vertex height comes from a scalar sample. Afire derives counts from `TerrainGeneratorSettings`:
 
 ```text
 vertexCountX = max(2, subdivX) + 1
@@ -118,7 +118,7 @@ Normals recompute after brush edits (Chapter 2) or slopes shade incorrectly.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### TerrainMeshGenerator static API
 
@@ -128,7 +128,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Pure CPU functions without Vulkan — testable unit for height → mesh conversion.
 
-**In Spark:** `include/spark/scene/TerrainMeshGenerator.hpp`.
+**In Afire:** `include/afire/scene/TerrainMeshGenerator.hpp`.
 
 ### TerrainGeneratorSettings tunables
 
@@ -138,7 +138,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Octaves/persistence/seed live on component — designers iterate in demo without code edits.
 
-**In Spark:** `include/spark/scene/TerrainGeneratorSettings.hpp`.
+**In Afire:** `include/afire/scene/TerrainGeneratorSettings.hpp`.
 
 ### Document winding in generator comment
 
@@ -148,7 +148,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Future importers copy same order — single convention across procedural and authored meshes.
 
-**In Spark:** `TerrainMeshGenerator.cpp` lines 130–132.
+**In Afire:** `TerrainMeshGenerator.cpp` lines 130–132.
 
 ### worldUnitsPerTextureRepeat on settings
 
@@ -158,7 +158,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** UV scale is authoring param, not shader magic number.
 
-**In Spark:** `TerrainMeshGenerator.cpp` lines 116–117.
+**In Afire:** `TerrainMeshGenerator.cpp` lines 116–117.
 
 ### Second pass over vertex grid
 
@@ -168,7 +168,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps BuildIntoFromHeights usable for imported heights and procedural fills alike.
 
-**In Spark:** `TerrainMeshGenerator.cpp` lines 136–158.
+**In Afire:** `TerrainMeshGenerator.cpp` lines 136–158.
 
 ### MeshComponent Custom slot
 
@@ -178,18 +178,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Terrain participates in standard opaque scene pass without special terrain renderer.
 
-**In Spark:** `TerrainComponent::RegenerateMesh` in component cpp.
+**In Afire:** `TerrainComponent::RegenerateMesh` in component cpp.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/TerrainMeshGenerator.cpp`
-- `include/spark/scene/TerrainMeshGenerator.hpp`
-- `include/spark/demo/TerrainDemo.hpp`
+- `src/afire/scene/TerrainMeshGenerator.cpp`
+- `include/afire/scene/TerrainMeshGenerator.hpp`
+- `include/afire/demo/TerrainDemo.hpp`
 
 ### Step 1 — Read grid count helpers
 
@@ -198,7 +198,7 @@ Vertex and height sample counts.
 *grid counts*
 
 ```cpp
-// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings& settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -221,7 +221,7 @@ fBM height fill loop.
 *FillProceduralHeights*
 
 ```cpp
-// src/spark/scene/TerrainMeshGenerator.cpp (lines 72–92)
+// src/afire/scene/TerrainMeshGenerator.cpp (lines 72–92)
 void TerrainMeshGenerator::FillProceduralHeights(const TerrainGeneratorSettings& settings, Array<float>& outHeights) {
     const std::int32_t nx = GridVertexCountX(settings);
     const std::int32_t nz = GridVertexCountZ(settings);
@@ -252,7 +252,7 @@ Positions, UVs, indices.
 *mesh build*
 
 ```cpp
-// src/spark/scene/TerrainMeshGenerator.cpp (lines 106–134)
+// src/afire/scene/TerrainMeshGenerator.cpp (lines 106–134)
     mesh.GetVertices().Reserve(need);
     for (std::int32_t iz = 0; iz < nz; ++iz) {
         const float tz = static_cast<float>(iz) / static_cast<float>(nz - 1);
@@ -291,7 +291,7 @@ Neighbor cross product normals.
 *normals*
 
 ```cpp
-// src/spark/scene/TerrainMeshGenerator.cpp (lines 136–158)
+// src/afire/scene/TerrainMeshGenerator.cpp (lines 136–158)
     auto& verts = mesh.GetVertices();
     for (std::int32_t iz = 0; iz < nz; ++iz) {
         for (std::int32_t ix = 0; ix < nx; ++ix) {
@@ -349,7 +349,7 @@ Heightfield output feeds TerrainComponent (Chapter 2) and opaque pass (Chapter 3
 - **subdiv too high for real-time full regenerate** — brush path rebuilds whole mesh; budget subdiv for demo (Chapter 5 streaming roadmap).
 - **UV repeat too small** — grass stretches; increase `worldUnitsPerTextureRepeat`.
 
-**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
+**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
 
 Inverted winding culls entire terrain — verify with known light direction. Height count mismatch in BuildIntoFromHeights returns silently — assert sizes in debug during brush iteration.
 
@@ -363,7 +363,7 @@ Inverted winding culls entire terrain — verify with known light direction. Hei
 
 ## Summary
 
-Heightfields extrude a regular XZ grid from height samples with computed normals and planar UVs. Spark implements generation in TerrainMeshGenerator and uploads via Custom mesh slot.
+Heightfields extrude a regular XZ grid from height samples with computed normals and planar UVs. Afire implements generation in TerrainMeshGenerator and uploads via Custom mesh slot.
 
 ---
 

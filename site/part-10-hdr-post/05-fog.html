@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 fog · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,11 +1068,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Open worlds expose <strong>draw distance</strong>, z-fighting on distant meshes, and harsh geometry pop-in. <strong>Distance fog</strong> blends pixels toward a horizon color so the far clip plane disappears artistically. <strong>Height fog</strong> adds ground mist; <strong>fog volumes</strong> let designers override density and color in swamps, caves, or toxic zones.</p>
-<p>Spark resolves fog parameters on CPU via <code>FogVolumeComponent</code> and <code>SceneRenderParams</code> — your build-along step wires the exponential falloff into <code>scene.frag</code> before tonemap consumes HDR color.</p>
+<p>Afire resolves fog parameters on CPU via <code>FogVolumeComponent</code> and <code>SceneRenderParams</code> — your build-along step wires the exponential falloff into <code>scene.frag</code> before tonemap consumes HDR color.</p>
 <h2 id="b.concept-deep-dive-forward-fog-in-linear-hdr-space">1b. Concept Deep Dive — Forward Fog in Linear HDR Space</h2>
 <h3 id="regional-fog-resolves-on-cpu-alongside-post-volumes">Regional fog resolves on CPU alongside post volumes</h3>
 <p><code>ApplyRegionalRenderVolumes</code> runs a fog loop before the post loop — same point-in-volume test, separate priority counter. When the camera enters a <code>FogVolumeComponent</code> bounds, params override global fog fields:</p>
-<pre><code class="language-cpp">// src/spark/scene/volume/RenderVolumes.cpp (lines 64–85)
+<pre><code class="language-cpp">// src/afire/scene/volume/RenderVolumes.cpp (lines 64–85)
 if (!fogFound || fog-&gt;GetPriority() &gt; fogPriority) {
     fogFound = true;
     fogPriority = fog-&gt;GetPriority();
@@ -1085,7 +1085,7 @@ if (!fogFound || fog-&gt;GetPriority() &gt; fogPriority) {
 </code></pre>
 <p>GPU wiring in <code>scene.frag</code> is the build-along step — multiply lit linear color toward <code>fogColor</code> using view distance <strong>before</strong> HDR store and tonemap.</p>
 <h3 id="forward-fog-vs-post-depth-fog">Forward fog vs post-depth fog</h3>
-<p>Spark chooses <strong>forward application</strong> in the scene shader so emissive particles and glass can skip fog via material flags. Post-depth fog would uniform-apply across emissive and transparent sorts — simpler but wrong for glowing VFX through mist.</p>
+<p>Afire chooses <strong>forward application</strong> in the scene shader so emissive particles and glass can skip fog via material flags. Post-depth fog would uniform-apply across emissive and transparent sorts — simpler but wrong for glowing VFX through mist.</p>
 <pre><code class="language-glsl">// build-along target in scene.frag (concept)
 float dist = length(vWorldPos - ubo.cameraPos.xyz);
 float fogAmt = 1.0 - exp(-fogParams.x * max(dist - fogParams.y, 0.0));
@@ -1156,7 +1156,7 @@ Highest priority wins (same as post volumes)
 </tr>
 </tbody>
 </table>
-<p>Spark stores fog parameters on <code>SceneRenderParams</code> and expects <strong>forward application</strong> in the scene shader — unlit/emissive materials can skip fog via flags when wired. GPU path comment notes data may exist before shader consumes it.</p>
+<p>Afire stores fog parameters on <code>SceneRenderParams</code> and expects <strong>forward application</strong> in the scene shader — unlit/emissive materials can skip fog via flags when wired. GPU path comment notes data may exist before shader consumes it.</p>
 <h3 id="sky-color-matching">Sky color matching</h3>
 <p>Seams appear when fog color ≠ sky horizon. <strong>TimeOfDayDemo</strong> ties fog tint to time-of-day sky parameters — as sun sets, fog warms with the sky gradient.</p>
 <pre><code class="language-text">fogColor ≈ lerp(groundAmbient, skyAmbient, horizonBlend)
@@ -1166,20 +1166,20 @@ Highest priority wins (same as post volumes)
 <p>Fog multiplies <strong>after</strong> direct lighting and shadow visibility — shadows remain visible through thin fog; heavy fog obscures contrast. SSAO darkens ambient <strong>before</strong> fog in the forward path — tune both together on outdoor scenes or ground contact looks overly dark in mist.</p>
 <h3 id="linear-workflow-audit">Linear workflow audit</h3>
 <p>Trace one texel from albedo file to monitor:</p>
-<pre><code class="language-text">sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+<pre><code class="language-text">sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 </code></pre>
 <p>Any extra <code>pow(..., 2.2)</code> or missing decode step washes out contrast. HDR headroom only helps if sun values <strong>exceed 1.0</strong> in the float buffer before tonemap — verify in RenderDoc texture inspect.</p>
 <h3 id="post-pass-isolation">Post pass isolation</h3>
 <p>Tonemap and SSAO share the <strong>fullscreen triangle</strong> pattern but target different render passes and input views. Keeping them in separate classes prevents scene code from accidentally binding swapchain during world draw. Each post pass owns its push constants — exposure vs ssaoRadius — avoiding UBO reallocation per frame.</p>
 <h3 id="operational-depth-and-demo-validation">Operational depth and demo validation</h3>
 <h3 id="operational-depth">Operational depth</h3>
-<p>Spark's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
-<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
+<p>Afire's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
+<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
 <p><strong>Frame-in-flight indexing</strong> must stay consistent: CPU writes UBO slot <em>i</em> while GPU may read slot <em>i</em> from the previous frame's submit. Shadow matrices uploaded in <code>WriteUniformBuffer(frameIndex)</code> must match the <code>frameIndex</code> passed to <code>RecordShadowMapPass</code> and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.</p>
-<p>When extending Spark's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
+<p>When extending Afire's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
 <h3 id="fog-parameter-semantics">Fog parameter semantics</h3>
 <p><code>fogStart</code> / <code>fogEnd</code> provide artist-friendly linear ramp endpoints; <code>fogDensity</code> drives exponential term. Regional <code>FogVolumeComponent</code> overrides all fields when camera inside — highest priority wins, same as post volumes.</p>
-<p>Spark stores params on CPU; <strong>GPU wiring in scene.frag</strong> is the build-along step — multiply lit linear color toward <code>fogColor</code> using view distance before HDR store.</p>
+<p>Afire stores params on CPU; <strong>GPU wiring in scene.frag</strong> is the build-along step — multiply lit linear color toward <code>fogColor</code> using view distance before HDR store.</p>
 <h3 id="horizon-matching">Horizon matching</h3>
 <p>Set <code>fogColor</code> from sky horizon color at current time of day — not neutral gray. TimeOfDayDemo pairs fog tint with sky parameters. Mismatch shows obvious <strong>color seam</strong> where terrain meets sky dome.</p>
 <h3 id="forward-fog-ordering">Forward fog ordering</h3>
@@ -1212,62 +1212,62 @@ Highest priority wins (same as post volumes)
 <h3 id="fogvolumecomponent-fields">FogVolumeComponent fields</h3>
 <p><code>FogVolumeComponent</code> mirrors post volume shape API: box/sphere, halfExtents, priority, fogColor, density, start, end. Enabled flag allows designers to disable without removing component. Resolve writes into <code>SceneRenderParams</code> identically to global fog fields — shader cannot distinguish regional vs global once params uploaded.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="scenerenderparams-fog-fields">SceneRenderParams fog fields</h3>
 <p><strong>Concept:</strong> Exponential distance fog</p>
 <p><strong>Decision:</strong> SceneRenderParams fog fields</p>
 <p><strong>Why:</strong> Global fog parameters gathered at submit — density, color, start/end available to scene UBO writer.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams</code> lines 377–382 fog fields.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams</code> lines 377–382 fog fields.</p>
 <h3 id="shader-side-height-term">Shader-side height term</h3>
 <p><strong>Concept:</strong> Height-based falloff</p>
 <p><strong>Decision:</strong> Shader-side height term</p>
 <p><strong>Why:</strong> When wired in scene.frag, uses world Y from varyings — no extra texture.</p>
-<p><strong>In Spark:</strong> Forward fog block at end of scene shading (implement alongside Spark params).</p>
+<p><strong>In Afire:</strong> Forward fog block at end of scene shading (implement alongside Afire params).</p>
 <h3 id="fogvolumecomponent-rendervolumes">FogVolumeComponent + RenderVolumes</h3>
 <p><strong>Concept:</strong> Fog volumes</p>
 <p><strong>Decision:</strong> FogVolumeComponent + RenderVolumes</p>
 <p><strong>Why:</strong> Regional overrides share point-in-volume tests with post volumes.</p>
-<p><strong>In Spark:</strong> <code>RenderVolumes.cpp</code> fog loop lines 64–86.</p>
+<p><strong>In Afire:</strong> <code>RenderVolumes.cpp</code> fog loop lines 64–86.</p>
 <h3 id="forward-fog-in-scene-shader-target">Forward fog in scene shader (target)</h3>
 <p><strong>Concept:</strong> Forward vs post fog</p>
 <p><strong>Decision:</strong> Forward fog in scene shader (target)</p>
 <p><strong>Why:</strong> Per-material control — emissive particles may skip fog when unlit path flagged.</p>
-<p><strong>In Spark:</strong> Params on CPU today; GPU wiring is build-along exercise.</p>
+<p><strong>In Afire:</strong> Params on CPU today; GPU wiring is build-along exercise.</p>
 <h3 id="timeofdaydemo-integration">TimeOfDayDemo integration</h3>
 <p><strong>Concept:</strong> Sky color matching</p>
 <p><strong>Decision:</strong> TimeOfDayDemo integration</p>
 <p><strong>Why:</strong> Fog color driven from sky/ambient settings for outdoor demos.</p>
-<p><strong>In Spark:</strong> <code>src/spark/demo/TimeOfDayDemo.cpp</code> fog params with time of day.</p>
+<p><strong>In Afire:</strong> <code>src/afire/demo/TimeOfDayDemo.cpp</code> fog params with time of day.</p>
 <h3 id="fog-after-lighting-in-scene.frag">Fog after lighting in scene.frag</h3>
 <p><strong>Concept:</strong> Fog with shadows and SSAO</p>
 <p><strong>Decision:</strong> Fog after lighting in scene.frag</p>
 <p><strong>Why:</strong> Preserves shadow silhouette in thin fog; SSAO tuned separately.</p>
-<p><strong>In Spark:</strong> Document ordering: BRDF → shadows → fog → HDR out.</p>
+<p><strong>In Afire:</strong> Document ordering: BRDF → shadows → fog → HDR out.</p>
 <h3 id="color_space.glsl-include">color_space.glsl include</h3>
 <p><strong>Concept:</strong> Linear workflow audit</p>
 <p><strong>Decision:</strong> color_space.glsl include</p>
 <p><strong>Why:</strong> Single sRGB decode function shared across scene and UI paths that sample albedo.</p>
-<p><strong>In Spark:</strong> <code>shaders/color_space.glsl</code> sparkSrgbToLinear.</p>
+<p><strong>In Afire:</strong> <code>shaders/color_space.glsl</code> afireSrgbToLinear.</p>
 <h3 id="separate-vulkanhdrtonemappass-and-vulkanscreenspaceeffectspass">Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</h3>
 <p><strong>Concept:</strong> Post pass isolation</p>
 <p><strong>Decision:</strong> Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</p>
 <p><strong>Why:</strong> Scene module never imports swapchain present pass — only HDR handle.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/post/</code> module split.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/post/</code> module split.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/RenderVolumes.cpp</code></li>
-<li><code>include/spark/ecs/components/rendering/FogVolumeComponent.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/demo/TimeOfDayDemo.cpp</code></li>
+<li><code>src/afire/scene/RenderVolumes.cpp</code></li>
+<li><code>include/afire/ecs/components/rendering/FogVolumeComponent.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/demo/TimeOfDayDemo.cpp</code></li>
 <li><code>shaders/scene.frag</code></li>
 </ul>
 <h3 id="step-1-locate-fog-fields-in-scenerenderparams">Step 1 — Locate fog fields in SceneRenderParams</h3>
-<p>Spark documents fog as regional data path — fields exist on the render snapshot even before GPU consumes them.</p>
+<p>Afire documents fog as regional data path — fields exist on the render snapshot even before GPU consumes them.</p>
 <p><em>Fog enable, color, density, start/end</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 377–382)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 377–382)
 /** Regional fog from &lt;c&gt;FogVolumeComponent&lt;/c&gt; (data path; GPU may ignore until wired). */
 bool fogEnabled = false;
 Vector3 fogColor{0.72F, 0.78F, 0.86F};
@@ -1278,7 +1278,7 @@ float fogEnd = 96.0F;
 <h3 id="step-2-trace-fog-volume-resolve">Step 2 — Trace fog volume resolve</h3>
 <p>When camera enters <code>FogVolumeComponent</code> bounds, params override global fog. Same priority pattern as post volumes.</p>
 <p><em>Fog volume priority resolve</em></p>
-<pre><code class="language-cpp">// src/spark/scene/RenderVolumes.cpp (lines 64–86)
+<pre><code class="language-cpp">// src/afire/scene/RenderVolumes.cpp (lines 64–86)
 bool fogFound = false;
 std::int32_t fogPriority = 0;
 world.ForEachActiveGameObject([&amp;](GameObject* o) {
@@ -1318,7 +1318,7 @@ world.ForEachActiveGameObject([&amp;](GameObject* o) {
 <h3 id="step-9-read-fogvolumecomponent-header">Step 9 — Read FogVolumeComponent header</h3>
 <p>Regional fog authoring component — same volume shapes as post volumes.</p>
 <p><em>Fog volume component fields</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/FogVolumeComponent.hpp (lines 9–38)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/FogVolumeComponent.hpp (lines 9–38)
 /** Regional fog overrides collected into &lt;c&gt;SceneRenderParams&lt;/c&gt; each submit. */
 class FogVolumeComponent final : public GameComponent {
 public:
@@ -1377,7 +1377,7 @@ public:
 <li>Screenshot with fog disabled/enabled at same camera — measure far hill visibility.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Fog blends distant pixels toward fog color using depth and height in linear HDR. Spark resolves volume overrides on CPU in RenderVolumes; forward application in scene.frag is the build-along GPU step.</p>
+<p>Fog blends distant pixels toward fog color using depth and height in linear HDR. Afire resolves volume overrides on CPU in RenderVolumes; forward application in scene.frag is the build-along GPU step.</p>
 <hr>
 <p>Next: <a href="06-capture.html">Capture Tools</a>.</p>
 </div>
@@ -1532,7 +1532,7 @@ public:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

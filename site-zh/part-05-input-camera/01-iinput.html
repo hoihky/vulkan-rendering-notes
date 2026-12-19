@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 输入抽象 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>摄像机控制器、角色移动和 UI 都需要知道玩家这一帧按了什么。每个系统直接调用 <code>glfwGetKey</code>，会把玩法绑死在 GLFW 上，挡住无头单元测试，也让主机移植变得痛苦。</p>
-<p>Spark 用 <strong><code>IInput</code></strong> 把依赖反过来——游戏依赖的是一个很小的虚接口。桌面构建用 <strong><code>GlfwInput</code></strong>；测试可以桩键；将来的平台换实现，不必碰 <code>FlyCamera</code> 或演示。</p>
+<p>Afire 用 <strong><code>IInput</code></strong> 把依赖反过来——游戏依赖的是一个很小的虚接口。桌面构建用 <strong><code>GlfwInput</code></strong>；测试可以桩键；将来的平台换实现，不必碰 <code>FlyCamera</code> 或演示。</p>
 <p>本章定义这份契约：有哪些查询、“这一帧”是什么意思，以及上下文如何把输入暴露给 <code>IGame::OnUpdate</code>。</p>
 <h3 id="section-1">给初学者的输入抽象</h3>
 <p><strong>问题：</strong> 如果每个系统都直接调 GLFW，你就不能：</p>
@@ -1113,7 +1113,7 @@ Engine provides:
 <p>你绝不会在 <code>FlyCamera</code> 里 <code>#include &lt;GLFW/glfw3.h&gt;</code>——只在 <code>GlfwInput.cpp</code> 里包含。</p>
 <h2 id="b.iinput">1b. 概念深入 — IInput 虚契约</h2>
 <h3 id="section-2">给玩法的最小表面积</h3>
-<pre><code class="language-cpp">// include/spark/engine/IInput.hpp
+<pre><code class="language-cpp">// include/afire/engine/IInput.hpp
 class IInput {
 public:
     virtual ~IInput() = default;
@@ -1136,7 +1136,7 @@ public:
 <h3 id="section-5">输入的适配器模式</h3>
 <pre><code class="language-text">OS / GLFW  →  GlfwInput (concrete)  →  IInput (interface)  →  FlyCamera, UI, demos
 </code></pre>
-<p>玩法只包含 <code>spark/engine/IInput.hpp</code>——绝不包含 <code>GLFW/glfw3.h</code>。使用 <code>GlfwInput</code> 时，键码被文档化为 GLFW 的值，但接口本身是整数码，签名里没有 GLFW 类型。</p>
+<p>玩法只包含 <code>afire/engine/IInput.hpp</code>——绝不包含 <code>GLFW/glfw3.h</code>。使用 <code>GlfwInput</code> 时，键码被文档化为 GLFW 的值，但接口本身是整数码，签名里没有 GLFW 类型。</p>
 <h3 id="section-6">电平查询与边沿查询</h3>
 <table class="table">
 <thead>
@@ -1222,39 +1222,39 @@ public:
 <h3 id="section-8">键码约定</h3>
 <p>使用 GLFW 后端时，键码是 <code>GLFW_KEY_*</code> 常量（例如 <code>GLFW_KEY_W = 87</code>）。在游戏层写进文档——除非你用枚举包一层常量，否则不要写魔数。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-10">虚接口，而不是回调</h3>
 <p><strong>概念：</strong> 适配器模式</p>
 <p><strong>决策：</strong> 每帧轮询的 <code>IInput</code> 查询</p>
-<p><strong>原因：</strong> 符合 Spark 的单线程更新循环；对教学引擎来说比事件队列简单。</p>
-<p><strong>Spark 中：</strong> <code>IInput.hpp</code>；游戏在 <code>OnUpdate</code> 里轮询。</p>
+<p><strong>原因：</strong> 符合 Afire 的单线程更新循环；对教学引擎来说比事件队列简单。</p>
+<p><strong>Afire 中：</strong> <code>IInput.hpp</code>；游戏在 <code>OnUpdate</code> 里轮询。</p>
 <h3 id="section-11">可选功能给默认值</h3>
 <p><strong>概念：</strong> IInput 表面积</p>
 <p><strong>决策：</strong> 鼠标 / 滚轮 / 剪贴板默认零或 false</p>
 <p><strong>原因：</strong> 无头测试替身只需实现 <code>IsKeyDown</code> / <code>IsKeyPressedThisFrame</code>。</p>
-<p><strong>Spark 中：</strong> <code>IInput.hpp</code> 里的内联默认。</p>
+<p><strong>Afire 中：</strong> <code>IInput.hpp</code> 里的内联默认。</p>
 <h3 id="section-12">上下文门面，而不是全局输入</h3>
 <p><strong>概念：</strong> 经上下文注入</p>
 <p><strong>决策：</strong> <code>context.GetInput()</code>，不是单例</p>
 <p><strong>原因：</strong> 测试里可以有多个引擎实例；<code>OnUpdate</code> 签名里依赖是显式的。</p>
-<p><strong>Spark 中：</strong> <code>IEngineContext</code>、<code>EngineContext.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>IEngineContext</code>、<code>EngineContext.hpp</code>。</p>
 <h3 id="api">帧缓冲像素光标 API</h3>
 <p><strong>概念：</strong> HiDPI 光标</p>
 <p><strong>决策：</strong> 与原始 GLFW 窗口坐标分开</p>
 <p><strong>原因：</strong> UI 和 Vulkan 视口用的是可绘制尺寸；对不上会在 Mac 上点偏。</p>
-<p><strong>Spark 中：</strong> <code>GetCursorFramebufferPixels</code> 的文档注释。</p>
+<p><strong>Afire 中：</strong> <code>GetCursorFramebufferPixels</code> 的文档注释。</p>
 <h3 id="glfw">GLFW 键码作为通用语</h3>
 <p><strong>概念：</strong> 键码约定</p>
 <p><strong>决策：</strong> 桌面端文档化 GLFW 的值；暂时没有平行枚举</p>
 <p><strong>原因：</strong> <code>GlfwInput</code> 里零翻译层；演示直接抄 GLFW 常量。</p>
-<p><strong>Spark 中：</strong> <code>IInput.hpp</code> 头文件注释。</p>
+<p><strong>Afire 中：</strong> <code>IInput.hpp</code> 头文件注释。</p>
 <h2 id="section-13">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/IInput.hpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>include/spark/engine/EngineContext.hpp</code></li>
-<li><code>src/spark/demo/ThreeDDemo.cpp</code>（消费者示例）</li>
+<li><code>include/afire/engine/IInput.hpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/engine/EngineContext.hpp</code></li>
+<li><code>src/afire/demo/ThreeDDemo.cpp</code>（消费者示例）</li>
 </ul>
 <h3 id="section-14">步骤 1 — 定义一个测试替身</h3>
 <pre><code class="language-cpp">class StubInput : public IInput {
@@ -1288,7 +1288,7 @@ public:
 <h2 id="section-20">7. 练习</h2>
 <ol>
 <li>实现 <code>RecordingInput</code>，包一层 <code>IInput</code> 并记录所有边沿事件。</li>
-<li>列出 <code>FlyCamera</code> 用了哪些 <code>IInput</code> 方法（在 Spark 里 grep）。</li>
+<li>列出 <code>FlyCamera</code> 用了哪些 <code>IInput</code> 方法（在 Afire 里 grep）。</li>
 <li>给 <code>IInput</code> 设计手柄扩展，而不破坏现有游戏。</li>
 <li>为什么鼠标方法可选并带默认值，键盘却是纯虚函数？</li>
 <li>用一段话论证游戏循环里轮询输入与事件驱动输入。</li>
@@ -1397,7 +1397,7 @@ public:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

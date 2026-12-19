@@ -1,6 +1,6 @@
 # The Engine Loop
 
-> **Build-Along Milestone:** You can describe Spark's `Engine::Run` line-by-line and explain why `PresentFrame` comes after `OnRender`.
+> **Build-Along Milestone:** You can describe Afire's `Engine::Run` line-by-line and explain why `PresentFrame` comes after `OnRender`.
 
 **You will learn:**
 
@@ -12,7 +12,7 @@
 
 The **engine loop** is the heartbeat of every real-time application. Games are not callback-driven like web pages — they run a `while` loop that advances simulation time and submits frames until the user closes the window.
 
-Get the order wrong and you get subtle bugs: input one frame late, GPU reading scene data before it is written, or swapchain images recreated mid-record. Spark's `Engine::Run` is the canonical reference. This chapter walks through it so your mini-engine matches the same shape before Part I adds more Vulkan objects.
+Get the order wrong and you get subtle bugs: input one frame late, GPU reading scene data before it is written, or swapchain images recreated mid-record. Afire's `Engine::Run` is the canonical reference. This chapter walks through it so your mini-engine matches the same shape before Part I adds more Vulkan objects.
 
 Open `src/Engine.cpp` and keep it visible.
 
@@ -31,9 +31,9 @@ while (window is open) {
 }
 ```
 
-That is **all** real-time rendering is at the application level. Vulkan code lives inside "tell GPU to draw it." Spark splits responsibilities:
+That is **all** real-time rendering is at the application level. Vulkan code lives inside "tell GPU to draw it." Afire splits responsibilities:
 
-| Loop phase | Spark function | Layer |
+| Loop phase | Afire function | Layer |
 |------------|----------------|-------|
 | Poll events | `glfwPollEvents` | Platform |
 | Update | `game->OnUpdate(dt)` | Gameplay / ECS |
@@ -52,7 +52,7 @@ That is **all** real-time rendering is at the application level. Vulkan code liv
 position += velocity * dt;   // meters per second, not per frame
 ```
 
-Spark passes `FrameTiming` to `OnUpdate` so demos and gameplay systems share one clock.
+Afire passes `FrameTiming` to `OnUpdate` so demos and gameplay systems share one clock.
 
 ## 1b. Concept Deep Dive — Phase Ordering Inside `Engine::Run`
 
@@ -60,11 +60,11 @@ Spark passes `FrameTiming` to `OnUpdate` so demos and gameplay systems share one
 
 The engine loop is deceptively simple: a `while` with half a dozen calls. Each call's position is load-bearing. `PollEvents` must run first so input reflects OS state before `BeginFrame` computes edge-triggered keys. `OnUpdate` must precede `OnRender` because the snapshot describes frame *N* after simulation for frame *N* has applied input. `PresentFrame` must be last because command recording reads the `SceneRenderParams` written during `OnRender` — calling present first would display stale geometry.
 
-Spark uses `std::chrono::steady_clock` for delta time because `system_clock` can jump when NTP adjusts wall time, exploding physics integrators. `FrameTiming` bundles `deltaTimeSeconds`, `totalTimeSeconds`, and `frameIndex` so every subsystem shares one clock instead of calling `glfwGetTime()` ad hoc.
+Afire uses `std::chrono::steady_clock` for delta time because `system_clock` can jump when NTP adjusts wall time, exploding physics integrators. `FrameTiming` bundles `deltaTimeSeconds`, `totalTimeSeconds`, and `frameIndex` so every subsystem shares one clock instead of calling `glfwGetTime()` ad hoc.
 
-Resize is the subtle exception: GLFW may fire framebuffer callbacks off the main thread on some platforms, so Spark sets `framebufferResized = true` and recreates the swapchain at the **start** of the next `DrawFrame`, after fence waits — never inside the callback itself.
+Resize is the subtle exception: GLFW may fire framebuffer callbacks off the main thread on some platforms, so Afire sets `framebufferResized = true` and recreates the swapchain at the **start** of the next `DrawFrame`, after fence waits — never inside the callback itself.
 
-### Single-frame timeline (Spark)
+### Single-frame timeline (Afire)
 
 ```text
 time ─────────────────────────────────────────────────────────────►
@@ -85,7 +85,7 @@ PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
 ### `FrameTiming` — one clock for the whole frame
 
 ```cpp
-// include/spark/engine/FrameTiming.hpp (lines 7–11)
+// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -127,7 +127,7 @@ Demos multiply velocities by `timing.deltaTimeSeconds`; overlay code uses `frame
 ### Deferred resize — flag in callback, recreate in `DrawFrame`
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 429–437)
+// src/afire/render/core/VulkanRenderer.cpp (lines 429–437)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -169,11 +169,11 @@ Delta time: `dt = now - previous` using a **steady clock** (`std::chrono::steady
 | `OnRender` | each frame, after update | Run heavy physics unrelated to visuals |
 | `OnDetach` | once, after loop | — |
 
-Spark calls `OnAttach` after `EngineContext` and renderer exist, so demos can query drawable size and register input.
+Afire calls `OnAttach` after `EngineContext` and renderer exist, so demos can query drawable size and register input.
 
 ### Resize handling
 
-GLFW fires `framebuffer size` callbacks on a different thread on some platforms. Spark sets a **flag** instead of recreating the swapchain inside the callback:
+GLFW fires `framebuffer size` callbacks on a different thread on some platforms. Afire sets a **flag** instead of recreating the swapchain inside the callback:
 
 ```text
 GLFW resize callback → NotifySwapchainResize() → framebufferResized = true
@@ -184,7 +184,7 @@ Recreating inside the callback risks deadlocking with the main thread mid-frame.
 
 ### Subsystem hooks in the loop
 
-Spark inserts fixed points for audio and UI without polluting game code:
+Afire inserts fixed points for audio and UI without polluting game code:
 
 | Call | Purpose |
 |------|---------|
@@ -210,7 +210,7 @@ Use `deltaTimeSeconds` for movement (`position += velocity * dt`). Use `totalTim
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Single while-loop in Engine::Run
 
@@ -218,9 +218,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** One loop owns poll, update, render, present
 
-**Why:** Multiple loops (e.g. fixed timestep inner + render outer) desync input sampling and present unless carefully designed. Spark uses variable timestep for simplicity in demos.
+**Why:** Multiple loops (e.g. fixed timestep inner + render outer) desync input sampling and present unless carefully designed. Afire uses variable timestep for simplicity in demos.
 
-**In Spark:** `src/Engine.cpp` — `Impl::Run` while-loop.
+**In Afire:** `src/Engine.cpp` — `Impl::Run` while-loop.
 
 ### Virtual hooks on IGame
 
@@ -230,7 +230,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `Engine` stays closed; new games ship as separate translation units. Tests can inject a mock `IGame`.
 
-**In Spark:** `include/spark/engine/IGame.hpp`.
+**In Afire:** `include/afire/engine/IGame.hpp`.
 
 ### Callback → NotifySwapchainResize
 
@@ -240,7 +240,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Vulkan requires `vkDeviceWaitIdle` before swapchain destroy; safe point is start of frame after fence wait.
 
-**In Spark:** `src/Engine.cpp` lines 110–112 — resize callback; `VulkanRenderer::DrawFrame` checks `framebufferResized`.
+**In Afire:** `src/Engine.cpp` lines 110–112 — resize callback; `VulkanRenderer::DrawFrame` checks `framebufferResized`.
 
 ### Present after OnRender
 
@@ -250,7 +250,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `OnRender` must finish writing `SceneRenderParams` before GPU recording reads them.
 
-**In Spark:** `src/Engine.cpp` — `OnRender` then `PresentFrame`.
+**In Afire:** `src/Engine.cpp` — `OnRender` then `PresentFrame`.
 
 ### Steady clock for dt
 
@@ -260,22 +260,22 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Monotonic — NTP adjustments do not shrink or explode `dt`.
 
-**In Spark:** `src/Engine.cpp` — `using Clock = std::chrono::steady_clock`.
+**In Afire:** `src/Engine.cpp` — `using Clock = std::chrono::steady_clock`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `src/Engine.cpp`
-- `include/spark/engine/IGame.hpp`
-- `include/spark/engine/FrameTiming.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
+- `include/afire/engine/IGame.hpp`
+- `include/afire/engine/FrameTiming.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
 
 ### Step 1 — Read the full loop header
 
-Before the `while`, Spark attaches the game and initializes timing state:
+Before the `while`, Afire attaches the game and initializes timing state:
 
 ```cpp
 // src/Engine.cpp (lines 115–130)
@@ -368,7 +368,7 @@ while (!window.ShouldClose()) {
 }
 ```
 
-Match Spark's order before adding complexity.
+Match Afire's order before adding complexity.
 
 ### Step 5 — Measure frame time
 
@@ -384,12 +384,12 @@ The loop order never changes — only the work inside each hook grows.
 
 - **Gameplay in GLFW callbacks** — breaks order; queue events and handle in `OnUpdate`.
 - **Double `PresentFrame`** — tears or validation errors; exactly one per loop iteration.
-- **Zero delta first frame** — guard division in physics if needed; Spark still passes small dt on frame 1.
-- **Recreating swapchain in callback** — use deferred flag pattern from Spark.
+- **Zero delta first frame** — guard division in physics if needed; Afire still passes small dt on frame 1.
+- **Recreating swapchain in callback** — use deferred flag pattern from Afire.
 
 ## 7. Exercises
 
-1. Resize the window during SparkDemo — confirm no crash; explain the two-step flag path.
+1. Resize the window during AfireDemo — confirm no crash; explain the two-step flag path.
 2. Log `frameIndex` and verify it increments by 1 per frame.
 3. Temporarily swap `OnUpdate` and `OnRender` in a local build — describe what breaks visually.
 4. Find where `ISceneProvider` is used — which demos inherit it?

@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Contrast Box, Dome, Plane, and None sky modes in Spark.
+- Contrast Box, Dome, Plane, and None sky modes in Afire.
 - Explain why view-ray reconstruction beats interpolated mesh positions for HDR skies.
 - Wire SkyComponent + MeshComponent + optional MaterialComponent on a sky entity.
 
@@ -20,7 +20,7 @@ background stays fixed when you orbit the camera.
 
 ### Sky is not a regular mesh draw
 
-A lit mesh multiplies albedo by `N·L` — the sky has no meaningful surface normal toward the camera. Spark treats sky as **emissive radiance**: fragment shader early-outs before BRDF, outputting color directly from view direction or equirect sample.
+A lit mesh multiplies albedo by `N·L` — the sky has no meaningful surface normal toward the camera. Afire treats sky as **emissive radiance**: fragment shader early-outs before BRDF, outputting color directly from view direction or equirect sample.
 
 ```glsl
 // shaders/scene.frag (lines 389–431) — sky branch entry
@@ -46,7 +46,7 @@ If you pass world position from the vertex shader on a large sky sphere, **inter
 ### SkyDemo mode switching
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (concept)
+// src/afire/demo/SkyDemo.cpp (concept)
 void SkyDemo::ApplySkyModeVisuals() {
     if (skyModeIndex == 0) {
         sky->SetSkyMode(SceneSkyMode::Box);    // closed env, gradient or equirect
@@ -77,12 +77,12 @@ Submit sets `SceneDrawItem.skyMode != None` → opaque pass binds `pipelineSky` 
 
 ### SceneSkyMode taxonomy
 
-Spark encodes sky **geometry + shading path** in `SceneSkyMode`: `None` (standard lit mesh), `Box` (closed environment sphere/cube), `Dome` (hemisphere-style gradient math), `Plane` (billboard quad UV gradient). The mode rides on each `SceneDrawItem::skyMode` and early-outs in `scene.frag` — not a global render flag.
+Afire encodes sky **geometry + shading path** in `SceneSkyMode`: `None` (standard lit mesh), `Box` (closed environment sphere/cube), `Dome` (hemisphere-style gradient math), `Plane` (billboard quad UV gradient). The mode rides on each `SceneDrawItem::skyMode` and early-outs in `scene.frag` — not a global render flag.
 
 
 ### Per-pixel view rays vs mesh UV
 
-HDR skies must stay fixed when the camera rotates. Spark reconstructs a **world view direction** from `invViewProj` and pixel NDC in the fragment shader instead of interpolating mesh positions — interpolated `vWorldPos` on a large sphere **swims** under rotation.
+HDR skies must stay fixed when the camera rotates. Afire reconstructs a **world view direction** from `invViewProj` and pixel NDC in the fragment shader instead of interpolating mesh positions — interpolated `vWorldPos` on a large sphere **swims** under rotation.
 
 
 ### Procedural vs textured fallback
@@ -96,7 +96,7 @@ A sky is a normal `GameObject` with `SkyComponent` + `MeshComponent` + optional 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Per-draw sky flag in push constants
 
@@ -106,7 +106,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same pipeline and descriptor set serve lit meshes and sky — fragment shader branches on `push.skyMode`.
 
-**In Spark:** `include/spark/engine/SceneRenderParams.hpp` SceneSkyMode
+**In Afire:** `include/afire/engine/SceneRenderParams.hpp` SceneSkyMode
 
 ### ComponentKind::Sky on GameObject
 
@@ -116,7 +116,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artists toggle sky enable, tint, mode, and optional texture without special-case demo code.
 
-**In Spark:** `include/spark/ecs/components/rendering/SkyComponent.hpp`
+**In Afire:** `include/afire/ecs/components/rendering/SkyComponent.hpp`
 
 ### invViewProj × NDC → far world point
 
@@ -126,7 +126,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fixes equirect swimming when yaw/pitch; mesh only provides raster coverage.
 
-**In Spark:** `shaders/scene.frag` sky branch (lines 384–424)
+**In Afire:** `shaders/scene.frag` sky branch (lines 384–424)
 
 ### Early return before BRDF
 
@@ -136,26 +136,26 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sky outputs radiance directly — sun disc and IBL come from environment texture or gradient, not N·L.
 
-**In Spark:** `scene.frag` `if (push.skyMode != 0) { … return; }`
+**In Afire:** `scene.frag` `if (push.skyMode != 0) { … return; }`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/rendering/SkyComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `include/afire/ecs/components/rendering/SkyComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 - `shaders/scene.frag`
-- `src/spark/demo/SkyDemo.cpp`
+- `src/afire/demo/SkyDemo.cpp`
 
 ### Step 1 — Read SceneSkyMode and SkyComponent
 
 *SceneSkyMode — None, Box, Dome, Plane.*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 50–56)
+// include/afire/engine/SceneRenderParams.hpp (lines 50–56)
 /** When set on a draw item, fragment/vertex use infinite-sky path (see scene.vert / scene.frag). */
 enum class SceneSkyMode : std::uint8_t {
     None = 0,
@@ -169,7 +169,7 @@ enum class SceneSkyMode : std::uint8_t {
 *SkyComponent — mode, enabled, tint, optional skyTexture.*
 
 ```cpp
-// include/spark/ecs/components/rendering/SkyComponent.hpp (lines 12–42)
+// include/afire/ecs/components/rendering/SkyComponent.hpp (lines 12–42)
 /**
  * Marks a GameObject as an environment sky (use with MeshComponent + TransformComponent).
  * SceneSkyMode must match the mesh/shader path: Box = closed env (cube or sphere), Dome = hemisphere,
@@ -213,14 +213,14 @@ skyObj->AddComponent<SkyComponent>(SceneSkyMode::Box);
 skyObj->AddComponent<MaterialComponent>()->SetBaseColorTexture(equirectTex);
 ```
 
-Run Spark's `SkyDemo` and press **TAB** to cycle Box → Dome → Plane.
+Run Afire's `SkyDemo` and press **TAB** to cycle Box → Dome → Plane.
 
 ### Step 3 — Trace submit → draw item skyMode
 
 *RigidDrawableSubmitSink — sky branch sets skyMode, tint, texture layer.*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 72–90)
+// src/afire/scene/SceneSubmit.cpp (lines 72–90)
         const SkyComponent* sky = o->GetComponent<SkyComponent>();
         if (sky != nullptr && sky->IsSkyEnabled()) {
             SceneDrawItem item{};
@@ -271,7 +271,7 @@ Run Spark's `SkyDemo` and press **TAB** to cycle Box → Dome → Plane.
             float mu = acos(clamp(dir.y, -1.0, 1.0)) / PI;
             float vEq = 1.0 - mu;
             vec4 tex = textureLod(sceneTextures, vec3(phi, vEq, float(layer)), 0.0);
-            skyCol = sparkSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
+            skyCol = afireSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
         } else if (push.skyMode == 1) {
             vec3 horizon = push.albedoTint.rgb;
             vec3 zenith = mix(horizon, vec3(0.45, 0.62, 0.95), 0.65);
@@ -307,9 +307,9 @@ on the sky draw item.
 
 ## 6. Pitfalls and Debugging
 
-- **Interpolating vWorldPos for direction** — equirect swims on camera rotation; use per-pixel rays like Spark.
+- **Interpolating vWorldPos for direction** — equirect swims on camera rotation; use per-pixel rays like Afire.
 - **Sky with BRDF enabled** — dark or incorrectly shaded background; early-out when `skyMode != 0`.
-- **Wrong equirect V flip** — zenith at bottom; Spark maps `vEq = 1.0 - mu` to match stbi vertical flip.
+- **Wrong equirect V flip** — zenith at bottom; Afire maps `vEq = 1.0 - mu` to match stbi vertical flip.
 - **Multiple enabled skies** — each submits a draw; keep one active sky per scene unless layering intentionally.
 
 ## 7. Exercises

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 audio · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1061,18 +1061,18 @@
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Initialize Spark SoundEngine separately from VulkanRenderer.</li>
+<li>Initialize Afire SoundEngine separately from VulkanRenderer.</li>
 <li>Load SoundClip assets at level load and play one-shots without blocking PresentFrame.</li>
 <li>Trace Startup → PumpFrame → Shutdown in Engine.cpp.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Parts I–XIV built a Vulkan renderer and simulation stack — but silent games feel broken. <strong>Audio</strong> uses OS drivers and PCM buffers, not command buffers. Spark wraps decode, mixing, and output in <strong>SoundEngine</strong>, a facade parallel to <code>IFramePresenter</code>.</p>
+<p>Parts I–XIV built a Vulkan renderer and simulation stack — but silent games feel broken. <strong>Audio</strong> uses OS drivers and PCM buffers, not command buffers. Afire wraps decode, mixing, and output in <strong>SoundEngine</strong>, a facade parallel to <code>IFramePresenter</code>.</p>
 <p>You will wire the same lifecycle you already know from the main loop: init after attach, pump after update, shutdown before exit. Audio is <strong>not</strong> a render pass — it neither reads nor writes <code>SceneRenderParams</code>.</p>
 <p>Milestone: preload footstep WAV at level load; key press plays one-shot while BGM loops underneath without frame hitch.</p>
 <h2 id="b.concept-deep-dive-soundengine-lifecycle">1b. Concept Deep Dive — SoundEngine Lifecycle</h2>
 <h3 id="facade-parallel-to-iframepresenter">Facade parallel to IFramePresenter</h3>
 <p>Audio is a subsystem facade — games talk to <code>SoundEngine</code>, not platform drivers directly:</p>
-<pre><code class="language-cpp">// include/spark/audio/SoundEngine.hpp
+<pre><code class="language-cpp">// include/afire/audio/SoundEngine.hpp
 class SoundEngine {
     [[nodiscard]] bool Startup();
     void Shutdown() noexcept;
@@ -1134,13 +1134,13 @@ OnDetach  → SoundEngine::Shutdown()
         → SharedPtr&lt;SoundClip&gt;  (asset, shared)
 PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 </code></pre>
-<p>Spark pre-reserves <strong>48 voices</strong> at startup. When the pool is full, <code>PlayOneShot</code> steals the oldest active voice — better a dropped footstep than silence forever.</p>
+<p>Afire pre-reserves <strong>48 voices</strong> at startup. When the pool is full, <code>PlayOneShot</code> steals the oldest active voice — better a dropped footstep than silence forever.</p>
 <h3 id="pumpframe-timing-model">PumpFrame timing model</h3>
 <pre><code class="language-text">OnUpdate(gameplay) → PumpFrame(dt) → OnRender → PresentFrame
 </code></pre>
 <p><code>PumpFrame</code> converts frame delta to a sample frame count (clamped 1–4096 at 48 kHz), zero-fills a scratch buffer, calls <code>mixer.MixAdd</code>, then <code>output-&gt;SubmitInterleavedFloat</code>. Never call <code>PumpFrame</code> from inside Vulkan record or present.</p>
 <h3 id="platform-output-abstraction">Platform output abstraction</h3>
-<p><code>CreatePlatformSoundOutput()</code> returns Win32, CoreAudio, or a stub. If factory returns null or <code>Start(48000, 2)</code> fails, Spark falls back to <strong>NullSoundOutput</strong> — CI headless runs and broken drivers keep running without <code>#ifdef</code> in every demo.</p>
+<p><code>CreatePlatformSoundOutput()</code> returns Win32, CoreAudio, or a stub. If factory returns null or <code>Start(48000, 2)</code> fails, Afire falls back to <strong>NullSoundOutput</strong> — CI headless runs and broken drivers keep running without <code>#ifdef</code> in every demo.</p>
 <h3 id="background-music-vs-one-shots">Background music vs one-shots</h3>
 <table class="table">
 <thead>
@@ -1165,54 +1165,54 @@ PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 </table>
 <p>Platformer2DDemo loads looping BGM while gunshots use one-shots. <code>ClearBackgroundMusic</code> stops the bed without touching SFX voices.</p>
 <h3 id="load-path-and-bundled-assets">Load path and bundled assets</h3>
-<p><code>TryLoadSoundClipFromBundledAsset</code> resolves <code>assets/...</code> relative to <code>SPARK_ASSETS_DIR</code> then <code>SPARK_BUILD_ASSETS_DIR</code>, matching texture and scene path rules from Part XIII. Load at <strong>level transition</strong>, not on first key press — synchronous decode on the main thread hitches <code>PresentFrame</code>.</p>
+<p><code>TryLoadSoundClipFromBundledAsset</code> resolves <code>assets/...</code> relative to <code>AFIRE_ASSETS_DIR</code> then <code>AFIRE_BUILD_ASSETS_DIR</code>, matching texture and scene path rules from Part XIII. Load at <strong>level transition</strong>, not on first key press — synchronous decode on the main thread hitches <code>PresentFrame</code>.</p>
 <p>If a file is missing, prefer <code>SoundClip::CreateToneBlip</code> for UI feedback rather than crashing.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="engine-owns-soundengine">Engine owns SoundEngine</h3>
 <p><strong>Concept:</strong> SoundEngine as a subsystem facade</p>
 <p><strong>Decision:</strong> Engine owns SoundEngine; gameplay uses IEngineContext::TryGetSoundEngine</p>
 <p><strong>Why:</strong> Centralizing audio in <code>Engine::Impl</code> guarantees startup order: window exists, game attached, then <code>audio.Startup()</code>.</p>
-<p><strong>In Spark:</strong> <code>src/Engine.cpp</code> — <code>SoundEngine audio{}</code> member.</p>
+<p><strong>In Afire:</strong> <code>src/Engine.cpp</code> — <code>SoundEngine audio{}</code> member.</p>
 <h3 id="createplatformsoundoutput-nullsoundoutput-fallback">CreatePlatformSoundOutput + NullSoundOutput fallback</h3>
 <p><strong>Concept:</strong> Platform output abstraction</p>
 <p><strong>Decision:</strong> CreatePlatformSoundOutput + NullSoundOutput fallback</p>
-<p><strong>Why:</strong> Hardware init failure must not abort the engine — students run Spark in varied environments.</p>
-<p><strong>In Spark:</strong> <code>src/spark/audio/SoundEngine.cpp</code> lines 43–52.</p>
+<p><strong>Why:</strong> Hardware init failure must not abort the engine — students run Afire in varied environments.</p>
+<p><strong>In Afire:</strong> <code>src/afire/audio/SoundEngine.cpp</code> lines 43–52.</p>
 <h3 id="sharedptr-fixed-voice-pool">SharedPtr<soundclip> + fixed voice pool</soundclip></h3>
 <p><strong>Concept:</strong> Assets vs voices</p>
 <p><strong>Decision:</strong> SharedPtr<soundclip> + fixed voice pool</soundclip></p>
 <p><strong>Why:</strong> Shared ownership lets BGM and SFX reference one decode. Pool cap bounds worst-case CPU mix cost per PumpFrame.</p>
-<p><strong>In Spark:</strong> <code>include/spark/audio/SoundMixer.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/audio/SoundMixer.hpp</code>.</p>
 <h3 id="pull-model-tied-to-engine-deltatime">Pull model tied to engine deltaTime</h3>
 <p><strong>Concept:</strong> PumpFrame timing model</p>
 <p><strong>Decision:</strong> Pull model tied to engine deltaTime</p>
 <p><strong>Why:</strong> Keeps audio phase-locked to simulation without a second thread mutex on ECS.</p>
-<p><strong>In Spark:</strong> <code>SoundEngine::PumpFrame</code> in SoundEngine.cpp.</p>
+<p><strong>In Afire:</strong> <code>SoundEngine::PumpFrame</code> in SoundEngine.cpp.</p>
 <h3 id="tryloadsoundclipfrombundledasset">TryLoadSoundClipFromBundledAsset</h3>
 <p><strong>Concept:</strong> Load path and bundled assets</p>
 <p><strong>Decision:</strong> TryLoadSoundClipFromBundledAsset</p>
 <p><strong>Why:</strong> Same mental model as <code>assets/textures/...</code> — relative paths survive packaging.</p>
-<p><strong>In Spark:</strong> <code>src/spark/audio/SoundFileLoader.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/audio/SoundFileLoader.cpp</code>.</p>
 <h3 id="dedicated-music-voice-outside-steal-pool">Dedicated music voice outside steal pool</h3>
 <p><strong>Concept:</strong> Background music vs one-shots</p>
 <p><strong>Decision:</strong> Dedicated music voice outside steal pool</p>
 <p><strong>Why:</strong> BGM must not be evicted when SFX pool fills.</p>
-<p><strong>In Spark:</strong> <code>SoundEngine::SetBackgroundMusic</code> in SoundEngine.cpp.</p>
+<p><strong>In Afire:</strong> <code>SoundEngine::SetBackgroundMusic</code> in SoundEngine.cpp.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/audio/SoundEngine.cpp</code></li>
-<li><code>include/spark/audio/SoundEngine.hpp</code></li>
-<li><code>src/spark/audio/SoundFileLoader.cpp</code></li>
+<li><code>src/afire/audio/SoundEngine.cpp</code></li>
+<li><code>include/afire/audio/SoundEngine.hpp</code></li>
+<li><code>src/afire/audio/SoundFileLoader.cpp</code></li>
 <li><code>src/Engine.cpp</code></li>
 </ul>
 <h3 id="step-1-read-soundenginestartup-and-fallback">Step 1 — Read SoundEngine::Startup and fallback</h3>
 <p>Note <strong>two</strong> fallback layers: null factory, then failed <code>Start</code>.</p>
 <p><em>Startup — platform output, null fallback, mixer configure</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundEngine.cpp (lines 39–58)
+<pre><code class="language-cpp">// src/afire/audio/SoundEngine.cpp (lines 39–58)
 bool SoundEngine::Startup() {
     if (running) {
         return true;
@@ -1250,7 +1250,7 @@ audio.Shutdown();
 <h3 id="step-3-study-pumpframe-sample-generation">Step 3 — Study PumpFrame sample generation</h3>
 <p>dt → frame count → scratch buffer → MixAdd → Submit.</p>
 <p><em>PumpFrame — dt to samples, mix, output</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundEngine.cpp (lines 74–96)
+<pre><code class="language-cpp">// src/afire/audio/SoundEngine.cpp (lines 74–96)
 void SoundEngine::PumpFrame(const float deltaTimeSeconds) noexcept {
     if (!running || !output) {
         return;
@@ -1281,7 +1281,7 @@ if (footstep &amp;&amp; SoundEngine* audio = context.TryGetSoundEngine()) {
 </code></pre>
 <h3 id="step-6-inspect-soundfileloader-dispatch">Step 6 — Inspect SoundFileLoader dispatch</h3>
 <p><em>Extension dispatch — wav, ogg, mp3</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundFileLoader.cpp (lines 105–123)
+<pre><code class="language-cpp">// src/afire/audio/SoundFileLoader.cpp (lines 105–123)
 SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
     const char* ext = FileExtensionDot(utf8Path);
     if (ExtEqualsIgnoreCase(ext, ".wav") || ExtEqualsIgnoreCase(ext, ".wave")) {
@@ -1320,7 +1320,7 @@ SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
 <li>List three reasons NullSoundOutput is preferable to aborting engine startup on audio failure.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>SoundEngine owns mixer + platform output, decodes clips via SoundFileLoader, and pumps interleaved stereo each frame after Update. Spark falls back to NullSoundOutput when hardware init fails.</p>
+<p>SoundEngine owns mixer + platform output, decodes clips via SoundFileLoader, and pumps interleaved stereo each frame after Update. Afire falls back to NullSoundOutput when hardware init fails.</p>
 <hr>
 <p>Next: <a href="02-spatial-audio.html">Spatial Audio</a>.</p>
 </div>
@@ -1419,7 +1419,7 @@ SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

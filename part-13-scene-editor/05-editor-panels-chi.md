@@ -11,9 +11,9 @@
 
 ## 1. 要解决的问题
 
-没有面板的编辑器外壳只是一个 3D 视口。**层级** 用来浏览实体的父子关系；**检视器** 把选中对象的组件数据摊开；**工程** 浏览磁盘上的资源。Spark 把它们做成 `IEditorPanel` 插件，由 `EditorDockShell` 排列。面板内容用的是第十一篇那套保留模式 UI，不是另开一套 Dear ImGui 即时模式。
+没有面板的编辑器外壳只是一个 3D 视口。**层级** 用来浏览实体的父子关系；**检视器** 把选中对象的组件数据摊开；**工程** 浏览磁盘上的资源。Afire 把它们做成 `IEditorPanel` 插件，由 `EditorDockShell` 排列。面板内容用的是第十一篇那套保留模式 UI，不是另开一套 Dear ImGui 即时模式。
 
-架构上的检验：在检视器里改 Transform，保存场景（第 1–2 章），重新加载（第 3 章），确认值能往返。如果检视器拿的是 **副本**，保存会写下过期数据，视口却显示副本的值。这是典型的学生 bug。Spark 的 InspectorPanel 读活组件；可编辑控件必须对真正的 `TransformComponent` 调用 `SetTranslation`。
+架构上的检验：在检视器里改 Transform，保存场景（第 1–2 章），重新加载（第 3 章），确认值能往返。如果检视器拿的是 **副本**，保存会写下过期数据，视口却显示副本的值。这是典型的学生 bug。Afire 的 InspectorPanel 读活组件；可编辑控件必须对真正的 `TransformComponent` 调用 `SetTranslation`。
 
 里程碑：在层级里选中实体；检视器显示名字和位置；再加上可编辑的 FloatField，确认视口同一帧就移动。
 
@@ -24,7 +24,7 @@
 每个停靠区域是一个 `IEditorPanel`。层级、检视器、工程浏览器共用一个接口：
 
 ```cpp
-// include/spark/editor/IEditorPanel.hpp
+// include/afire/editor/IEditorPanel.hpp
 class IEditorPanel {
     [[nodiscard]] virtual Utf8String GetPanelId() const = 0;
     [[nodiscard]] virtual Utf8String GetDisplayName() const = 0;
@@ -87,7 +87,7 @@ std::uint32_t HierarchyPanel::ComputeSceneRevision() const noexcept {
 
 ### 工程浏览器的根
 
-`ProjectBrowserPanel` 列出编辑器工程路径下的文件系统：网格、纹理、场景。挂载时经 `project.OpenExisting` 打开默认的 `SPARK_BUILD_ASSETS_DIR`。快照里存的相对路径，加载时必须能对着文档的 `assets_root` 解析。
+`ProjectBrowserPanel` 列出编辑器工程路径下的文件系统：网格、纹理、场景。挂载时经 `project.OpenExisting` 打开默认的 `AFIRE_BUILD_ASSETS_DIR`。快照里存的相对路径，加载时必须能对着文档的 `assets_root` 解析。
 
 SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → 带 MeshComponent 创建 GameObject → 追加进 `placed[]` 和 `placedRel[]`。
 
@@ -103,7 +103,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### IEditorPanel 接口
 
@@ -113,7 +113,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 生命周期统一；EditorApplication 注册三个内置面板。
 
-**在 Spark 里：** `include/spark/editor/IEditorPanel.hpp`
+**在 Afire 里：** `include/afire/editor/IEditorPanel.hpp`
 
 ### HierarchyPanel 加 TreeView
 
@@ -123,7 +123,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 按修订重建；滤掉编辑器内部的 GameObject。
 
-**在 Spark 里：** `src/spark/editor/panels/HierarchyPanel.cpp`
+**在 Afire 里：** `src/afire/editor/panels/HierarchyPanel.cpp`
 
 ### InspectorPanel 读 GetPrimary 选择
 
@@ -133,7 +133,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 显示 Transform 和组件列表；再扩展成可编辑字段。
 
-**在 Spark 里：** `src/spark/editor/panels/InspectorPanel.cpp`
+**在 Afire 里：** `src/afire/editor/panels/InspectorPanel.cpp`
 
 ### ProjectBrowserPanel 加 EditorProject
 
@@ -143,7 +143,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 文件系统列表，给资源指派流程用。
 
-**在 Spark 里：** `include/spark/editor/panels/ProjectBrowserPanel.hpp`
+**在 Afire 里：** `include/afire/editor/panels/ProjectBrowserPanel.hpp`
 
 ### OnUpdate 里先 ProcessUiCanvasesInput
 
@@ -153,7 +153,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 标准保留模式 UI 先做命中测试，再给飞行相机。
 
-**在 Spark 里：** `EditorApplication::OnUpdate`
+**在 Afire 里：** `EditorApplication::OnUpdate`
 
 ### EditorDockShell 加 EditorLayoutStore
 
@@ -163,18 +163,18 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 
 **原因：** 跨会话保存面板几何。
 
-**在 Spark 里：** `src/spark/ui/runtime/EditorLayoutStore.hpp`
+**在 Afire 里：** `src/afire/ui/runtime/EditorLayoutStore.hpp`
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/editor/IEditorPanel.hpp`
-- `src/spark/editor/panels/HierarchyPanel.cpp`
-- `src/spark/editor/panels/InspectorPanel.cpp`
-- `src/spark/editor/panels/EditorDockShell.cpp`
+- `include/afire/editor/IEditorPanel.hpp`
+- `src/afire/editor/panels/HierarchyPanel.cpp`
+- `src/afire/editor/panels/InspectorPanel.cpp`
+- `src/afire/editor/panels/EditorDockShell.cpp`
 
 ### 步骤 1 — 读 IEditorPanel 接口
 
@@ -183,7 +183,7 @@ SceneEditor3DDemo 接了双击摆放：选文件 → 对地面射线检测 → �
 *IEditorPanel 虚 API*
 
 ```cpp
-// include/spark/editor/IEditorPanel.hpp (lines 10–29)
+// include/afire/editor/IEditorPanel.hpp (lines 10–29)
 class IEditorPanel {
 public:
     virtual ~IEditorPanel() = default;
@@ -209,7 +209,7 @@ EnsureBuilt 创建 TreeView；修订变化时 OnTick 重建。
 *OnAttach 和按修订的 OnTick*
 
 ```cpp
-// src/spark/editor/panels/HierarchyPanel.cpp (lines 42–61)
+// src/afire/editor/panels/HierarchyPanel.cpp (lines 42–61)
 void HierarchyPanel::OnAttach(EditorContext& ctx) {
     EnsureBuilt();
     world = ctx.world;
@@ -235,7 +235,7 @@ void HierarchyPanel::OnTick(const FrameTiming& /*timing*/, EditorContext& /*ctx*
 *InspectorPanel 的 OnTick 主体*
 
 ```cpp
-// src/spark/editor/panels/InspectorPanel.cpp (lines 54–79)
+// src/afire/editor/panels/InspectorPanel.cpp (lines 54–79)
 void InspectorPanel::OnTick(const FrameTiming& /*timing*/, EditorContext& /*ctx*/) {
     GameObject* obj = selection->GetPrimary();
     if (obj == nullptr) {
@@ -302,7 +302,7 @@ void InspectorPanel::OnTick(const FrameTiming& /*timing*/, EditorContext& /*ctx*
 
 ## 小结
 
-编辑器面板用 IEditorPanel 实现层级、检视和工程浏览。Spark 直接改活的 ECS，视口反馈靠标准场景提交。层级修订哈希让场景图跨帧静止时不必重建 TreeView。
+编辑器面板用 IEditorPanel 实现层级、检视和工程浏览。Afire 直接改活的 ECS，视口反馈靠标准场景提交。层级修订哈希让场景图跨帧静止时不必重建 TreeView。
 
 ---
 

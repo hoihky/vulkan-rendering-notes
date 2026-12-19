@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 性能与池化 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1068,8 +1068,8 @@
 <p>粒子数量没有上限时，帧时间会崩掉：成千上万次生成会堆分配，<code>memcpy</code> 膨胀，加法叠画把填充率打满。带大量特效的场景出货之前，需要<strong>池化、上限，以及剖析纪律</strong>。</p>
 <p>跟着做：把 <code>ParticleDemo</code> 开到最高设置做剖析，对照 <code>MaxParticles</code> 和顶点缓冲大小记下余量。</p>
 <h2 id="b">1b. 概念深挖——预算常数与池机制</h2>
-<h3 id="spark">Spark 里的硬上限</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<h3 id="afire">Afire 里的硬上限</h3>
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 static constexpr std::uint32_t MaxParticles = 8192;
 
 // VulkanParticlePass.cpp
@@ -1125,39 +1125,39 @@ OnUpdate: integrate all alive slots O(cap) per emitter
 </table>
 <p><code>memcpy</code> 上界：<code>8192 × 6 verts × 10 floats × 4 bytes ≈ 1.9 MB</code> 每帧。发射器数量要按这笔预算来配。</p>
 <h3 id="section-5">主机可见的取舍</h3>
-<p>Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 <code>memcpy</code> 进去。教学上简单，但展开绑在录制线程上。正式产品可以改成 <code>DEVICE_LOCAL</code> 加暂存环形缓冲。</p>
+<p>Afire 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 <code>memcpy</code> 进去。教学上简单，但展开绑在录制线程上。正式产品可以改成 <code>DEVICE_LOCAL</code> 加暂存环形缓冲。</p>
 <h3 id="section-6">叠画与填充率</h3>
 <p>加法叠在一起的四边形会烧填充率。密集效果可以降低 <code>maxParticles</code>、缩短寿命，或减小 <code>sizeEnd</code>。ParticleDemo 里四个发射器满速跑时，剖析 GPU 时间。</p>
 <h3 id="section-7">提交遍历顺序</h3>
 <p>全局上限打满后，<code>ForEachActiveGameObject</code> 里靠后的发射器会丢掉尾部粒子。多个高数量发射器抢额度时，把顺序写清楚。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="arraysimparticle">固定的 <code>Array&lt;SimParticle&gt;</code></h3>
 <p><strong>概念：</strong> 槽位池与分配</p>
 <p><strong>决定：</strong> 每个发射器一块预分配数组</p>
 <p><strong>原因：</strong> 最坏情况的 CPU 和内存可预测；死亡槽位是 O(1) 复用。</p>
-<p><strong>Spark 中：</strong> <code>EnsureSlotCapacity</code> + <code>SpawnOne</code></p>
+<p><strong>Afire 中：</strong> <code>EnsureSlotCapacity</code> + <code>SpawnOne</code></p>
 <h3 id="record-maxparticles">提交与 Record 两处的 MaxParticles</h3>
 <p><strong>概念：</strong> 全局上限的账</p>
 <p><strong>决定：</strong> 在两道边界上做硬上限</p>
 <p><strong>原因：</strong> 过载时体面失败：丢掉尾部粒子，而不是校验错误或缓冲越界。</p>
-<p><strong>Spark 中：</strong> <code>SceneRenderParams::MaxParticles</code>，<code>Record</code> 夹取</p>
+<p><strong>Afire 中：</strong> <code>SceneRenderParams::MaxParticles</code>，<code>Record</code> 夹取</p>
 <h3 id="mb">10 MB 映射顶点缓冲</h3>
 <p><strong>概念：</strong> 主机可见的取舍</p>
 <p><strong>决定：</strong> <code>kParticleVertexBytes</code> 主机一致分配</p>
 <p><strong>原因：</strong> 教学规模合适；GPU 路线图会迁到 SSBO 加程序化顶点着色器。</p>
-<p><strong>Spark 中：</strong> <code>VulkanParticlePass::CreateGpuResources</code></p>
+<p><strong>Afire 中：</strong> <code>VulkanParticlePass::CreateGpuResources</code></p>
 <h3 id="section-9">用预设在美术侧设限</h3>
 <p><strong>概念：</strong> 叠画与填充率</p>
 <p><strong>决定：</strong> <code>ApplyParticlePreset</code> 按效果调节速率和上限</p>
 <p><strong>原因：</strong> 出货版本里，设计在预设表上调，不改 C++。</p>
-<p><strong>Spark 中：</strong> <code>ParticleDemoDetail.hpp</code></p>
+<p><strong>Afire 中：</strong> <code>ParticleDemoDetail.hpp</code></p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark-1">本章涉及的 Spark 文件</h3>
+<h3 id="afire-1">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
 </ul>
 <h3 id="section-11">步骤 1——剖析存活槽占用</h3>
 <pre><code class="language-cpp">std::uint32_t live = 0;
@@ -1170,7 +1170,7 @@ const std::size_t bytes = n * 6 * 10 * sizeof(float);
 </code></pre>
 <p>在峰值打日志，和 <code>vertexCapacityBytes</code> 比较。</p>
 <h3 id="record">步骤 3——读 Record 的夹取</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp
 const std::size_t maxByBuffer =
         static_cast&lt;std::size_t&gt;(vertexCapacityBytes / (sizeof(float) * kParticleFloatsPerVertex)) / 4U;
 std::size_t nPart = scene.particles.GetSize();
@@ -1205,7 +1205,7 @@ if (nPart &gt; maxByBuffer) {
 <li>在 4000 个粒子时，比较 <code>OnUpdate</code> 和 <code>Record</code> 里 scratch 展开的 CPU 时间。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>Spark 池化 <code>SimParticle</code> 槽位，在 <code>MaxParticles</code> 处封顶，再按顶点缓冲大小夹住 GPU 上传。用发射速率和尺寸控制 CPU <code>memcpy</code> 和填充率。</p>
+<p>Afire 池化 <code>SimParticle</code> 槽位，在 <code>MaxParticles</code> 处封顶，再按顶点缓冲大小夹住 GPU 上传。用发射速率和尺寸控制 CPU <code>memcpy</code> 和填充率。</p>
 <hr>
 <p>下一章：<a href="10-gpu-particles-roadmap.html">GPU 粒子路线图</a>。</p>
 </div>
@@ -1228,7 +1228,7 @@ if (nPart &gt; maxByBuffer) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 里的硬上限</a>
+                          <a href="#afire">Afire 里的硬上限</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1288,7 +1288,7 @@ if (nPart &gt; maxByBuffer) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

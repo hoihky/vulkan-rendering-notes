@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 C# 脚本 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,38 +1056,38 @@
             <h1>04 C# 脚本</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你能写明安全的互操作调用顺序，并在 SparkInteropComponents.cpp 里找到组件胶水。</p>
+<p><strong>跟着做的里程碑：</strong> 你能写明安全的互操作调用顺序，并在 AfireInteropComponents.cpp 里找到组件胶水。</p>
 </blockquote>
 <p><strong>本节你会学到：</strong></p>
 <ul>
-<li>说明 SparkInterop 的 C ABI 和不透明句柄纪律。</li>
+<li>说明 AfireInterop 的 C ABI 和不透明句柄纪律。</li>
 <li>把托管端 OnUpdate 映射到原生子系统的调用顺序。</li>
 <li>分清安全的门面和禁止暴露的 Vulkan。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>每改一点玩法就重编 C++，迭代会变慢。<strong>脚本</strong>把托管代码放在 Spark 的 <strong>C 互操作</strong>后面。用的是原生演示已经在用的同一批门面（<code>ProcessSoundCues</code>、物理模拟、组件改写），不导出 ECS 内存布局，也不导出 GPU 句柄。</p>
-<p>你的分支现在也许还不出 C#。先把边界搞清楚，才能避免玩法里不小心出现 <code>vk*</code> 调用，也方便以后准备好时打开 <code>spark_script_host_run</code>。</p>
+<p>每改一点玩法就重编 C++，迭代会变慢。<strong>脚本</strong>把托管代码放在 Afire 的 <strong>C 互操作</strong>后面。用的是原生演示已经在用的同一批门面（<code>ProcessSoundCues</code>、物理模拟、组件改写），不导出 ECS 内存布局，也不导出 GPU 句柄。</p>
+<p>你的分支现在也许还不出 C#。先把边界搞清楚，才能避免玩法里不小心出现 <code>vk*</code> 调用，也方便以后准备好时打开 <code>afire_script_host_run</code>。</p>
 <p>里程碑：写一份和原生演示一致的 OnUpdate 调用顺序，并列出十条允许的互操作 API 和十条禁止的。</p>
-<h2 id="b.sparkinterop-c-abi">1b. 概念深挖 — SparkInterop 的 C ABI</h2>
+<h2 id="b.afireinterop-c-abi">1b. 概念深挖 — AfireInterop 的 C ABI</h2>
 <h3 id="c">稳定的 C 头文件，不透明句柄</h3>
-<p>托管玩法不能包含每次提交都可能改布局的 C++ ECS 头文件。Spark 在 <code>SparkInterop.h</code> 里暴露一套 <strong>C API</strong>，方便 P/Invoke，也方便 ClangSharp 解析后生成绑定：</p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h
-typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameWorld SparkGameWorld;
-typedef struct SparkGameObject SparkGameObject;
+<p>托管玩法不能包含每次提交都可能改布局的 C++ ECS 头文件。Afire 在 <code>AfireInterop.h</code> 里暴露一套 <strong>C API</strong>，方便 P/Invoke，也方便 ClangSharp 解析后生成绑定：</p>
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h
+typedef struct EngineContext EngineContext;
+typedef struct GameWorld GameWorld;
+typedef struct GameObject GameObject;
 
-typedef struct SparkFrameTiming {
+typedef struct FrameTiming {
     float deltaTimeSeconds;
     // ...
-} SparkFrameTiming;
+} FrameTiming;
 </code></pre>
 <p>句柄是不透明指针。脚本看不到 <code>GameObject</code> 的内存布局，也看不到虚表。</p>
 <h3 id="section-1">允许的：原生演示在用的子系统门面</h3>
-<pre><code class="language-text">spark_world_create_game_object
-spark_transform_set_translation
-spark_physics_simulate_2d
-spark_process_sound_cues
-spark_game_get_world
+<pre><code class="language-text">afire_world_create_game_object
+afire_transform_set_translation
+afire_physics_simulate_2d
+afire_process_sound_cues
+afire_game_get_world
 </code></pre>
 <p>它们走的代码路径和 <code>Platformer2DDemo</code> 相同：物理、音频、组件改写，不暴露 GPU。</p>
 <h3 id="vulkan-ecs">禁止的：任何碰到 Vulkan 或 ECS 内部的东西</h3>
@@ -1097,26 +1097,26 @@ SceneRenderParams*      — per-frame renderer state
 DescriptorSet handles   — GPU resource lifetime
 Mesh vertex buffer ptr  — bypasses asset cache
 </code></pre>
-<p><code>SparkInteropComponents.cpp</code> 实现安全的改写包装；<code>SparkInteropScene.cpp</code> 负责生成和销毁。头文件改过之后重新生成 C# 绑定：<code>tools/generate-csharp-bindings.sh</code>。</p>
+<p><code>AfireInteropComponents.cpp</code> 实现安全的改写包装；<code>AfireInteropScene.cpp</code> 负责生成和销毁。头文件改过之后重新生成 C# 绑定：<code>tools/generate-csharp-bindings.sh</code>。</p>
 <h2 id="section-2">2. 核心概念</h2>
 <h3 id="c-abi">为什么要一道 C ABI 边界</h3>
-<p>托管玩法（经 CoreCLR 的 C#）不能安全地包含每次提交都可能改布局的 C++ ECS 头文件。Spark 在 <code>SparkInterop.h</code> 里暴露一套<strong>稳定的 C API</strong>，方便 P/Invoke，并由 ClangSharp 解析来生成代码。</p>
-<pre><code class="language-text">C# game assembly  →  P/Invoke  →  SparkInterop (C)
+<p>托管玩法（经 CoreCLR 的 C#）不能安全地包含每次提交都可能改布局的 C++ ECS 头文件。Afire 在 <code>AfireInterop.h</code> 里暴露一套<strong>稳定的 C API</strong>，方便 P/Invoke，并由 ClangSharp 解析来生成代码。</p>
+<pre><code class="language-text">C# game assembly  →  P/Invoke  →  AfireInterop (C)
      ↓
 C++ EngineContext, GameWorld, SoundEngine
 </code></pre>
-<p>要版本化的是<strong>互操作表面</strong>，不是内部 <code>GameObject</code> 的内存布局。<code>SparkInterop.h</code> 一变就重新生成绑定（<code>tools/generate-csharp-bindings.sh</code>）。</p>
-<h3 id="sparkframetiming">不透明句柄和 SparkFrameTiming</h3>
+<p>要版本化的是<strong>互操作表面</strong>，不是内部 <code>GameObject</code> 的内存布局。<code>AfireInterop.h</code> 一变就重新生成绑定（<code>tools/generate-csharp-bindings.sh</code>）。</p>
+<h3 id="frametiming">不透明句柄和 FrameTiming</h3>
 <p>互操作导出的是不透明指针：</p>
-<pre><code class="language-cpp">typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameObject SparkGameObject;
+<pre><code class="language-cpp">typedef struct EngineContext EngineContext;
+typedef struct GameObject GameObject;
 </code></pre>
-<p>托管代码从不解引用它们，只把它们传回导出函数。<code>SparkFrameTiming</code> 镜像原生 <code>FrameTiming</code>（delta、累计时间、frameIndex），让 <code>OnUpdate</code> 可确定。</p>
+<p>托管代码从不解引用它们，只把它们传回导出函数。<code>FrameTiming</code> 镜像原生 <code>FrameTiming</code>（delta、累计时间、frameIndex），让 <code>OnUpdate</code> 可确定。</p>
 <h3 id="section-3">托管游戏回调</h3>
-<p><code>SparkManagedGameCallbacks</code> 注册脚本生命周期：</p>
-<pre><code class="language-cpp">typedef void (*SparkGameOnUpdateFn)(void* userData, const SparkFrameTiming* timing, SparkEngineContext* context);
+<p><code>AfireManagedGameCallbacks</code> 注册脚本生命周期：</p>
+<pre><code class="language-cpp">typedef void (*AfireGameOnUpdateFn)(void* userData, const FrameTiming* timing, EngineContext* context);
 </code></pre>
-<p>接上 <code>SparkHostApi::registerManagedGame</code> 之后，宿主调用的就是原生 <code>OnUpdate</code> 的对应物。入口 <code>spark_script_host_run(argc, argv)</code> 启动 CLR 并加载游戏 DLL。</p>
+<p>接上 <code>AfireHostApi::registerManagedGame</code> 之后，宿主调用的就是原生 <code>OnUpdate</code> 的对应物。入口 <code>afire_script_host_run(argc, argv)</code> 启动 CLR 并加载游戏 DLL。</p>
 <h3 id="section-4">经互操作对齐子系统</h3>
 <p>互操作把原生子系统的顺序重新导出成函数：</p>
 <table class="table">
@@ -1129,22 +1129,22 @@ typedef struct SparkGameObject SparkGameObject;
 <tbody>
 <tr>
 <td><code>ProcessSoundCues</code></td>
-<td><code>spark_world_process_sound_cues</code></td>
+<td><code>afire_world_process_sound_cues</code></td>
 </tr>
 <tr>
 <td><code>Simulate2D</code></td>
-<td><code>spark_world_physics_simulate_2d</code></td>
+<td><code>afire_world_physics_simulate_2d</code></td>
 </tr>
 <tr>
 <td>AI 模拟</td>
-<td><code>spark_world_simulate_game_ai</code></td>
+<td><code>afire_world_simulate_game_ai</code></td>
 </tr>
 </tbody>
 </table>
 <p>脚本必须按和 C++ 演示相同的顺序调用：物理在渲染快照之前，声音提示在听者更新之后。</p>
-<h3 id="sparkinteropcomponents">SparkInteropComponents 胶水</h3>
-<p><code>SparkInteropComponents.cpp</code> 为几十种 <code>SparkComponentKind</code> 实现组件的挂载、读取和设置。每个函数先校验句柄，再在内部转型，然后改写 C++ 组件。</p>
-<p>给新组件加互操作意味着：在 <code>SparkInterop.h</code> 里加枚举值、写 C API 函数、在 components cpp 里注册、重新生成 C# 桩。<strong>不是</strong>把 C++ 类直接暴露出去。</p>
+<h3 id="afireinteropcomponents">AfireInteropComponents 胶水</h3>
+<p><code>AfireInteropComponents.cpp</code> 为几十种 <code>AfireComponentKind</code> 实现组件的挂载、读取和设置。每个函数先校验句柄，再在内部转型，然后改写 C++ 组件。</p>
+<p>给新组件加互操作意味着：在 <code>AfireInterop.h</code> 里加枚举值、写 C API 函数、在 components cpp 里注册、重新生成 C# 桩。<strong>不是</strong>把 C++ 类直接暴露出去。</p>
 <h3 id="section-5">安全边界</h3>
 <p><strong>允许：</strong> 设置变换、排队声音提示、场景加载钩子、输入查询，以及经批准包装的物理。</p>
 <p><strong>禁止：</strong> <code>VkDevice</code>、<code>VkCommandBuffer</code>、指向 GPU 映射内存的裸指针，以及从脚本线程调用 <code>PresentFrame</code>。</p>
@@ -1162,22 +1162,22 @@ typedef struct SparkGameObject SparkGameObject;
 <tr>
 <td>1</td>
 <td>轮询输入</td>
-<td>spark_input_*</td>
+<td>afire_input_*</td>
 </tr>
 <tr>
 <td>2</td>
 <td>Physics Simulate2D</td>
-<td>spark_world_physics_simulate_2d</td>
+<td>afire_world_physics_simulate_2d</td>
 </tr>
 <tr>
 <td>3</td>
 <td>AI SimulateGameAi</td>
-<td>spark_world_simulate_game_ai</td>
+<td>afire_world_simulate_game_ai</td>
 </tr>
 <tr>
 <td>4</td>
 <td>ProcessSoundCues</td>
-<td>spark_world_process_sound_cues</td>
+<td>afire_world_process_sound_cues</td>
 </tr>
 <tr>
 <td>5</td>
@@ -1192,88 +1192,88 @@ typedef struct SparkGameObject SparkGameObject;
 </tbody>
 </table>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
-<h3 id="sparkinterop.h">SparkInterop.h 作为唯一契约</h3>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
+<h3 id="afireinterop.h">AfireInterop.h 作为唯一契约</h3>
 <p><strong>概念：</strong> 为什么要一道 C ABI 边界</p>
-<p><strong>决策：</strong> SparkInterop.h 作为唯一契约</p>
+<p><strong>决策：</strong> AfireInterop.h 作为唯一契约</p>
 <p><strong>原因：</strong> C 链接名在不同编译器之间稳定；ClangSharp 可以一一生成。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/scripting/SparkInterop.h</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/scripting/AfireInterop.h</code>。</p>
 <h3 id="section-7">前向声明的结构体</h3>
-<p><strong>概念：</strong> 不透明句柄和 SparkFrameTiming</p>
+<p><strong>概念：</strong> 不透明句柄和 FrameTiming</p>
 <p><strong>决策：</strong> 前向声明的结构体</p>
 <p><strong>原因：</strong> 阻止托管端按 C++ 布局再实现一遍；计时结构体可以按位封送。</p>
-<p><strong>在 Spark 中：</strong> SparkInterop.h 第 27–40 行。</p>
-<h3 id="sparkmanagedgamecallbacks-sparkhostapi">SparkManagedGameCallbacks 加 SparkHostApi</h3>
+<p><strong>在 Afire 中：</strong> AfireInterop.h 第 27–40 行。</p>
+<h3 id="afiremanagedgamecallbacks-afirehostapi">AfireManagedGameCallbacks 加 AfireHostApi</h3>
 <p><strong>概念：</strong> 托管游戏回调</p>
-<p><strong>决策：</strong> SparkManagedGameCallbacks 加 SparkHostApi</p>
+<p><strong>决策：</strong> AfireManagedGameCallbacks 加 AfireHostApi</p>
 <p><strong>原因：</strong> 镜像 IGame 的虚函数，又不把 C++ 虚表导出给 CLR。</p>
-<p><strong>在 Spark 中：</strong> SparkInterop.h 第 83–99 行。</p>
-<h3 id="spark_world">显式的 spark_world_* 模拟函数</h3>
+<p><strong>在 Afire 中：</strong> AfireInterop.h 第 83–99 行。</p>
+<h3 id="afire_world">显式的 afire_world_* 模拟函数</h3>
 <p><strong>概念：</strong> 经互操作对齐子系统</p>
-<p><strong>决策：</strong> 显式的 spark_world_* 模拟函数</p>
+<p><strong>决策：</strong> 显式的 afire_world_* 模拟函数</p>
 <p><strong>原因：</strong> 逼脚本作者遵守原生顺序，而不是靠隐式魔法。</p>
-<p><strong>在 Spark 中：</strong> SparkInterop.h 里的物理和声音导出。</p>
-<h3 id="sparkinteropcomponents.cpp-c-api">SparkInteropComponents.cpp 里按组件划分的 C API</h3>
-<p><strong>概念：</strong> SparkInteropComponents 胶水</p>
-<p><strong>决策：</strong> SparkInteropComponents.cpp 里按组件划分的 C API</p>
+<p><strong>在 Afire 中：</strong> AfireInterop.h 里的物理和声音导出。</p>
+<h3 id="afireinteropcomponents.cpp-c-api">AfireInteropComponents.cpp 里按组件划分的 C API</h3>
+<p><strong>概念：</strong> AfireInteropComponents 胶水</p>
+<p><strong>决策：</strong> AfireInteropComponents.cpp 里按组件划分的 C API</p>
 <p><strong>原因：</strong> 校验集中在一处；销毁时审计指针寿命也只有一个地方。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/scripting/SparkInteropComponents.cpp</code>。</p>
-<h3 id="sparkinterop.h-gpu">SparkInterop.h 里没有 GPU 句柄</h3>
+<p><strong>在 Afire 中：</strong> <code>src/afire/scripting/AfireInteropComponents.cpp</code>。</p>
+<h3 id="afireinterop.h-gpu">AfireInterop.h 里没有 GPU 句柄</h3>
 <p><strong>概念：</strong> 安全边界</p>
-<p><strong>决策：</strong> SparkInterop.h 里没有 GPU 句柄</p>
+<p><strong>决策：</strong> AfireInterop.h 里没有 GPU 句柄</p>
 <p><strong>原因：</strong> 安全和稳定。脚本不能提交任意命令缓冲。</p>
-<p><strong>在 Spark 中：</strong> <code>docs/CSHARP_SCRIPTING.md</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>docs/CSHARP_SCRIPTING.md</code>。</p>
 <h2 id="section-8">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scripting/SparkInterop.h</code></li>
-<li><code>src/spark/scripting/SparkInteropComponents.cpp</code></li>
+<li><code>include/afire/scripting/AfireInterop.h</code></li>
+<li><code>src/afire/scripting/AfireInteropComponents.cpp</code></li>
 <li><code>docs/CSHARP_SCRIPTING.md</code></li>
 </ul>
 <h3 id="section-9">第 1 步 — 读互操作头文件的表面</h3>
 <p><em>句柄、计时、托管游戏回调</em></p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h (lines 27–99)
-typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameWorld SparkGameWorld;
-typedef struct SparkGameObject SparkGameObject;
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h (lines 27–99)
+typedef struct EngineContext EngineContext;
+typedef struct GameWorld GameWorld;
+typedef struct GameObject GameObject;
 
-typedef struct SparkFrameTiming {
+typedef struct FrameTiming {
     float deltaTimeSeconds;
     float totalTimeSeconds;
     uint64_t frameIndex;
-} SparkFrameTiming;
+} FrameTiming;
 
-typedef void (*SparkGameOnUpdateFn)(void* userData, const SparkFrameTiming* timing, SparkEngineContext* context);
+typedef void (*AfireGameOnUpdateFn)(void* userData, const FrameTiming* timing, EngineContext* context);
 
-typedef struct SparkManagedGameCallbacks {
+typedef struct AfireManagedGameCallbacks {
     void* userData;
-    SparkGameOnAttachFn onAttach;
-    SparkGameOnDetachFn onDetach;
-    SparkGameOnUpdateFn onUpdate;
-    SparkGameOnRenderFn onRender;
-} SparkManagedGameCallbacks;
+    AfireGameOnAttachFn onAttach;
+    AfireGameOnDetachFn onDetach;
+    AfireGameOnUpdateFn onUpdate;
+    AfireGameOnRenderFn onRender;
+} AfireManagedGameCallbacks;
 </code></pre>
 <h3 id="section-10">第 2 步 — 找到世界子系统的导出</h3>
 <p><em>场景 / 世界生命周期和子系统模拟导出</em></p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h (lines 135–150)
-SPARK_SCRIPT_API void spark_world_process_sound_cues(SparkGameWorld* world, SparkEngineContext* context);
-SPARK_SCRIPT_API void spark_world_simulate_game_ai(
-        SparkGameWorld* world, const SparkFrameTiming* timing, SparkEngineContext* context);
-SPARK_SCRIPT_API void spark_world_physics_simulate_2d(
-        SparkGameWorld* world, const SparkFrameTiming* timing, const SparkPhysicsWorld2DSettings* settings);
-SPARK_SCRIPT_API void spark_world_physics_simulate_3d(SparkGameWorld* world, const SparkFrameTiming* timing);
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h (lines 135–150)
+AFIRE_SCRIPT_API void afire_world_process_sound_cues(GameWorld* world, EngineContext* context);
+AFIRE_SCRIPT_API void afire_world_simulate_game_ai(
+        GameWorld* world, const FrameTiming* timing, EngineContext* context);
+AFIRE_SCRIPT_API void afire_world_physics_simulate_2d(
+        GameWorld* world, const FrameTiming* timing, const AfirePhysicsWorld2DSettings* settings);
+AFIRE_SCRIPT_API void afire_world_physics_simulate_3d(GameWorld* world, const FrameTiming* timing);
 </code></pre>
 <h3 id="csharp_scripting.md">第 3 步 — 读 CSHARP_SCRIPTING.md</h3>
-<p>按 Spark 文档走宿主搭建、程序集加载路径，以及 <code>SparkScriptEntryInitialize</code> 约定。</p>
+<p>按 Afire 文档走宿主搭建、程序集加载路径，以及 <code>AfireScriptEntryInitialize</code> 约定。</p>
 <h3 id="section-11">第 4 步 — 跟上组件的读取和设置</h3>
 <p><em>互操作示例：以 UTF-8 取对象名</em></p>
-<pre><code class="language-cpp">// src/spark/scripting/SparkInteropComponents.cpp (lines 65–78)
-int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const std::uint32_t outCapacity) {
+<pre><code class="language-cpp">// src/afire/scripting/AfireInteropComponents.cpp (lines 65–78)
+int afire_object_get_name(const GameObject* object, char* outUtf8, const std::uint32_t outCapacity) {
     if (object == nullptr || outUtf8 == nullptr || outCapacity == 0) {
         return 0;
     }
-    const char* name = ToObject(const_cast&lt;SparkGameObject*&gt;(object))-&gt;GetName().CStr();
+    const char* name = ToObject(const_cast&lt;GameObject*&gt;(object))-&gt;GetName().CStr();
     const std::size_t len = std::strlen(name);
     const std::size_t copy = (len &lt; outCapacity - 1) ? len : (outCapacity - 1);
     std::memcpy(outUtf8, name, copy);
@@ -1282,17 +1282,17 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
 }
 </code></pre>
 <h3 id="playsound">第 5 步 — 草拟 PlaySound 的互操作路径</h3>
-<p>托管玩法应先经 <code>SoundCueComponent</code> 的互操作排队，再调用 <code>spark_world_process_sound_cues</code>。不要走一条绕过空间听者顺序的原始“播放 WAV”。</p>
+<p>托管玩法应先经 <code>SoundCueComponent</code> 的互操作排队，再调用 <code>afire_world_process_sound_cues</code>。不要走一条绕过空间听者顺序的原始“播放 WAV”。</p>
 <h3 id="onupdate">第 6 步 — 写明 OnUpdate 顺序</h3>
 <pre><code class="language-text">input → gameplay → physics → AI → sound cues → (native OnRender builds snapshot)
 </code></pre>
 <p>托管 <code>OnUpdate</code> 跑在宿主钩子里、原生渲染<strong>之前</strong>。这里绝不能调用 Vulkan。</p>
 <h3 id="section-12">第 7 步 — 处理实体销毁</h3>
-<p><code>spark_world_destroy_game_object</code> 运行时，原生侧必须让托管字典里持有的句柄失效。脚本若缓存了 <code>SparkGameObject*</code>，这样才能避免释放后使用。</p>
+<p><code>afire_world_destroy_game_object</code> 运行时，原生侧必须让托管字典里持有的句柄失效。脚本若缓存了 <code>GameObject*</code>，这样才能避免释放后使用。</p>
 <h3 id="api">第 8 步 — 里程碑：允许 / 禁止 API 清单</h3>
 <p>做一张表：十条批准的互操作调用，对比十条禁止项（任何 <code>vk*</code>、直接访问描述符、未经代码生成就手动 memcpy SceneRenderParams）。</p>
 <h2 id="section-13">5. 和引擎其余部分的关系</h2>
-<p><strong>第十三部分</strong>的场景加载互操作打通设计师管线。<strong>第十四部分</strong>的物理留在原生侧。脚本只能经 <code>spark_world_physics_simulate_*</code> 包装施力。<strong>第十六部分</strong>的发行构建可以用 <code>#ifdef</code> 把脚本和校验一起裁掉。</p>
+<p><strong>第十三部分</strong>的场景加载互操作打通设计师管线。<strong>第十四部分</strong>的物理留在原生侧。脚本只能经 <code>afire_world_physics_simulate_*</code> 包装施力。<strong>第十六部分</strong>的发行构建可以用 <code>#ifdef</code> 把脚本和校验一起裁掉。</p>
 <p>第 1 到第 3 章的音频和 AI 子系统都能通过 world / process 函数到达。脚本负责编排，重活由原生代码执行。</p>
 <h2 id="section-14">6. 易错点与调试</h2>
 <ul>
@@ -1304,14 +1304,14 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
 </ul>
 <h2 id="section-15">7. 练习</h2>
 <ol>
-<li>对 SparkInterop.h 做完 ABI 审查清单，标出填充风险。</li>
+<li>对 AfireInterop.h 做完 ABI 审查清单，标出填充风险。</li>
 <li>画脚本宿主的启动顺序，标出原生和托管各自拥有什么。</li>
 <li>写一个最小的 P/Invoke 测试，经不透明句柄移动 Transform。</li>
 <li>把托管 Update 顺序表和 <code>Platformer2DDemo::OnUpdate</code> 逐行对比。</li>
-<li>在 <code>SparkInterop.h</code> 里搜 <code>Vk</code>，确认互操作表面上没有 GPU 符号。</li>
+<li>在 <code>AfireInterop.h</code> 里搜 <code>Vk</code>，确认互操作表面上没有 GPU 符号。</li>
 </ol>
 <h2 id="section-16">小结</h2>
-<p>C# 脚本使用带不透明句柄的 SparkInterop C API，托管回调镜像 IGame 的生命周期。原生引擎拥有渲染；脚本在 Update 里改写 ECS，并调用子系统导出。</p>
+<p>C# 脚本使用带不透明句柄的 AfireInterop C API，托管回调镜像 IGame 的生命周期。原生引擎拥有渲染；脚本在 Update 里改写 ECS，并调用子系统导出。</p>
 <hr>
 <p>下一篇：<a href="../part-16-production/index.html">第十六部分 — 上线加固</a>。</p>
 </div>
@@ -1330,7 +1330,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-sparkinterop-c-abi">1b. 概念深挖 — SparkInterop 的 C ABI</a>
+                          <a href="#1b-afireinterop-c-abi">1b. 概念深挖 — AfireInterop 的 C ABI</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1354,7 +1354,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkframetiming">不透明句柄和 SparkFrameTiming</a>
+                          <a href="#frametiming">不透明句柄和 FrameTiming</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1366,7 +1366,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteropcomponents">SparkInteropComponents 胶水</a>
+                          <a href="#afireinteropcomponents">AfireInteropComponents 胶水</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1382,7 +1382,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteroph">SparkInterop.h 作为唯一契约</a>
+                          <a href="#afireinteroph">AfireInterop.h 作为唯一契约</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1390,19 +1390,19 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkmanagedgamecallbacks-sparkhostapi">SparkManagedGameCallbacks 加 SparkHostApi</a>
+                          <a href="#afiremanagedgamecallbacks-afirehostapi">AfireManagedGameCallbacks 加 AfireHostApi</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkworld">显式的 spark_world_* 模拟函数</a>
+                          <a href="#afireworld">显式的 afire_world_* 模拟函数</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteropcomponentscpp-c-api">SparkInteropComponents.cpp 里按组件划分的 C API</a>
+                          <a href="#afireinteropcomponentscpp-c-api">AfireInteropComponents.cpp 里按组件划分的 C API</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteroph-gpu">SparkInterop.h 里没有 GPU 句柄</a>
+                          <a href="#afireinteroph-gpu">AfireInterop.h 里没有 GPU 句柄</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1410,7 +1410,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

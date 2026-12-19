@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 perf pooling · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1069,8 +1069,8 @@
 <p>Unbounded particles destroy frame time — thousands of spawns allocate heap memory, <code>memcpy</code> explodes, and additive overdraw saturates fill rate. You need <strong>pooling, caps, and profiling discipline</strong> before shipping VFX-heavy scenes.</p>
 <p>Build along: profile <code>ParticleDemo</code> at max settings and document headroom against <code>MaxParticles</code> and vertex buffer size.</p>
 <h2 id="b.concept-deep-dive-budget-constants-and-pool-mechanics">1b. Concept Deep Dive — Budget Constants and Pool Mechanics</h2>
-<h3 id="hard-caps-in-spark">Hard caps in Spark</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<h3 id="hard-caps-in-afire">Hard caps in Afire</h3>
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 static constexpr std::uint32_t MaxParticles = 8192;
 
 // VulkanParticlePass.cpp
@@ -1126,39 +1126,39 @@ OnUpdate: integrate all alive slots O(cap) per emitter
 </table>
 <p>Upper bound memcpy: <code>8192 × 6 verts × 10 floats × 4 bytes ≈ 1.9 MB</code> per frame — budget emitter counts accordingly.</p>
 <h3 id="host-visible-tradeoff">Host-visible tradeoff</h3>
-<p>Spark maps a host-coherent vertex buffer and <code>memcpy</code>s expanded quads each frame — simple for teaching, but ties expansion to the record thread. Production may switch to <code>DEVICE_LOCAL</code> + staging ring buffer.</p>
+<p>Afire maps a host-coherent vertex buffer and <code>memcpy</code>s expanded quads each frame — simple for teaching, but ties expansion to the record thread. Production may switch to <code>DEVICE_LOCAL</code> + staging ring buffer.</p>
 <h3 id="overdraw-and-fill-rate">Overdraw and fill rate</h3>
 <p>Additive stacked quads burn fill rate — lower <code>maxParticles</code>, shorter lifetime, or smaller <code>sizeEnd</code> for dense effects. Profile GPU time when four emitters run at full rate in ParticleDemo.</p>
 <h3 id="submit-walk-order">Submit walk order</h3>
 <p>When global cap is hit, emitters later in <code>ForEachActiveGameObject</code> order lose tail particles — document ordering if multiple high-count emitters compete.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="fixed-array">Fixed Array<simparticle></simparticle></h3>
 <p><strong>Concept:</strong> Slot pool vs allocation</p>
 <p><strong>Decision:</strong> Pre-sized array per emitter</p>
 <p><strong>Why:</strong> Predictable worst-case CPU and memory; dead slots are O(1) reuse.</p>
-<p><strong>In Spark:</strong> <code>EnsureSlotCapacity</code> + <code>SpawnOne</code></p>
+<p><strong>In Afire:</strong> <code>EnsureSlotCapacity</code> + <code>SpawnOne</code></p>
 <h3 id="maxparticles-at-submit-and-record">MaxParticles at submit and Record</h3>
 <p><strong>Concept:</strong> Global cap economics</p>
 <p><strong>Decision:</strong> Hard cap at two boundaries</p>
 <p><strong>Why:</strong> Fail gracefully under load — drop tail particles instead of validation errors or buffer overrun.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams::MaxParticles</code>, <code>Record</code> clamp</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams::MaxParticles</code>, <code>Record</code> clamp</p>
 <h3 id="mb-mapped-vb">10 MB mapped VB</h3>
 <p><strong>Concept:</strong> Host-visible tradeoff</p>
 <p><strong>Decision:</strong> <code>kParticleVertexBytes</code> host-coherent allocation</p>
 <p><strong>Why:</strong> Good teaching scale; GPU roadmap moves to SSBO + procedural VS.</p>
-<p><strong>In Spark:</strong> <code>VulkanParticlePass::CreateGpuResources</code></p>
+<p><strong>In Afire:</strong> <code>VulkanParticlePass::CreateGpuResources</code></p>
 <h3 id="art-side-limits-via-presets">Art-side limits via presets</h3>
 <p><strong>Concept:</strong> Overdraw and fill rate</p>
 <p><strong>Decision:</strong> <code>ApplyParticlePreset</code> tunes rate and max per effect</p>
 <p><strong>Why:</strong> Designers tune preset tables, not C++, for ship builds.</p>
-<p><strong>In Spark:</strong> <code>ParticleDemoDetail.hpp</code></p>
+<p><strong>In Afire:</strong> <code>ParticleDemoDetail.hpp</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
 </ul>
 <h3 id="step-1-profile-live-slot-usage">Step 1 — Profile live slot usage</h3>
 <pre><code class="language-cpp">std::uint32_t live = 0;
@@ -1171,7 +1171,7 @@ const std::size_t bytes = n * 6 * 10 * sizeof(float);
 </code></pre>
 <p>Log at peak — compare to <code>vertexCapacityBytes</code>.</p>
 <h3 id="step-3-read-record-clamp">Step 3 — Read Record clamp</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp
 const std::size_t maxByBuffer =
         static_cast&lt;std::size_t&gt;(vertexCapacityBytes / (sizeof(float) * kParticleFloatsPerVertex)) / 4U;
 std::size_t nPart = scene.particles.GetSize();
@@ -1206,7 +1206,7 @@ if (nPart &gt; maxByBuffer) {
 <li>Compare CPU time of <code>OnUpdate</code> vs <code>Record</code> scratch expansion at 4k particles.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark pools <code>SimParticle</code> slots, caps at <code>MaxParticles</code>, clamps GPU upload by VB size — profile emission rate and size to control CPU <code>memcpy</code> and fill rate.</p>
+<p>Afire pools <code>SimParticle</code> slots, caps at <code>MaxParticles</code>, clamps GPU upload by VB size — profile emission rate and size to control CPU <code>memcpy</code> and fill rate.</p>
 <hr>
 <p>Next: <a href="10-gpu-particles-roadmap.html">GPU Particles Roadmap</a>.</p>
 </div>
@@ -1233,7 +1233,7 @@ if (nPart &gt; maxByBuffer) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#hard-caps-in-spark">Hard caps in Spark</a>
+                          <a href="#hard-caps-in-afire">Hard caps in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1293,7 +1293,7 @@ if (nPart &gt; maxByBuffer) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

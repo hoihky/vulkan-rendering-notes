@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 camera ubo · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1130,7 +1130,7 @@
 <p>Part V ends here: input → camera matrices → UBO → Part III shaders draw the frame.</p>
 <h2 id="b.concept-deep-dive-sceneuniformgpu-camera-fields">1b. Concept Deep Dive — SceneUniformGpu Camera Fields</h2>
 <h3 id="std140-layout-656-bytes">std140 layout (656 bytes)</h3>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -1145,7 +1145,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 </code></pre>
 <p>Binding 0 in scene descriptor set 0 — updated every frame per swapchain image via host-visible or persistently mapped memory.</p>
 <h3 id="writer-copies-from-scenerenderparams">Writer copies from SceneRenderParams</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
 std::memcpy(u.viewProj, scene.viewProjection.m, sizeof(u.viewProj));
 u.cameraPos[0] = scene.cameraPositionWorld.x;
 u.cameraPos[1] = scene.cameraPositionWorld.y;
@@ -1285,38 +1285,38 @@ vec3 dir = normalize(farW - cam);
 □ invViewProj invert succeeded (non-singular matrix)
 </code></pre>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="viewproj-on-snapshot-not-ubo-only">viewProj on snapshot not UBO-only</h3>
 <p><strong>Concept:</strong> SceneRenderParams</p>
 <p><strong>Decision:</strong> CPU snapshot carries matrix; writer copies</p>
 <p><strong>Why:</strong> Shadow/cluster CPU passes read same matrix before GPU upload.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams.hpp</code>.</p>
 <h3 id="camerapos-separate-field">cameraPos separate field</h3>
 <p><strong>Concept:</strong> Shader view vector</p>
 <p><strong>Decision:</strong> Explicit Vector3, not extracted from view matrix</p>
 <p><strong>Why:</strong> View is inverse camera transform; eye in world is translation column of <strong>camera world</strong> matrix, not trivial from view.</p>
-<p><strong>In Spark:</strong> All demo fill paths set both.</p>
+<p><strong>In Afire:</strong> All demo fill paths set both.</p>
 <h3 id="invviewproj-at-upload-time">invViewProj at upload time</h3>
 <p><strong>Concept:</strong> Sky rays</p>
 <p><strong>Decision:</strong> Invert once per frame in writer</p>
 <p><strong>Why:</strong> Avoid stale inverse if only viewProj cached; handle singular fail.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter.cpp</code>.</p>
 <h3 id="viewportsize-in-same-ubo">viewportSize in same UBO</h3>
 <p><strong>Concept:</strong> Sky NDC reconstruction</p>
 <p><strong>Decision:</strong> Extent packed with camera-related fields</p>
 <p><strong>Why:</strong> <code>gl_FragCoord</code> / drawable size needed with <code>invViewProj</code> for per-pixel rays.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> sky block.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> sky block.</p>
 <h3 id="one-ubo-for-all-scene-draws">One UBO for all scene draws</h3>
 <p><strong>Concept:</strong> End-to-end</p>
 <p><strong>Decision:</strong> Single binding 0 per frame</p>
 <p><strong>Why:</strong> All meshes share one camera per frame — forward renderer baseline.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneDescriptors</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneDescriptors</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneUniformGpu.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneUniformGpu.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
 <li><code>shaders/scene.vert</code>, <code>shaders/scene.frag</code></li>
 </ul>
@@ -1349,7 +1349,7 @@ vec3 dir = normalize(farW - cam);
 <li>Prove with math that view matrix translation column ≠ camera world position.</li>
 <li>Trace <code>CharacterCameraDemo</code> from <code>ViewMatrix()</code> to UBO bytes in one diagram.</li>
 <li>Measure cost of <code>TryInvert</code> 4×4 per frame — negligible?</li>
-<li>List all Spark shaders reading <code>ubo.viewProj</code> or <code>ubo.cameraPos</code> (grep).</li>
+<li>List all Afire shaders reading <code>ubo.viewProj</code> or <code>ubo.cameraPos</code> (grep).</li>
 </ol>
 <h2 id="summary">Summary</h2>
 <p>Camera matrices flow from rigs or ECS resolution into <code>SceneRenderParams::viewProjection</code> and <code>cameraPositionWorld</code>, then <code>VulkanSceneUniformWriter</code> copies <code>viewProj</code>, inverts to <code>invViewProj</code>, and sets <code>cameraPos</code> in the scene UBO. Vertex shaders transform world positions; fragment shaders build view vectors and sky rays. Set both matrix and eye position every frame, use framebuffer aspect, and validate in RenderDoc — Part V input and camera work exists to feed this upload path.</p>
@@ -1467,7 +1467,7 @@ vec3 dir = normalize(farW - cam);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 二维摄像机 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 <li>理解帧缓冲 Y 约定与世界 +Y 向上的关系。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>二维游戏仍然需要 <strong>摄像机</strong>——位置、可选旋转、缩放（<code>halfExtentY</code>）和跟随行为。Spark 不用单独的渲染器；同一条 Vulkan 路径用 <code>Camera2D</code> 或 <code>Camera2DComponent</code> 的正交 <code>viewProj</code> 绘制精灵。</p>
+<p>二维游戏仍然需要 <strong>摄像机</strong>——位置、可选旋转、缩放（<code>halfExtentY</code>）和跟随行为。Afire 不用单独的渲染器；同一条 Vulkan 路径用 <code>Camera2D</code> 或 <code>Camera2DComponent</code> 的正交 <code>viewProj</code> 绘制精灵。</p>
 <p>本章覆盖独立的 <code>Camera2D</code> 数学、ECS 包装，以及 <code>Camera2DRigComponent</code> 的模式——三维第 5–8 章在二维上的平行篇。</p>
 <h3 id="section-1">用白话讲二维摄像机（入门）</h3>
 <p>二维游戏画在 <strong>XY 平面</strong>（横版卷轴）或 <strong>XZ</strong>（俯视）上。摄像机仍然需要：</p>
@@ -1081,10 +1081,10 @@ Camera at (100, 50) → player centered
 Camera at (90, 50)  → player appears right of center (camera lag behind)
 </code></pre>
 <p><strong>带边界的跟随装置：</strong> <code>Camera2DRigComponent</code> 钳住摄像机，让你永远看不到关卡外的虚空——<code>minX/maxX</code> 把视图留在设计好的瓦片地图边缘内。</p>
-<p><strong>Y 翻转说明：</strong> Vulkan 裁剪空间的 Y 可能向下；Spark 的 <code>OrthographicVulkan</code> 对齐精灵合批——如果精灵上下颠倒，核对投影符号与纹理 V 坐标（第十一部分）。</p>
+<p><strong>Y 翻转说明：</strong> Vulkan 裁剪空间的 Y 可能向下；Afire 的 <code>OrthographicVulkan</code> 对齐精灵合批——如果精灵上下颠倒，核对投影符号与纹理 V 坐标（第十一部分）。</p>
 <h2 id="b.camera2d">1b. 概念深入 — Camera2D 的正交路径</h2>
 <h3 id="section-2">给二维数学用的独立结构体</h3>
-<pre><code class="language-cpp">// include/spark/scene/camera/Camera2D.hpp
+<pre><code class="language-cpp">// include/afire/scene/camera/Camera2D.hpp
 struct Camera2D {
     Vector3 position{};
     float rotationRad = 0.0F;
@@ -1131,7 +1131,7 @@ struct Camera2D {
 </code></pre>
 <p>对称视锥，在视图变换之后以摄像机位置为中心。</p>
 <h3 id="y-y">世界 +Y 向上，帧缓冲 Y 向下</h3>
-<p>Spark 写明：世界 <strong>+Y 向上</strong>，帧缓冲 <strong>Y 向下增长</strong>。<code>OrthographicVulkan</code> 把世界 +Y 映射到递增的帧缓冲 Y——拾取和 <code>gl_FragCoord</code> 对齐，二维精灵着色器不必额外翻转 NDC。</p>
+<p>Afire 写明：世界 <strong>+Y 向上</strong>，帧缓冲 <strong>Y 向下增长</strong>。<code>OrthographicVulkan</code> 把世界 +Y 映射到递增的帧缓冲 Y——拾取和 <code>gl_FragCoord</code> 对齐，二维精灵着色器不必额外翻转 NDC。</p>
 <p>从 Y 相反的工具移植美术时，在导入处修——不要临时把投影取负。</p>
 <h3 id="camera2dcomponentecs">Camera2DComponent（ECS）</h3>
 <p>把参数包在 <code>GameObject</code> 变换上：</p>
@@ -1185,40 +1185,40 @@ cameraRig-&gt;SetBoundsMax({...});
 <h3 id="section-9">缩放动态</h3>
 <p>随时间改变 <code>halfExtentY</code> 做缩放冲击——在装置节拍或脚本里 lerp。宽高比来自帧缓冲，调整大小时圆仍是圆。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="halfextenty">halfExtentY 作为缩放隐喻</h3>
 <p><strong>概念：</strong> Camera2D 状态</p>
 <p><strong>决策：</strong> 垂直半范围，而不是“缩放系数”</p>
 <p><strong>原因：</strong> 直接对应正交的顶 / 底平面；宽度跟着宽高比。</p>
-<p><strong>Spark 中：</strong> <code>Camera2D.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>Camera2D.hpp</code>。</p>
 <h3 id="z">只绕 Z 旋转</h3>
 <p><strong>概念：</strong> 视图矩阵</p>
 <p><strong>决策：</strong> 二维摄像机绕 Z 轴旋转</p>
 <p><strong>原因：</strong> 横版卷轴很少需要 X/Y 倾斜；数学留在 XY 平面。</p>
-<p><strong>Spark 中：</strong> <code>ViewMatrix</code> 的轴角。</p>
+<p><strong>Afire 中：</strong> <code>ViewMatrix</code> 的轴角。</p>
 <h3 id="orthographicvulkan">二维用 OrthographicVulkan</h3>
 <p><strong>概念：</strong> 投影</p>
 <p><strong>决策：</strong> 与三维相同的 Vulkan Y 约定</p>
 <p><strong>原因：</strong> 一条视口 / 裁剪管线；精灵尊重翻转。</p>
-<p><strong>Spark 中：</strong> <code>Camera2D.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>Camera2D.cpp</code>。</p>
 <h3 id="section-11">瓦片地图用带边界的跟随</h3>
 <p><strong>概念：</strong> Camera2DRig</p>
 <p><strong>决策：</strong> 平滑跟随之后钳住摄像机中心</p>
 <p><strong>原因：</strong> 瓦片地图范围有限；避免黑边。</p>
-<p><strong>Spark 中：</strong> <code>Platformer2DDemo</code>。</p>
+<p><strong>Afire 中：</strong> <code>Platformer2DDemo</code>。</p>
 <h3 id="scenerenderparams">共享 SceneRenderParams 路径</h3>
 <p><strong>概念：</strong> 精灵</p>
 <p><strong>决策：</strong> 二维游戏用与三维相同的提交 + UBO</p>
 <p><strong>原因：</strong> 一个渲染器；变的只是矩阵。</p>
-<p><strong>Spark 中：</strong> <code>SubmitStandardLitSceneFromWorldWithCamera</code>。</p>
+<p><strong>Afire 中：</strong> <code>SubmitStandardLitSceneFromWorldWithCamera</code>。</p>
 <h2 id="section-12">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/Camera2D.hpp</code></li>
-<li><code>src/spark/scene/Camera2D.cpp</code></li>
-<li><code>include/spark/ecs/components/camera/Camera2DComponent.hpp</code></li>
-<li><code>include/spark/ecs/components/camera/Camera2DRigComponent.hpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
+<li><code>include/afire/scene/Camera2D.hpp</code></li>
+<li><code>src/afire/scene/Camera2D.cpp</code></li>
+<li><code>include/afire/ecs/components/camera/Camera2DComponent.hpp</code></li>
+<li><code>include/afire/ecs/components/camera/Camera2DRigComponent.hpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
 </ul>
 <h3 id="section-13">步骤 1 — 固定摄像机</h3>
 <p>位置 (0,0)，halfExtentY 8.5——看关卡取景。</p>
@@ -1367,7 +1367,7 @@ cameraRig-&gt;SetBoundsMax({...});
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

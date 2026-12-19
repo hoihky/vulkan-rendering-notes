@@ -1,6 +1,6 @@
 # 深度测试与面剔除
 
-> **跟着做的里程碑：** 你能解释 Spark 为什么用三条场景管线（受光、天空、透明），以及每条的深度/剔除状态有何不同。
+> **跟着做的里程碑：** 你能解释 Afire 为什么用三条场景管线（受光、天空、透明），以及每条的深度/剔除状态有何不同。
 
 **你将学会：**
 
@@ -18,7 +18,7 @@
 
 设置错了就是经典 bug：一切看不见（剔除的绕序不对）、z-fighting（深度精度）、天空挡住几何（天空开了深度测试）、透明物体互相挡住（玻璃写了深度）。
 
-Spark 把大部分深度/剔除策略编码在 `VulkanScenePipeline.cpp` 里：三个管线变体，再加上按绘制覆盖的**动态**剔除模式。着色器只通过 `gl_Position` 影响深度（`scene.vert` 里的天空 Z 推动）。
+Afire 把大部分深度/剔除策略编码在 `VulkanScenePipeline.cpp` 里：三个管线变体，再加上按绘制覆盖的**动态**剔除模式。着色器只通过 `gl_Position` 影响深度（`scene.vert` 里的天空 Z 推动）。
 
 ### 给初学者的深度缓冲
 
@@ -47,7 +47,7 @@ Pixel (100, 200):
 三角形有两面。**背面剔除**跳过背对相机的三角形——闭合网格大约省一半片元工作。
 
 ```text
-Camera sees front face (CCW winding in Spark) → draw
+Camera sees front face (CCW winding in Afire) → draw
 Camera sees back face → cull (skip entirely)
 ```
 
@@ -70,7 +70,7 @@ if (push.skyMode != 0) {
 }
 ```
 
-GPU 透视除法之后，片元深度来自 `gl_Position.z / gl_Position.w`。Spark 在 `scene.frag` 里**不**写 `gl_FragDepth`——深度策略完全是固定功能管线状态，加上顶点侧的这次天空推动。
+GPU 透视除法之后，片元深度来自 `gl_Position.z / gl_Position.w`。Afire 在 `scene.frag` 里**不**写 `gl_FragDepth`——深度策略完全是固定功能管线状态，加上顶点侧的这次天空推动。
 
 ### 为什么天空需要裁剪空间技巧
 
@@ -92,7 +92,7 @@ GPU 透视除法之后，片元深度来自 `gl_Position.z / gl_Position.w`。Sp
 
 ### 剔除与着色器绕序
 
-面剔除**不是**在 GLSL 里决定的。Spark 默认 `VK_CULL_MODE_BACK_BIT` 配 `VK_FRONT_FACE_CLOCKWISE`，以匹配索引重排之后的 glTF 导入。剔除把网格藏起来时，先在 RenderDoc 里核对绕序（三角形顺序），再去改 `scene.vert`——着色器修不了反了的索引缓冲。
+面剔除**不是**在 GLSL 里决定的。Afire 默认 `VK_CULL_MODE_BACK_BIT` 配 `VK_FRONT_FACE_CLOCKWISE`，以匹配索引重排之后的 glTF 导入。剔除把网格藏起来时，先在 RenderDoc 里核对绕序（三角形顺序），再去改 `scene.vert`——着色器修不了反了的索引缓冲。
 
 ## 2. 核心概念
 
@@ -110,7 +110,7 @@ Fragment depth  vs  Depth buffer at (x,y)
    fail → discard fragment
 ```
 
-Spark 对不透明网格的默认值：
+Afire 对不透明网格的默认值：
 
 | 字段 | 值 | 含义 |
 |-------|-------|---------|
@@ -118,7 +118,7 @@ Spark 对不透明网格的默认值：
 | `depthWriteEnable` | `TRUE` | 通过时更新缓冲 |
 | `depthCompareOp` | `LESS` | 更近者赢（更小的 Z） |
 
-### Spark 的三条场景管线
+### Afire 的三条场景管线
 
 | 管线 | 深度测试 | 深度写入 | 剔除 | 混合 |
 |----------|------------|-------------|------|-------|
@@ -162,7 +162,7 @@ rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
 
 ### 动态剔除与正面
 
-Spark 启用动态状态：
+Afire 启用动态状态：
 
 ```cpp
 dynamicStatesList.PushBack(VK_DYNAMIC_STATE_CULL_MODE);
@@ -183,35 +183,35 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 ### 深度格式与精度
 
-深度附件格式（通常是 `D32_SFLOAT` 或 `D24_UNORM_S8_UINT`）影响大户外场景的 z-fighting。Spark 的阴影和场景通道在创建渲染通道时选择格式（第 2 部分）。**对数深度**和**反向 Z** 是全引擎的策略决定——Spark 基线用经典的 LESS，远平面清除成 1.0。
+深度附件格式（通常是 `D32_SFLOAT` 或 `D24_UNORM_S8_UINT`）影响大户外场景的 z-fighting。Afire 的阴影和场景通道在创建渲染通道时选择格式（第 2 部分）。**对数深度**和**反向 Z** 是全引擎的策略决定——Afire 基线用经典的 LESS，远平面清除成 1.0。
 
-### 模板（Spark 默认关）
+### 模板（Afire 默认关）
 
 三条管线都是 `stencilTestEnable = VK_FALSE`。模板遮罩出现在以后的 UI 或特效里——不在场景不透明通道。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 管线变体，不是着色器变体
 
-**概念：** Spark 的三条场景管线
+**概念：** Afire 的三条场景管线
 
 **决策：** 不透明、天空、透明各一条 `VkPipeline`——同一对 SPIR-V 模块
 
 **原因：** 深度/混合/光栅固定状态对每条管线不可变；比动态开关深度更便宜（深度开关并不是到处都能动态）。
 
-**在 Spark 中：** `VulkanScenePipeline::CreateGraphicsPipeline` 三次 `vkCreateGraphicsPipelines` 调用。
+**在 Afire 中：** `VulkanScenePipeline::CreateGraphicsPipeline` 三次 `vkCreateGraphicsPipelines` 调用。
 
 ### LESS 比较，清除成 1.0
 
 **概念：** 深度缓冲回顾
 
-**决策：** 标准前向深度；Spark 基线没有反向 Z
+**决策：** 标准前向深度；Afire 基线没有反向 Z
 
 **原因：** 对读者心智模型更简单；配合默认投影矩阵就能工作。
 
-**在 Spark 中：** 渲染通道把深度清成 `1.0f`；`VK_COMPARE_OP_LESS`。
+**在 Afire 中：** 渲染通道把深度清成 `1.0f`；`VK_COMPARE_OP_LESS`。
 
 ### 透明：测试开，写入关
 
@@ -221,7 +221,7 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 **原因：** 标准 alpha 混合通道；避免在重叠玻璃上把深度打出洞。
 
-**在 Spark 中：** `depthStencilTransparent`。
+**在 Afire 中：** `depthStencilTransparent`。
 
 ### 每次绘制的动态剔除
 
@@ -231,7 +231,7 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 **原因：** 避免每个材质标志都把管线数量翻倍。
 
-**在 Spark 中：** 不透明通道录制里的 `VulkanSceneApplyRasterState`。
+**在 Afire 中：** 不透明通道录制里的 `VulkanSceneApplyRasterState`。
 
 ### 天空：无深度，无剔除
 
@@ -241,15 +241,15 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 **原因：** 内部天空穹顶；深度测试会和无穷远处的场景几何打架。
 
-**在 Spark 中：** `VulkanSceneOpaquePass` 大约第 62–72 行的管线切换。
+**在 Afire 中：** `VulkanSceneOpaquePass` 大约第 62–72 行的管线切换。
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/scene/VulkanScenePipeline.cpp`（深度、光栅、混合）
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`（管线绑定顺序）
-- `src/spark/render/scene/VulkanSceneRaster.cpp`（动态剔除）
+- `src/afire/render/scene/VulkanScenePipeline.cpp`（深度、光栅、混合）
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`（管线绑定顺序）
+- `src/afire/render/scene/VulkanSceneRaster.cpp`（动态剔除）
 - `shaders/scene.vert`（天空 `gl_Position` 技巧）
 
 ### 步骤 1——确认深度清除
@@ -274,7 +274,7 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 ### 步骤 6——Z-fighting 实验
 
-放两个共面四边形。观察闪烁。缓解：轻微偏移、不同材质，或多边形偏移（`VkPipelineRasterizationStateCreateInfo::depthBias*`——Spark 在阴影通道里有选择地使用）。
+放两个共面四边形。观察闪烁。缓解：轻微偏移、不同材质，或多边形偏移（`VkPipelineRasterizationStateCreateInfo::depthBias*`——Afire 在阴影通道里有选择地使用）。
 
 ## 5. 与引擎其余部分的关系
 
@@ -300,7 +300,7 @@ gl_Position = vec4(clip.x, clip.y, zw * (1.0 - 1e-4), zw);
 
 ## 小结
 
-Spark 的不透明网格使用 LESS 深度测试，读也写，背面剔除，正面为顺时针。天空关掉深度和剔除；透明保留深度测试但关掉深度写入，并打开 alpha 混合。每次绘制的剔除覆盖用动态状态。管线设置要和资源绕序、渲染通道清除值协调。
+Afire 的不透明网格使用 LESS 深度测试，读也写，背面剔除，正面为顺时针。天空关掉深度和剔除；透明保留深度测试但关掉深度写入，并打开 alpha 混合。每次绘制的剔除覆盖用动态状态。管线设置要和资源绕序、渲染通道清除值协调。
 
 ---
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 物理设备与逻辑设备 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>07 物理设备与逻辑设备</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你能说明 Spark 怎样挑选 GPU、怎样找到队列族，以及怎样用交换链扩展创建逻辑设备。</p>
+<p><strong>同步动手里程碑：</strong> 你能说明 Afire 怎样挑选 GPU、怎样找到队列族，以及怎样用交换链扩展创建逻辑设备。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1079,8 +1079,8 @@
 <pre><code class="language-text">Graphics queue  → vkCmdDraw, render passes, compute shaders tied to graphics
 Present queue   → vkQueuePresentKHR (show image on monitor)
 </code></pre>
-<p>两者常常落在<strong>同一个队列族</strong>（同一个索引）。Spark 用 <code>vkGetPhysicalDeviceSurfaceSupportKHR</code> 确认选中的族能呈现到你的 GLFW 窗口。</p>
-<p><strong>Spark 逐步做的事：</strong></p>
+<p>两者常常落在<strong>同一个队列族</strong>（同一个索引）。Afire 用 <code>vkGetPhysicalDeviceSurfaceSupportKHR</code> 确认选中的族能呈现到你的 GLFW 窗口。</p>
+<p><strong>Afire 逐步做的事：</strong></p>
 <ol>
 <li><code>vkEnumeratePhysicalDevices</code> —— 列出所有 GPU。</li>
 <li>给每块 GPU 打分（优先独立显卡，必须支持必需扩展）。</li>
@@ -1093,9 +1093,9 @@ Present queue   → vkQueuePresentKHR (show image on monitor)
 <p>第 6 步成功之前，你不能创建交换链。交换链存在之前，你不能画到屏幕上。</p>
 <h2 id="b.gpu">1b. 概念深挖 —— 挑选并打开一块 GPU</h2>
 <h3 id="section-1">物理设备用来查询，逻辑设备用来拥有</h3>
-<p>Vulkan 故意把 GPU 访问拆成两个句柄。<code>VkPhysicalDevice</code> 是<strong>只读</strong>的：你查询属性、内存堆、队列族和 surface 能力，但从不销毁它。<code>VkDevice</code> 是你的<strong>逻辑</strong> GPU——传给 <code>vkCreateBuffer</code>、<code>vkCreateSwapchainKHR</code> 和 <code>vkQueueSubmit</code> 的那个句柄。一块物理设备在一个进程里通常只打开一次；Spark 打开第一块通过 <code>IsDeviceSuitable</code> 的设备。</p>
-<p>“合适”比“支持 Vulkan”更严。Spark 要求窗口 surface 上图形队列族<strong>和</strong>呈现队列族都齐全，交换链格式和呈现模式列表非空，并且 <code>VK_KHR_swapchain</code> 要在<strong>设备</strong>扩展这一层（只有实例扩展不够）。在 Apple 上，为了符合 MoltenVK，还必须有 <code>VK_KHR_portability_subset</code>。</p>
-<p>队列族索引驱动逻辑设备的创建：图形和呈现共用一个族时，一份 <code>VkDeviceQueueCreateInfo</code> 就够了；两者不同时（有些笔记本），Spark 提交两份创建信息，并在稍后的交换链上使用 <code>VK_SHARING_MODE_CONCURRENT</code>，这样两个队列都能碰同一张图像，而不必每一帧都做显式的所有权转移。</p>
+<p>Vulkan 故意把 GPU 访问拆成两个句柄。<code>VkPhysicalDevice</code> 是<strong>只读</strong>的：你查询属性、内存堆、队列族和 surface 能力，但从不销毁它。<code>VkDevice</code> 是你的<strong>逻辑</strong> GPU——传给 <code>vkCreateBuffer</code>、<code>vkCreateSwapchainKHR</code> 和 <code>vkQueueSubmit</code> 的那个句柄。一块物理设备在一个进程里通常只打开一次；Afire 打开第一块通过 <code>IsDeviceSuitable</code> 的设备。</p>
+<p>“合适”比“支持 Vulkan”更严。Afire 要求窗口 surface 上图形队列族<strong>和</strong>呈现队列族都齐全，交换链格式和呈现模式列表非空，并且 <code>VK_KHR_swapchain</code> 要在<strong>设备</strong>扩展这一层（只有实例扩展不够）。在 Apple 上，为了符合 MoltenVK，还必须有 <code>VK_KHR_portability_subset</code>。</p>
+<p>队列族索引驱动逻辑设备的创建：图形和呈现共用一个族时，一份 <code>VkDeviceQueueCreateInfo</code> 就够了；两者不同时（有些笔记本），Afire 提交两份创建信息，并在稍后的交换链上使用 <code>VK_SHARING_MODE_CONCURRENT</code>，这样两个队列都能碰同一张图像，而不必每一帧都做显式的所有权转移。</p>
 <h3 id="section-2">从枚举到打开设备</h3>
 <pre><code class="language-text">vkEnumeratePhysicalDevices
         │
@@ -1138,7 +1138,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 </tbody>
 </table>
 <h3 id="section-3">搜索队列族 —— 图形和呈现在同一轮循环里</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
 for (std::uint32_t i = 0; i &lt; count; ++i) {
     if (props[i].queueFlags &amp; VK_QUEUE_GRAPHICS_BIT) {
         indices.graphicsFamily = i;
@@ -1156,7 +1156,7 @@ for (std::uint32_t i = 0; i &lt; count; ++i) {
 }
 </code></pre>
 <h3 id="section-4">合适性把队列和交换链支持绑在一起</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
 bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface) {
     const QueueFamilyIndices queueFamilies = FindQueueFamilies(physicalDevice, surface);
     if (!queueFamilies.Complete()) {
@@ -1173,7 +1173,7 @@ bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, 
 }
 </code></pre>
 <h3 id="section-5">逻辑设备 —— 一份或两份队列创建信息</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 164–187)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 164–187)
 void VulkanDeviceContext::CreateLogicalDevice() {
     Array&lt;VkDeviceQueueCreateInfo&gt; queueCreateInfos;
     constexpr float queuePriority = 1.0F;
@@ -1188,7 +1188,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
         // separate qGraphics and qPresent create infos ...
     }
 </code></pre>
-<p><code>vkCreateDevice</code> 之后，Spark 把两个队列句柄都存下来——获取和提交用图形队列；族不同时，呈现可能用另一条队列。</p>
+<p><code>vkCreateDevice</code> 之后，Afire 把两个队列句柄都存下来——获取和提交用图形队列；族不同时，呈现可能用另一条队列。</p>
 <h2 id="section-6">2. 核心概念</h2>
 <h3 id="section-7">物理设备与逻辑设备</h3>
 <table class="table">
@@ -1219,55 +1219,55 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 </ol>
 <p>它们可能是同一个索引（独立 GPU 上常见），也可能不同（有些笔记本）。</p>
 <h3 id="section-9">设备合适性</h3>
-<p>Spark 的 <code>IsDeviceSuitable</code> 检查：</p>
+<p>Afire 的 <code>IsDeviceSuitable</code> 检查：</p>
 <ul>
 <li>图形队列族和呈现队列族都齐全</li>
 <li>交换链格式和呈现模式非空</li>
 <li>有 <code>VK_KHR_swapchain</code> 扩展</li>
 <li>在 Apple 上：<code>VK_KHR_portability_subset</code></li>
 </ul>
-<p>生产引擎还会给显存、独立还是集成、光追特性打分。Spark 挑<strong>第一块</strong>合适的设备——学习时够用；以后你可以加上 GPU 偏好。</p>
+<p>生产引擎还会给显存、独立还是集成、光追特性打分。Afire 挑<strong>第一块</strong>合适的设备——学习时够用；以后你可以加上 GPU 偏好。</p>
 <h3 id="section-10">创建逻辑设备</h3>
 <p><code>vkCreateDevice</code> 接收：</p>
 <ul>
 <li>一份或两份 <code>VkDeviceQueueCreateInfo</code>（同一族 → 一份；不同 → 两份）</li>
 <li>启用的设备扩展（<code>VK_KHR_swapchain</code>）</li>
 <li>可选的启用层（验证，与实例呼应）</li>
-<li><code>VkPhysicalDeviceFeatures</code> / 特性链（Spark 启用扩展动态状态）</li>
+<li><code>VkPhysicalDeviceFeatures</code> / 特性链（Afire 启用扩展动态状态）</li>
 </ul>
 <p>创建之后：</p>
 <pre><code class="language-cpp">vkGetDeviceQueue(device, graphicsFamily, 0, &amp;graphicsQueue);
 vkGetDeviceQueue(device, presentFamily, 0, &amp;presentQueue);
 </code></pre>
 <h2 id="section-11">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="section-12">第一块合适的设备胜出</h3>
 <p><strong>对应概念：</strong> 设备合适性</p>
 <p><strong>决策：</strong> 遍历枚举到的物理设备；第一块 <code>IsDeviceSuitable</code> 就停</p>
 <p><strong>原因：</strong> 开发机上通常只有一块 GPU，行为可预期；在你需要多 GPU 之前（第 XVI 部分），不必做复杂打分。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanDeviceContext::SelectPhysicalDevice</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanDeviceContext::SelectPhysicalDevice</code>。</p>
 <h3 id="section-13">队列族辅助结构体</h3>
 <p><strong>对应概念：</strong> 队列族</p>
 <p><strong>决策：</strong> 带 <code>Complete()</code> 谓词的 <code>QueueFamilyIndices</code></p>
 <p><strong>原因：</strong> 把图形加呈现的检查集中起来；创建交换链时复用同一组索引。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanGpuPhysicalDevice.hpp</code> —— <code>FindQueueFamilies</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanGpuPhysicalDevice.hpp</code> —— <code>FindQueueFamilies</code>。</p>
 <h3 id="section-14">交换链扩展在设备层就是必需的</h3>
 <p><strong>对应概念：</strong> 逻辑设备创建</p>
 <p><strong>决策：</strong> 始终启用 <code>VK_KHR_SWAPCHAIN_EXTENSION_NAME</code></p>
 <p><strong>原因：</strong> 没有它，即使实例创建成功，<code>vkCreateSwapchainKHR</code> 也不可用。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanDeviceContext::CreateLogicalDevice</code> —— <code>deviceExtensions</code> 数组。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanDeviceContext::CreateLogicalDevice</code> —— <code>deviceExtensions</code> 数组。</p>
 <h3 id="section-15">族不同时复制队列创建信息</h3>
 <p><strong>对应概念：</strong> 队列族</p>
 <p><strong>决策：</strong> 图形族 ≠ 呈现族时用两份 <code>VkDeviceQueueCreateInfo</code></p>
 <p><strong>原因：</strong> Vulkan 要求对每个用到的族显式创建队列；交换链上的 <code>VK_SHARING_MODE_CONCURRENT</code> 稍后处理跨族图像。</p>
-<p><strong>在 Spark 里：</strong> <code>CreateLogicalDevice</code> 按 <code>graphicsFamily == presentFamily</code> 分支。</p>
+<p><strong>在 Afire 里：</strong> <code>CreateLogicalDevice</code> 按 <code>graphicsFamily == presentFamily</code> 分支。</p>
 <h2 id="section-16">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/gpu/VulkanGpuPhysicalDevice.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp</code></li>
-<li><code>src/spark/render/core/VulkanDeviceContext.cpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuPhysicalDevice.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp</code></li>
+<li><code>src/afire/render/core/VulkanDeviceContext.cpp</code></li>
 </ul>
 <h3 id="section-17">第 1 步 —— 枚举物理设备</h3>
 <pre><code class="language-cpp">// VulkanDeviceContext.cpp (lines 140–159)
@@ -1343,9 +1343,9 @@ void VulkanDeviceContext::CreateLogicalDevice() {
     vkGetDeviceQueue(device, queueFamilies.presentFamily, 0, &amp;presentQueue);
 }
 </code></pre>
-<p>Spark 还会串上 <code>VkPhysicalDeviceExtendedDynamicStateFeaturesEXT</code>，给后面几部分的管线状态留灵活性。</p>
+<p>Afire 还会串上 <code>VkPhysicalDeviceExtendedDynamicStateFeaturesEXT</code>，给后面几部分的管线状态留灵活性。</p>
 <h3 id="section-21">第 5 步 —— 核对队列</h3>
-<p>SparkDemo 跑起来之后，即使你还没看到绘制，也已经有一个有效的 <code>VkDevice</code>。在受支持的 GPU 上，设备创建过程中验证应当保持沉默。</p>
+<p>AfireDemo 跑起来之后，即使你还没看到绘制，也已经有一个有效的 <code>VkDevice</code>。在受支持的 GPU 上，设备创建过程中验证应当保持沉默。</p>
 <h2 id="section-22">5. 它和引擎其余部分如何衔接</h2>
 <p>第 <strong>8</strong> 章在这个设备上创建交换链，用的就是这里引入的 <code>queueFamilies</code> 和交换链支持查询。第 II 部分所有缓冲和图像的创建，都从 <code>VulkanDeviceContext</code> 取 <code>device</code>。</p>
 <p>如果设备创建失败，先修合适性，再去调试交换链代码。</p>
@@ -1358,13 +1358,13 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 </ul>
 <h2 id="section-24">7. 练习</h2>
 <ol>
-<li>在本地 Spark 构建里，选择之前打印所有物理设备的名字。</li>
+<li>在本地 Afire 构建里，选择之前打印所有物理设备的名字。</li>
 <li>在你的机器上，图形族和呈现族是同一个索引吗？</li>
 <li>在测试骨架里用 <code>vkGetPhysicalDeviceSurfaceFormatsKHR</code> 列出交换链格式。</li>
 <li>如果设备扩展里跳过 <code>VK_KHR_swapchain</code>，会发生什么？</li>
 </ol>
 <h2 id="section-25">小结</h2>
-<p>挑一块既能渲染又能呈现的物理设备，记下队列族索引，再创建一个带交换链支持的逻辑设备。Spark 把枚举和合适性包在 <code>VulkanGpuPhysicalDevice</code> 里，并在 <code>VulkanDeviceContext</code> 里排好创建顺序——实例和 surface 就绪之后，每个 Vulkan 应用都走这条路。</p>
+<p>挑一块既能渲染又能呈现的物理设备，记下队列族索引，再创建一个带交换链支持的逻辑设备。Afire 把枚举和合适性包在 <code>VulkanGpuPhysicalDevice</code> 里，并在 <code>VulkanDeviceContext</code> 里排好创建顺序——实例和 surface 就绪之后，每个 Vulkan 应用都走这条路。</p>
 <hr>
 <p>下一章：<a href="08-swapchain.html">交换链与呈现</a>。</p>
 </div>
@@ -1455,7 +1455,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

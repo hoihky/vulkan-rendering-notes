@@ -5,12 +5,12 @@
 **本章你会学会：**
 
 - 把 OBJ 的 v / vn / vt / f 行解析成 Mesh 的顶点和索引。
-- 说明 Spark 按角点展开、而不做焊接的策略。
+- 说明 Afire 按角点展开、而不做焊接的策略。
 - 通过 `GameWorldAssetCache::LoadMesh` 加载 OBJ。
 
 ## 1. 我们要解决的问题
 
-ASCII OBJ 仍然适合快速道具和调试导入器。在 glTF 之前，你需要一个加载器，把 `f` 的角点变成 Spark 交错的 `Mesh::Vertex` 流，好让索引绘制和自定义网格池都能用。
+ASCII OBJ 仍然适合快速道具和调试导入器。在 glTF 之前，你需要一个加载器，把 `f` 的角点变成 Afire 交错的 `Mesh::Vertex` 流，好让索引绘制和自定义网格池都能用。
 
 跟着做：经缓存加载一个 `.obj`，指定 `SceneMeshSlot::Custom`，让它出现在地面上。
 
@@ -27,10 +27,10 @@ ASCII OBJ 仍然适合快速道具和调试导入器。在 glTF 之前，你需�
 
 示例面：`f 1/1/1 2/2/2 3/3/3` 表示三个角，每个角分别引用位置、纹理坐标、法线的索引。
 
-**为什么要展开：** 同一个 OBJ 位置可以出现在多个面上，而且 **UV 不同**。Spark 把每个唯一的 `(v, vt, vn)` 三元组展开成一个 GPU 顶点（很多引擎也这么做）。
+**为什么要展开：** 同一个 OBJ 位置可以出现在多个面上，而且 **UV 不同**。Afire 把每个唯一的 `(v, vt, vn)` 三元组展开成一个 GPU 顶点（很多引擎也这么做）。
 
 ```text
-OBJ file (indexed pools)     Spark Mesh (interleaved)
+OBJ file (indexed pools)     Afire Mesh (interleaved)
   v[0], v[1], v[2]      →    Vertex { pos, normal, uv }
   vt[0], vt[1]               one row per corner
   f 1/1 2/2 3/1
@@ -40,14 +40,14 @@ OBJ file (indexed pools)     Spark Mesh (interleaved)
 
 OBJ 没有材质和 PBR，适合灰盒道具。生产资源用 glTF（第 3 章）。
 
-## 1b. 概念深挖 — Spark 怎样解析 OBJ
+## 1b. 概念深挖 — Afire 怎样解析 OBJ
 
 ### 三份独立池，一份交错输出
 
-Wavefront OBJ 是给导出器设计的，不是给 GPU 设计的。立方体一个面上的一个角可能引用 `position 5`、`texcoord 12`、`normal 3`——三个不同数组里的三个不同索引。Spark 的加载器分别读这三份池，再把每个面角 **展开** 成一个 `Mesh::Vertex`：
+Wavefront OBJ 是给导出器设计的，不是给 GPU 设计的。立方体一个面上的一个角可能引用 `position 5`、`texcoord 12`、`normal 3`——三个不同数组里的三个不同索引。Afire 的加载器分别读这三份池，再把每个面角 **展开** 成一个 `Mesh::Vertex`：
 
 ```text
-File pools (1-based indices):          Spark output (interleaved):
+File pools (1-based indices):          Afire output (interleaved):
   positions[1..N]                        vertices[0] = { pos[5], normal[3], uv[12] }
   texCoords[1..M]                        vertices[1] = { pos[6], normal[3], uv[13] }
   normals[1..K]                          indices = [0, 1, 2, 0, 2, 3, ...]
@@ -57,10 +57,10 @@ File pools (1-based indices):          Spark output (interleaved):
 
 ### ParseFaceCorner 处理所有斜杠格式
 
-Spark 的辅助函数能解析 `1`、`1/2`、`1//3`、`1/2/3` 这些角，也包括 **负索引**（相对池尾部；Blender 有时会导出这种）：
+Afire 的辅助函数能解析 `1`、`1/2`、`1//3`、`1/2/3` 这些角，也包括 **负索引**（相对池尾部；Blender 有时会导出这种）：
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp — ParseFaceCorner (concept)
+// src/afire/scene/mesh/Mesh.cpp — ParseFaceCorner (concept)
 // "12/5/8"  → vi=12, ti=5, ni=8
 // "12//8"   → vi=12, ti=0 (no UV), ni=8
 // "-1"      → last position in pool
@@ -68,10 +68,10 @@ Spark 的辅助函数能解析 `1`、`1/2`、`1//3`、`1/2/3` 这些角，也包
 
 ### 多边形的扇形三角化
 
-四边形和 n 边形不是 GPU 的原生图元。Spark 从角点 0 做扇形：
+四边形和 n 边形不是 GPU 的原生图元。Afire 从角点 0 做扇形：
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 477–523)
+// src/afire/scene/mesh/Mesh.cpp (lines 477–523)
         } else if (tag == "f") {
             // ... collect faceV, faceT, faceN per corner ...
             const std::size_t n = faceV.GetSize();
@@ -93,7 +93,7 @@ Spark 的辅助函数能解析 `1`、`1/2`、`1//3`、`1/2/3` 这些角，也包
 解析之后，`GameWorldAssetCache::LoadMesh` 按路径键存结果：
 
 ```cpp
-// src/spark/scene/assets/GameWorldAssetCache.cpp (lines 154–171)
+// src/afire/scene/assets/GameWorldAssetCache.cpp (lines 154–171)
 SharedPtr<Mesh> GameWorldAssetCache::LoadMesh(const char* path) {
     if (IsGltfPath(path)) {
         return LoadGltf(path).mesh;  // .gltf/.glb routes to glTF loader
@@ -121,11 +121,11 @@ Wavefront OBJ 把 **位置**、**法线**、**UV** 存在各自的数组里。�
 
 ### 面格式与三角化
 
-Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种角。n 边形从角点 0 做扇形三角化：三角形 `(0,1,2)`、`(0,2,3)`……绕序保持面环的方向。
+Afire 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种角。n 边形从角点 0 做扇形三角化：三角形 `(0,1,2)`、`(0,2,3)`……绕序保持面环的方向。
 
-### Spark 的 OBJ 路径不做焊接
+### Afire 的 OBJ 路径不做焊接
 
-和教科书里的焊接器不同，Spark 在解析 OBJ 时 **每个面角追加一个顶点**。代码更简单，顶点更多；法线按角不同时，硬边是对的。课堂道具可以接受。
+和教科书里的焊接器不同，Afire 在解析 OBJ 时 **每个面角追加一个顶点**。代码更简单，顶点更多；法线按角不同时，硬边是对的。课堂道具可以接受。
 
 ### 缺省属性
 
@@ -133,7 +133,7 @@ Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### Mesh 上的静态方法 TryLoadFromObj
 
@@ -143,7 +143,7 @@ Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种�
 
 **原因：** 纯函数：路径 → Mesh。不碰 ECS，也不碰 Vulkan。`.obj` 路径由 GameWorldAssetCache 调用它。
 
-**在 Spark 中：** `Mesh::TryLoadFromObj` — Mesh.hpp 第 68–72 行
+**在 Afire 中：** `Mesh::TryLoadFromObj` — Mesh.hpp 第 68–72 行
 
 ### ParseFaceCorner 辅助函数
 
@@ -153,17 +153,17 @@ Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种�
 
 **原因：** 处理斜杠分隔的索引，以及相对池尾的负索引。
 
-**在 Spark 中：** `src/spark/scene/mesh/Mesh.cpp` — TryLoadFromObj 里的面循环
+**在 Afire 中：** `src/afire/scene/mesh/Mesh.cpp` — TryLoadFromObj 里的面循环
 
 ### 每个角 PushBack，不用哈希表
 
-**概念：** Spark 的 OBJ 路径不做焊接
+**概念：** Afire 的 OBJ 路径不做焊接
 
 **决策：** 每个角 PushBack，不用哈希表
 
 **原因：** 用内存换实现清晰度；生产资源的出货路径是 glTF。
 
-**在 Spark 中：** `TryLoadFromObj` — 每个面角 `cornerIndices.PushBack`
+**在 Afire 中：** `TryLoadFromObj` — 每个面角 `cornerIndices.PushBack`
 
 ### 没有 vn 时用法线 UnitZ
 
@@ -173,24 +173,24 @@ Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种�
 
 **原因：** 只有位置的 OBJ 也能加载成功；美术可以在 DCC 里补法线，或以后再重算。
 
-**在 Spark 中：** `TryLoadFromObj` — `vert.normal = Vector3::UnitZ` 分支
+**在 Afire 中：** `TryLoadFromObj` — `vert.normal = Vector3::UnitZ` 分支
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/mesh/Mesh.cpp`
-- `src/spark/scene/GameWorldAssetCache.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/mesh/Mesh.cpp`
+- `src/afire/scene/GameWorldAssetCache.cpp`
 
 ### 步骤 1 — 读公开的 OBJ API
 
 *最小 OBJ 子集：v、vn、vt、f。*
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 68–72)
+// include/afire/scene/mesh/Mesh.hpp (lines 68–72)
     /**
      * Loads positions, normals, UVs and triangulated faces from a minimal OBJ subset.
      * Supports `v`, `vn`, `vt`, `f` (v, v/vt, v//vn, v/vt/vn). Returns false on I/O or parse failure.
@@ -203,7 +203,7 @@ Spark 的 `TryLoadFromObj` 接受 `v`、`v/vt`、`v//vn`、`v/vt/vn` 这几种�
 *逐行读取，填位置 / 法线 / UV 池，开始展开面。*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 359–413)
+// src/afire/scene/mesh/Mesh.cpp (lines 359–413)
 bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
     if (path == nullptr) {
         return false;
@@ -266,7 +266,7 @@ bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
 *每个面角变成一个 Mesh::Vertex，再加一个索引。*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 420–438)
+// src/afire/scene/mesh/Mesh.cpp (lines 420–438)
             for (std::size_t idx = 0; idx < n; ++idx) {
                 const int pi = faceV[idx] - 1;
                 const int ti = faceT[idx] - 1;
@@ -293,7 +293,7 @@ bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
 *LoadMesh：缓存未命中时，非 glTF 路径调用 TryLoadFromObj。*
 
 ```cpp
-// src/spark/scene/GameWorldAssetCache.cpp (lines 47–63)
+// src/afire/scene/GameWorldAssetCache.cpp (lines 47–63)
 SharedPtr<Mesh> GameWorldAssetCache::LoadMesh(const char* path) {
     if (path == nullptr || path[0] == '\0') {
         return SharedPtr<Mesh>();
@@ -327,7 +327,7 @@ Custom 槽会在提交时触发 VulkanCustomMeshPool 打包。
 
 ### 步骤 6 — 检查绕序和剔除
 
-如果网格看起来内外翻了，把三角形顺序和 Spark 的 glTF 绕序翻转逻辑比一比。Blender 出来的 OBJ 可能需要在迷你引擎里检查反向 Z 或剔除模式。
+如果网格看起来内外翻了，把三角形顺序和 Afire 的 glTF 绕序翻转逻辑比一比。Blender 出来的 OBJ 可能需要在迷你引擎里检查反向 Z 或剔除模式。
 
 ### 步骤 7 — 里程碑检查：带贴图的 OBJ 落在地面上
 
@@ -339,7 +339,7 @@ Custom 槽会在提交时触发 VulkanCustomMeshPool 打包。
 
 ## 6. 坑与调试
 
-- **忘记 OBJ 索引从 1 开始** — 差一就会把几何弄乱；Spark 在索引池时减 1。
+- **忘记 OBJ 索引从 1 开始** — 差一就会把几何弄乱；Afire 在索引池时减 1。
 - **以为会焊接** — 顶点数可能多于不重复的位置；硬边法线需要分开的角点。
 - **巨大的 ASCII 文件** — 生产请用 glTF；OBJ 是教学台阶。
 - **文件缺失** — TryLoadFromObj 返回 false；生成之前先检查 LoadMesh 是否给出空的 SharedPtr。

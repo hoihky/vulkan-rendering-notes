@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 vulkan instance · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="vulkan-instance-and-validation-layers">Vulkan Instance and Validation Layers</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can explain what <code>VkInstance</code> does, which extensions Spark enables, and how validation messages reach your console.</p>
+<p><strong>Build-Along Milestone:</strong> You can explain what <code>VkInstance</code> does, which extensions Afire enables, and how validation messages reach your console.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1094,10 +1094,10 @@
 </tr>
 <tr>
 <td>C++ compiler</td>
-<td>Spark is C++23</td>
+<td>Afire is C++23</td>
 </tr>
 <tr>
-<td>GLFW (via Spark)</td>
+<td>GLFW (via Afire)</td>
 <td>Creates windows and Vulkan surfaces</td>
 </tr>
 <tr>
@@ -1109,14 +1109,14 @@
 <h2 id="b.concept-deep-dive-bootstrapping-the-vulkan-loader">1b. Concept Deep Dive — Bootstrapping the Vulkan Loader</h2>
 <h3 id="instance-as-api-entry-not-gpu-access">Instance as API entry, not GPU access</h3>
 <p><code>VkInstance</code> is often misunderstood as "the GPU handle." It is not — you cannot allocate buffers or submit draws through an instance alone. The instance connects your process to the Vulkan <strong>loader</strong>, registers which <strong>instance extensions</strong> you need (surface support, debug utils), optionally enables <strong>validation layers</strong>, and only then lets you enumerate <code>VkPhysicalDevice</code> handles.</p>
-<p>Spark centralizes the merge logic in <code>VulkanGpuInstance::GetRequiredInstanceExtensions</code>: start with GLFW's platform surface extensions, add <code>VK_KHR_portability_enumeration</code> on Apple for MoltenVK, and append <code>VK_EXT_debug_utils</code> when validation is on. Debug builds also install a <code>VkDebugUtilsMessengerEXT</code> whose callback prints <code>VUID-...</code> messages to stderr — those strings are the fastest way to learn Vulkan's implicit contracts before they become black-screen heisenbugs.</p>
+<p>Afire centralizes the merge logic in <code>VulkanGpuInstance::GetRequiredInstanceExtensions</code>: start with GLFW's platform surface extensions, add <code>VK_KHR_portability_enumeration</code> on Apple for MoltenVK, and append <code>VK_EXT_debug_utils</code> when validation is on. Debug builds also install a <code>VkDebugUtilsMessengerEXT</code> whose callback prints <code>VUID-...</code> messages to stderr — those strings are the fastest way to learn Vulkan's implicit contracts before they become black-screen heisenbugs.</p>
 <p>Release builds compile validation out entirely via <code>if constexpr (kEnableValidationLayers)</code> — zero layer overhead in shipping binaries. The instance still needs surface extensions in all builds; missing <code>VK_KHR_surface</code> produces a successful <code>vkCreateInstance</code> followed by a failed <code>glfwCreateWindowSurface</code>, which is harder to diagnose than an upfront create failure.</p>
-<h3 id="instance-create-checklist-in-spark">Instance create checklist in Spark</h3>
+<h3 id="instance-create-checklist-in-afire">Instance create checklist in Afire</h3>
 <table class="table">
 <thead>
 <tr>
 <th>Step</th>
-<th>Spark function</th>
+<th>Afire function</th>
 <th>Failure symptom</th>
 </tr>
 </thead>
@@ -1160,10 +1160,10 @@ vkCreateInstance(appInfo, extensions, layers?)
 CreateDebugUtilsMessenger  →  stderr [Vulkan] VUID-...
 </code></pre>
 <h3 id="extension-merge-glfw-list-plus-platformdebug-extras">Extension merge — GLFW list plus platform/debug extras</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuInstance.cpp (lines 40–48)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuInstance.cpp (lines 40–48)
 Array&lt;const char*&gt; VulkanGpuInstance::GetRequiredInstanceExtensions(const Window&amp; appWindow) {
     Array&lt;const char*&gt; extensions = appWindow.RequiredVulkanInstanceExtensions();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     extensions.PushBack(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
 #endif
     if constexpr (VulkanGpuInstance::kEnableValidationLayers) {
@@ -1173,7 +1173,7 @@ Array&lt;const char*&gt; VulkanGpuInstance::GetRequiredInstanceExtensions(const 
 }
 </code></pre>
 <h3 id="validation-callback-warnings-and-errors-to-stderr">Validation callback — warnings and errors to stderr</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuInstance.cpp (lines 12–23)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuInstance.cpp (lines 12–23)
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanGpuDefaultDebugMessengerCallback(
         VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
         VkDebugUtilsMessageTypeFlagsEXT messageType,
@@ -1189,11 +1189,11 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanGpuDefaultDebugMessengerCallback(
 }
 </code></pre>
 <h3 id="vkcreateinstance-api-1.3-optional-layers"><code>vkCreateInstance</code> — API 1.3, optional layers</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 180–207, abbreviated)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 180–207, abbreviated)
 void VulkanDeviceContext::CreateInstance() {
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "Spark";
+    appInfo.pApplicationName = "Afire";
     appInfo.apiVersion = VK_API_VERSION_1_3;
 
     const Array&lt;const char*&gt; extensions = VulkanRendererGpu::GetRequiredInstanceExtensions(*boundWindow);
@@ -1203,7 +1203,7 @@ void VulkanDeviceContext::CreateInstance() {
     createInfo.pApplicationInfo = &amp;appInfo;
     createInfo.enabledExtensionCount = static_cast&lt;std::uint32_t&gt;(extensions.GetSize());
     createInfo.ppEnabledExtensionNames = extensions.GetData();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
@@ -1243,7 +1243,7 @@ void VulkanDeviceContext::CreateInstance() {
 <p><code>VkApplicationInfo</code> tells the driver your app and engine names and the Vulkan API version you target:</p>
 <pre><code class="language-cpp">appInfo.apiVersion = VK_API_VERSION_1_3;
 </code></pre>
-<p>Drivers may warn if you request features above what they support. Spark targets 1.3 for modern dynamic state and synchronization2 features used later.</p>
+<p>Drivers may warn if you request features above what they support. Afire targets 1.3 for modern dynamic state and synchronization2 features used later.</p>
 <h3 id="instance-extensions">Instance extensions</h3>
 <p>Minimum for GLFW windowing:</p>
 <ul>
@@ -1251,7 +1251,7 @@ void VulkanDeviceContext::CreateInstance() {
 <li>Platform surface extension (from GLFW)</li>
 </ul>
 <p>Debug builds add <code>VK_EXT_debug_utils</code> when validation is enabled — required for the debug messenger callback.</p>
-<p>On macOS, Spark also sets:</p>
+<p>On macOS, Afire also sets:</p>
 <pre><code class="language-cpp">createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 </code></pre>
 <p>for MoltenVK portability subset compliance.</p>
@@ -1262,45 +1262,45 @@ void VulkanDeviceContext::CreateInstance() {
 <li>Synchronization mistakes (missing barriers)</li>
 <li>Render pass attachment mismatches</li>
 </ul>
-<p>Spark enables it when <code>!NDEBUG</code>:</p>
+<p>Afire enables it when <code>!NDEBUG</code>:</p>
 <pre><code class="language-cpp">static constexpr bool kEnableValidationLayers = true;  // debug only
 </code></pre>
 <p>Ship release builds without layers — they add CPU overhead.</p>
 <h3 id="debug-messenger">Debug messenger</h3>
-<p><code>VkDebugUtilsMessengerEXT</code> registers a callback receiving message severity, type, and text. Spark routes warnings and errors to <code>stderr</code> via <code>DefaultDebugMessengerCallback</code>.</p>
+<p><code>VkDebugUtilsMessengerEXT</code> registers a callback receiving message severity, type, and text. Afire routes warnings and errors to <code>stderr</code> via <code>DefaultDebugMessengerCallback</code>.</p>
 <p>Without a messenger, layers may only log to a platform-specific debugger you never see.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkangpuinstance-static-helpers">VulkanGpuInstance static helpers</h3>
 <p><strong>Concept:</strong> What VkInstance represents</p>
 <p><strong>Decision:</strong> Put layer/extension queries in <code>VulkanRendererGpu::VulkanGpuInstance</code> namespace</p>
 <p><strong>Why:</strong> Keeps <code>VulkanDeviceContext</code> readable — one line calls <code>GetRequiredInstanceExtensions</code> instead of duplicating GLFW merge logic.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/gpu/VulkanGpuInstance.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/gpu/VulkanGpuInstance.hpp</code>.</p>
 <h3 id="constexpr-validation-toggle">constexpr validation toggle</h3>
 <p><strong>Concept:</strong> Validation layers</p>
 <p><strong>Decision:</strong> <code>kEnableValidationLayers</code> is compile-time false in Release</p>
 <p><strong>Why:</strong> Zero runtime cost in shipping builds; no <code>#ifdef</code> scattered through create calls — <code>if constexpr</code> strips layer code.</p>
-<p><strong>In Spark:</strong> <code>VulkanGpuInstance.hpp</code> — <code>#ifndef NDEBUG</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanGpuInstance.hpp</code> — <code>#ifndef NDEBUG</code>.</p>
 <h3 id="createdebugmessenger-after-instance">CreateDebugMessenger after instance</h3>
 <p><strong>Concept:</strong> Debug messenger</p>
 <p><strong>Decision:</strong> Separate <code>CreateDebugMessenger()</code> called from <code>VulkanDeviceContext</code> constructor</p>
 <p><strong>Why:</strong> Messenger needs valid <code>VkInstance</code>; failure to create instance should not leave half-initialized debug state.</p>
-<p><strong>In Spark:</strong> <code>VulkanDeviceContext.cpp</code> — after <code>CreateInstance()</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanDeviceContext.cpp</code> — after <code>CreateInstance()</code>.</p>
 <h3 id="extensions-from-window-debug-utils">Extensions from Window + debug utils</h3>
 <p><strong>Concept:</strong> Instance extensions</p>
 <p><strong>Decision:</strong> <code>GetRequiredInstanceExtensions(const Window&amp;)</code> merges GLFW list with debug extension</p>
 <p><strong>Why:</strong> Single function used at create time — impossible to forget surface extension on one platform.</p>
-<p><strong>In Spark:</strong> <code>src/spark/render/gpu/VulkanGpuInstance.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/render/gpu/VulkanGpuInstance.cpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/gpu/VulkanGpuInstance.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuInstance.cpp</code></li>
-<li><code>src/spark/render/core/VulkanDeviceContext.cpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuInstance.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuInstance.cpp</code></li>
+<li><code>src/afire/render/core/VulkanDeviceContext.cpp</code></li>
 </ul>
 <h3 id="step-1-validation-layer-check">Step 1 — Validation layer check</h3>
-<p>Before creating instance, Spark verifies layers exist (debug only):</p>
+<p>Before creating instance, Afire verifies layers exist (debug only):</p>
 <pre><code class="language-cpp">// VulkanDeviceContext.cpp (lines 10–15)
 VulkanDeviceContext::VulkanDeviceContext(Window&amp; window) : boundWindow(&amp;window) {
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
@@ -1317,9 +1317,9 @@ VulkanDeviceContext::VulkanDeviceContext(Window&amp; window) : boundWindow(&amp;
 void VulkanDeviceContext::CreateInstance() {
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "Spark";
+    appInfo.pApplicationName = "Afire";
     appInfo.applicationVersion = VK_MAKE_VERSION(0, 1, 0);
-    appInfo.pEngineName = "Spark";
+    appInfo.pEngineName = "Afire";
     appInfo.engineVersion = VK_MAKE_VERSION(0, 1, 0);
     appInfo.apiVersion = VK_API_VERSION_1_3;
 
@@ -1330,7 +1330,7 @@ void VulkanDeviceContext::CreateInstance() {
     createInfo.pApplicationInfo = &amp;appInfo;
     createInfo.enabledExtensionCount = static_cast&lt;std::uint32_t&gt;(extensions.GetSize());
     createInfo.ppEnabledExtensionNames = extensions.GetData();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
@@ -1391,7 +1391,7 @@ vkDestroyInstance(instance, nullptr);
 <li>Document destroy order as a checklist in your engine notes.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p><code>VkInstance</code> bootstraps Vulkan with app metadata, GLFW surface extensions, and optional validation layers. Spark centralizes extension merging in <code>VulkanGpuInstance</code> and wires a debug messenger in debug builds. Instance creation is the first Vulkan call that must succeed for the rest of Part I.</p>
+<p><code>VkInstance</code> bootstraps Vulkan with app metadata, GLFW surface extensions, and optional validation layers. Afire centralizes extension merging in <code>VulkanGpuInstance</code> and wires a debug messenger in debug builds. Instance creation is the first Vulkan call that must succeed for the rest of Part I.</p>
 <hr>
 <p>Next: <a href="07-physical-logical-device.html">Physical and Logical Device</a>.</p>
 </div>
@@ -1430,7 +1430,7 @@ vkDestroyInstance(instance, nullptr);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#instance-create-checklist-in-spark">Instance create checklist in Spark</a>
+                          <a href="#instance-create-checklist-in-afire">Instance create checklist in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1494,7 +1494,7 @@ vkDestroyInstance(instance, nullptr);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 ubo std140 · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1062,13 +1062,13 @@
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Explain std140 alignment rules and why they matter for Vulkan UBOs.</li>
-<li>Map every field in Spark's scene UBO from C++ writer to shader <code>ubo</code> access.</li>
+<li>Map every field in Afire's scene UBO from C++ writer to shader <code>ubo</code> access.</li>
 <li>Update UBOs safely with frame-in-flight buffering.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Uniform buffer objects (UBOs) carry <strong>per-frame</strong> data shared by many draws: camera matrices, light direction, shadow matrices, cluster grid metadata. Unlike push constants (small, per-draw), UBOs can hold hundreds of bytes but must obey strict <strong>memory layout</strong> rules.</p>
 <p>If C++ struct packing disagrees with GLSL <code>std140</code>, the GPU reads garbage — lights drift, shadows shear, cluster indices point at wrong lights. Symptoms are subtle: "shadows almost work" or "ambient color tints wrong channel."</p>
-<p>Spark's scene UBO is <strong>656 bytes</strong> with nested <code>mat4</code> arrays for cascaded shadows. This chapter teaches std140 mechanics on that real layout, not a toy <code>vec4 color</code> example.</p>
+<p>Afire's scene UBO is <strong>656 bytes</strong> with nested <code>mat4</code> arrays for cascaded shadows. This chapter teaches std140 mechanics on that real layout, not a toy <code>vec4 color</code> example.</p>
 <h3 id="uniform-buffers-for-beginners">Uniform buffers for beginners</h3>
 <p>A <strong>uniform buffer</strong> is a chunk of GPU memory the shader reads as <code>layout(binding = 0) uniform SceneUBO { ... } ubo;</code>. It is ideal for data <strong>shared by many draws in one frame</strong>:</p>
 <ul>
@@ -1090,7 +1090,7 @@
 <pre><code class="language-cpp">// WRONG — vec3 followed by float may pad differently than you expect
 struct Bad { Vector3 a; float b; };
 </code></pre>
-<p>std140 rules require <code>vec3</code> to align to 16 bytes. Spark uses <code>static_assert(sizeof(SceneUniformGpu) == 656)</code> and matching GLSL in <code>scene_ubo.glsl</code> — when you add a field, update <strong>both</strong> sides and re-run the assert.</p>
+<p>std140 rules require <code>vec3</code> to align to 16 bytes. Afire uses <code>static_assert(sizeof(SceneUniformGpu) == 656)</code> and matching GLSL in <code>scene_ubo.glsl</code> — when you add a field, update <strong>both</strong> sides and re-run the assert.</p>
 <p><strong>Symptom cheat sheet:</strong></p>
 <table class="table">
 <thead>
@@ -1138,10 +1138,10 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
     vec4 iblParams;
 } ubo;
 </code></pre>
-<p>Every field is accessed as <code>ubo.viewProj</code>, <code>ubo.lightDir.xyz</code>, etc. — the include guard <code>SPARK_SCENE_UBO_GLSL</code> prevents double definition when multiple headers pull the same layout.</p>
+<p>Every field is accessed as <code>ubo.viewProj</code>, <code>ubo.lightDir.xyz</code>, etc. — the include guard <code>AFIRE_SCENE_UBO_GLSL</code> prevents double definition when multiple headers pull the same layout.</p>
 <h3 id="c-mirror-with-size-proof">C++ mirror with size proof</h3>
-<p>Spark's CPU writer struct matches byte-for-byte:</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<p>Afire's CPU writer struct matches byte-for-byte:</p>
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -1241,7 +1241,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 </tr>
 </tbody>
 </table>
-<p>Spark puts frame-global data in UBO (binding 0) and punctual light <strong>arrays</strong> in SSBOs (bindings 3+) because std140 would waste padding on large arrays.</p>
+<p>Afire puts frame-global data in UBO (binding 0) and punctual light <strong>arrays</strong> in SSBOs (bindings 3+) because std140 would waste padding on large arrays.</p>
 <h3 id="std140-alignment-rules-essential-subset">std140 alignment rules (essential subset)</h3>
 <table class="table">
 <thead>
@@ -1286,7 +1286,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 <li><strong>Array of <code>mat4</code></strong> — each matrix is 64 bytes, stride 64 (not 16).</li>
 <li><strong>No tight packing</strong> — you cannot memcpy a C struct with <code>#pragma pack(1)</code> and expect it to match GLSL.</li>
 </ol>
-<h3 id="spark-sceneubo-glsl-declaration">Spark SceneUBO GLSL declaration</h3>
+<h3 id="afire-sceneubo-glsl-declaration">Afire SceneUBO GLSL declaration</h3>
 <pre><code class="language-glsl">layout(std140, set = 0, binding = 0) uniform SceneUBO {
     mat4 viewProj;           // offset 0
     vec4 lightDir;           // 64
@@ -1382,8 +1382,8 @@ static_assert(offsetof(Ubo, iblParams) == 640);
 <pre><code class="language-text">CPU: VulkanSceneUniformWriter::Write → mapped host-visible buffer
 GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 </code></pre>
-<p>Spark uses <strong>frame-in-flight</strong> UBO slices: each swapchain frame index maps to a different region of a larger <code>VkBuffer</code> so the GPU reads last frame's data while CPU writes this frame — no hazard without explicit sync beyond fence wait.</p>
-<p>Minimum UBO alignment: <code>VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment</code> (often 256). Spark allocates <code>kSceneUniformGpuBytes</code> per frame slot, rounded up to alignment.</p>
+<p>Afire uses <strong>frame-in-flight</strong> UBO slices: each swapchain frame index maps to a different region of a larger <code>VkBuffer</code> so the GPU reads last frame's data while CPU writes this frame — no hazard without explicit sync beyond fence wait.</p>
+<p>Minimum UBO alignment: <code>VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment</code> (often 256). Afire allocates <code>kSceneUniformGpuBytes</code> per frame slot, rounded up to alignment.</p>
 <h3 id="std140-vs-std430">std140 vs std430</h3>
 <table class="table">
 <thead>
@@ -1406,40 +1406,40 @@ GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 </tr>
 </tbody>
 </table>
-<p>Spark skin bones use <code>layout(std430) buffer SkinSSBO</code> — smaller stride for <code>mat4 bones[]</code>. Never put large dynamic arrays in UBOs; padding explodes.</p>
+<p>Afire skin bones use <code>layout(std430) buffer SkinSSBO</code> — smaller stride for <code>mat4 bones[]</code>. Never put large dynamic arrays in UBOs; padding explodes.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="shared-scene_ubo.glsl-include">Shared scene_ubo.glsl include</h3>
 <p><strong>Concept:</strong> GLSL SceneUBO declaration</p>
 <p><strong>Decision:</strong> Single header included by <code>scene.vert</code>, <code>scene.frag</code>, shadow shaders</p>
 <p><strong>Why:</strong> One binding 0 definition; impossible for stages to disagree on layout.</p>
-<p><strong>In Spark:</strong> <code>shaders/scene_ubo.glsl</code> with include guard <code>SPARK_SCENE_UBO_GLSL</code>.</p>
+<p><strong>In Afire:</strong> <code>shaders/scene_ubo.glsl</code> with include guard <code>AFIRE_SCENE_UBO_GLSL</code>.</p>
 <h3 id="float16-instead-of-matrix4-in-gpu-struct">float[16] instead of Matrix4 in GPU struct</h3>
 <p><strong>Concept:</strong> C++ mirror</p>
 <p><strong>Decision:</strong> <code>SceneUniformGpu</code> uses raw floats, <code>memcpy</code> from <code>Matrix4::m</code></p>
 <p><strong>Why:</strong> GPU struct stays POD and matches GLSL memory exactly; no hidden C++ padding from class alignment.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter::Write</code> first lines.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter::Write</code> first lines.</p>
 <h3 id="aggressive-static_assert-on-offsetof">Aggressive static_assert on offsetof</h3>
 <p><strong>Concept:</strong> std140 alignment</p>
 <p><strong>Decision:</strong> Assert critical offsets, not only total size</p>
 <p><strong>Why:</strong> Total size 656 can match while a middle field shifted — offsetof catches insertions.</p>
-<p><strong>In Spark:</strong> Lines 24–33 in <code>VulkanSceneUniformWriter.cpp</code>.</p>
+<p><strong>In Afire:</strong> Lines 24–33 in <code>VulkanSceneUniformWriter.cpp</code>.</p>
 <h3 id="shadow-matrices-in-ubo-not-push">Shadow matrices in UBO not push</h3>
 <p><strong>Concept:</strong> UBO vs push constants</p>
 <p><strong>Decision:</strong> Four <code>worldToShadowClip</code> matrices in frame UBO</p>
 <p><strong>Why:</strong> 256 bytes of matrices exceed practical push constant budget; same for all draws in frame.</p>
-<p><strong>In Spark:</strong> Cascade update in uniform writer + shadow pass integration (Part V).</p>
+<p><strong>In Afire:</strong> Cascade update in uniform writer + shadow pass integration (Part V).</p>
 <h3 id="cluster-metadata-in-ubo-lights-in-ssbo">Cluster metadata in UBO, lights in SSBO</h3>
 <p><strong>Concept:</strong> std140 vs std430</p>
 <p><strong>Decision:</strong> <code>clusterGrid</code> / <code>clusterDepth</code> vec4s in UBO; light lists in SSBO</p>
 <p><strong>Why:</strong> Grid dimensions are tiny; hundreds of lights need std430 packing.</p>
-<p><strong>In Spark:</strong> <code>clustered_lights.glsl</code> reads SSBO binding 3+.</p>
+<p><strong>In Afire:</strong> <code>clustered_lights.glsl</code> reads SSBO binding 3+.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>include/spark/render/scene/VulkanSceneUniformGpu.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneUniformGpu.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 <li>Descriptor setup in scene renderer (binding 0, <code>VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER</code>)</li>
 </ul>
 <h3 id="step-1-dump-ubo-from-shader">Step 1 — Dump UBO from shader</h3>
@@ -1462,7 +1462,7 @@ GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 <pre><code class="language-text">offset = i * alignedSize
 vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic uniform buffer
 </code></pre>
-<p>Spark may use separate descriptor sets per frame or dynamic offsets — check your descriptor pool implementation when mirroring.</p>
+<p>Afire may use separate descriptor sets per frame or dynamic offsets — check your descriptor pool implementation when mirroring.</p>
 <h3 id="step-5-renderdoc-buffer-inspection">Step 5 — RenderDoc buffer inspection</h3>
 <p>Capture a frame. In the resource inspector, open the bound uniform buffer for draw call. Compare hex dump at offset 64 (<code>lightDir</code>) against CPU writer values.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
@@ -1485,7 +1485,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
 <li>Use <code>spirv-cross</code> or RenderDoc to disassemble UBO member offsets in generated SPIR-V.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark's scene UBO is a 656-byte std140 block shared across vertex and fragment stages via <code>scene_ubo.glsl</code>. C++ writes <code>SceneUniformGpu</code> with matching layout guarded by <code>static_assert</code>. Understand vec4 alignment, mat4 array stride, and frame-in-flight buffering before adding shadow or cluster fields.</p>
+<p>Afire's scene UBO is a 656-byte std140 block shared across vertex and fragment stages via <code>scene_ubo.glsl</code>. C++ writes <code>SceneUniformGpu</code> with matching layout guarded by <code>static_assert</code>. Understand vec4 alignment, mat4 array stride, and frame-in-flight buffering before adding shadow or cluster fields.</p>
 <hr>
 <p>Next: <a href="05-push-constants.html">Push Constants</a>.</p>
 </div>
@@ -1548,7 +1548,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-sceneubo-glsl-declaration">Spark SceneUBO GLSL declaration</a>
+                          <a href="#afire-sceneubo-glsl-declaration">Afire SceneUBO GLSL declaration</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1596,7 +1596,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

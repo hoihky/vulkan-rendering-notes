@@ -1,10 +1,10 @@
 # 引擎架构一览
 
-> **同步动手里程碑：** 你能说出 Spark 的四层，列出 `VulkanRenderer` 组合了什么，并说明为什么要有 `IEngineContext`。
+> **同步动手里程碑：** 你能说出 Afire 的四层，列出 `VulkanRenderer` 组合了什么，并说明为什么要有 `IEngineContext`。
 
 **你将学会：**
 
-- 把 Spark 的模块对应到平台、游戏、渲染前端和渲染后端。
+- 把 Afire 的模块对应到平台、游戏、渲染前端和渲染后端。
 - 用 `IEngineContext` 和 `IFramePresenter` 解释依赖倒置。
 - 顺着一帧，从 GLFW 轮询追到 `vkQueuePresentKHR`。
 
@@ -12,18 +12,18 @@
 
 第 1 章给出了三层心智模型：模拟 → 描述 → 呈现。这一章补上**模块边界**——用文件夹和类把这个模型钉在代码里。
 
-没有边界的话，一份 Vulkan 教程会塌成单个 `main.cpp`，里面混着 GLFW 回调、玩法和 `vkCreateGraphicsPipeline`。每加一个功能都是一次合并冲突。Spark 把职责拆成包含关系明确的小类型，避开这件事。第 I 部分你的任务不是背下每一个类，而是知道**哪一层拥有哪件事**，这样你在做自己的引擎时还能在仓库里找路。
+没有边界的话，一份 Vulkan 教程会塌成单个 `main.cpp`，里面混着 GLFW 回调、玩法和 `vkCreateGraphicsPipeline`。每加一个功能都是一次合并冲突。Afire 把职责拆成包含关系明确的小类型，避开这件事。第 I 部分你的任务不是背下每一个类，而是知道**哪一层拥有哪件事**，这样你在做自己的引擎时还能在仓库里找路。
 
 阅读时把这两个头文件并排打开：
 
-- `include/spark/engine/IEngineContext.hpp` —— 游戏代码可以调用什么
-- `include/spark/render/core/VulkanRenderer.hpp` —— GPU 后端拥有什么
+- `include/afire/engine/IEngineContext.hpp` —— 游戏代码可以调用什么
+- `include/afire/render/core/VulkanRenderer.hpp` —— GPU 后端拥有什么
 
 它们 `#include` 列表的差别，就是这套架构。
 
 ### 给初学者的四层
 
-Spark 把代码分成你应该早点记住的几层：
+Afire 把代码分成你应该早点记住的几层：
 
 ```text
 ┌─────────────────────────────────────────────┐
@@ -60,11 +60,11 @@ GLFW poll
 
 在一个 3000 行的文件里迷路时，先问：**我在哪一层？** 如果玩法在调 `vkCmdDraw`，架构已经漏了。
 
-## 1b. 概念深挖 —— Spark 怎样守住层边界
+## 1b. 概念深挖 —— Afire 怎样守住层边界
 
 ### 接口是编译期的防火墙
 
-Spark 的四层不只是文件夹名字，它们是**包含图上的约束**。把 `IGame.hpp` 和 `VulkanRenderer.hpp` 并排打开：游戏头文件列的是 ECS 和数学类型；渲染器头文件拉进十几个通道类和 `<vulkan/vulkan.h>`。如果某个示例直接 `#include` 渲染器，你一改阴影通道，每个玩法 `.cpp` 都要重编，几天之内就会出现循环依赖。
+Afire 的四层不只是文件夹名字，它们是**包含图上的约束**。把 `IGame.hpp` 和 `VulkanRenderer.hpp` 并排打开：游戏头文件列的是 ECS 和数学类型；渲染器头文件拉进十几个通道类和 `<vulkan/vulkan.h>`。如果某个示例直接 `#include` 渲染器，你一改阴影通道，每个玩法 `.cpp` 都要重编，几天之内就会出现循环依赖。
 
 依赖倒置用两个窄端口解决这件事：`IEngineContext`（游戏调用的）和 `IFramePresenter`（循环用来做 GPU 工作的）。`EngineContext` 是一个**门面**，它同时认识 `Window` 和 `IFramePresenter`，但既不暴露 Vulkan 类型，也不暴露内部通道对象。`VulkanRenderer` 实现呈现器，并拥有组合关系——设备上下文、帧同步、不透明通道、色调映射——而不是从游戏代码继承下来。
 
@@ -111,7 +111,7 @@ Spark 的四层不只是文件夹名字，它们是**包含图上的约束**。�
 ### 游戏契约 —— 模拟与快照
 
 ```cpp
-// include/spark/engine/IGame.hpp
+// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -128,7 +128,7 @@ public:
 `VulkanRenderer` 不是一块整料——它聚合职责集中的子系统，并把启动交给 `VulkanDeviceContext`：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -154,26 +154,26 @@ VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow)
                  (facade)                 (implements)
 ```
 
-`IGame::OnUpdate` 永远看不到 `VkDevice`。`VulkanRenderer` 从不查询 `GameObject` 组件——它只读 `SceneRenderParams`。两边都依赖声明在 `include/spark/engine/` 下的接口。这就是**依赖倒置原则**：稳定的抽象坐在易变的实现之间。
+`IGame::OnUpdate` 永远看不到 `VkDevice`。`VulkanRenderer` 从不查询 `GameObject` 组件——它只读 `SceneRenderParams`。两边都依赖声明在 `include/afire/engine/` 下的接口。这就是**依赖倒置原则**：稳定的抽象坐在易变的实现之间。
 
-### Spark 的目录布局
+### Afire 的目录布局
 
-Spark 在仓库里照着四层模型来放代码：
+Afire 在仓库里照着四层模型来放代码：
 
-| 层 | Spark 路径 | 可以包含 Vulkan 吗？ |
+| 层 | Afire 路径 | 可以包含 Vulkan 吗？ |
 |-------|------------|---------------------|
 | 平台 | `render/platform/Window.hpp`、`engine/GlfwInput.hpp` | 仅 surface 扩展 |
 | 游戏 | `ecs/`、`scene/`、`demo/*Demo.cpp` | 从不 |
 | 前端 | `engine/SceneRenderParams.hpp`、`scene/SceneSubmit.hpp` | 从不 |
 | 后端 | `render/core/`、`render/gpu/`、`render/present/` | 可以 |
 
-给你自己的引擎的规则：只有 `render/backend/` 树下的文件（Spark 用的是 `render/core/` 和 `render/gpu/`）才可以 `#include <vulkan/vulkan.h>`。
+给你自己的引擎的规则：只有 `render/backend/` 树下的文件（Afire 用的是 `render/core/` 和 `render/gpu/`）才可以 `#include <vulkan/vulkan.h>`。
 
 ### 帧的各个阶段
 
 每一帧都经过代价可以量出来的几个阶段：
 
-| 阶段 | Spark 调用 | 典型工作 |
+| 阶段 | Afire 调用 | 典型工作 |
 |-------|-----------|--------------|
 | 轮询 | `window.PollEvents()` | GLFW / 操作系统事件 |
 | 输入 | `input->BeginFrame()` | 边沿触发的按键 |
@@ -186,7 +186,7 @@ Poll → BeginFrame → OnUpdate → OnRender → PresentFrame
          ↑ simulation only    ↑ snapshot    ↑ all Vk* work
 ```
 
-Spark 在主线程上录制命令缓冲。Vulkan 允许工作线程录制（第 XVI 部分）；在那之前，单线程让调试保持简单。
+Afire 在主线程上录制命令缓冲。Vulkan 允许工作线程录制（第 XVI 部分）；在那之前，单线程让调试保持简单。
 
 ### 初始化依赖图
 
@@ -197,7 +197,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
     → VkSwapchainKHR → VkRenderPass → VkPipeline → VkCommandBuffer
 ```
 
-销毁时走**相反**的顺序。Spark 把左半支集中在 `VulkanDeviceContext` 的构造函数里，交换链重建则放在 `RecreateSwapchain()`。像 `VUID-vkDestroyDevice-device-00378` 这样的验证错误，通常意味着你违反了这张图。
+销毁时走**相反**的顺序。Afire 把左半支集中在 `VulkanDeviceContext` 的构造函数里，交换链重建则放在 `RecreateSwapchain()`。像 `VUID-vkDestroyDevice-device-00378` 这样的验证错误，通常意味着你违反了这张图。
 
 ### 组合，而不是一整块
 
@@ -215,7 +215,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### 游戏代码依赖 IEngineContext，不依赖 VulkanRenderer
 
@@ -225,7 +225,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 **原因：** 示例和单元测试可以换上一个空的呈现器。游戏头文件里没有 GPU 类型，所以你改着色器时，玩法的编译时间仍然很快。
 
-**在 Spark 里：** `include/spark/engine/IGame.hpp` —— `OnUpdate` 和 `OnRender` 只接收 `IEngineContext&`。
+**在 Afire 里：** `include/afire/engine/IGame.hpp` —— `OnUpdate` 和 `OnRender` 只接收 `IEngineContext&`。
 
 ### EngineContext 是一层薄门面
 
@@ -235,7 +235,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 **原因：** 门面是唯一同时认识 `Window` 和 `IFramePresenter` 的地方。游戏调用一个方法；后端收到快照。
 
-**在 Spark 里：** `src/spark/engine/EngineContext.cpp` —— 通过委托给 `VulkanRenderer` 来实现 `IEngineContext`。
+**在 Afire 里：** `src/afire/engine/EngineContext.cpp` —— 通过委托给 `VulkanRenderer` 来实现 `IEngineContext`。
 
 ### VulkanRenderer 实现 IFramePresenter
 
@@ -245,7 +245,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 **原因：** 循环不该直接调 `DrawFrame`。尺寸变化、截图和录像的挂钩都活在呈现器接口上——所有示例共用一份稳定契约。
 
-**在 Spark 里：** `VulkanRenderer` 继承 `IFramePresenter`；`Engine::Impl` 保存 `UniquePtr<VulkanRenderer>`，并把它传给 `EngineContext`。
+**在 Afire 里：** `VulkanRenderer` 继承 `IFramePresenter`；`Engine::Impl` 保存 `UniquePtr<VulkanRenderer>`，并把它传给 `EngineContext`。
 
 ### DeviceContext 与 Renderer 分开
 
@@ -255,7 +255,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 **原因：** 重建交换链会频繁碰到设备级资源。把 `VulkanDeviceContext` 隔开，重建逻辑就不会混进场景通道的代码。
 
-**在 Spark 里：** `VulkanRenderer` 把 `VulkanDeviceContext deviceContext` 当作成员；构造函数接收 `Window&`，并先建好上下文。
+**在 Afire 里：** `VulkanRenderer` 把 `VulkanDeviceContext deviceContext` 当作成员；构造函数接收 `Window&`，并先建好上下文。
 
 ### 示例实现 IGame，不改 Engine
 
@@ -265,20 +265,20 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 
 **原因：** 你不会为了一个新示例去分叉 `Engine.cpp`。`ThreeDDemo`、`SkyDemo` 等只重写虚函数挂钩。
 
-**在 Spark 里：** `src/spark/demo/` —— 每个示例都是 `IGame` 的子类，由 `SparkDemo` 的 main 启动。
+**在 Afire 里：** `src/afire/demo/` —— 每个示例都是 `IGame` 的子类，由 `AfireDemo` 的 main 启动。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/Engine.hpp`
+- `include/afire/engine/Engine.hpp`
 - `src/Engine.cpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/IFramePresenter.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `include/spark/render/core/VulkanDeviceContext.hpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/IFramePresenter.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `include/afire/render/core/VulkanDeviceContext.hpp`
 
 ### 第 1 步 —— 读 Engine 的构造顺序
 
@@ -296,7 +296,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
         renderer->GetImGuiLayer().InstallPlatformCallbacks(window);
         engineContext->BindImGuiLayer(renderer->GetImGuiLayer());
         Ui::UiSystem::Get().BindImGuiLayer(&renderer->GetImGuiLayer());
-        Ui::UiSystem::Get().RegisterSparkNativeBackend();
+        Ui::UiSystem::Get().RegisterAfireNativeBackend();
         Ui::UiSystem::Get().RegisterDearImguiBackend();
         window.SetFramebufferResizeCallback([this](int /*width*/, int /*height*/) {
             renderer->NotifySwapchainResize();
@@ -311,7 +311,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 游戏契约是四个虚方法。模拟和构建快照故意分开。
 
 ```cpp
-// include/spark/engine/IGame.hpp
+// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -323,14 +323,14 @@ public:
 };
 ```
 
-**同步动手：** 打开 `src/spark/demo/` 里的任意文件，找到它调用 `context.SetSceneRenderParams(...)` 的地方。这个调用属于 `OnRender`，不属于 `OnUpdate`。
+**同步动手：** 打开 `src/afire/demo/` 里的任意文件，找到它调用 `context.SetSceneRenderParams(...)` 的地方。这个调用属于 `OnRender`，不属于 `OnUpdate`。
 
 ### 第 3 步 —— 从呈现器追到 DrawFrame
 
 `PresentFrame` 是公开名字；`DrawFrame` 是内部实现，里面有获取、录制、提交、呈现。
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
+// src/afire/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
 void VulkanRenderer::PresentFrame() {
     DrawFrame();
 }
@@ -396,8 +396,8 @@ GlfwInput → IGame::OnUpdate → IGame::OnRender → SceneRenderParams
 
 ## 小结
 
-Spark 的架构是用接口连起来的四层：平台、游戏、渲染前端、渲染后端。`Engine` 把它们接在一起；`IGame` 对 Vulkan 一无所知；`VulkanRenderer` 对 ECS 一无所知。第 I 部分你打开的每一个文件，都应该能放进图上的某一个框。
+Afire 的架构是用接口连起来的四层：平台、游戏、渲染前端、渲染后端。`Engine` 把它们接在一起；`IGame` 对 Vulkan 一无所知；`VulkanRenderer` 对 ECS 一无所知。第 I 部分你打开的每一个文件，都应该能放进图上的某一个框。
 
 ---
 
-下一章：[编译参考工程](03-building-spark-chi.md)。
+下一章：[编译参考工程](03-building-afire-chi.md)。

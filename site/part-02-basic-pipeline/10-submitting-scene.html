@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 submitting scene · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,9 +1057,9 @@
           </header>
           <div class="doc-body"><h1 id="submitting-a-scene-from-code">Submitting a Scene from Code</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can fill <code>SceneRenderParams</code> manually or via <code>world.Rendering().SubmitLit</code> and see a lit 3D scene in a Spark demo.</p>
+<p><strong>Build-Along Milestone:</strong> You can fill <code>SceneRenderParams</code> manually or via <code>world.Rendering().SubmitLit</code> and see a lit 3D scene in a Afire demo.</p>
 </blockquote>
-<p><strong>Spark API note (main branch):</strong> Production demos use <strong><code>world.Rendering().SubmitLit</code></strong> and <strong><code>LitSceneSubmitOptions</code></strong>, not the older <code>FillStandardLitSceneFromWorld</code> free function. This chapter teaches the snapshot contract; <a href="11-world-rendering-lit-submit.html">Chapter 11</a> documents the current blessed API. Legacy helpers still delegate to the same <code>LitSceneSubmitter</code> pipeline.</p>
+<p><strong>Afire API note (main branch):</strong> Production demos use <strong><code>world.Rendering().SubmitLit</code></strong> and <strong><code>LitSceneSubmitOptions</code></strong>, not the older <code>FillStandardLitSceneFromWorld</code> free function. This chapter teaches the snapshot contract; <a href="11-world-rendering-lit-submit.html">Chapter 11</a> documents the current blessed API. Legacy helpers still delegate to the same <code>LitSceneSubmitter</code> pipeline.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Submit draws without ECS using manual <code>SceneRenderParams</code>.</li>
@@ -1068,10 +1068,10 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Chapter 8 hand-authored floor and cube items. Real demos use <strong>dozens of entities</strong> with meshes, materials, and cameras. Duplicating that logic per demo is unmaintainable.</p>
-<p>Spark centralizes ECS → snapshot translation in <strong><code>LitSceneSubmitter</code></strong>, reached through <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> (see Chapter 11). Older names <code>FillStandardLitSceneFromWorld</code> and <code>SceneSubmit::*</code> are compatibility wrappers around the same code. This chapter closes Part II by showing both paths:</p>
+<p>Afire centralizes ECS → snapshot translation in <strong><code>LitSceneSubmitter</code></strong>, reached through <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> (see Chapter 11). Older names <code>FillStandardLitSceneFromWorld</code> and <code>SceneSubmit::*</code> are compatibility wrappers around the same code. This chapter closes Part II by showing both paths:</p>
 <ol>
 <li><strong>Manual</strong> — learn the data contract</li>
-<li><strong>Submit helper</strong> — how Spark demos scale</li>
+<li><strong>Submit helper</strong> — how Afire demos scale</li>
 </ol>
 <p>Either way, the last line is <code>context.SetSceneRenderParams(params)</code> before <code>PresentFrame</code>.</p>
 <h3 id="your-first-end-to-end-frame-beginner-checklist">Your first end-to-end frame (beginner checklist)</h3>
@@ -1170,7 +1170,7 @@ params.draws.PushBack(item);
 <p>Production code never hand-assembles hundreds of these — <code>FillStandardLitSceneFromWorld</code> does it from components. Start manual to learn the contract, then switch to the helper.</p>
 <h2 id="b.concept-deep-dive-scenesubmit-ecs-translation">1b. Concept Deep Dive — SceneSubmit ECS Translation</h2>
 <h3 id="two-paths-one-struct-type">Two paths, one struct type</h3>
-<p>Spark demos converge on <code>SceneRenderParams</code> whether you fill it by hand or via ECS helpers. The renderer cannot tell which path built the snapshot:</p>
+<p>Afire demos converge on <code>SceneRenderParams</code> whether you fill it by hand or via ECS helpers. The renderer cannot tell which path built the snapshot:</p>
 <pre><code class="language-text">Manual path:
   OnRender → build SceneDrawItem[] → SetSceneRenderParams
 
@@ -1182,7 +1182,7 @@ ECS path:
 <p>Both end with the same <code>VulkanRenderer::pendingScene</code> copy and the same opaque pass loop.</p>
 <h3 id="submitstandardlitscenefromworld-fill-then-submit">SubmitStandardLitSceneFromWorld — fill then submit</h3>
 <p>The convenience wrapper allocates params, calls the fill helper with camera and lighting arguments, then forwards to the engine context:</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 603–633)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 603–633)
 void SubmitStandardLitSceneFromWorld(
         GameWorld&amp; world,
         IEngineContext&amp; context,
@@ -1200,7 +1200,7 @@ void SubmitStandardLitSceneFromWorld(
 <p>Demos with a <code>MainCamera</code> often call <code>SubmitStandardLitSceneFromWorldWithCamera</code>, which derives view/projection from ECS before filling.</p>
 <h3 id="pushrigidmeshdraws-meshcomponent-to-scenedrawitem">PushRigidMeshDraws — MeshComponent to SceneDrawItem</h3>
 <p>For each rigid mesh entity, SceneSubmit builds a base draw item from the world matrix and expands submeshes when multi-material slots exist:</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 77–98)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 77–98)
 void PushRigidMeshDraws(
         Array&lt;SceneDrawItem&gt;&amp; drawList,
         SceneDrawItem baseItem,
@@ -1226,7 +1226,7 @@ void PushRigidMeshDraws(
 <p>Builtin slots (<code>UnitCube</code>, <code>GroundPlane</code>) set <code>baseItem.mesh</code> from <code>MeshComponent::slot</code>; custom assets set <code>mesh = Custom</code> with <code>customMesh</code> shared pointer.</p>
 <h3 id="partition-and-sort-opaque-vs-transparent-arrays">Partition and sort — opaque vs transparent arrays</h3>
 <p>After gathering, SceneSubmit stable-sorts by material/state and partitions into <code>draws</code> vs <code>transparentDraws</code> based on opacity:</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 466–467)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 466–467)
 SceneSubmitDetail::StableSortDrawItems(drawList);
 PartitionSortedDrawItemsIntoSceneParams(drawList, params, cameraPositionWorld);
 </code></pre>
@@ -1243,7 +1243,7 @@ PresentFrame → DrawFrame
     sceneOpaquePass.Record(params.draws)
   tonemap → vkQueuePresentKHR
 </code></pre>
-<p>Chapter 1's contract, chapters 2–7's Vulkan objects, and this chapter's ECS glue — together they produce a lit 3D frame in SparkDemo.</p>
+<p>Chapter 1's contract, chapters 2–7's Vulkan objects, and this chapter's ECS glue — together they produce a lit 3D frame in AfireDemo.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="manual-vs-ecs-driven-submit">Manual vs ECS-driven submit</h3>
 <table class="table">
@@ -1296,38 +1296,38 @@ PresentFrame → DrawFrame
 → display
 </code></pre>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="scenesubmit-as-free-functions">SceneSubmit as free functions</h3>
 <p><strong>Concept:</strong> SceneSubmit responsibilities</p>
 <p><strong>Decision:</strong> Namespace-level functions, not methods on <code>Scene</code></p>
 <p><strong>Why:</strong> Avoids <code>Scene</code> depending on renderer; submit logic callable from editor and demos alike.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/SceneSubmit.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/SceneSubmit.hpp</code>.</p>
 <h3 id="applymaterialcomponenttoscenedrawitem">ApplyMaterialComponentToSceneDrawItem</h3>
 <p><strong>Concept:</strong> Texture registration</p>
 <p><strong>Decision:</strong> Shared helper copies material fields into <code>SceneDrawItem</code></p>
 <p><strong>Why:</strong> MaterialComponent mapping used by ECS walk and editor preview — one mapping table.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.hpp</code> — <code>ApplyMaterialComponentToSceneDrawItem</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.hpp</code> — <code>ApplyMaterialComponentToSceneDrawItem</code>.</p>
 <h3 id="partition-opaque-vs-transparent">Partition opaque vs transparent</h3>
 <p><strong>Concept:</strong> Manual vs ECS submit</p>
 <p><strong>Decision:</strong> <code>PartitionSortedDrawItemsIntoSceneParams</code> splits by opacity after gather</p>
 <p><strong>Why:</strong> Opaque pass needs depth write; transparent pass sorted back-to-front.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.hpp</code>.</p>
 <h3 id="camera-from-world">Camera from world</h3>
 <p><strong>Concept:</strong> FillStandardLitSceneFromWorld</p>
 <p><strong>Decision:</strong> <code>TryFillSceneCameraFromWorld</code> prefers enabled camera components</p>
 <p><strong>Why:</strong> Demos do not compute matrices manually; consistent projection rules.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.cpp</code> + <code>CameraComponent</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.cpp</code> + <code>CameraComponent</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/SceneSubmit.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/</code> — any 3D demo <code>OnRender</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/scene/SceneSubmit.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/</code> — any 3D demo <code>OnRender</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
 </ul>
 <h3 id="step-1-read-scenesubmit-api">Step 1 — Read SceneSubmit API</h3>
-<pre><code class="language-cpp">// include/spark/scene/SceneSubmit.hpp (abbreviated)
+<pre><code class="language-cpp">// include/afire/scene/SceneSubmit.hpp (abbreviated)
 void FillStandardLitSceneFromWorld(
         GameWorld&amp; world,
         IEngineContext&amp; context,
@@ -1373,7 +1373,7 @@ drawList.PushBack(item);
 </code></pre>
 <p>Builtin slots used when mesh matches unit cube / plane prototypes.</p>
 <h3 id="step-5-full-part-ii-checklist">Step 5 — Full Part II checklist</h3>
-<p>Run SparkDemo 3D mode and verify:</p>
+<p>Run AfireDemo 3D mode and verify:</p>
 <ul class="contains-task-list">
 <li class="task-list-item"><input disabled="disabled" type="checkbox"> Window opens (Part I)</li>
 <li class="task-list-item"><input disabled="disabled" type="checkbox"> No validation errors (Part I–II)</li>
@@ -1393,7 +1393,7 @@ drawList.PushBack(item);
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Pick one SparkDemo and trace <code>OnRender</code> to <code>vkCmdDrawIndexed</code>.</li>
+<li>Pick one AfireDemo and trace <code>OnRender</code> to <code>vkCmdDrawIndexed</code>.</li>
 <li>Replace <code>FillStandardLitSceneFromWorld</code> with manual params for one cube — same visual?</li>
 <li>List five component types <code>SceneSubmit</code> reads (mesh, material, ...).</li>
 <li>What happens if you call <code>SetSceneRenderParams</code> in <code>OnUpdate</code> instead of <code>OnRender</code>?</li>
@@ -1502,7 +1502,7 @@ drawList.PushBack(item);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

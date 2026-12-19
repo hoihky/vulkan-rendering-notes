@@ -47,7 +47,7 @@ Low sun elevation (large `g`) expands the PCF kernel — softer terminator at da
 
 ### Peter panning vs acne tradeoff
 
-Increasing `shadowParams.x/y` reduces acne but lifts shadows off contact points (Peter panning). Spark snaps cascade projections to texel grids (`ComputeWorldToShadowClip`) to reduce another shimmer source — tune bias **after** confirming stable cascade bounds in RenderDoc.
+Increasing `shadowParams.x/y` reduces acne but lifts shadows off contact points (Peter panning). Afire snaps cascade projections to texel grids (`ComputeWorldToShadowClip`) to reduce another shimmer source — tune bias **after** confirming stable cascade bounds in RenderDoc.
 
 ### Distance fade at far clip
 
@@ -92,27 +92,27 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Acne vs Peter panning tradeoff
 
 **Acne**: receiver `refZ` slightly greater than true surface depth vs map texel → false shadow. Fix: increase bias. **Peter panning**: bias so large compare always passes → shadow detaches from contact. Tune on flat floor (acne) and character feet (panning) simultaneously.
 
-Spark directional bias:
+Afire directional bias:
 ```glsl
 depthBias = max(shadowParams.x, 1e-5) * (1.0 + 6.25 * gracing)
 depthBias += shadowParams.y * 0.22 * gracing
@@ -147,7 +147,7 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
@@ -159,7 +159,7 @@ Expose `shadowParams.x` (constant), `.y` (slope), `.z` (texel size), `.w` (enabl
 
 ### 16-bit vs 32-bit shadow depth
 
-D16_UNORM shadow maps band depth steps — bias tuning shows stairstepping on flat surfaces. Spark uses D32 for directional and punctual. If porting to memory-constrained targets, expect longer bias tuning sessions and more PCF noise.
+D16_UNORM shadow maps band depth steps — bias tuning shows stairstepping on flat surfaces. Afire uses D32 for directional and punctual. If porting to memory-constrained targets, expect longer bias tuning sessions and more PCF noise.
 
 Compare D16 vs D32 captures on the same floor normal — document quality tradeoff for your platform matrix.
 
@@ -201,7 +201,7 @@ Ship three labeled screenshots with final bias: (1) zero bias acne on floor, (2)
 
 ### Normal offset bias alternative
 
-Some engines bias along **surface normal** in light space instead of depth slope — `posOffset = N * normalOffsetScale`. Spark uses depth bias in compare (`refZ - depthBias`) with gracing from `N·L`. If Peter panning persists on flat surfaces with high slope bias, try reducing slope term and adding small normal offset in world space before light transform — document hybrid approach if adopted.
+Some engines bias along **surface normal** in light space instead of depth slope — `posOffset = N * normalOffsetScale`. Afire uses depth bias in compare (`refZ - depthBias`) with gracing from `N·L`. If Peter panning persists on flat surfaces with high slope bias, try reducing slope term and adding small normal offset in world space before light transform — document hybrid approach if adopted.
 
 
 ### CSM split overlap tuning
@@ -250,7 +250,7 @@ Add before/after screenshot pair to engine wiki when closing shadow tuning ticke
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Slope-scaled shader bias
 
@@ -260,7 +260,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scale bias by `1 - dot(N,L)` so grazing surfaces get more offset without over-biasing flat floors.
 
-**In Spark:** `gracing` term in `sampleSpotShadowAtSlot` and directional helpers.
+**In Afire:** `gracing` term in `sampleSpotShadowAtSlot` and directional helpers.
 
 ### ImGui-tunable shadowParams
 
@@ -270,7 +270,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Expose constant and slope in UBO for live tuning during development.
 
-**In Spark:** `ubo.shadowParams` in scene and punctual includes.
+**In Afire:** `ubo.shadowParams` in scene and punctual includes.
 
 ### Per-cascade bias scale
 
@@ -280,7 +280,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Far cascades cover more world space per texel — multiply bias by cascade index blend.
 
-**In Spark:** Optional multiplier in scene.frag after cascade selection.
+**In Afire:** Optional multiplier in scene.frag after cascade selection.
 
 ### Pick one primary knob
 
@@ -288,9 +288,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Pick one primary knob
 
-**Why:** Spark leans on shader bias for receivers; shadow pass pipeline bias is optional for casters.
+**Why:** Afire leans on shader bias for receivers; shadow pass pipeline bias is optional for casters.
 
-**In Spark:** Document which path your engine uses and stick to it.
+**In Afire:** Document which path your engine uses and stick to it.
 
 ### RenderDoc-first debugging
 
@@ -300,7 +300,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -308,26 +308,26 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/punctual_shadows.glsl`
 - `shaders/scene.frag`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 
 ### Step 1 — Baseline with zero bias
 
 Set bias to 0; observe acne on floor under sun at grazing angles. Screenshot for before/after comparison.
 
-### Step 2 — Read Spark spot bias formula
+### Step 2 — Read Afire spot bias formula
 
 Note constant minimum, gracing multiplier, and secondary slope term.
 
@@ -405,7 +405,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 2. Find cascade seam in TerrainDemo; try 5% split overlap.
 3. Plot bias vs dot(N,L) for your slope formula in a spreadsheet.
 4. Tune `shadowParams.x` / `.y` live in TimeOfDayDemo if available.
-5. Document pipeline depth bias vs shader bias — which Spark uses for directional.
+5. Document pipeline depth bias vs shader bias — which Afire uses for directional.
 
 ## Summary
 

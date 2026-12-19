@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 每一帧，`SceneSubmit` 在 GPU 上传之前把太阳、局部光源和解析后的配置档写进 `SceneRenderParams`。
 
-**Spark API 说明：** 受光场景用 **`world.Rendering().SubmitLit`** 和 **`LitSceneSubmitOptions`** 提交（第二部分第 11 章）。本章走的是 **`LitSceneSubmitter`** 内部的收集光源步骤；**`FillStandardLitSceneFromWorld`** 是同一套填充的旧名字。
+**Afire API 说明：** 受光场景用 **`world.Rendering().SubmitLit`** 和 **`LitSceneSubmitOptions`** 提交（第二部分第 11 章）。本章走的是 **`LitSceneSubmitter`** 内部的收集光源步骤；**`FillStandardLitSceneFromWorld`** 是同一套填充的旧名字。
 
 **本章你会学会：**
 
@@ -20,7 +20,7 @@
 3. 解析光照配置档和一天中的时刻
 4. 交给 Vulkan 写入器
 
-收集若跑在 GPU 录制之后，或在帧中途清空数组，光源就会弹出，或滞后一帧。Spark 把这件事集中在 **场景提交**——同一条管线也构建绘制列表和纹理数组。
+收集若跑在 GPU 录制之后，或在帧中途清空数组，光源就会弹出，或滞后一帧。Afire 把这件事集中在 **场景提交**——同一条管线也构建绘制列表和纹理数组。
 
 ### “收集光源”是什么意思（入门）
 
@@ -42,7 +42,7 @@ Frame start:
 - 在 CPU 上剔除禁用的灯，省下 GPU 循环次数。
 - 每帧一次上传（`VulkanSceneUniformWriter`），而不是按实体更新描述符。
 
-**Spark 里顺序很重要：**
+**Afire 里顺序很重要：**
 
 ```text
 OnUpdate (gameplay)
@@ -64,7 +64,7 @@ VulkanRenderer::Record
 每次提交都从干净的快照开始——光源不会跨帧累积：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (excerpt)
+// src/afire/scene/submit/SceneSubmit.cpp (excerpt)
 params.pointLights.Clear();
 params.spotLights.Clear();
 const ResolvedSceneLighting resolvedLighting = SceneLightingResolver::Resolve(params);
@@ -234,7 +234,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 每次提交清空光源
 
@@ -244,7 +244,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 **原因：** 否则已销毁实体的过期灯会留下来。
 
-**Spark 中：** `SceneSubmit.cpp` 开头。
+**Afire 中：** `SceneSubmit.cpp` 开头。
 
 ### 解析器在 ECS 方向光之后
 
@@ -254,7 +254,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 **原因：** 玩法可以放置太阳实体；配置档在它之上做昼夜动画。
 
-**Spark 中：** 提交里解析器的调用顺序。
+**Afire 中：** 提交里解析器的调用顺序。
 
 ### 解析结果走旁路结构体
 
@@ -264,7 +264,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 **原因：** 渲染器需要阴影调参，不必重新解析配置档枚举。
 
-**Spark 中：** `SceneLightingResolver.hpp`。
+**Afire 中：** `SceneLightingResolver.hpp`。
 
 ### UBO 光照字段只有一个写入者
 
@@ -274,7 +274,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 **原因：** 避免阴影通道和场景通道重复写 UBO。
 
-**Spark 中：** `VulkanSceneUniformWriter.cpp`。
+**Afire 中：** `VulkanSceneUniformWriter.cpp`。
 
 ### 纹理和光源共享快照
 
@@ -284,18 +284,18 @@ SSBO 绑定点 4–5 的并行路径：
 
 **原因：** 纹理上传和光源 SSBO 读同一个帧索引。
 
-**Spark 中：** `VulkanDeferredUploadBatch` + 分簇光源。
+**Afire 中：** `VulkanDeferredUploadBatch` + 分簇光源。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSubmitLighting.cpp`
-- `include/spark/render/lighting/SceneLightingResolver.hpp`
-- `src/spark/render/lighting/SceneLightingResolver.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
-- `src/spark/render/scene/VulkanClusteredForwardLights.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSubmitLighting.cpp`
+- `include/afire/render/lighting/SceneLightingResolver.hpp`
+- `src/afire/render/lighting/SceneLightingResolver.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/scene/VulkanClusteredForwardLights.cpp`
 
 ### 步骤 1 — 打印提交计数
 
@@ -345,7 +345,7 @@ SSBO 绑定点 4–5 的并行路径：
 
 ## 小结
 
-Spark 每帧在场景提交里收集光照：ECS 方向光和局部光源组件填入 `SceneRenderParams`，`SceneLightingResolver` 把配置档和一天中的时刻合并成 `ResolvedSceneLighting`，再由 `VulkanSceneUniformWriter` 和 `VulkanClusteredForwardLights` 打包 GPU 资源。每帧清空局部光源数组，在 ECS 太阳之后解析，并把快照当作在途 GPU 槽上的不可变数据。
+Afire 每帧在场景提交里收集光照：ECS 方向光和局部光源组件填入 `SceneRenderParams`，`SceneLightingResolver` 把配置档和一天中的时刻合并成 `ResolvedSceneLighting`，再由 `VulkanSceneUniformWriter` 和 `VulkanClusteredForwardLights` 打包 GPU 资源。每帧清空局部光源数组，在 ECS 太阳之后解析，并把快照当作在途 GPU 槽上的不可变数据。
 
 ---
 

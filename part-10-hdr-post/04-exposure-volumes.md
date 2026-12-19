@@ -13,7 +13,7 @@
 
 Global exposure works for uniform outdoor scenes; **interiors, caves, and cinematic beats** need local brightness control. Constantly rebalancing every light entity is fragile — artists want **invisible regions** that push exposure toward target values when the camera enters them.
 
-**Post-process volumes** solve this on the CPU: test camera position against authored bounds, pick the winning volume, write `SceneRenderParams.exposure`, and pass the resolved value into `RecordTonemap`. Spark uses `PostProcessVolumeComponent` and `ApplyRegionalRenderVolumes` — no extra render pass required.
+**Post-process volumes** solve this on the CPU: test camera position against authored bounds, pick the winning volume, write `SceneRenderParams.exposure`, and pass the resolved value into `RecordTonemap`. Afire uses `PostProcessVolumeComponent` and `ApplyRegionalRenderVolumes` — no extra render pass required.
 
 ## 1b. Concept Deep Dive — CPU Volume Resolve, GPU Tonemap Multiply
 
@@ -22,7 +22,7 @@ Global exposure works for uniform outdoor scenes; **interiors, caves, and cinema
 Gameplay never calls Vulkan for exposure tweaks. Each frame `ApplyRegionalRenderVolumes` walks ECS, tests camera position against oriented box/sphere bounds, and writes overrides into the render snapshot before uniform upload:
 
 ```cpp
-// src/spark/scene/volume/RenderVolumes.cpp (lines 88–114)
+// src/afire/scene/volume/RenderVolumes.cpp (lines 88–114)
     world.ForEachActiveGameObject([&](GameObject* o) {
         const PostProcessVolumeComponent* post = o->GetComponent<PostProcessVolumeComponent>();
         if (post == nullptr || !post->IsEnabled()) return;
@@ -84,7 +84,7 @@ Gameplay code never calls Vulkan — volumes affect **parameters**, not GPU obje
 
 ### Point-in-volume tests
 
-Spark supports **box** and **sphere** shapes oriented with the GameObject transform:
+Afire supports **box** and **sphere** shapes oriented with the GameObject transform:
 
 ```text
 Box:    |localCam| <= halfExtents per axis (in volume space)
@@ -96,7 +96,7 @@ Sphere: |localCam| <= radius
 
 ### Priority overlap
 
-When multiple volumes contain the camera, **highest priority wins** — not blend by default in Spark's regional resolve:
+When multiple volumes contain the camera, **highest priority wins** — not blend by default in Afire's regional resolve:
 
 | Volume A | Volume B | Result |
 |----------|----------|--------|
@@ -128,7 +128,7 @@ Reloading a level should reproduce the same exposure behavior without re-placing
 Trace one texel from albedo file to monitor:
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 ```
 
 Any extra `pow(..., 2.2)` or missing decode step washes out contrast. HDR headroom only helps if sun values **exceed 1.0** in the float buffer before tonemap — verify in RenderDoc texture inspect.
@@ -143,13 +143,13 @@ Tonemap and SSAO share the **fullscreen triangle** pattern but target different 
 
 ### Operational depth
 
-Spark's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
+Afire's reference demos (**ThreeDDemo**, **TerrainDemo**, **TimeOfDayDemo**) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.
 
-**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
+**Descriptor set 0** carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.
 
 **Frame-in-flight indexing** must stay consistent: CPU writes UBO slot *i* while GPU may read slot *i* from the previous frame's submit. Shadow matrices uploaded in `WriteUniformBuffer(frameIndex)` must match the `frameIndex` passed to `RecordShadowMapPass` and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.
 
-When extending Spark's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
+When extending Afire's pattern, prefer **pure CPU modules** (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.
 
 
 ### Volume shapes and transforms
@@ -199,7 +199,7 @@ Flashbang or cave exit sequences can animate `PostProcessVolumeComponent` exposu
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### PostProcessVolumeComponent
 
@@ -209,7 +209,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** ECS component on empty GameObject; transform scale defines world bounds. Keeps post authoring in the same entity model as lights and fog.
 
-**In Spark:** `include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp`.
+**In Afire:** `include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp`.
 
 ### RenderVolumes module
 
@@ -219,7 +219,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single function `ApplyRegionalRenderVolumes` mutates `SceneRenderParams` during submit — before GPU uniform write.
 
-**In Spark:** `src/spark/scene/RenderVolumes.cpp` lines 55–115.
+**In Afire:** `src/afire/scene/RenderVolumes.cpp` lines 55–115.
 
 ### Shared VolumeRegions helper
 
@@ -229,7 +229,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same point-in-volume math serves fog volumes (Chapter 5) — one implementation, two component types.
 
-**In Spark:** `src/spark/scene/VolumeRegions.cpp` (used by RenderVolumes).
+**In Afire:** `src/afire/scene/VolumeRegions.cpp` (used by RenderVolumes).
 
 ### Strict priority winner
 
@@ -239,7 +239,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Predictable for designers — higher number beats lower. Document in level design guide; avoid huge default volumes swallowing specials.
 
-**In Spark:** Priority compare in `ApplyRegionalRenderVolumes` post loop.
+**In Afire:** Priority compare in `ApplyRegionalRenderVolumes` post loop.
 
 ### Tonemap reads resolved exposure only
 
@@ -249,7 +249,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Decouples display grading from physical light energies — `RecordTonemap` last parameter.
 
-**In Spark:** `VulkanRenderer.cpp` line 362 `resolvedLighting.exposure`.
+**In Afire:** `VulkanRenderer.cpp` line 362 `resolvedLighting.exposure`.
 
 ### Component fields serialized in scene files
 
@@ -259,7 +259,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Round-trip through editor ensures cave/dungeon beats survive load/save.
 
-**In Spark:** Part XIII scene serialization hooks for PostProcessVolumeComponent.
+**In Afire:** Part XIII scene serialization hooks for PostProcessVolumeComponent.
 
 ### color_space.glsl include
 
@@ -269,7 +269,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single sRGB decode function shared across scene and UI paths that sample albedo.
 
-**In Spark:** `shaders/color_space.glsl` sparkSrgbToLinear.
+**In Afire:** `shaders/color_space.glsl` afireSrgbToLinear.
 
 ### Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass
 
@@ -279,20 +279,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scene module never imports swapchain present pass — only HDR handle.
 
-**In Spark:** `include/spark/render/post/` module split.
+**In Afire:** `include/afire/render/post/` module split.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp`
-- `src/spark/scene/RenderVolumes.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/VolumeRegions.cpp`
+- `include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp`
+- `src/afire/scene/RenderVolumes.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/VolumeRegions.cpp`
 
 ### Step 1 — Read PostProcessVolumeComponent
 
@@ -301,7 +301,7 @@ Note fields: shape, halfExtents, priority, optional SSAO and exposure overrides 
 *Post volume component API*
 
 ```cpp
-// include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
+// include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
 /** Regional post-process overrides (SSAO, exposure) blended into <c>SceneRenderParams</c>. */
 class PostProcessVolumeComponent final : public GameComponent {
 public:
@@ -363,7 +363,7 @@ private:
 *Post-process volume priority resolve*
 
 ```cpp
-// src/spark/scene/RenderVolumes.cpp (lines 88–114)
+// src/afire/scene/RenderVolumes.cpp (lines 88–114)
     bool postFound = false;
     std::int32_t postPriority = 0;
     world.ForEachActiveGameObject([&](GameObject* o) {
@@ -400,7 +400,7 @@ Resolved lighting carries exposure into `RecordTonemap`. Grep `resolvedLighting.
 *Tonemap record with exposure argument*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 355–362)
+// src/afire/render/core/VulkanRenderer.cpp (lines 355–362)
     hdrTonemapPass.RecordTonemap(
             commandBuffer,
             imageIndex,
@@ -440,9 +440,9 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## 6. Pitfalls and Debugging
 
-- **Instant snap at boundary** — add edge fade if artists report harsh transitions (Spark uses strict inside/outside).
+- **Instant snap at boundary** — add edge fade if artists report harsh transitions (Afire uses strict inside/outside).
 - **Huge default volume swallowing specials** — priority ordering and smaller interior volumes fix this.
-- **Exposure documented as EV vs linear** — Spark uses linear multiplier; document for designers (2× = one stop brighter).
+- **Exposure documented as EV vs linear** — Afire uses linear multiplier; document for designers (2× = one stop brighter).
 - **Expecting volume to darken sun without ambient override** — exposure is tonemap-side unless ambient scale also overridden.
 
 - **Skipping RenderDoc pass order check** — hours lost to matrix bugs when the real issue is pass sequencing.
@@ -458,7 +458,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-Exposure volumes are CPU-resolved regions that write post settings into SceneRenderParams each frame. Spark uses PostProcessVolumeComponent, strict priority on overlap, and passes resolved exposure to RecordTonemap.
+Exposure volumes are CPU-resolved regions that write post settings into SceneRenderParams each frame. Afire uses PostProcessVolumeComponent, strict priority on overlap, and passes resolved exposure to RecordTonemap.
 
 ---
 

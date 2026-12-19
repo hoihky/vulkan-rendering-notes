@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 descriptor map · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,9 +1068,9 @@
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Shaders declare <code>layout(set=N, binding=M)</code>; C++ must create matching <code>VkDescriptorSetLayout</code>. One off-by-one causes black screens with no compile error. This appendix consolidates <strong>forward renderer set 0</strong> bindings from Parts III–IX.</p>
 <p>Audit with grep across GLSL, <code>VulkanSceneDescriptors</code>, and RenderDoc together — not from memory.</p>
-<p>Appendix chapter 03 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.</p>
+<p>Appendix chapter 03 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.</p>
 <p>Schedule 30-minute appendix refresh after any PR touching <code>SceneSubmit</code>, descriptor layouts, or <code>RecreateSwapchain</code>.</p>
-<p>Export descriptor-bindings.csv before and after any shader binding edit — diff the CSV in PR review. Binding drift is the silent killer when merging upstream Spark shader fixes into your fork.</p>
+<p>Export descriptor-bindings.csv before and after any shader binding edit — diff the CSV in PR review. Binding drift is the silent killer when merging upstream Afire shader fixes into your fork.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="scene-pass-set-0-overview">Scene pass set 0 overview</h3>
 <p>Lit forward scene uses <strong>one descriptor set layout</strong> (set 0) shared by scene/sprite/shadow depth stages where compatible:</p>
@@ -1207,7 +1207,7 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 <h3 id="cluster-ssbo-sizing">Cluster SSBO sizing</h3>
 <p>Cluster buffers sized to <code>MaxPointLights</code> — CPU must not push more lights than SSBO capacity; submit clamps or culls excess. Mismatch shows as garbage lights in last tiles of cluster grid.</p>
 <h3 id="dynamic-uniform-buffer-offset">Dynamic uniform buffer offset</h3>
-<p>Not used in Spark baseline — all per-frame data in dedicated uniform buffer per flight index. Alternative engines use dynamic offsets into one big UBO — different binding model; do not mix paradigms in one layout.</p>
+<p>Not used in Afire baseline — all per-frame data in dedicated uniform buffer per flight index. Alternative engines use dynamic offsets into one big UBO — different binding model; do not mix paradigms in one layout.</p>
 <p>Push constants limited 128 bytes — model matrix + material indices consume most budget on scene pass.</p>
 <h3 id="combined-image-sampler-count">Combined image sampler count</h3>
 <p>Each binding consumes descriptor pool sizes — count bindings × framesInFlight when sizing pool. Out of pool memory fails at set allocation with opaque error — log pool sizes at init.</p>
@@ -1400,7 +1400,7 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 bindingsPerSet = count(layout bindings)
 poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 </code></pre>
-<p><strong>Spark scene set 0 rough counts (per frame index):</strong></p>
+<p><strong>Afire scene set 0 rough counts (per frame index):</strong></p>
 <table class="table">
 <thead>
 <tr>
@@ -1427,7 +1427,7 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <p>Out-of-pool error at set allocation — log requested vs max per type from <code>VkDescriptorPoolCreateInfo</code>. Fix by increasing count in CreateDescriptorPool, not by leaking sets.</p>
 <p>After RecreateSwapchain, <strong>image view handles change</strong> — UpdateDescriptorSets must refresh view pointers; pool itself usually survives.</p>
 <h3 id="push-constant-layout-reference">Push constant layout reference</h3>
-<p>Scene opaque draw push constants (typical Spark layout):</p>
+<p>Scene opaque draw push constants (typical Afire layout):</p>
 <table class="table">
 <thead>
 <tr>
@@ -1468,7 +1468,7 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <p>Verify push size in RenderDoc — Pipeline State → Push Constants shows bytes; compare to C++ <code>sizeof</code> struct with padding. <code>#pragma pack</code> mismatch between C++ and GLSL causes sliding shadows or wrong UV layer.</p>
 <p>When adding push field, update <strong>every</strong> pipeline layout with same push range — shadow and scene layouts differ; do not copy-paste range sizes blindly.</p>
 <h3 id="sampler-and-texture-array-binding-notes">Sampler and texture array binding notes</h3>
-<p>Binding 1 <code>sceneTextures</code> uses <strong>array of combined image samplers</strong> — each layer may use different sampler state (albedo linear clamp vs normal repeat). Spark typically shares one sampler per array for simplicity; fork with anisotropic filtering may use separate sampler per material class.</p>
+<p>Binding 1 <code>sceneTextures</code> uses <strong>array of combined image samplers</strong> — each layer may use different sampler state (albedo linear clamp vs normal repeat). Afire typically shares one sampler per array for simplicity; fork with anisotropic filtering may use separate sampler per material class.</p>
 <p><strong>Layer index -1</strong> means unbound / placeholder — shader should branch to flat magenta or checker in debug; shipping may use default gray albedo.</p>
 <p>When adding 17th texture, fail gather with LOG — do not silently wrap layer index. Increase <code>kMaxSceneTextures</code> constant in C++, GLSL, and descriptor layout together.</p>
 <p>Normal/ORM/emissive use <strong>same layer index space</strong> as albedo — different draw items reference different layers for each map type from MaterialComponent gather.</p>
@@ -1527,49 +1527,49 @@ poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 <li>Fragment shader <code>clustered_lights.glsl</code> loop bound — compare <code>kMaxClusteredPointLights</code> in GLSL to C++ <code>MaxPointLights</code>.</li>
 </ol>
 <p><strong>CPU-side grep:</strong></p>
-<pre><code class="language-bash">rg 'pointLights' src/spark/scene/SceneSubmit.cpp
-rg 'ClusterGrid' src/spark/render/
+<pre><code class="language-bash">rg 'pointLights' src/afire/scene/SceneSubmit.cpp
+rg 'ClusterGrid' src/afire/render/
 </code></pre>
 <p>Submit must clamp light count to SSBO capacity — excess lights cause shader to read uninitialized tail cells. Disabling clustered path (<code>clusterDepth.w &lt; 0.5</code>) should degrade to directional-only without validation errors — use as bisect step when light pass regresses.</p>
 <p>Update appendix CSV rows 4–5 whenever cluster struct layout changes — std430 alignment padding breaks silently.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkanscenedescriptors">VulkanSceneDescriptors</h3>
 <p><strong>Concept:</strong> Scene pass set 0 overview</p>
 <p><strong>Decision:</strong> VulkanSceneDescriptors</p>
 <p><strong>Why:</strong> C++ CreateSetLayout mirrors scene.vert/frag includes — single maintenance point.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code>.</p>
 <h3 id="punctual_shadows.glsl-included-by-scene.frag">punctual_shadows.glsl included by scene.frag</h3>
 <p><strong>Concept:</strong> Punctual shadow block</p>
 <p><strong>Decision:</strong> punctual_shadows.glsl included by scene.frag</p>
 <p><strong>Why:</strong> Keeps shadow SSBO definition near sampling functions.</p>
-<p><strong>In Spark:</strong> Bindings 6–8 synchronized with C++ layout.</p>
+<p><strong>In Afire:</strong> Bindings 6–8 synchronized with C++ layout.</p>
 <h3 id="separate-createdescriptorsetlayout-per-pass">Separate CreateDescriptorSetLayout per pass</h3>
 <p><strong>Concept:</strong> Per-pass layout isolation</p>
 <p><strong>Decision:</strong> Separate CreateDescriptorSetLayout per pass</p>
 <p><strong>Why:</strong> Tonemap and UI do not inherit scene bindings — reduces accidental coupling.</p>
-<p><strong>In Spark:</strong> HdrTonemapPass vs VulkanSceneDescriptors.</p>
+<p><strong>In Afire:</strong> HdrTonemapPass vs VulkanSceneDescriptors.</p>
 <h3 id="model-in-push-frame-data-in-ubo">Model in push, frame data in UBO</h3>
 <p><strong>Concept:</strong> UBO vs SSBO vs push</p>
 <p><strong>Decision:</strong> Model in push, frame data in UBO</p>
 <p><strong>Why:</strong> 128-byte push budget — per-draw model + material indices fit; per-frame data too large for push.</p>
-<p><strong>In Spark:</strong> Part III push constant chapter.</p>
+<p><strong>In Afire:</strong> Part III push constant chapter.</p>
 <h3 id="update-after-upload-batch">Update after upload batch</h3>
 <p><strong>Concept:</strong> UpdateDescriptorSets timing</p>
 <p><strong>Decision:</strong> Update after upload batch</p>
 <p><strong>Why:</strong> Descriptor image view must reference layout-ready image — DeferredUploadBatch ordering.</p>
-<p><strong>In Spark:</strong> RecordSceneCommandBuffer flow.</p>
+<p><strong>In Afire:</strong> RecordSceneCommandBuffer flow.</p>
 <h3 id="docsdescriptor-bindings.csv-export">docs/descriptor-bindings.csv export</h3>
 <p><strong>Concept:</strong> Complete descriptor binding CSV</p>
 <p><strong>Decision:</strong> docs/descriptor-bindings.csv export</p>
 <p><strong>Why:</strong> Binding 0 means different resources per pass — CSV scopes by pipeline layout.</p>
-<p><strong>In Spark:</strong> VulkanSceneDescriptors.hpp + shaders/.</p>
+<p><strong>In Afire:</strong> VulkanSceneDescriptors.hpp + shaders/.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code></li>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
 <li><code>shaders/punctual_shadows.glsl</code></li>
@@ -1606,7 +1606,7 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
 <h3 id="step-3-open-vulkanscenedescriptors">Step 3 — Open VulkanSceneDescriptors</h3>
 <p>Match binding index, count, stage flags to GLSL — fix any drift.</p>
 <p><em>Scene descriptor class — bindings 0–9 comment</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
 /**
  * Scene descriptor set layout, per-flight uniform/skin SSBOs, pool, and bound descriptor sets.
  * Binding slots 0–9 match the lit-scene shader layout (UBO, textures, lights, shadows, sprites).
@@ -1668,9 +1668,9 @@ public:
 <li>Break binding 1 intentionally; save VUID for onboarding doc.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Keep scene, shadow, and post descriptor layouts synchronized with GLSL. Spark centralizes scene bindings in VulkanSceneDescriptors and punctual_shadows.glsl. Master binding CSV, shadow subset, pool sizing, and push layout reference prevent silent descriptor drift across passes.</p>
+<p>Keep scene, shadow, and post descriptor layouts synchronized with GLSL. Afire centralizes scene bindings in VulkanSceneDescriptors and punctual_shadows.glsl. Master binding CSV, shadow subset, pool sizing, and push layout reference prevent silent descriptor drift across passes.</p>
 <hr>
-<p>Next: <a href="04-demo-catalog.html">SparkDemo Mode Catalog</a>.</p>
+<p>Next: <a href="04-demo-catalog.html">AfireDemo Mode Catalog</a>.</p>
 </div>
           <footer class="doc-footer">
             <p>Generated by <strong>hoihky</strong> with <strong>MDWeb</strong> and with assistance from <strong>AI</strong></p>
@@ -1795,7 +1795,7 @@ public:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

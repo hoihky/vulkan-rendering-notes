@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 shader debug · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1062,7 +1062,7 @@
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Triangulate shader bugs across compile time, record time, and GPU execution.</li>
-<li>Use validation layers and RenderDoc on Spark's scene pass.</li>
+<li>Use validation layers and RenderDoc on Afire's scene pass.</li>
 <li>Apply shader debug visualization techniques without permanent code clutter.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
@@ -1073,7 +1073,7 @@
 <li><strong>Record time</strong> — wrong descriptor, push constants not updated</li>
 <li><strong>Execution</strong> — math error, wrong space, gamma mistake</li>
 </ol>
-<p>Professional debugging uses <strong>layered tools</strong> — each layer falsifies hypotheses. This chapter builds a checklist around Spark's <code>scene.vert</code> / <code>scene.frag</code> so you spend minutes, not afternoons, on each class of bug.</p>
+<p>Professional debugging uses <strong>layered tools</strong> — each layer falsifies hypotheses. This chapter builds a checklist around Afire's <code>scene.vert</code> / <code>scene.frag</code> so you spend minutes, not afternoons, on each class of bug.</p>
 <h3 id="the-four-layers-of-shader-debugging-beginner">The four layers of shader debugging (beginner)</h3>
 <p>When the screen is wrong, work <strong>top to bottom</strong> — never jump to rewriting BRDF math first.</p>
 <table class="table">
@@ -1121,7 +1121,7 @@
 <pre><code class="language-bash">glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/scene.vert.spv
 glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/scene.frag.spv
 </code></pre>
-<p>Common failures: missing <code>-Ishaders</code> (cannot open <code>scene_ubo.glsl</code>), undefined <code>ubo</code> (include order wrong), duplicate binding (forgot include guard). Fix at compile time before launching SparkDemo.</p>
+<p>Common failures: missing <code>-Ishaders</code> (cannot open <code>scene_ubo.glsl</code>), undefined <code>ubo</code> (include order wrong), duplicate binding (forgot include guard). Fix at compile time before launching AfireDemo.</p>
 <h3 id="layer-2-validate-layout-contracts">Layer 2 — validate layout contracts</h3>
 <p>Three size proofs must pass before draw debugging:</p>
 <table class="table">
@@ -1172,17 +1172,17 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 </code></pre>
 <p>If solid magenta appears but PBR is black, bindings and pipeline are fine — isolate lighting by commenting out <code>#include "clustered_lights.glsl"</code> and testing directional-only sun from <code>ubo.lightDir</code>.</p>
 <h3 id="stale-spir-v-the-silent-layer-zero">Stale SPIR-V — the silent layer zero</h3>
-<p>If debug color changes never appear despite successful compile, compare <code>.spv</code> timestamps in <code>${CMAKE_BINARY_DIR}/shaders/</code> against your edited <code>.glsl</code>. Missing CMake DEPENDS on an include file is the most common cause — touch <code>scene.frag</code> or run <code>cmake --build . --target SparkShaders</code> clean.</p>
-<h3 id="step-by-step-renderdoc-capture-guide-spark">Step-by-step RenderDoc capture guide (Spark)</h3>
+<p>If debug color changes never appear despite successful compile, compare <code>.spv</code> timestamps in <code>${CMAKE_BINARY_DIR}/shaders/</code> against your edited <code>.glsl</code>. Missing CMake DEPENDS on an include file is the most common cause — touch <code>scene.frag</code> or run <code>cmake --build . --target AfireShaders</code> clean.</p>
+<h3 id="step-by-step-renderdoc-capture-guide-afire">Step-by-step RenderDoc capture guide (Afire)</h3>
 <p><strong>RenderDoc</strong> is a free GPU debugger. It records one frame of Vulkan commands and lets you inspect every draw call, bound buffer, shader, and pixel output — like a time machine for the GPU.</p>
 <p><strong>What a "capture guide" means:</strong> numbered steps to go from "something looks wrong" to "I can see exactly which <code>vkCmdDrawIndexed</code> failed and what data the shader received."</p>
 <h4 id="one-time-setup-macos-linux">One-time setup (macOS / Linux)</h4>
 <ol>
 <li>Install <a href="https://renderdoc.org/">RenderDoc</a> (1.29+ supports Vulkan on Apple Silicon via MoltenVK).</li>
-<li>Build Spark in <strong>Debug</strong> or <strong>RelWithDebInfo</strong> so validation layers and symbols are available.</li>
+<li>Build Afire in <strong>Debug</strong> or <strong>RelWithDebInfo</strong> so validation layers and symbols are available.</li>
 <li>Launch RenderDoc → <strong>File → Launch Application</strong>.</li>
 <li><strong>Executable:</strong> path to your demo binary (e.g. <code>build/bin/ThreeDDemo</code>).</li>
-<li><strong>Working directory:</strong> Spark repo root (so relative asset paths resolve).</li>
+<li><strong>Working directory:</strong> Afire repo root (so relative asset paths resolve).</li>
 <li><strong>Environment:</strong> optional <code>VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation</code> if not enabled in-engine.</li>
 </ol>
 <h4 id="capture-one-frame">Capture one frame</h4>
@@ -1203,7 +1203,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
                   ├── vkCmdPushConstants
                   └── vkCmdDrawIndexed      ← select this
 </code></pre>
-<p><strong>Tips for Spark:</strong></p>
+<p><strong>Tips for Afire:</strong></p>
 <ul>
 <li>Filter events by typing <code>DrawIndexed</code> in the search box.</li>
 <li>Sky draws use <code>pipelineSky</code>; opaque meshes use <code>pipelineLit</code>; particles use a separate pipeline.</li>
@@ -1215,7 +1215,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 <thead>
 <tr>
 <th>Tab</th>
-<th>What to verify for Spark scene pass</th>
+<th>What to verify for Afire scene pass</th>
 </tr>
 </thead>
 <tbody>
@@ -1297,9 +1297,9 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 </tr>
 </tbody>
 </table>
-<p>CMake runs this automatically — <strong>read build output</strong> when <code>SparkShaders</code> fails.</p>
+<p>CMake runs this automatically — <strong>read build output</strong> when <code>AfireShaders</code> fails.</p>
 <h3 id="layer-2-validation-layers">Layer 2: Validation layers</h3>
-<p>Enable in Spark dev builds (<code>VK_LAYER_KHRONOS_validation</code>). Categories relevant to shaders:</p>
+<p>Enable in Afire dev builds (<code>VK_LAYER_KHRONOS_validation</code>). Categories relevant to shaders:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1331,7 +1331,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 <p><a href="https://renderdoc.org/">RenderDoc</a> captures one frame: every draw, pipeline state, descriptors, push constants, mesh inputs.</p>
 <p>Workflow:</p>
 <ol>
-<li>Launch <code>SparkDemo</code> through RenderDoc</li>
+<li>Launch <code>AfireDemo</code> through RenderDoc</li>
 <li>Capture frame (F12 or trigger)</li>
 <li>Event browser → select <code>vkCmdDrawIndexed</code> for scene mesh</li>
 <li>Inspect:
@@ -1393,8 +1393,8 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 □ Viewport/scissor match render area
 □ Render pass begun on correct framebuffer (HDR vs swapchain)
 </code></pre>
-<p>Spark's multi-pass renderer makes <strong>wrong pass</strong> a common mistake — tonemap pass bound but scene shader expected.</p>
-<h3 id="common-spark-specific-failure-modes">Common Spark-specific failure modes</h3>
+<p>Afire's multi-pass renderer makes <strong>wrong pass</strong> a common mistake — tonemap pass bound but scene shader expected.</p>
+<h3 id="common-afire-specific-failure-modes">Common Afire-specific failure modes</h3>
 <table class="table">
 <thead>
 <tr>
@@ -1437,34 +1437,34 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 </ul>
 <p>Rare on desktop; useful on mobile drivers with aggressive optimization.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="offline-spir-v-only">Offline SPIR-V only</h3>
 <p><strong>Concept:</strong> Layer 1 compile</p>
 <p><strong>Decision:</strong> No runtime GLSL compile in engine</p>
 <p><strong>Why:</strong> Errors surface in CI/build; identical SPIR-V in capture and shipping.</p>
-<p><strong>In Spark:</strong> Chapter 1 CMake pipeline.</p>
+<p><strong>In Afire:</strong> Chapter 1 CMake pipeline.</p>
 <h3 id="validation-in-dev-presets">Validation in dev presets</h3>
 <p><strong>Concept:</strong> Layer 2 validation</p>
 <p><strong>Decision:</strong> Enable Khronos validation in debug CMake preset</p>
 <p><strong>Why:</strong> Catches descriptor and push mistakes early; unacceptable overhead in release.</p>
-<p><strong>In Spark:</strong> Instance creation flags in device bootstrap (Part I).</p>
+<p><strong>In Afire:</strong> Instance creation flags in device bootstrap (Part I).</p>
 <h3 id="no-printf-in-shipping-shaders">No printf in shipping shaders</h3>
 <p><strong>Concept:</strong> Debug output modes</p>
 <p><strong>Decision:</strong> Color false-color modes over <code>GL_EXT_debug_printf</code></p>
 <p><strong>Why:</strong> printf needs extension, buffer setup, and sync; false-color works everywhere.</p>
-<p><strong>In Spark:</strong> Ad-hoc <code>outColor</code> assignments during dev.</p>
+<p><strong>In Afire:</strong> Ad-hoc <code>outColor</code> assignments during dev.</p>
 <h3 id="static_assert-on-cpu-gpu-layouts">static_assert on CPU-GPU layouts</h3>
 <p><strong>Concept:</strong> Pipeline parity checklist</p>
 <p><strong>Decision:</strong> UBO and push offsetof checks in C++</p>
 <p><strong>Why:</strong> Validation does not compare C++ struct to GLSL; asserts catch before GPU.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter.cpp</code>, <code>VulkanSceneOpaquePass.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter.cpp</code>, <code>VulkanSceneOpaquePass.cpp</code>.</p>
 <h3 id="renderdoc-friendly-single-draw">RenderDoc-friendly single draw</h3>
 <p><strong>Concept:</strong> RenderDoc workflow</p>
 <p><strong>Decision:</strong> Scene demo can isolate one mesh draw via scene config</p>
 <p><strong>Why:</strong> Thousand-draw captures are hard to navigate; isolate hypothesis.</p>
-<p><strong>In Spark:</strong> Reduce <code>SceneDrawItem</code> list in test scenes.</p>
+<p><strong>In Afire:</strong> Reduce <code>SceneDrawItem</code> list in test scenes.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li>Build: <code>CMakeLists.txt</code>, <code>glslangValidator</code></li>
 <li>Runtime: validation-enabled instance</li>
@@ -1472,11 +1472,11 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 <li>Tools: RenderDoc, optional <code>spirv-dis</code></li>
 </ul>
 <h3 id="step-1-break-compile-intentionally">Step 1 — Break compile intentionally</h3>
-<p>Add <code>syntax error</code> to <code>scene.frag</code>. Build <code>SparkShaders</code>. Read glslang line number. Revert.</p>
+<p>Add <code>syntax error</code> to <code>scene.frag</code>. Build <code>AfireShaders</code>. Read glslang line number. Revert.</p>
 <h3 id="step-2-break-link-intentionally">Step 2 — Break link intentionally</h3>
 <p>Change <code>vNormal</code> to <code>vec4</code> in fragment only. Run app — pipeline create fails. Read validation message for location mismatch.</p>
 <h3 id="step-3-capture-baseline-frame">Step 3 — Capture baseline frame</h3>
-<p>RenderDoc capture SparkDemo with default scene. Bookmark one opaque draw event ID.</p>
+<p>RenderDoc capture AfireDemo with default scene. Bookmark one opaque draw event ID.</p>
 <h3 id="step-4-push-constant-diff">Step 4 — Push constant diff</h3>
 <p>Change <code>metallic</code> on one material in scene JSON/code. Re-capture. RenderDoc push constant hex at offset 88 should change.</p>
 <h3 id="step-5-false-color-normal-pass">Step 5 — False-color normal pass</h3>
@@ -1499,13 +1499,13 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Capture frame, export pipeline state JSON for one draw — list all blend/depth settings.</li>
-<li>Find a validation warning in Spark startup log — explain in plain English.</li>
+<li>Find a validation warning in Afire startup log — explain in plain English.</li>
 <li>Use Pixel History to see why a fragment failed depth test behind a wall.</li>
 <li>Create three debug modes toggled by keyboard updating a UBO <code>debugMode</code> int.</li>
 <li>Disassemble <code>scene.frag.spv</code> — locate <code>texture</code> instruction for array layer.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Debug shaders in order: glslang compile, validation at pipeline/record, RenderDoc at execution. Use false-color fragment outputs to isolate varyings, normals, and material IDs. Keep a pipeline-descriptor-push checklist for every draw bug. Spark's offline SPIR-V and static_assert layout guards front-load failures to build time when possible.</p>
+<p>Debug shaders in order: glslang compile, validation at pipeline/record, RenderDoc at execution. Use false-color fragment outputs to isolate varyings, normals, and material IDs. Keep a pipeline-descriptor-push checklist for every draw bug. Afire's offline SPIR-V and static_assert layout guards front-load failures to build time when possible.</p>
 <hr>
 <p>Next: <a href="10-shader-roadmap.html">Shader Roadmap and Next Steps</a>.</p>
 </div>
@@ -1556,7 +1556,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#step-by-step-renderdoc-capture-guide-spark">Step-by-step RenderDoc capture guide (Spark)</a>
+                          <a href="#step-by-step-renderdoc-capture-guide-afire">Step-by-step RenderDoc capture guide (Afire)</a>
                         </li>
                         
                         <li class="toc-h4">
@@ -1612,7 +1612,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#common-spark-specific-failure-modes">Common Spark-specific failure modes</a>
+                          <a href="#common-afire-specific-failure-modes">Common Afire-specific failure modes</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1648,7 +1648,7 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

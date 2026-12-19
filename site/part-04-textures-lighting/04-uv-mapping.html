@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 uv mapping · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,7 +1068,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>A texture is a 2D image; a mesh surface is 3D. <strong>UV mapping</strong> assigns each vertex a 2D coordinate <code>(u, v)</code> that indexes texels. Wrong UVs produce swimming, seams, or mirrored materials — often mistaken for shader or descriptor bugs.</p>
-<p>Spark carries UVs from glTF and procedural meshes through a fixed interleaved vertex layout into the fragment shader. This chapter connects asset authoring, vertex buffer packing, and shader sampling — the geometric half of texturing (color space is Chapter 5).</p>
+<p>Afire carries UVs from glTF and procedural meshes through a fixed interleaved vertex layout into the fragment shader. This chapter connects asset authoring, vertex buffer packing, and shader sampling — the geometric half of texturing (color space is Chapter 5).</p>
 <h3 id="uv-mapping-explained-without-jargon">UV mapping explained without jargon</h3>
 <p>Imagine wrapping a gift box with patterned paper:</p>
 <ul>
@@ -1130,7 +1130,7 @@ Vertex C: position (1,1,0), uv (0,1)  ─┘
 <h2 id="b.concept-deep-dive-vertex-uv-path-to-shader">1b. Concept Deep Dive — Vertex UV Path to Shader</h2>
 <h3 id="authoritative-cpu-field">Authoritative CPU field</h3>
 <p>Every rigid mesh stores UVs on the vertex record:</p>
-<pre><code class="language-cpp">// include/spark/scene/mesh/Mesh.hpp
+<pre><code class="language-cpp">// include/afire/scene/mesh/Mesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -1192,7 +1192,7 @@ void main() {
     Vector2 texCoord;  // UV
 };
 </code></pre>
-<p>Skinned glTF meshes extend with tangent, joints, weights — UV unchanged. Exporters (Blender, glTF) define UV islands; Spark imports as-is.</p>
+<p>Skinned glTF meshes extend with tangent, joints, weights — UV unchanged. Exporters (Blender, glTF) define UV islands; Afire imports as-is.</p>
 <h3 id="gpu-interleaved-layout">GPU interleaved layout</h3>
 <p><code>VulkanSceneVertexLayout</code> places UV at float offset 6–7 in a 20-float stride:</p>
 <table class="table">
@@ -1247,7 +1247,7 @@ void main() {
     // ...
 }
 </code></pre>
-<p>No transform in the vertex shader for basic UV mapping — scaling/offset lives in material systems (Spark uses texture directly; UV transform can be added via push constants in extended engines).</p>
+<p>No transform in the vertex shader for basic UV mapping — scaling/offset lives in material systems (Afire uses texture directly; UV transform can be added via push constants in extended engines).</p>
 <h3 id="fragment-shader-sampling">Fragment shader sampling</h3>
 <pre><code class="language-glsl">vec2 uv = vTexCoord;
 int layer = clamp(vTextureLayer, 0, 15);
@@ -1265,7 +1265,7 @@ vec4 tex = texture(sceneTextures, vec3(uv, float(layer)));
 </thead>
 <tbody>
 <tr>
-<td>glTF / Vulkan image upload (Spark memory load)</td>
+<td>glTF / Vulkan image upload (Afire memory load)</td>
 <td>Top of image</td>
 </tr>
 <tr>
@@ -1278,9 +1278,9 @@ vec4 tex = texture(sceneTextures, vec3(uv, float(layer)));
 </tr>
 </tbody>
 </table>
-<p>Spark documents flip per load path in Chapter 1. If albedo appears upside-down, fix at <strong>load or UV export</strong>, not by negating <code>v</code> in shader without understanding the full pipeline.</p>
+<p>Afire documents flip per load path in Chapter 1. If albedo appears upside-down, fix at <strong>load or UV export</strong>, not by negating <code>v</code> in shader without understanding the full pipeline.</p>
 <h3 id="tangent-space-and-normal-maps">Tangent space and normal maps</h3>
-<p>Normal mapping needs a <strong>TBN matrix</strong> (tangent, bitangent, normal). Spark stores tangent <code>vec4</code> with <code>w</code> = handedness (+1 or -1).</p>
+<p>Normal mapping needs a <strong>TBN matrix</strong> (tangent, bitangent, normal). Afire stores tangent <code>vec4</code> with <code>w</code> = handedness (+1 or -1).</p>
 <p>When tangent is missing, <code>scene.frag</code> reconstructs TBN from screen-space derivatives:</p>
 <pre><code class="language-glsl">vec3 dp1 = dFdx(vWorldPos);
 vec3 dp2 = dFdy(vWorldPos);
@@ -1299,40 +1299,40 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 </code></pre>
 <p>Checkerboard texture on layer 0 makes seams and scale obvious.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="uv-in-same-binding-as-position">UV in same binding as position</h3>
 <p><strong>Concept:</strong> Interleaved layout</p>
 <p><strong>Decision:</strong> Single vertex buffer binding 0, stride 80 bytes</p>
 <p><strong>Why:</strong> One <code>vkCmdBindVertexBuffers</code> per mesh; cache-friendly for position-first transforms.</p>
-<p><strong>In Spark:</strong> <code>VulkanGpuMeshInterleaved.cpp</code> packer.</p>
+<p><strong>In Afire:</strong> <code>VulkanGpuMeshInterleaved.cpp</code> packer.</p>
 <h3 id="location-2-for-vec2-uv">Location 2 for vec2 UV</h3>
 <p><strong>Concept:</strong> Vertex shader pass-through</p>
 <p><strong>Decision:</strong> Matches glTF TEXCOORD_0 → location 2</p>
 <p><strong>Why:</strong> Stable across rigid and skinned paths; six attributes unified.</p>
-<p><strong>In Spark:</strong> <code>scene.vert</code> location 2.</p>
+<p><strong>In Afire:</strong> <code>scene.vert</code> location 2.</p>
 <h3 id="repeat-addressing-on-sampler">Repeat addressing on sampler</h3>
 <p><strong>Concept:</strong> UV outside [0,1]</p>
 <p><strong>Decision:</strong> <code>VK_SAMPLER_ADDRESS_MODE_REPEAT</code></p>
 <p><strong>Why:</strong> Terrain and walls tile without UV scissor at 1.0.</p>
-<p><strong>In Spark:</strong> <code>CreateTextureSampler</code>.</p>
+<p><strong>In Afire:</strong> <code>CreateTextureSampler</code>.</p>
 <h3 id="derivative-fallback-for-tbn">Derivative fallback for TBN</h3>
 <p><strong>Concept:</strong> Tangent reconstruction</p>
 <p><strong>Decision:</strong> <code>dFdx</code>/<code>dFdy</code> path when tangent length near zero</p>
 <p><strong>Why:</strong> Legacy meshes without tangents still get approximate normal maps.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> normal map block.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> normal map block.</p>
 <h3 id="separate-layers-for-separate-maps">Separate layers for separate maps</h3>
 <p><strong>Concept:</strong> Fragment sampling</p>
 <p><strong>Decision:</strong> Albedo, normal, MR, emissive use different <code>*MapLayer</code> push fields</p>
 <p><strong>Why:</strong> glTF materials ship separate images; same array, different indices.</p>
-<p><strong>In Spark:</strong> <code>ModelPushConstants</code> map layer ints.</p>
+<p><strong>In Afire:</strong> <code>ModelPushConstants</code> map layer ints.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/mesh/Mesh.hpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp</code></li>
+<li><code>include/afire/scene/mesh/Mesh.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp</code></li>
 <li><code>shaders/scene.vert</code>, <code>shaders/scene.frag</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
 </ul>
 <h3 id="step-1-author-uvs-on-a-quad">Step 1 — Author UVs on a quad</h3>
 <p>Create a unit quad with corners (0,0), (1,0), (1,1), (0,1). Draw with checkerboard — should tile once across quad.</p>
@@ -1363,7 +1363,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 <li>Implement UV scale via push constants <code>vec2 uvScale</code> in vertex shader.</li>
 <li>Measure max UV derivative on a cube edge in shader (<code>fwidth(vTexCoord)</code>) — when do mips matter?</li>
 <li>Export same mesh from Blender with different UV unwraps — compare on checkerboard.</li>
-<li>Draw UV wireframe in Blender, screenshot, compare to Spark <code>fract(vTexCoord)</code> debug.</li>
+<li>Draw UV wireframe in Blender, screenshot, compare to Afire <code>fract(vTexCoord)</code> debug.</li>
 </ol>
 <h2 id="summary">Summary</h2>
 <p>UVs travel from <code>Mesh::Vertex::texCoord</code> through interleaved GPU buffers to <code>vTexCoord</code> and into <code>texture()</code> as the first two components of a <code>vec3</code> with layer as the third. Match vertex attribute location 2, respect load-time vertical flip conventions, and debug with false-color UV before enabling PBR. Normal maps need tangents or derivative reconstruction — both depend on well-authored UVs.</p>
@@ -1485,7 +1485,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

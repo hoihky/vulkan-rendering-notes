@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 蒙皮角色循环播放走路动画，手动切换时交叉淡化平滑。
 
-**Spark API 说明：** 关节调色板必须在 **`OnUpdate` 里定稿**，并且发生在 **`OnRender` 中的 `world.Rendering().SubmitLit` 之前**。旧文档说“在 `FillStandardLitSceneFromWorld` 之前”，那个名字转到的是同一个 **`LitSceneSubmitter`** 收集。
+**Afire API 说明：** 关节调色板必须在 **`OnUpdate` 里定稿**，并且发生在 **`OnRender` 中的 `world.Rendering().SubmitLit` 之前**。旧文档说“在 `FillStandardLitSceneFromWorld` 之前”，那个名字转到的是同一个 **`LitSceneSubmitter`** 收集。
 
 **本章你会学会：**
 
@@ -48,7 +48,7 @@ pose = lerp(poseWalk, poseRun, blendFactor)
 ### 更新优先级：FSM 在 Animator 之前
 
 ```cpp
-// include/spark/ecs/GameComponent.hpp (concept)
+// include/afire/ecs/GameComponent.hpp (concept)
 ComponentUpdatePriority::AnimationDriver = 100;   // Character3DAnimFsm
 ComponentUpdatePriority::AnimatorPlayback = 200;    // AnimatorComponent
 ```
@@ -58,7 +58,7 @@ ComponentUpdatePriority::AnimatorPlayback = 200;    // AnimatorComponent
 ### ComputeJointPalette — 交叉淡化混合两份姿势
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t paletteMax) const {
     if (crossfade.active && crossfade.duration > 1.0e-4F) {
         const float blend = crossfade.elapsed / crossfade.duration;
@@ -78,7 +78,7 @@ void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t p
 ### 提交时的 SkinnedMeshPalette — 动画器或绑定姿势
 
 ```cpp
-// src/spark/scene/submit/detail/SkinnedMeshPalette.cpp
+// src/afire/scene/submit/detail/SkinnedMeshPalette.cpp
 bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
     if (animator != nullptr && animator->GetSkeleton()) {
         animator->ComputeJointPalette(outPalette, paletteMax);
@@ -97,7 +97,7 @@ bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
 ### AnimLoopMode 控制片段结束时的时间
 
 ```cpp
-// include/spark/animation/AnimLoopMode.hpp
+// include/afire/animation/AnimLoopMode.hpp
 enum class AnimLoopMode : std::uint8_t {
     Loop = 0,   // wrap time with fmod
     Once = 1,   // clamp at duration, IsClipFinished() returns true
@@ -131,7 +131,7 @@ Skeleton 提供精确查找和不区分大小写的查找。片段表因资源�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 带速度和循环模式的 AnimatorComponent
 
@@ -141,7 +141,7 @@ Skeleton 提供精确查找和不区分大小写的查找。片段表因资源�
 
 **原因：** 把 **时间推进** 和 **片段选择** 分开（选择是 FSM 的事）。
 
-**在 Spark 中：** `include/spark/ecs/components/animation/AnimatorComponent.hpp`
+**在 Afire 中：** `include/afire/ecs/components/animation/AnimatorComponent.hpp`
 
 ### SetClipIndexWithCrossfade
 
@@ -151,7 +151,7 @@ Skeleton 提供精确查找和不区分大小写的查找。片段表因资源�
 
 **原因：** 默认混合 0.2 秒；FSM 按角色体量设置交叉淡化时长。
 
-**在 Spark 中：** `AnimatorComponent.cpp` — CrossfadeState 加上 ComputeBlendedPalette
+**在 Afire 中：** `AnimatorComponent.cpp` — CrossfadeState 加上 ComputeBlendedPalette
 
 ### 给提交用的公开调色板 API
 
@@ -161,7 +161,7 @@ Skeleton 提供精确查找和不区分大小写的查找。片段表因资源�
 
 **原因：** 场景代码保持薄：一次调用填满 SceneDrawItem.jointPalette 数组。
 
-**在 Spark 中：** `AnimatorComponent::ComputeJointPalette`
+**在 Afire 中：** `AnimatorComponent::ComputeJointPalette`
 
 ### 换模型而不重新生成实体
 
@@ -171,24 +171,24 @@ Skeleton 提供精确查找和不区分大小写的查找。片段表因资源�
 
 **原因：** 保留 GameObject 层级；更新骨骼指针和片段下标。
 
-**在 Spark 中：** `CharacterCameraDemo::ApplyAvatarModel` — 调用 RetargetSkeleton
+**在 Afire 中：** `CharacterCameraDemo::ApplyAvatarModel` — 调用 RetargetSkeleton
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/animation/AnimatorComponent.hpp`
-- `src/spark/ecs/components/animation/AnimatorComponent.cpp`
-- `include/spark/animation/Skeleton.hpp`
+- `include/afire/ecs/components/animation/AnimatorComponent.hpp`
+- `src/afire/ecs/components/animation/AnimatorComponent.cpp`
+- `include/afire/animation/Skeleton.hpp`
 
 ### 步骤 1 — 读 AnimatorComponent API
 
 *OnUpdate、交叉淡化、ComputeJointPalette、片段查询。*
 
 ```cpp
-// include/spark/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
+// include/afire/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
 class AnimatorComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Animator;
@@ -234,7 +234,7 @@ public:
 *OnUpdate：AdvanceCrossfade 加上 AdvancePrimaryTime。*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
 void AnimatorComponent::OnUpdate(const FrameTiming& timing, GameObject& /*owner*/, IEngineContext& /*context*/) {
     if (!skeleton || skeleton->GetClipCount() == 0) {
         return;
@@ -265,7 +265,7 @@ void AnimatorComponent::AdvanceCrossfade_(const float deltaSeconds) {
 *SetClipIndexWithCrossfade：记下 fromClip / fromTime。*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
 void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const float crossfadeDurationSec) {
     if (!skeleton || c >= skeleton->GetClipCount()) {
         SetClipIndex(c);
@@ -289,7 +289,7 @@ void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const f
 *交叉淡化分支，对比 SampleClipPose 加 BuildPaletteFromPose。*
 
 ```cpp
-// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, const std::uint32_t paletteMax) const {
     if (outPalette == nullptr || !skeleton || skeleton->GetJointCount() == 0) {
         return;
@@ -350,7 +350,7 @@ anim.SetClipIndexWithCrossfade(runClipIndex, 0.25f);
 
 ## 6. 坑与调试
 
-- **欧拉插值** — Spark 在旋转通道上对四元数做球面插值；不要手工线性插值欧拉关键帧。
+- **欧拉插值** — Afire 在旋转通道上对四元数做球面插值；不要手工线性插值欧拉关键帧。
 - **瞬间切换片段** — 移动变化要用交叉淡化。
 - **片段还没指定就采样** — 无效的片段下标会闪出绑定姿势；生成时校验片段数量。
 - **在提交之后才 tick** — 调色板滞后一帧；遵守 UpdatePriority 的顺序。

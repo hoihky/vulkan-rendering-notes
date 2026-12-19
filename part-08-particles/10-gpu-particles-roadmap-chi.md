@@ -4,7 +4,7 @@
 
 **你将学到：**
 
-- 对照 Spark 的 CPU 槽位模拟和 GPU 计算模拟架构。
+- 对照 Afire 的 CPU 槽位模拟和 GPU 计算模拟架构。
 - 说明间接绘制和程序化顶点着色器如何取代 `scratchVertices` 展开。
 - 规划从现有 `ParticleEmitterComponent` 逐步迁移，而不弄坏演示。
 
@@ -12,7 +12,7 @@
 
 CPU 粒子在中端硬件上、可接受帧时间内，大约只能到几千个。要出货的作品需要 **GPU 模拟、间接绘制，以及纹理翻页**。趁第八部分的 CPU 路径仍是学习基线，现在就把迁移计划写下来。
 
-跟着做：从当前 Spark 代码出发，写一份两段里程碑的路线图，走到 GPU 驱动的粒子。
+跟着做：从当前 Afire 代码出发，写一份两段里程碑的路线图，走到 GPU 驱动的粒子。
 
 ## 1b. 概念深挖——CPU 路径今天在做什么
 
@@ -75,7 +75,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 图形之前的计算通道
 
@@ -85,7 +85,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 **原因：** 粒子数量可以放大；CPU 路径继续当教学基线。
 
-**Spark 中：** 将来加到 `VulkanRenderer`
+**Afire 中：** 将来加到 `VulkanRenderer`
 
 ### vkCmdDrawIndirect
 
@@ -95,7 +95,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 **原因：** 每帧不必把粒子数量读回 CPU。
 
-**Spark 中：** 将来：计算阶段写出的间接缓冲
+**Afire 中：** 将来：计算阶段写出的间接缓冲
 
 ### SSBO 里的 SceneParticleInstance[]
 
@@ -105,7 +105,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 **原因：** 丢掉 `scratchVertices` 和主机顶点缓冲 `memcpy`。
 
-**Spark 中：** `VulkanParticlePass::Record` 的演进
+**Afire 中：** `VulkanParticlePass::Record` 的演进
 
 ### 可选地扩展快照结构
 
@@ -115,15 +115,15 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 **原因：** `frameIndex >= 0` 时，片元像精灵一样采样 `sceneTextures`。
 
-**Spark 中：** 扩展 `SceneParticleInstance`
+**Afire 中：** 扩展 `SceneParticleInstance`
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 
 ### 步骤 1——盘点当前 CPU 热点
 
@@ -140,7 +140,7 @@ Emitter constants UBO → Compute (spawn/sim) → Barrier → Graphics (procedur
 
 玩法仍通过 `TransformComponent` 拥有发射器位置；只有模拟挪到 GPU。`enableParticles` 开关和摄像机基向量仍在快照上。
 
-### 步骤 4——对照 Spark 的精灵 SSBO 路径
+### 步骤 4——对照 Afire 的精灵 SSBO 路径
 
 看 2D 精灵通道如何批绘制。粒子 GPU 路线图可以照搬描述符模式和纹理数组绑定。
 
@@ -173,7 +173,7 @@ Emitter constants UBO → Compute (spawn/sim) → Barrier → Graphics (procedur
 
 ## 小结
 
-GPU 路线图是：计算模拟 + SSBO + 程序化顶点着色器 + 间接绘制。Spark 的 CPU 发射器仍是教学路径。分两个里程碑迁移，不弄坏现有演示。
+GPU 路线图是：计算模拟 + SSBO + 程序化顶点着色器 + 间接绘制。Afire 的 CPU 发射器仍是教学路径。分两个里程碑迁移，不弄坏现有演示。
 
 ---
 

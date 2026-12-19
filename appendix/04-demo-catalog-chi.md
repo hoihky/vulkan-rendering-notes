@@ -1,4 +1,4 @@
-# SparkDemo 模式目录
+# AfireDemo 模式目录
 
 > **同步动手里程碑：** 每个已完成的部分都跑对应的示例，并留下干净的验证捕获。
 
@@ -10,11 +10,11 @@
 
 ## 1. 我们要解决的问题
 
-Spark 在一个可执行文件里带了**二十种示例模式**——你做自己的引擎时，它们是视觉上的地面真相。没有目录的话，你每一章都去启动 Basic 3D，然后在那个模式根本没开阴影时得出“阴影坏了”的结论。
+Afire 在一个可执行文件里带了**二十种示例模式**——你做自己的引擎时，它们是视觉上的地面真相。没有目录的话，你每一章都去启动 Basic 3D，然后在那个模式根本没开阴影时得出“阴影坏了”的结论。
 
 这份附录把**示例 → 书的部分 → 子系统**对上，这样每章之后你跑的是正确的冒烟测试。
 
-附录第 4 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。
+附录第 4 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。
 
 任何改动 `SceneSubmit`、描述符布局或 `RecreateSwapchain` 的 PR 之后，安排 30 分钟刷新附录。
 
@@ -24,7 +24,7 @@ Spark 在一个可执行文件里带了**二十种示例模式**——你做自�
 
 ### 示例是里程碑测试
 
-书的每一部分都对应 SparkDemo 模式——练习做完之后，用验证干净地跑对应示例。示例是**集成测试**，不是要发行的产品（第 XVI 部分的模板不一样）。
+书的每一部分都对应 AfireDemo 模式——练习做完之后，用验证干净地跑对应示例。示例是**集成测试**，不是要发行的产品（第 XVI 部分的模板不一样）。
 
 失败模式：第 IX 部分阴影做完了，却去测 Basic 3D——那个功能在那里还没启用。
 
@@ -35,7 +35,7 @@ Spark 在一个可执行文件里带了**二十种示例模式**——你做自�
 *示例启动器的菜单字符串*
 
 ```cpp
-// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -82,12 +82,12 @@ static constexpr const char* kLauncherDemoLabels[] = {
 改了 GLSL 之后：
 
 ```bash
-cmake --build build --target SparkShaders -j
+cmake --build build --target AfireShaders -j
 ```
 
 过期的 SPIR-V 会造成“着色器看起来没变”的困惑——怪 C++ 之前，先重建着色器目标。
 
-在 IDE 预设之外跑二进制时，设置 `SPARK_SHADER_SPV_DIR`。
+在 IDE 预设之外跑二进制时，设置 `AFIRE_SHADER_SPV_DIR`。
 
 ### RenderDoc 回归捕获
 
@@ -97,7 +97,7 @@ cmake --build build --target SparkShaders -j
 
 ### DemoMode 枚举
 
-`include/spark/demo/DemoMode.hpp` 列出程序化 id——外壳把数字映射到工厂函数。加示例 21 时去搜——标签数组和枚举一起更新。
+`include/afire/demo/DemoMode.hpp` 列出程序化 id——外壳把数字映射到工厂函数。加示例 21 时去搜——标签数组和枚举一起更新。
 
 ### 示例 17 一天中的时刻的范围
 
@@ -107,13 +107,13 @@ cmake --build build --target SparkShaders -j
 
 ### 着色器重建的 CI 挂钩
 
-跑无头示例冒烟之前，加一步 CI：`cmake --build build --target SparkShaders`——过期 SPIR-V 会造成看起来像 C++ 回归的假失败。
+跑无头示例冒烟之前，加一步 CI：`cmake --build build --target AfireShaders`——过期 SPIR-V 会造成看起来像 C++ 回归的假失败。
 
 ### 无头 / CI 示例运行
 
 有些示例需要 GPU 窗口——CI 可以走 NullSoundOutput 路径配 SwiftShader，或在 macOS 代理上跳过 GPU 测试。写明哪些示例只能手工跑（场景编辑器）。
 
-自动化：构建 SparkShaders，如果分叉加了冒烟用的标志，就用 `--exit-after 300` 启动示例 N。
+自动化：构建 AfireShaders，如果分叉加了冒烟用的标志，就用 `--exit-after 300` 启动示例 N。
 
 ### 性能基线示例
 
@@ -178,7 +178,7 @@ cmake --build build --target SparkShaders -j
 示例共享引擎代码，但压的是不同的 **SceneSubmit 填充路径**：
 
 ```text
-SparkShellDemo (menu)
+AfireShellDemo (menu)
   ├─ Basic3DDemo ──────────── minimal draws, no shadows
   ├─ ThreeDDemo ───────────── full forward + particles
   ├─ Platformer2DDemo ─────── sprites + audio + 2D physics
@@ -192,13 +192,13 @@ SparkShellDemo (menu)
 **共享代码路径的搜索目标：**
 
 ```bash
-rg 'RecordSceneCommandBuffer' src/spark/demo/
-rg 'FillSceneFromWorld' src/spark/demo/
+rg 'RecordSceneCommandBuffer' src/afire/demo/
+rg 'FillSceneFromWorld' src/afire/demo/
 ```
 
 示例专有的代码应当留在 `OnUpdate` / 生成里——不要去分叉渲染器的录制路径。
 
-为了发行而分叉：复制一个示例的 `Game` 类，去掉外壳菜单，把 SparkDemo 留在 CI 里做回归。
+为了发行而分叉：复制一个示例的 `Game` 类，去掉外壳菜单，把 AfireDemo 留在 CI 里做回归。
 
 ### SPIR-V 重建与过期着色器 bug
 
@@ -207,14 +207,14 @@ rg 'FillSceneFromWorld' src/spark/demo/
 **纪律：**
 
 ```bash
-cmake --build build --target SparkShaders
+cmake --build build --target AfireShaders
 # or full rebuild if CMake dep chain broken
 ```
 
-引擎链接 `SparkShaders` 自定义目标——手工拷贝 `.spv` 的学生分叉会忘掉这条依赖边。加到 CI：
+引擎链接 `AfireShaders` 自定义目标——手工拷贝 `.spv` 的学生分叉会忘掉这条依赖边。加到 CI：
 
 ```bash
-ninja SparkShaders && git diff --exit-code build/shaders/
+ninja AfireShaders && git diff --exit-code build/shaders/
 ```
 
 改了着色器却不重建 SPIR-V，表现是**旧行为**，而且没有编译错误——对 uniform 布局的修改尤其阴险（在验证抓住不匹配之前都是垃圾）。
@@ -223,7 +223,7 @@ ninja SparkShaders && git diff --exit-code build/shaders/
 
 ### 键盘启动器速查
 
-SparkShellDemo 把数字键映射到示例——附录目录的数字列和启动器一致：
+AfireShellDemo 把数字键映射到示例——附录目录的数字列和启动器一致：
 
 ```text
 Keys 1–9, 0, then letters per shell implementation
@@ -258,7 +258,7 @@ exit → zero validation leaks
 
 如果验证错误出现在示例 17 而不在示例 1，用这份附录的示例依赖图对半切是哪条通道引入的——阴影、SSAO 还是色调映射。
 
-在 `docs/demo-validation-notes.md` 里记下 VUID、示例号、状态（已修 / 不修）和 Spark 提交哈希——附录是活文档。
+在 `docs/demo-validation-notes.md` 里记下 VUID、示例号、状态（已修 / 不修）和 Afire 提交哈希——附录是活文档。
 
 ### 为 MyGame 模板分叉示例
 
@@ -299,7 +299,7 @@ Replace shell menu entry with direct MyGame launch target
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### 部分 → 示例映射表
 
@@ -309,27 +309,27 @@ Replace shell menu entry with direct MyGame launch target
 
 **原因：** 防止测错子系统——教学团队在代码评审里用同一张表。
 
-**在 Spark 里：** 附录 + 课程 README。
+**在 Afire 里：** 附录 + 课程 README。
 
-### SparkShellDemo 的 kLauncherDemoLabels
+### AfireShellDemo 的 kLauncherDemoLabels
 
 **对应概念：** 启动器目录
 
-**决策：** SparkShellDemo 的 kLauncherDemoLabels
+**决策：** AfireShellDemo 的 kLauncherDemoLabels
 
 **原因：** 一个数组记下给人看的名字——写书的人好搜。
 
-**在 Spark 里：** `SparkShellDemo.cpp` 第 38–59 行。
+**在 Afire 里：** `AfireShellDemo.cpp` 第 38–59 行。
 
-### SparkShaders CMake 目标
+### AfireShaders CMake 目标
 
 **对应概念：** SPIR-V 重建纪律
 
-**决策：** SparkShaders CMake 目标
+**决策：** AfireShaders CMake 目标
 
 **原因：** 引擎依赖着色器——减少学生构建里过期的 SPIR-V。
 
-**在 Spark 里：** 第 III 部分的 CMake 章。
+**在 Afire 里：** 第 III 部分的 CMake 章。
 
 ### 按部分编号打标签
 
@@ -339,7 +339,7 @@ Replace shell menu entry with direct MyGame launch target
 
 **原因：** 对单人开发者来说，是轻量的视觉 CI 替代。
 
-**在 Spark 里：** 第 XVI 部分的分析文化。
+**在 Afire 里：** 第 XVI 部分的分析文化。
 
 ### 在第 XVI 部分分叉一个示例
 
@@ -349,7 +349,7 @@ Replace shell menu entry with direct MyGame launch target
 
 **原因：** 目录仍然是参照；发行时去掉选择器。
 
-**在 Spark 里：** 游戏模板章。
+**在 Afire 里：** 游戏模板章。
 
 ### 单人开发的每周冒烟日程
 
@@ -359,22 +359,22 @@ Replace shell menu entry with direct MyGame launch target
 
 **原因：** 用示例 1 测阴影会得到假阴性——矩阵把部分映射到示例。
 
-**在 Spark 里：** SparkShellDemo.cpp 的 kLauncherDemoLabels。
+**在 Afire 里：** AfireShellDemo.cpp 的 kLauncherDemoLabels。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/demo/SparkShellDemo.cpp`
-- `include/spark/demo/DemoMode.hpp`
+- `src/afire/demo/AfireShellDemo.cpp`
+- `include/afire/demo/DemoMode.hpp`
 
 ### 第 1 步 —— 构建并启动外壳
 
 ```bash
 cmake --build build -j
-./build/SparkDemo
+./build/AfireDemo
 ```
 
 打印菜单——把标签和你已完成的部分号对上。
@@ -411,12 +411,12 @@ Markdown 表：部分、示例号、捕获路径、日期、笔记——每次�
 
 **组件参考**列出示例生成的 ECS 类型。**分析**用这些工作负载做基线。**游戏模板**分叉源示例——目录留下来做回归。
 
-第 **XVI** 部分的分析器基线引用这份目录里的示例索引——JSON 字段 `demoIndex` 必须和表的 # 列一致。第 **XVI** 部分第 5 章的零售构建，即使只发行 MyGame，CI 里仍然跑 SparkDemo。
+第 **XVI** 部分的分析器基线引用这份目录里的示例索引——JSON 字段 `demoIndex` 必须和表的 # 列一致。第 **XVI** 部分第 5 章的零售构建，即使只发行 MyGame，CI 里仍然跑 AfireDemo。
 
 ## 6. 易错点与调试
 
 - **第 IX 部分之前在示例 1 里测阴影** —— 假阴性。
-- **SPIR-V 过期** —— 改了着色器之后重建 SparkShaders。
+- **SPIR-V 过期** —— 改了着色器之后重建 AfireShaders。
 - **子系统用错了示例** —— 用映射表。
 - **跑示例时跳过验证** —— 示例能早点抓住生命周期 bug。
 - **把外壳和发行搞混** —— 菜单只是测试骨架。
@@ -432,7 +432,7 @@ Markdown 表：部分、示例号、捕获路径、日期、笔记——每次�
 
 ## 小结
 
-SparkDemo 的模式从 Basic 3D 一直验证到编辑器和物理。把启动器目录、着色器重建和 RenderDoc 捕获当作回归骨架。示例压力矩阵、依赖图、SPIR-V 纪律和 15 分钟冒烟会话，支撑每天的渲染器开发。
+AfireDemo 的模式从 Basic 3D 一直验证到编辑器和物理。把启动器目录、着色器重建和 RenderDoc 捕获当作回归骨架。示例压力矩阵、依赖图、SPIR-V 纪律和 15 分钟冒烟会话，支撑每天的渲染器开发。
 
 ---
 

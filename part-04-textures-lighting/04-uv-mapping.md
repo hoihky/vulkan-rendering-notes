@@ -13,7 +13,7 @@
 
 A texture is a 2D image; a mesh surface is 3D. **UV mapping** assigns each vertex a 2D coordinate `(u, v)` that indexes texels. Wrong UVs produce swimming, seams, or mirrored materials — often mistaken for shader or descriptor bugs.
 
-Spark carries UVs from glTF and procedural meshes through a fixed interleaved vertex layout into the fragment shader. This chapter connects asset authoring, vertex buffer packing, and shader sampling — the geometric half of texturing (color space is Chapter 5).
+Afire carries UVs from glTF and procedural meshes through a fixed interleaved vertex layout into the fragment shader. This chapter connects asset authoring, vertex buffer packing, and shader sampling — the geometric half of texturing (color space is Chapter 5).
 
 ### UV mapping explained without jargon
 
@@ -59,7 +59,7 @@ If the brick pattern looks stretched, fix UVs in Blender — not in the fragment
 Every rigid mesh stores UVs on the vertex record:
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp
+// include/afire/scene/mesh/Mesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -125,7 +125,7 @@ struct Vertex {
 };
 ```
 
-Skinned glTF meshes extend with tangent, joints, weights — UV unchanged. Exporters (Blender, glTF) define UV islands; Spark imports as-is.
+Skinned glTF meshes extend with tangent, joints, weights — UV unchanged. Exporters (Blender, glTF) define UV islands; Afire imports as-is.
 
 ### GPU interleaved layout
 
@@ -153,7 +153,7 @@ void main() {
 }
 ```
 
-No transform in the vertex shader for basic UV mapping — scaling/offset lives in material systems (Spark uses texture directly; UV transform can be added via push constants in extended engines).
+No transform in the vertex shader for basic UV mapping — scaling/offset lives in material systems (Afire uses texture directly; UV transform can be added via push constants in extended engines).
 
 ### Fragment shader sampling
 
@@ -171,15 +171,15 @@ Texture coordinate **v = 0** maps to one horizontal edge of the image; **v = 1**
 
 | Stage | Row 0 meaning |
 |-------|---------------|
-| glTF / Vulkan image upload (Spark memory load) | Top of image |
+| glTF / Vulkan image upload (Afire memory load) | Top of image |
 | stb default file load with flip on | Top after flip |
 | OpenGL legacy | Often bottom = 0 |
 
-Spark documents flip per load path in Chapter 1. If albedo appears upside-down, fix at **load or UV export**, not by negating `v` in shader without understanding the full pipeline.
+Afire documents flip per load path in Chapter 1. If albedo appears upside-down, fix at **load or UV export**, not by negating `v` in shader without understanding the full pipeline.
 
 ### Tangent space and normal maps
 
-Normal mapping needs a **TBN matrix** (tangent, bitangent, normal). Spark stores tangent `vec4` with `w` = handedness (+1 or -1).
+Normal mapping needs a **TBN matrix** (tangent, bitangent, normal). Afire stores tangent `vec4` with `w` = handedness (+1 or -1).
 
 When tangent is missing, `scene.frag` reconstructs TBN from screen-space derivatives:
 
@@ -211,7 +211,7 @@ Checkerboard texture on layer 0 makes seams and scale obvious.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### UV in same binding as position
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One `vkCmdBindVertexBuffers` per mesh; cache-friendly for position-first transforms.
 
-**In Spark:** `VulkanGpuMeshInterleaved.cpp` packer.
+**In Afire:** `VulkanGpuMeshInterleaved.cpp` packer.
 
 ### Location 2 for vec2 UV
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stable across rigid and skinned paths; six attributes unified.
 
-**In Spark:** `scene.vert` location 2.
+**In Afire:** `scene.vert` location 2.
 
 ### Repeat addressing on sampler
 
@@ -241,7 +241,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Terrain and walls tile without UV scissor at 1.0.
 
-**In Spark:** `CreateTextureSampler`.
+**In Afire:** `CreateTextureSampler`.
 
 ### Derivative fallback for TBN
 
@@ -251,7 +251,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Legacy meshes without tangents still get approximate normal maps.
 
-**In Spark:** `scene.frag` normal map block.
+**In Afire:** `scene.frag` normal map block.
 
 ### Separate layers for separate maps
 
@@ -261,17 +261,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** glTF materials ship separate images; same array, different indices.
 
-**In Spark:** `ModelPushConstants` map layer ints.
+**In Afire:** `ModelPushConstants` map layer ints.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
-- `src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
+- `src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp`
 - `shaders/scene.vert`, `shaders/scene.frag`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
 
 ### Step 1 — Author UVs on a quad
 
@@ -317,7 +317,7 @@ UV errors look like lighting errors — always debug UV before BRDF.
 2. Implement UV scale via push constants `vec2 uvScale` in vertex shader.
 3. Measure max UV derivative on a cube edge in shader (`fwidth(vTexCoord)`) — when do mips matter?
 4. Export same mesh from Blender with different UV unwraps — compare on checkerboard.
-5. Draw UV wireframe in Blender, screenshot, compare to Spark `fract(vTexCoord)` debug.
+5. Draw UV wireframe in Blender, screenshot, compare to Afire `fract(vTexCoord)` debug.
 
 ## Summary
 

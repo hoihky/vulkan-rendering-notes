@@ -19,7 +19,7 @@
 ### 主机可见的 10 MB 顶点环
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
 constexpr VkDeviceSize kParticleVertexBytes = 10 * 1024 * 1024;
 constexpr std::uint32_t kParticleFloatsPerVertex = 10;
 // CreateBuffer(... HOST_VISIBLE | HOST_COHERENT, vertexBuffer, vertexBufferMemory);
@@ -54,7 +54,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 
 ### 主机可见顶点环
 
-Spark 把一块 10 MB 的主机一致顶点缓冲映射一次。Record 每帧 memcpy 展开后的四边形，粒子不做暂存拷贝，也不用设备本地缓冲。
+Afire 把一块 10 MB 的主机一致顶点缓冲映射一次。Record 每帧 memcpy 展开后的四边形，粒子不做暂存拷贝，也不用设备本地缓冲。
 
 ### CPU 四边形展开
 
@@ -70,7 +70,7 @@ ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### HOST_VISIBLE | HOST_COHERENT 顶点缓冲
 
@@ -80,7 +80,7 @@ ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行
 
 **原因：** 粒子数量变化很大；这个规模下 memcpy 比环形缓冲的设备上传更简单。
 
-**Spark 中：** `VulkanParticlePass::CreateGpuResources` 的顶点缓冲
+**Afire 中：** `VulkanParticlePass::CreateGpuResources` 的顶点缓冲
 
 ### 在 Record 展开，不在着色器里
 
@@ -88,9 +88,9 @@ ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行
 
 **决定：** 在 Record 展开，不在着色器里
 
-**原因：** 带 SSBO 的程序化顶点着色器是以后的事；Spark 选显式展开，为了清楚，也更安全于 MoltenVK。
+**原因：** 带 SSBO 的程序化顶点着色器是以后的事；Afire 选显式展开，为了清楚，也更安全于 MoltenVK。
 
-**Spark 中：** `VulkanParticlePass::Record` 的 scratchVertices 循环
+**Afire 中：** `VulkanParticlePass::Record` 的 scratchVertices 循环
 
 ### 四个属性 location
 
@@ -100,7 +100,7 @@ ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行
 
 **原因：** 角偏移让顶点着色器不用实例化 API 就能重建公告板。所有顶点一次 `vkCmdDraw`。
 
-**Spark 中：** `kParticleFloatsPerVertex = 10`
+**Afire 中：** `kParticleFloatsPerVertex = 10`
 
 ### 飞行中每帧一个描述符集
 
@@ -110,23 +110,23 @@ ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行
 
 **原因：** 避免统一缓冲写入的 GPU 竞争。模式和场景描述符一样。
 
-**Spark 中：** Record 里的 `uniformBuffers[frameIndex]`
+**Afire 中：** Record 里的 `uniformBuffers[frameIndex]`
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/render/sprites2d/VulkanParticlePass.hpp`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/render/sprites2d/VulkanParticlePass.hpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### 步骤 1——读通道公开 API
 
 *CreateGpuResources、CreateGraphicsPipeline、Record。*
 
 ```cpp
-// include/spark/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
+// include/afire/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
 /** GPU particle billboards rendered into the HDR pass. */
 class VulkanParticlePass {
 public:
@@ -153,7 +153,7 @@ public:
 *描述符布局、池、每帧 UBO 缓冲。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
 void VulkanParticlePass::CreateGpuResources(
         const VkPhysicalDevice physicalDevice,
         const VkDevice device,
@@ -183,7 +183,7 @@ void VulkanParticlePass::CreateGpuResources(
 *从着色器加载器读 particle.vert.spv 和 particle.frag.spv。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
     const Array<char> pv = shaders.ReadSpvFile("particle.vert.spv");
     const Array<char> pf = shaders.ReadSpvFile("particle.frag.spv");
     vertModule = shaders.CreateShaderModule(pv);
@@ -195,7 +195,7 @@ void VulkanParticlePass::CreateGpuResources(
 *空则跳过；按 MaxParticles 和顶点缓冲容量夹取数量。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
 void VulkanParticlePass::Record(
         const VkCommandBuffer commandBuffer,
         const std::uint32_t frameIndex,
@@ -226,7 +226,7 @@ void VulkanParticlePass::Record(
 *建 scratchVertices，memcpy 到已映射顶点缓冲，绑管线，vkCmdDraw。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
     scratchVertices.Clear();
     const float corners[4][2] = { {-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}};
     const std::uint32_t idx0[] = {0, 1, 2, 0, 2, 3};

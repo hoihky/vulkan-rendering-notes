@@ -13,7 +13,7 @@
 
 Camera controllers, character movement, and UI all need to know what the player pressed this frame. Calling `glfwGetKey` directly from every system couples gameplay to GLFW, blocks headless unit tests, and makes console ports painful.
 
-Spark inverts the dependency with **`IInput`** — a small virtual interface games depend on. Desktop builds use **`GlfwInput`**; tests can stub keys; future platforms swap implementations without touching `FlyCamera` or demos.
+Afire inverts the dependency with **`IInput`** — a small virtual interface games depend on. Desktop builds use **`GlfwInput`**; tests can stub keys; future platforms swap implementations without touching `FlyCamera` or demos.
 
 This chapter defines the contract: what queries exist, what "this frame" means, and how context exposes input to `IGame::OnUpdate`.
 
@@ -51,7 +51,7 @@ You never `#include <GLFW/glfw3.h>` in `FlyCamera` — only in `GlfwInput.cpp`.
 ### Minimal surface area for gameplay
 
 ```cpp
-// include/spark/engine/IInput.hpp
+// include/afire/engine/IInput.hpp
 class IInput {
 public:
     virtual ~IInput() = default;
@@ -86,7 +86,7 @@ Key codes are **GLFW values** when using `GlfwInput` — `FlyCamera.cpp` include
 OS / GLFW  →  GlfwInput (concrete)  →  IInput (interface)  →  FlyCamera, UI, demos
 ```
 
-Gameplay includes `spark/engine/IInput.hpp` only — never `GLFW/glfw3.h`. Key codes are documented as GLFW values when using `GlfwInput`, but the interface itself is integer codes with no GLFW type in the signature.
+Gameplay includes `afire/engine/IInput.hpp` only — never `GLFW/glfw3.h`. Key codes are documented as GLFW values when using `GlfwInput`, but the interface itself is integer codes with no GLFW type in the signature.
 
 ### Level vs edge queries
 
@@ -166,7 +166,7 @@ When using GLFW backend, key codes are `GLFW_KEY_*` constants (e.g. `GLFW_KEY_W 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Virtual interface, not callbacks
 
@@ -174,9 +174,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Poll-based `IInput` queries each frame
 
-**Why:** Matches Spark's single-threaded update loop; simpler than event queues for teaching engine.
+**Why:** Matches Afire's single-threaded update loop; simpler than event queues for teaching engine.
 
-**In Spark:** `IInput.hpp`; games poll in `OnUpdate`.
+**In Afire:** `IInput.hpp`; games poll in `OnUpdate`.
 
 ### Defaults for optional features
 
@@ -186,7 +186,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Headless test doubles implement only `IsKeyDown` / `IsKeyPressedThisFrame`.
 
-**In Spark:** Inline defaults in `IInput.hpp`.
+**In Afire:** Inline defaults in `IInput.hpp`.
 
 ### Context facade, not global input
 
@@ -196,7 +196,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Multiple engine instances in tests; explicit dependency in `OnUpdate` signature.
 
-**In Spark:** `IEngineContext`, `EngineContext.hpp`.
+**In Afire:** `IEngineContext`, `EngineContext.hpp`.
 
 ### Framebuffer pixel cursor API
 
@@ -206,7 +206,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** UI and Vulkan viewport use drawable size; mismatches cause offset clicks on Mac.
 
-**In Spark:** `GetCursorFramebufferPixels` doc comment.
+**In Afire:** `GetCursorFramebufferPixels` doc comment.
 
 ### GLFW codes as lingua franca
 
@@ -216,16 +216,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Zero translation layer in `GlfwInput`; demos copy GLFW constants.
 
-**In Spark:** `IInput.hpp` header comment.
+**In Afire:** `IInput.hpp` header comment.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/IInput.hpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/EngineContext.hpp`
-- `src/spark/demo/ThreeDDemo.cpp` (consumer example)
+- `include/afire/engine/IInput.hpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/EngineContext.hpp`
+- `src/afire/demo/ThreeDDemo.cpp` (consumer example)
 
 ### Step 1 — Define a test double
 
@@ -274,7 +274,7 @@ Input abstraction is the **boundary** between OS and simulation.
 ## 7. Exercises
 
 1. Implement `RecordingInput` that wraps `IInput` and logs all edge events.
-2. List which `IInput` methods `FlyCamera` uses (grep Spark).
+2. List which `IInput` methods `FlyCamera` uses (grep Afire).
 3. Design a gamepad extension to `IInput` without breaking existing games.
 4. Why are mouse methods optional with defaults but keyboard pure virtual?
 5. Write a one-paragraph argument for poll vs event-driven input in game loops.

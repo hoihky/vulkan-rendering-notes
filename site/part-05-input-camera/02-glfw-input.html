@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 glfw input · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1074,7 +1074,7 @@
 <li>Compare <code>curr</code> vs <code>prev</code> for edges</li>
 <li>Compute mouse delta — especially tricky with captured cursor</li>
 </ol>
-<p>Getting ordering wrong produces sticky keys, double jumps, or camera spikes. This chapter implements the desktop path Spark ships in every demo.</p>
+<p>Getting ordering wrong produces sticky keys, double jumps, or camera spikes. This chapter implements the desktop path Afire ships in every demo.</p>
 <h3 id="how-glfwinput-snapshots-each-frame-beginner">How GlfwInput snapshots each frame (beginner)</h3>
 <p>GLFW stores <strong>current</strong> OS state. Games need <strong>edges</strong> (pressed this frame) — compare today vs yesterday:</p>
 <pre><code class="language-text">BeginFrame():
@@ -1090,7 +1090,7 @@ WasKeyPressed(key):
 <p><strong>Common bug:</strong> calling <code>WasKeyPressed</code> before <code>BeginFrame</code> — edges use stale <code>prev</code> and miss the first press.</p>
 <h2 id="b.concept-deep-dive-glfwinput-snapshot-arrays">1b. Concept Deep Dive — GlfwInput Snapshot Arrays</h2>
 <h3 id="parallel-currprev-arrays">Parallel curr/prev arrays</h3>
-<pre><code class="language-cpp">// include/spark/engine/GlfwInput.hpp
+<pre><code class="language-cpp">// include/afire/engine/GlfwInput.hpp
 class GlfwInput final : public IInput {
     void BeginFrame();
 private:
@@ -1104,7 +1104,7 @@ private:
 };
 </code></pre>
 <p><code>BeginFrame</code> shifts keyboard and mouse button state, then polls GLFW:</p>
-<pre><code class="language-cpp">// src/spark/engine/GlfwInput.cpp
+<pre><code class="language-cpp">// src/afire/engine/GlfwInput.cpp
 for (int k = 0; k &lt;= GLFW_KEY_LAST; ++k) {
     prev[k] = curr[k];
     curr[k] = (glfwGetKey(window, k) == GLFW_PRESS || glfwGetKey(...) == GLFW_REPEAT);
@@ -1118,13 +1118,13 @@ scrollAccumY = 0.0;
 <h3 id="scroll-callback-accumulation">Scroll callback accumulation</h3>
 <p><code>WireToWindow</code> registers <code>SetScrollCallback</code> — scroll events arrive asynchronously between frames. <code>BeginFrame</code> drains <code>scrollAccumY</code> into <code>scrollDeltaThisFrame</code> for one-shot zoom reads in orbit and fly cameras.</p>
 <h3 id="platform-cursor-callback-split">Platform cursor callback split</h3>
-<p>On Apple builds, <code>SPARK_GLFW_USE_CURSOR_CALLBACK</code> is 0 — cursor position is polled in <code>BeginFrame</code> instead of a callback, avoiding MoltenVK/GLFW interaction quirks documented in the source.</p>
+<p>On Apple builds, <code>AFIRE_GLFW_USE_CURSOR_CALLBACK</code> is 0 — cursor position is polled in <code>BeginFrame</code> instead of a callback, avoiding MoltenVK/GLFW interaction quirks documented in the source.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="construction-and-wiring">Construction and wiring</h3>
 <pre><code class="language-cpp">GlfwInput input(window.Handle());
 input.WireToWindow(window);  // scroll callback; cursor callback on non-Apple
 </code></pre>
-<p><code>WireToWindow</code> registers GLFW callbacks on Spark's <code>Window</code> wrapper. Scroll accumulates into <code>scrollAccumY</code> between frames.</p>
+<p><code>WireToWindow</code> registers GLFW callbacks on Afire's <code>Window</code> wrapper. Scroll accumulates into <code>scrollAccumY</code> between frames.</p>
 <h3 id="beginframe-lifecycle">BeginFrame lifecycle</h3>
 <pre><code class="language-cpp">void GlfwInput::BeginFrame() {
     scrollDeltaThisFrame = static_cast&lt;float&gt;(scrollAccumY);
@@ -1192,7 +1192,7 @@ glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
 </code></pre>
 <p>Bypasses OS acceleration — preferred for FPS camera feel on Windows/Linux.</p>
 <h3 id="platform-apple-vs-others">Platform: Apple vs others</h3>
-<p><code>SPARK_GLFW_USE_CURSOR_CALLBACK</code> is <strong>0 on Apple</strong>, <strong>1 elsewhere</strong>:</p>
+<p><code>AFIRE_GLFW_USE_CURSOR_CALLBACK</code> is <strong>0 on Apple</strong>, <strong>1 elsewhere</strong>:</p>
 <ul>
 <li><strong>Apple:</strong> poll cursor in <code>BeginFrame</code> (MoltenVK / Cocoa quirks)</li>
 <li><strong>Others:</strong> cursor position callback updates delta</li>
@@ -1208,39 +1208,39 @@ glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
 <h3 id="clipboard">Clipboard</h3>
 <p><code>TryGetClipboardUtf8</code> / <code>SetClipboardUtf8</code> wrap <code>glfwGetClipboardString</code> / <code>glfwSetClipboardString</code> with UTF-8 <code>Utf8String</code> — used by UI text fields (Part XI).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="full-key-array-snapshot">Full key array snapshot</h3>
 <p><strong>Concept:</strong> BeginFrame lifecycle</p>
 <p><strong>Decision:</strong> Loop <code>0..GLFW_KEY_LAST</code> every frame</p>
 <p><strong>Why:</strong> Simple, fast enough; edge detection O(1) per query.</p>
-<p><strong>In Spark:</strong> <code>GlfwInput.cpp</code> <code>BeginFrame</code>.</p>
+<p><strong>In Afire:</strong> <code>GlfwInput.cpp</code> <code>BeginFrame</code>.</p>
 <h3 id="repeat-counts-as-down">REPEAT counts as down</h3>
 <p><strong>Concept:</strong> IsKeyDown</p>
 <p><strong>Decision:</strong> <code>GLFW_PRESS || GLFW_REPEAT</code></p>
 <p><strong>Why:</strong> Held key continues firing for text entry; movement stays active.</p>
-<p><strong>In Spark:</strong> Key snapshot loop.</p>
+<p><strong>In Afire:</strong> Key snapshot loop.</p>
 <h3 id="capture-re-center-pattern">Capture re-center pattern</h3>
 <p><strong>Concept:</strong> Captured cursor</p>
 <p><strong>Decision:</strong> Teleport to window center after reading delta</p>
 <p><strong>Why:</strong> Standard FPS pattern; infinite yaw without cursor hit edge.</p>
-<p><strong>In Spark:</strong> <code>SetCursorCaptured</code>, <code>BeginFrame</code> captured branch.</p>
+<p><strong>In Afire:</strong> <code>SetCursorCaptured</code>, <code>BeginFrame</code> captured branch.</p>
 <h3 id="scroll-batch-per-frame">Scroll batch per frame</h3>
 <p><strong>Concept:</strong> Scroll accumulation</p>
 <p><strong>Decision:</strong> Accumulate in callback, consume in BeginFrame</p>
 <p><strong>Why:</strong> Multiple scroll events between frames sum correctly.</p>
-<p><strong>In Spark:</strong> <code>WireToWindow</code> scroll callback.</p>
+<p><strong>In Afire:</strong> <code>WireToWindow</code> scroll callback.</p>
 <h3 id="apple-polling-path">Apple polling path</h3>
 <p><strong>Concept:</strong> Platform split</p>
 <p><strong>Decision:</strong> No cursor callback on Apple</p>
 <p><strong>Why:</strong> Avoided historical GLFW/Cocoa issues with hidden cursor.</p>
-<p><strong>In Spark:</strong> <code>#if SPARK_GLFW_USE_CURSOR_CALLBACK</code>.</p>
+<p><strong>In Afire:</strong> <code>#if AFIRE_GLFW_USE_CURSOR_CALLBACK</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/GlfwInput.hpp</code></li>
-<li><code>src/spark/engine/GlfwInput.cpp</code></li>
+<li><code>include/afire/engine/GlfwInput.hpp</code></li>
+<li><code>src/afire/engine/GlfwInput.cpp</code></li>
 <li><code>src/Engine.cpp</code> (construction, <code>WireToWindow</code>)</li>
-<li><code>include/spark/render/platform/Window.hpp</code></li>
+<li><code>include/afire/render/platform/Window.hpp</code></li>
 </ul>
 <h3 id="step-1-verify-loop-order">Step 1 — Verify loop order</h3>
 <p>In <code>Engine::Run</code>:</p>
@@ -1392,7 +1392,7 @@ game-&gt;OnUpdate(timing, *engineContext);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

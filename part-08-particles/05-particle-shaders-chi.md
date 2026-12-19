@@ -77,11 +77,11 @@ ParticleUBO：mat4 viewProj、vec4 cameraPos、vec4 cameraRight、vec4 cameraUp�
 
 ### 不采样纹理
 
-Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 inColor。
+Afire 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 inColor。
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 在顶点着色器里展开，不用几何着色器
 
@@ -91,7 +91,7 @@ Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 i
 
 **原因：** 有些移动路径没有几何着色器；显式三角形更可移植。
 
-**Spark 中：** `shaders/particle.vert` 的 main
+**Afire 中：** `shaders/particle.vert` 的 main
 
 ### smoothstep + discard
 
@@ -101,7 +101,7 @@ Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 i
 
 **原因：** 方形四边形变成圆形辉光，不需要 alpha 纹理。通道少一个采样器。
 
-**Spark 中：** `shaders/particle.frag` 的边缘淡出
+**Afire 中：** `shaders/particle.frag` 的边缘淡出
 
 ### 单一统一缓冲绑定
 
@@ -111,7 +111,7 @@ Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 i
 
 **原因：** viewProj 和摄像机基向量每帧为所有粒子更新一次。
 
-**Spark 中：** `ParticleUniformGpu` 对齐 GLSL 块
+**Afire 中：** `ParticleUniformGpu` 对齐 GLSL 块
 
 ### 只用顶点色
 
@@ -121,17 +121,17 @@ Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 i
 
 **原因：** 预设调节起始 / 结束 Vector4；GPU 用径向边缘乘 alpha。
 
-**Spark 中：** `SceneParticleInstance::color`
+**Afire 中：** `SceneParticleInstance::color`
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/particle.vert`
 - `shaders/particle.frag`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### 步骤 1——读顶点着色器输入和 UBO
 
@@ -194,7 +194,7 @@ void main() {
 *把 viewProj 和摄像机基向量 memcpy 进 ParticleUniformGpu。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
     ParticleUniformGpu ubo{};
     std::memcpy(ubo.viewProj, scene.viewProjection.m, sizeof(ubo.viewProj));
     ubo.cameraPos[0] = scene.cameraPositionWorld.x;
@@ -217,7 +217,7 @@ void main() {
 *VkVertexInputAttributeDescription：位置、颜色、尺寸、角。*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
     constexpr std::uint32_t kStride = sizeof(float) * kParticleFloatsPerVertex;
     VkVertexInputBindingDescription bind{};
     bind.binding = 0;

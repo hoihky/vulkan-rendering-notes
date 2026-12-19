@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 terrain lighting · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1079,7 +1079,7 @@
 <h3 id="csm-fog-ssao-and-tonemap-all-apply-without-terrain-variants">CSM, fog, SSAO, and tonemap all apply without terrain variants</h3>
 <p>Part IX cascade shadows modulate sun on slopes. Part X fog (forward in <code>scene.frag</code>) dissolves distant hills toward horizon color matching Part VII sky. SSAO darkens ground contact. Sun-facing slopes exceed 1.0 linear — tonemap compresses for display.</p>
 <h3 id="tiled-materialcomponent-on-heightfield-uvs">Tiled MaterialComponent on heightfield UVs</h3>
-<p>Generator sets <code>v.texCoord = { x / uvRepeat, z / uvRepeat }</code>. Assign grass ORM through <code>MaterialComponent</code> — normal maps show tangent detail on hillsides. Steep cliffs may stretch UVs; triplanar is a production extension outside Spark baseline.</p>
+<p>Generator sets <code>v.texCoord = { x / uvRepeat, z / uvRepeat }</code>. Assign grass ORM through <code>MaterialComponent</code> — normal maps show tangent detail on hillsides. Steep cliffs may stretch UVs; triplanar is a production extension outside Afire baseline.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="no-special-case-terrain-renderer">No special-case terrain renderer</h3>
 <p>Terrain is a <strong>large custom opaque mesh</strong> — it uses <code>VulkanSceneOpaquePass</code> with the lit pipeline, scene UBO, material push constants, and texture array like any <code>MeshComponent</code> draw. There is no <code>TerrainRenderer</code> singleton. Submit packs terrain into <code>SceneDrawItem</code> with <code>mesh = Custom</code> and shadow flags enabled.</p>
@@ -1094,7 +1094,7 @@
 <p>Planar UVs from the generator scale with world XZ:</p>
 <pre><code class="language-cpp">v.texCoord = { x / uvRepeat, z / uvRepeat };
 </code></pre>
-<p><strong>MaterialComponent</strong> enables normal maps — slopes show tangent-space detail from Part VII ORM workflow. Steep cliffs may stretch UVs along the vertical world axis; consider cliff blend materials or triplanar extensions (outside Spark baseline) for production cliffs.</p>
+<p><strong>MaterialComponent</strong> enables normal maps — slopes show tangent-space detail from Part VII ORM workflow. Steep cliffs may stretch UVs along the vertical world axis; consider cliff blend materials or triplanar extensions (outside Afire baseline) for production cliffs.</p>
 <p>TerrainDemo loads a soil texture and assigns it through <code>MaterialComponent</code> — the generator does not set metallic or roughness.</p>
 <h3 id="csm-shadow-interaction">CSM shadow interaction</h3>
 <p>Large outdoor worlds need tuned <strong>cascade splits</strong> (Part IX) — near cascade covers ground detail under camera; far cascades cover horizon. Terrain both <strong>casts</strong> and <strong>receives</strong> shadows by default draw flags. Props on terrain show contact shadows; terrain hills cast onto valleys.</p>
@@ -1106,50 +1106,50 @@
 <p>Sprites and tilemaps (Part XI) decorate outdoor scenes at higher render layers — draw order is pass-level (HDR 2D after opaque terrain) plus sprite sort keys. Orthographic 2D overlays on perspective terrain require deliberate depth and sort policy.</p>
 <p>Sprites in <code>composite2D</code> draw <strong>after</strong> opaque terrain with depth test — characters walk up hills visually if sprite anchor Y matches physics ground height sampled from the heightfield.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="scenemeshslotcustom-opaque-draw">SceneMeshSlot::Custom opaque draw</h3>
 <p><strong>Concept:</strong> No special-case terrain renderer</p>
 <p><strong>Decision:</strong> SceneMeshSlot::Custom opaque draw</p>
 <p><strong>Why:</strong> One lit pipeline to maintain — terrain benefits from all mesh improvements automatically.</p>
-<p><strong>In Spark:</strong> SceneSubmit rigid mesh path with Custom slot.</p>
+<p><strong>In Afire:</strong> SceneSubmit rigid mesh path with Custom slot.</p>
 <h3 id="sceneopaquepass.record">sceneOpaquePass.Record</h3>
 <p><strong>Concept:</strong> HDR scene pass integration</p>
 <p><strong>Decision:</strong> sceneOpaquePass.Record</p>
 <p><strong>Why:</strong> Terrain listed alongside props in same opaque sort — depth occludes correctly.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> lines 269–300.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> lines 269–300.</p>
 <h3 id="materialcomponent-on-terrain-entity">MaterialComponent on terrain entity</h3>
 <p><strong>Concept:</strong> Tiled materials on slopes</p>
 <p><strong>Decision:</strong> MaterialComponent on terrain entity</p>
 <p><strong>Why:</strong> Shading decoupled from height generation — swap biomes without regenerating topology.</p>
-<p><strong>In Spark:</strong> TerrainDemo material setup.</p>
+<p><strong>In Afire:</strong> TerrainDemo material setup.</p>
 <h3 id="default-castreceive-shadow-flags">Default cast/receive shadow flags</h3>
 <p><strong>Concept:</strong> CSM shadow interaction</p>
 <p><strong>Decision:</strong> Default cast/receive shadow flags</p>
 <p><strong>Why:</strong> Outdoor grounding requires terrain receive — flags on SceneDrawItem from submit.</p>
-<p><strong>In Spark:</strong> Part IX shadow flags in SceneSubmitDetail.</p>
+<p><strong>In Afire:</strong> Part IX shadow flags in SceneSubmitDetail.</p>
 <h3 id="scenerenderparams-post-toggles">SceneRenderParams post toggles</h3>
 <p><strong>Concept:</strong> Fog and SSAO contact</p>
 <p><strong>Decision:</strong> SceneRenderParams post toggles</p>
 <p><strong>Why:</strong> Same SSAO/fog path as ThreeDDemo — outdoor integration is param-driven.</p>
-<p><strong>In Spark:</strong> TerrainDemo enables SSAO/fog like other outdoor demos.</p>
+<p><strong>In Afire:</strong> TerrainDemo enables SSAO/fog like other outdoor demos.</p>
 <h3 id="separate-composite2d-after-opaque">Separate composite2D after opaque</h3>
 <p><strong>Concept:</strong> Hybrid 2.5D with Part XI</p>
 <p><strong>Decision:</strong> Separate composite2D after opaque</p>
 <p><strong>Why:</strong> Clear pass boundary — terrain never mixes with sprite instancing path.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> lines 303–327.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> lines 303–327.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-capture-terraindemo-opaque-pass">Step 1 — Capture TerrainDemo opaque pass</h3>
 <p>Terrain in HDR opaque pass.</p>
 <p><em>opaque record</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 269–300)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 269–300)
 vkCmdBeginRenderPass(commandBuffer, &amp;renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
 if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
@@ -1209,7 +1209,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
 <li><strong>Skipping normal recompute after brush</strong> — slopes shade incorrectly until RegenerateMesh.</li>
 <li><strong>CSM splits too coarse</strong> — blurry shadows on near ground; tune cascades not material.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Screenshot TerrainDemo with SSAO on vs off.</li>
@@ -1219,7 +1219,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
 <li>Confirm terrain uses <code>scene.vert</code>/<code>scene.frag</code>, not a forked terrain shader.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Terrain renders as custom opaque mesh with standard lighting and post. Spark integrates outdoor effects on TerrainDemo — shadows, fog, SSAO, tonemap — without a dedicated terrain renderer.</p>
+<p>Terrain renders as custom opaque mesh with standard lighting and post. Afire integrates outdoor effects on TerrainDemo — shadows, fog, SSAO, tonemap — without a dedicated terrain renderer.</p>
 <hr>
 <p>Next: <a href="04-frustum-cull.html">Frustum Culling</a>.</p>
 </div>
@@ -1318,7 +1318,7 @@ if (frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

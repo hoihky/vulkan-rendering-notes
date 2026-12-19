@@ -13,7 +13,7 @@
 
 动作游戏需要绑在 **角色** 上的摄像机——不是自由飞行摄像机。第一人称把眼睛放在头部；第三人称在枢轴后方环绕，看向点在上半身。glTF 角色增加复杂度：绑定姿势的前方可能是 −Z，还要额外的四元数修正。
 
-`CharacterCameraRig` 是 Spark 的 **独立** 角色摄像机（非 ECS），用在 `CharacterCameraDemo` 和 `Maze3DDemo`。它和 ECS 的 `SpringArm3D`（第 6 章）互补，与行走输入和蒙皮网格朝向结合得更紧。
+`CharacterCameraRig` 是 Afire 的 **独立** 角色摄像机（非 ECS），用在 `CharacterCameraDemo` 和 `Maze3DDemo`。它和 ECS 的 `SpringArm3D`（第 6 章）互补，与行走输入和蒙皮网格朝向结合得更紧。
 
 ### 角色摄像机与飞行摄像机（入门）
 
@@ -27,7 +27,7 @@
 
 **第三人称：** 摄像机在肩部枢轴后方环绕——你看见角色网格。行走输入移动的是 **角色**，不是摄像机；摄像机再追上。
 
-**glTF 朝向的坑：** 许多绑定在绑定姿势里面向 **−Z**。Spark 应用 `gltfFacingOffset` 四元数，让代码里的“前方”对齐美术意图——没有它，W 会横着走。
+**glTF 朝向的坑：** 许多绑定在绑定姿势里面向 **−Z**。Afire 应用 `gltfFacingOffset` 四元数，让代码里的“前方”对齐美术意图——没有它，W 会横着走。
 
 **分开的偏航：** 独立存储 `characterYaw`（身体旋转）和 `cameraPitch`（上下看）——标准第三人称控制。
 
@@ -36,7 +36,7 @@
 ### 第一人称与第三人称字段
 
 ```cpp
-// include/spark/scene/camera/CharacterCameraRig.hpp
+// include/afire/scene/camera/CharacterCameraRig.hpp
 struct CharacterCameraRig {
     CharacterCameraMode mode = CharacterCameraMode::ThirdPerson;
     Vector3 characterPosition{};
@@ -179,7 +179,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 独立装置结构体
 
@@ -189,7 +189,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 **原因：** 快速迭代第三人称 / 第一人称，不必走 ECS 仪式。
 
-**Spark 中：** `CharacterCameraRig.hpp`。
+**Afire 中：** `CharacterCameraRig.hpp`。
 
 ### 拆开视觉偏航和朝向偏移
 
@@ -199,7 +199,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 **原因：** 管线修正不必重新导出网格。
 
-**Spark 中：** 头文件注释；`ThirdPersonFlatForward`。
+**Afire 中：** 头文件注释；`ThirdPersonFlatForward`。
 
 ### 第三人称没有 A/D 平移
 
@@ -209,7 +209,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 **原因：** 坦克控制 + 鼠标转向——PC 演示上常见的主机风格。
 
-**Spark 中：** `ProcessWalk` 实现。
+**Afire 中：** `ProcessWalk` 实现。
 
 ### 焦点在枢轴前方
 
@@ -219,7 +219,7 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 **原因：** 枢轴在胸口高度时，瞄准地平线仍稳定。
 
-**Spark 中：** `CharacterCameraRig.cpp`。
+**Afire 中：** `CharacterCameraRig.cpp`。
 
 ### 运行时切换模式
 
@@ -229,16 +229,16 @@ params.cameraPositionWorld = rig.CameraWorldPosition();
 
 **原因：** 在同一个演示二进制里调试比较两种视角。
 
-**Spark 中：** `CharacterCameraDemo` 的按键绑定。
+**Afire 中：** `CharacterCameraDemo` 的按键绑定。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/CharacterCameraRig.hpp`
-- `src/spark/scene/CharacterCameraRig.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
-- `src/spark/demo/Maze3DDemo.cpp`（第一人称迷宫）
+- `include/afire/scene/CharacterCameraRig.hpp`
+- `src/afire/scene/CharacterCameraRig.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
+- `src/afire/demo/Maze3DDemo.cpp`（第一人称迷宫）
 
 ### 步骤 1 — 默认第三人称
 

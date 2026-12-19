@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** `SceneLightingProfile::Outdoor` with `useTimeOfDay` drives sun direction, color, intensity, and hemisphere ambient through `ApplyTimeOfDayLighting`.
 
-**Spark API note:** Time-of-day drivers run during **`world.Rendering().SubmitLit`** / **`FillLit`** before `SceneLightingResolver::Resolve`. **`FillStandardLitSceneFromWorld`** is the legacy wrapper around that same **`LitSceneSubmitter`** path.
+**Afire API note:** Time-of-day drivers run during **`world.Rendering().SubmitLit`** / **`FillLit`** before `SceneLightingResolver::Resolve`. **`FillStandardLitSceneFromWorld`** is the legacy wrapper around that same **`LitSceneSubmitter`** path.
 
 **You will learn:**
 
@@ -20,7 +20,7 @@ Hard-coding one sun direction and gray ambient works for a single demo. Games ne
 - Night dungeons with dim sun and strong ambient probe
 - **Time of day** — sunrise orange, noon white, sunset red, night blue
 
-Spark encodes these as **`SceneLightingProfile` presets** plus optional **`useTimeOfDay`** animation. `SceneLightingResolver` merges preset, overrides on `SceneRenderParams`, and analytic sun/ambient curves into `ResolvedSceneLighting` and mutates sun fields on the snapshot.
+Afire encodes these as **`SceneLightingProfile` presets** plus optional **`useTimeOfDay`** animation. `SceneLightingResolver` merges preset, overrides on `SceneRenderParams`, and analytic sun/ambient curves into `ResolvedSceneLighting` and mutates sun fields on the snapshot.
 
 This chapter closes Part IV — you can now texture meshes and light them with profile-aware forward shading.
 
@@ -58,7 +58,7 @@ t = 0.35 (morning)
 ### Preset enum drives defaults
 
 ```cpp
-// include/spark/render/lighting/SceneLightingProfile.hpp
+// include/afire/render/lighting/SceneLightingProfile.hpp
 enum class SceneLightingProfile : std::uint8_t {
     Default = 0,
     Outdoor = 1,        // sun arc, long shadow fade, cool sky fill
@@ -74,7 +74,7 @@ enum class SceneLightingProfile : std::uint8_t {
 `ApplyTimeOfDayLighting` maps `normalizedTime ∈ [0,1]` to sun direction, color, and intensity:
 
 ```cpp
-// src/spark/render/lighting/SceneLightingProfile.cpp (concept)
+// src/afire/render/lighting/SceneLightingProfile.cpp (concept)
 void ApplyTimeOfDayLighting(
         const float normalizedTime,
         const SceneLightingProfile profile,
@@ -236,7 +236,7 @@ Shadows dissolve at distance — hide cascade limits in open worlds.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Preset enum not JSON per scene
 
@@ -246,7 +246,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fast, type-safe, no asset load for defaults; games can wrap with data later.
 
-**In Spark:** `SceneLightingProfile.cpp` `LightingProfileSettingsFor`.
+**In Afire:** `SceneLightingProfile.cpp` `LightingProfileSettingsFor`.
 
 ### Overrides on SceneRenderParams
 
@@ -256,7 +256,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Per-level tuning without new enum values.
 
-**In Spark:** `ResolveSceneLightingFromParams`.
+**In Afire:** `ResolveSceneLightingFromParams`.
 
 ### Analytic ToD not sky texture
 
@@ -266,7 +266,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Works without art; sky mesh can still use texture layer.
 
-**In Spark:** `SceneLightingProfile.cpp`.
+**In Afire:** `SceneLightingProfile.cpp`.
 
 ### Outdoor enables ToD by default
 
@@ -276,7 +276,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Morning-ish lighting out of box for open scenes.
 
-**In Spark:** Outdoor case in `LightingProfileSettingsFor`.
+**In Afire:** Outdoor case in `LightingProfileSettingsFor`.
 
 ### Ambient probe for interiors
 
@@ -286,17 +286,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Dark sun, visible fill in enclosed spaces without fake point lights everywhere.
 
-**In Spark:** NightInterior preset row.
+**In Afire:** NightInterior preset row.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/lighting/SceneLightingProfile.hpp`
-- `src/spark/render/lighting/SceneLightingProfile.cpp`
-- `src/spark/render/lighting/SceneLightingResolver.cpp`
-- `src/spark/demo/TimeOfDayDemo.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp` (ambient pack)
+- `include/afire/render/lighting/SceneLightingProfile.hpp`
+- `src/afire/render/lighting/SceneLightingProfile.cpp`
+- `src/afire/render/lighting/SceneLightingResolver.cpp`
+- `src/afire/demo/TimeOfDayDemo.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp` (ambient pack)
 
 ### Step 1 — Profile sweep
 
@@ -346,7 +346,7 @@ Profiles are **data-driven mood** — same shaders, different numbers in UBO and
 
 ## Summary
 
-Spark lights scenes through `SceneLightingProfile` presets (Default, Outdoor, Interior, NightInterior) resolved by `SceneLightingResolver` with optional per-scene overrides. Time-of-day animates sun direction, color, intensity, and hemisphere ambient via analytic curves on normalized phase. Ambient ground/sky/probe and exposure feed the UBO and tonemap path. Choose profile per level, animate `timeOfDay` for day/night cycles, and override individual fields when presets are close but not exact.
+Afire lights scenes through `SceneLightingProfile` presets (Default, Outdoor, Interior, NightInterior) resolved by `SceneLightingResolver` with optional per-scene overrides. Time-of-day animates sun direction, color, intensity, and hemisphere ambient via analytic curves on normalized phase. Ambient ground/sky/probe and exposure feed the UBO and tonemap path. Choose profile per level, animate `timeOfDay` for day/night cycles, and override individual fields when presets are close but not exact.
 
 ---
 

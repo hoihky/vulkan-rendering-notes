@@ -16,10 +16,10 @@
 
 ## 1b. 概念深挖——预算常数与池机制
 
-### Spark 里的硬上限
+### Afire 里的硬上限
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 static constexpr std::uint32_t MaxParticles = 8192;
 
 // VulkanParticlePass.cpp
@@ -73,7 +73,7 @@ OnUpdate: integrate all alive slots O(cap) per emitter
 
 ### 主机可见的取舍
 
-Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `memcpy` 进去。教学上简单，但展开绑在录制线程上。正式产品可以改成 `DEVICE_LOCAL` 加暂存环形缓冲。
+Afire 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `memcpy` 进去。教学上简单，但展开绑在录制线程上。正式产品可以改成 `DEVICE_LOCAL` 加暂存环形缓冲。
 
 ### 叠画与填充率
 
@@ -85,7 +85,7 @@ Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 固定的 `Array<SimParticle>`
 
@@ -95,7 +95,7 @@ Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `
 
 **原因：** 最坏情况的 CPU 和内存可预测；死亡槽位是 O(1) 复用。
 
-**Spark 中：** `EnsureSlotCapacity` + `SpawnOne`
+**Afire 中：** `EnsureSlotCapacity` + `SpawnOne`
 
 ### 提交与 Record 两处的 MaxParticles
 
@@ -105,7 +105,7 @@ Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `
 
 **原因：** 过载时体面失败：丢掉尾部粒子，而不是校验错误或缓冲越界。
 
-**Spark 中：** `SceneRenderParams::MaxParticles`，`Record` 夹取
+**Afire 中：** `SceneRenderParams::MaxParticles`，`Record` 夹取
 
 ### 10 MB 映射顶点缓冲
 
@@ -115,7 +115,7 @@ Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `
 
 **原因：** 教学规模合适；GPU 路线图会迁到 SSBO 加程序化顶点着色器。
 
-**Spark 中：** `VulkanParticlePass::CreateGpuResources`
+**Afire 中：** `VulkanParticlePass::CreateGpuResources`
 
 ### 用预设在美术侧设限
 
@@ -125,15 +125,15 @@ Spark 映射一块主机一致的顶点缓冲，每帧把展开后的四边形 `
 
 **原因：** 出货版本里，设计在预设表上调，不改 C++。
 
-**Spark 中：** `ParticleDemoDetail.hpp`
+**Afire 中：** `ParticleDemoDetail.hpp`
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 
 ### 步骤 1——剖析存活槽占用
 
@@ -156,7 +156,7 @@ const std::size_t bytes = n * 6 * 10 * sizeof(float);
 ### 步骤 3——读 Record 的夹取
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp
+// src/afire/render/sprites2d/VulkanParticlePass.cpp
     const std::size_t maxByBuffer =
             static_cast<std::size_t>(vertexCapacityBytes / (sizeof(float) * kParticleFloatsPerVertex)) / 4U;
     std::size_t nPart = scene.particles.GetSize();
@@ -201,7 +201,7 @@ const std::size_t bytes = n * 6 * 10 * sizeof(float);
 
 ## 小结
 
-Spark 池化 `SimParticle` 槽位，在 `MaxParticles` 处封顶，再按顶点缓冲大小夹住 GPU 上传。用发射速率和尺寸控制 CPU `memcpy` 和填充率。
+Afire 池化 `SimParticle` 槽位，在 `MaxParticles` 处封顶，再按顶点缓冲大小夹住 GPU 上传。用发射速率和尺寸控制 CPU `memcpy` 和填充率。
 
 ---
 

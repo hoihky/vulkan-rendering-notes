@@ -1,14 +1,14 @@
 # Building a Real-Time Renderer with Vulkan
 
-This book teaches you **how to design and implement** a real-time rendering engine with Vulkan — by building alongside **Spark**, a C++23 reference engine. Each chapter adds a subsystem to the same mini-engine: you read the theory, study Spark's code, then mirror the pattern in your own project.
+This book teaches you **how to design and implement** a real-time rendering engine with Vulkan — by building alongside **Afire**, a C++23 reference engine. Each chapter adds a subsystem to the same mini-engine: you read the theory, study Afire's code, then mirror the pattern in your own project.
 
 ## How to read this book
 
-1. **Open Spark** — clone the repo, build with CMake, and keep the cited files visible while reading.
+1. **Open Afire** — clone the repo, build with CMake, and keep the cited files visible while reading.
 2. **Learn the concepts** — each chapter explains the theory (math, GPU behavior, engine architecture).
-3. **Follow the design decisions** — every choice links back to a concept and explains *why* Spark structured it that way.
-4. **Build along** — the implementation walkthrough cites real Spark source with line numbers; diff your code against it.
-5. **Do the exercises** — reinforce each chapter with small tasks in your engine or Spark forks.
+3. **Follow the design decisions** — every choice links back to a concept and explains *why* Afire structured it that way.
+4. **Build along** — the implementation walkthrough cites real Afire source with line numbers; diff your code against it.
+5. **Do the exercises** — reinforce each chapter with small tasks in your engine or Afire forks.
 
 **Read the book online:** [https://hoihky.github.io/vulkan-rendering-notes/site/](https://hoihky.github.io/vulkan-rendering-notes/site/)
 
@@ -19,7 +19,7 @@ Use the HTML site for the best reading experience — navigation, search, syntax
 - C++17 or later, comfortable with pointers and RAII
 - Linear algebra (vectors, matrices, dot/cross product)
 - CMake basics and the [Vulkan SDK](https://vulkan.lunarg.com/)
-- Optional: clone Spark to run demos while reading
+- Optional: clone Afire to run demos while reading
 
 ## Parts
 

@@ -1,4 +1,4 @@
-# SparkDemo Mode Catalog
+# AfireDemo Mode Catalog
 
 > **Build-Along Milestone:** Run mapped demo for every completed part with clean validation capture.
 
@@ -10,12 +10,12 @@
 
 ## 1. The Problem We Are Solving
 
-Spark ships **twenty demo modes** in one executable — visual ground truth while building your own engine. Without a catalog you launch Basic 3D for every chapter and conclude "shadows are broken" when shadows were never enabled in that mode.
+Afire ships **twenty demo modes** in one executable — visual ground truth while building your own engine. Without a catalog you launch Basic 3D for every chapter and conclude "shadows are broken" when shadows were never enabled in that mode.
 
 This appendix maps **demo → book part → subsystems** so you run the right smoke test after each chapter.
 
 
-Appendix chapter 04 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.
+Appendix chapter 04 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.
 
 Schedule 30-minute appendix refresh after any PR touching `SceneSubmit`, descriptor layouts, or `RecreateSwapchain`.
 
@@ -26,7 +26,7 @@ Run demo 17 once before reading the stress matrix — having seen Time of Day vi
 
 ### Demos as milestone tests
 
-Each book part maps to SparkDemo modes — after completing exercises, run the mapped demo with validation clean. Demos are **integration tests**, not shipping products (Part XVI templates differ).
+Each book part maps to AfireDemo modes — after completing exercises, run the mapped demo with validation clean. Demos are **integration tests**, not shipping products (Part XVI templates differ).
 
 Failure mode: finishing Part IX shadows but testing Basic 3D — feature not enabled there yet.
 
@@ -37,7 +37,7 @@ Shell menu lists 20 labeled modes — numeric select at startup:
 *Demo launcher menu strings*
 
 ```cpp
-// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -84,12 +84,12 @@ Keep table in repo README — onboarding shortcut.
 After GLSL edit:
 
 ```bash
-cmake --build build --target SparkShaders -j
+cmake --build build --target AfireShaders -j
 ```
 
 Stale SPIR-V causes "shader looks unchanged" confusion — always rebuild shaders target before blaming C++.
 
-Set `SPARK_SHADER_SPV_DIR` when running binary outside IDE preset.
+Set `AFIRE_SHADER_SPV_DIR` when running binary outside IDE preset.
 
 ### RenderDoc regression captures
 
@@ -99,7 +99,7 @@ Compare event tree: Shadow → HDR → SSAO → Tonemap → Present.
 
 ### DemoMode enum
 
-`include/spark/demo/DemoMode.hpp` lists programmatic ids — shell maps numbers to factory functions. Grep when adding demo 21 — update labels array and enum together.
+`include/afire/demo/DemoMode.hpp` lists programmatic ids — shell maps numbers to factory functions. Grep when adding demo 21 — update labels array and enum together.
 
 ### Demo 17 Time of day scope
 
@@ -109,13 +109,13 @@ Demo 1 Basic 3D lacks punctual shadows and post — do not use for SSAO regressi
 
 ### Shader rebuild CI hook
 
-Add CI step `cmake --build build --target SparkShaders` before running headless demo smoke — stale SPIR-V causes false failures that look like C++ regressions.
+Add CI step `cmake --build build --target AfireShaders` before running headless demo smoke — stale SPIR-V causes false failures that look like C++ regressions.
 
 ### Headless / CI demo run
 
 Some demos require GPU window — CI may run NullSoundOutput path with SwiftShader or skip GPU tests on macOS agents. Document which demos are manual-only (Scene editor).
 
-Automate: build SparkShaders, launch demo N with `--exit-after 300` if fork adds flag for smoke.
+Automate: build AfireShaders, launch demo N with `--exit-after 300` if fork adds flag for smoke.
 
 ### Performance baseline demos
 
@@ -180,7 +180,7 @@ Use this table when a teammate asks "which demo shows X?" — answer from stress
 Demos share engine code but stress different **SceneSubmit fill paths**:
 
 ```text
-SparkShellDemo (menu)
+AfireShellDemo (menu)
   ├─ Basic3DDemo ──────────── minimal draws, no shadows
   ├─ ThreeDDemo ───────────── full forward + particles
   ├─ Platformer2DDemo ─────── sprites + audio + 2D physics
@@ -194,13 +194,13 @@ When refactoring `VulkanRenderer`, run **lowest** and **highest** demo in depend
 **Shared code path grep targets:**
 
 ```bash
-rg 'RecordSceneCommandBuffer' src/spark/demo/
-rg 'FillSceneFromWorld' src/spark/demo/
+rg 'RecordSceneCommandBuffer' src/afire/demo/
+rg 'FillSceneFromWorld' src/afire/demo/
 ```
 
 Demo-specific code should stay in `OnUpdate` / spawn — not fork renderer record path.
 
-Fork for shipping: copy one demo's `Game` class, strip shell menu, keep SparkDemo in CI for regression.
+Fork for shipping: copy one demo's `Game` class, strip shell menu, keep AfireDemo in CI for regression.
 
 ### SPIR-V rebuild and stale shader bugs
 
@@ -209,14 +209,14 @@ Symptom: "I edited scene.frag but output unchanged" — stale SPIR-V in build tr
 **Discipline:**
 
 ```bash
-cmake --build build --target SparkShaders
+cmake --build build --target AfireShaders
 # or full rebuild if CMake dep chain broken
 ```
 
-Engine links `SparkShaders` custom target — student forks that copy `.spv` manually forget dependency edge. Add to CI:
+Engine links `AfireShaders` custom target — student forks that copy `.spv` manually forget dependency edge. Add to CI:
 
 ```bash
-ninja SparkShaders && git diff --exit-code build/shaders/
+ninja AfireShaders && git diff --exit-code build/shaders/
 ```
 
 Shader change without SPIR-V rebuild shows as **old behavior** with no compile error — especially insidious for uniform layout edits (garbage until validation catches mismatch).
@@ -225,7 +225,7 @@ Document in appendix demo catalog: after Part III shader exercises, always rebui
 
 ### Keyboard launcher quick reference
 
-SparkShellDemo maps numeric keys to demos — appendix catalog numeric column matches launcher:
+AfireShellDemo maps numeric keys to demos — appendix catalog numeric column matches launcher:
 
 ```text
 Keys 1–9, 0, then letters per shell implementation
@@ -260,7 +260,7 @@ Document known benign validation messages per demo to avoid false panic:
 
 If validation error appears in demo 17 but not demo 1, bisect which pass addition introduced it — shadow, SSAO, or tonemap — using demo dependency graph from this appendix.
 
-Keep `docs/demo-validation-notes.md` with VUID, demo #, status (fixed/wontfix), and Spark commit hash — appendix living doc.
+Keep `docs/demo-validation-notes.md` with VUID, demo #, status (fixed/wontfix), and Afire commit hash — appendix living doc.
 
 ### Forking demo for MyGame template
 
@@ -301,7 +301,7 @@ Skipping a row and jumping ahead produces false "book broken" reports — the ca
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Part → demo mapping table
 
@@ -311,25 +311,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Prevents testing wrong subsystem — teaching team uses same table in code reviews.
 
-**In Spark:** Appendix + course README.
-### SparkShellDemo kLauncherDemoLabels
+**In Afire:** Appendix + course README.
+### AfireShellDemo kLauncherDemoLabels
 
 **Concept:** Launcher catalog
 
-**Decision:** SparkShellDemo kLauncherDemoLabels
+**Decision:** AfireShellDemo kLauncherDemoLabels
 
 **Why:** Single array documents human names — grep-friendly for book writers.
 
-**In Spark:** `SparkShellDemo.cpp` lines 38–59.
-### SparkShaders CMake target
+**In Afire:** `AfireShellDemo.cpp` lines 38–59.
+### AfireShaders CMake target
 
 **Concept:** SPIR-V rebuild discipline
 
-**Decision:** SparkShaders CMake target
+**Decision:** AfireShaders CMake target
 
 **Why:** Engine depends on shaders — reduces stale SPIR-V in student builds.
 
-**In Spark:** Part III CMake chapter.
+**In Afire:** Part III CMake chapter.
 ### Tagged by part number
 
 **Concept:** RenderDoc regression captures
@@ -338,7 +338,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Lightweight visual CI substitute for solo developers.
 
-**In Spark:** Part XVI profiling culture.
+**In Afire:** Part XVI profiling culture.
 ### Fork one demo in Part XVI
 
 **Concept:** Demo vs shipping
@@ -347,7 +347,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Catalog remains reference; shipping removes selector.
 
-**In Spark:** Game Templates chapter.
+**In Afire:** Game Templates chapter.
 ### Weekly smoke schedule for solo dev
 
 **Concept:** Complete demo catalog with stress matrix
@@ -356,23 +356,23 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demo 1 for shadows gives false negative — matrix maps part to demo.
 
-**In Spark:** SparkShellDemo.cpp kLauncherDemoLabels.
+**In Afire:** AfireShellDemo.cpp kLauncherDemoLabels.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/demo/SparkShellDemo.cpp`
-- `include/spark/demo/DemoMode.hpp`
+- `src/afire/demo/AfireShellDemo.cpp`
+- `include/afire/demo/DemoMode.hpp`
 
 ### Step 1 — Build and launch shell
 
 ```bash
 cmake --build build -j
-./build/SparkDemo
+./build/AfireDemo
 ```
 
 Print menu — match labels to your completed part number.
@@ -403,12 +403,12 @@ Markdown table: part, demo #, capture path, date, notes — update after each re
 **Component reference** lists ECS types demos spawn. **Profiling** uses these workloads for baselines. **Game templates** fork source demos — catalog stays for regression.
 
 
-Part **XVI** profiler baselines reference demo indices from this catalog — JSON field `demoIndex` must match table column #. Part **XVI** ch05 retail build still runs SparkDemo in CI even if shipping MyGame only.
+Part **XVI** profiler baselines reference demo indices from this catalog — JSON field `demoIndex` must match table column #. Part **XVI** ch05 retail build still runs AfireDemo in CI even if shipping MyGame only.
 
 ## 6. Pitfalls and Debugging
 
 - **Testing shadows in demo 1 before Part IX** — false negative.
-- **Stale SPIR-V** — rebuild SparkShaders after shader edit.
+- **Stale SPIR-V** — rebuild AfireShaders after shader edit.
 - **Wrong demo for subsystem** — use mapping table.
 - **Skipping validation on demo run** — demos catch lifetime bugs early.
 - **Confusing shell with shipping** — menu is test harness only.
@@ -425,7 +425,7 @@ Part **XVI** profiler baselines reference demo indices from this catalog — JSO
 
 ## Summary
 
-SparkDemo modes validate book milestones from Basic 3D through editor and physics. Use launcher catalog, shader rebuild, and RenderDoc captures as regression harness. Demo stress matrix, dependency graph, SPIR-V discipline, and 15-minute smoke session support daily renderer development.
+AfireDemo modes validate book milestones from Basic 3D through editor and physics. Use launcher catalog, shader rebuild, and RenderDoc captures as regression harness. Demo stress matrix, dependency graph, SPIR-V discipline, and 15-minute smoke session support daily renderer development.
 
 ---
 

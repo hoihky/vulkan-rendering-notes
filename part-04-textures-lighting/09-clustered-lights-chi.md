@@ -5,7 +5,7 @@
 **本章你会学会：**
 
 - 说明分簇前向着色相对暴力循环和延迟渲染的差别。
-- 在 CPU 上建立 Spark 的屏幕-深度三维簇网格。
+- 在 CPU 上建立 Afire 的屏幕-深度三维簇网格。
 - 把 `ClusterLightsGpu` 和 `ClusterGridGpu` 上传到 SSBO 绑定点 4 和 5。
 - 跟踪 `accumulatePunctualPbr` 里的局部光源循环。
 
@@ -13,7 +13,7 @@
 
 前向渲染若对 **N 盏灯 × M 个像素** 做朴素计算，代价是 O(光源 × 片元)。256 盏点光、一百万个片元，就会疼。**分簇前向**（也叫 forward+）把光源分配到屏幕空间的 **三维簇**（XY 瓦片 × 深度切片），于是每个片元只考虑与它所在簇重叠的光源。
 
-Spark 实现了 **完整的 CPU 簇构建器** 和 SSBO 基础设施——网格元数据在 UBO，光源在 SSBO 绑定点 4，索引在绑定点 5。当前 `scene.frag` 路径对每个片元 **遍历全部局部光源**（在 256+128 的上限下可以接受），并注明簇查找留给将来的分块路径。本章教的是 Spark 已有的架构，以及它今天实际跑的着色器循环。
+Afire 实现了 **完整的 CPU 簇构建器** 和 SSBO 基础设施——网格元数据在 UBO，光源在 SSBO 绑定点 4，索引在绑定点 5。当前 `scene.frag` 路径对每个片元 **遍历全部局部光源**（在 256+128 的上限下可以接受），并注明簇查找留给将来的分块路径。本章教的是 Afire 已有的架构，以及它今天实际跑的着色器循环。
 
 ### 为什么不在每个像素上循环全部 256 盏灯？（入门）
 
@@ -34,7 +34,7 @@ View frustum divided into clusters (like 3D buckets)
   Pixel in that cluster → loop 3 lights, not 256
 ```
 
-**Spark 今天：** CPU 建立簇网格并上传 SSBO；在分块查找开启之前，`scene.frag` 仍可能循环全部局部光源——数据结构已经就绪。
+**Afire 今天：** CPU 建立簇网格并上传 SSBO；在分块查找开启之前，`scene.frag` 仍可能循环全部局部光源——数据结构已经就绪。
 
 **入门心智模型：**
 
@@ -73,11 +73,11 @@ SSBO 绑定点 4 装着打包的 `ClusterLightsGpu` 记录；绑定点 5 装着�
 
 ### 当前着色器路径与基础设施
 
-Spark **每帧都构建并上传** 完整的簇网格。在分块查找开启之前，`scene.frag` 仍可能在 `accumulatePunctualPbr` 里遍历全部局部光源——SSBO 数据已经达到生产可用；内层循环是逐步优化。在 256+128 盏灯上做剖析时，簇查找才开始划算。
+Afire **每帧都构建并上传** 完整的簇网格。在分块查找开启之前，`scene.frag` 仍可能在 `accumulatePunctualPbr` 里遍历全部局部光源——SSBO 数据已经达到生产可用；内层循环是逐步优化。在 256+128 盏灯上做剖析时，簇查找才开始划算。
 
 ### 透视 Y 翻转对齐
 
-`NdcToScreenTile` 翻转裁剪空间的 Y，以对齐 `gl_FragCoord` 和 GLSL 里的 `sparkClusterIndex`——Y 约定对不上，光源会被分到错误的水平瓦片（症状：灯只出现在半边屏幕上）。
+`NdcToScreenTile` 翻转裁剪空间的 Y，以对齐 `gl_FragCoord` 和 GLSL 里的 `afireClusterIndex`——Y 约定对不上，光源会被分到错误的水平瓦片（症状：灯只出现在半边屏幕上）。
 
 ## 2. 核心概念
 
@@ -219,7 +219,7 @@ VulkanClusteredForwardLights::BuildAndUpload(
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 16³ 网格分辨率
 
@@ -229,7 +229,7 @@ VulkanClusteredForwardLights::BuildAndUpload(
 
 **原因：** 在 CPU 构建代价和粒度之间取平衡；符合常见的 forward+ 文献。
 
-**Spark 中：** `VulkanClusteredLightGpu.hpp`。
+**Afire 中：** `VulkanClusteredLightGpu.hpp`。
 
 ### CPU 构建簇
 
@@ -239,7 +239,7 @@ VulkanClusteredForwardLights::BuildAndUpload(
 
 **原因：** 起步更简单；光源数量适合 CPU 循环；不必做异步计算同步。
 
-**Spark 中：** `VulkanClusteredForwardLights.cpp`。
+**Afire 中：** `VulkanClusteredForwardLights.cpp`。
 
 ### 片元着色器里直接扫描 SSBO
 
@@ -249,7 +249,7 @@ VulkanClusteredForwardLights::BuildAndUpload(
 
 **原因：** 在当前上限下光照正确；第四部分可以先出版，不必等分块着色器。
 
-**Spark 中：** `scene.frag` 里的 `accumulatePunctualPbr`。
+**Afire 中：** `scene.frag` 里的 `accumulatePunctualPbr`。
 
 ### clusterDepth.w 作为开关
 
@@ -259,25 +259,25 @@ VulkanClusteredForwardLights::BuildAndUpload(
 
 **原因：** 只有太阳的场景可以完全跳过 384 次迭代的循环。
 
-**Spark 中：** `VulkanSceneUniformWriter` + 着色器守卫。
+**Afire 中：** `VulkanSceneUniformWriter` + 着色器守卫。
 
 ### 共享的衰减辅助函数
 
 **概念：** SSBO 布局
 
-**决策：** `sparkPointAttenuation`、`sparkSpotAngularAttenuation` 放在包含文件里
+**决策：** `afirePointAttenuation`、`afireSpotAngularAttenuation` 放在包含文件里
 
 **原因：** 精灵通道和场景通道共享数学。
 
-**Spark 中：** `clustered_lights.glsl`。
+**Afire 中：** `clustered_lights.glsl`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/scene/VulkanClusteredForwardLights.hpp`
-- `src/spark/render/scene/VulkanClusteredForwardLights.cpp`
-- `include/spark/render/scene/VulkanClusteredLightGpu.hpp`
+- `include/afire/render/scene/VulkanClusteredForwardLights.hpp`
+- `src/afire/render/scene/VulkanClusteredForwardLights.cpp`
+- `include/afire/render/scene/VulkanClusteredLightGpu.hpp`
 - `shaders/clustered_lights.glsl`
 - `shaders/scene.frag`（`accumulatePunctualPbr`）
 
@@ -302,7 +302,7 @@ VulkanClusteredForwardLights::BuildAndUpload(
 分块路径的伪代码：
 
 ```glsl
-uint clusterIdx = sparkClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
+uint clusterIdx = afireClusterIndex(gl_FragCoord, gl_FragCoord.z, ubo);
 uint offset = clusterGrid.clusterOffsets[clusterIdx];
 uint count = clusterGrid.clusterCounts[clusterIdx];
 for (uint j = 0; j < count; ++j) {
@@ -321,7 +321,7 @@ for (uint j = 0; j < count; ++j) {
 
 第 **7–8** 章填 SSBO 的源数据。第 **6** 章的 `evalBRDF` 评估每一次命中。第 **五** 部分在循环内部加上局部光源阴影采样。第 **九** 部分可能启用真正的簇查找，或把构建移到计算着色器。
 
-分簇前向是 Spark 的 **可扩展性故事**——基础设施现在就有，优化以后再做。
+分簇前向是 Afire 的 **可扩展性故事**——基础设施现在就有，优化以后再做。
 
 ## 6. 陷阱与调试
 
@@ -341,7 +341,7 @@ for (uint j = 0; j < count; ++j) {
 
 ## 小结
 
-Spark 每帧在 CPU 上建立 16×16×16 的簇网格，把光源数据上传到 SSBO 绑定点 4，把簇索引上传到绑定点 5。UBO 字段 `clusterGrid` 和 `clusterDepth` 描述网格并开启局部光源着色。今天的 `scene.frag` 在开启时遍历全部点光和聚光——在 Spark 的上限下是正确的，簇查找则留给以后优化。
+Afire 每帧在 CPU 上建立 16×16×16 的簇网格，把光源数据上传到 SSBO 绑定点 4，把簇索引上传到绑定点 5。UBO 字段 `clusterGrid` 和 `clusterDepth` 描述网格并开启局部光源着色。今天的 `scene.frag` 在开启时遍历全部点光和聚光——在 Afire 的上限下是正确的，簇查找则留给以后优化。
 
 ---
 

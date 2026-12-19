@@ -11,7 +11,7 @@
 
 ## 1. The Problem We Are Solving
 
-2D games still need a **camera** — position, optional rotation, zoom (`halfExtentY`), and follow behavior. Spark does not use a separate renderer; the same Vulkan path draws sprites with an orthographic `viewProj` from a `Camera2D` or `Camera2DComponent`.
+2D games still need a **camera** — position, optional rotation, zoom (`halfExtentY`), and follow behavior. Afire does not use a separate renderer; the same Vulkan path draws sprites with an orthographic `viewProj` from a `Camera2D` or `Camera2DComponent`.
 
 This chapter covers standalone `Camera2D` math, ECS wrapper, and `Camera2DRigComponent` modes — the 2D parallel to Chapters 5–8 in 3D.
 
@@ -33,14 +33,14 @@ Camera at (90, 50)  → player appears right of center (camera lag behind)
 
 **Follow rig with bounds:** `Camera2DRigComponent` clamps camera so you never show void outside the level — `minX/maxX` keep the view inside designed tilemap edges.
 
-**Y-flip note:** Vulkan clip space Y may point down; Spark's `OrthographicVulkan` matches sprite batching — if sprites appear upside down, check projection sign vs texture V coordinate (Part XI).
+**Y-flip note:** Vulkan clip space Y may point down; Afire's `OrthographicVulkan` matches sprite batching — if sprites appear upside down, check projection sign vs texture V coordinate (Part XI).
 
 ## 1b. Concept Deep Dive — Camera2D Orthographic Path
 
 ### Standalone struct for 2D math
 
 ```cpp
-// include/spark/scene/camera/Camera2D.hpp
+// include/afire/scene/camera/Camera2D.hpp
 struct Camera2D {
     Vector3 position{};
     float rotationRad = 0.0F;
@@ -109,7 +109,7 @@ Symmetric frustum centered on camera position after view transform.
 
 ### World +Y up vs framebuffer Y down
 
-Spark documents: world **+Y is up**, framebuffer **Y grows down**. `OrthographicVulkan` maps world +Y to increasing framebuffer Y — picking and `gl_FragCoord` align without extra NDC flip in 2D sprite shaders.
+Afire documents: world **+Y is up**, framebuffer **Y grows down**. `OrthographicVulkan` maps world +Y to increasing framebuffer Y — picking and `gl_FragCoord` align without extra NDC flip in 2D sprite shaders.
 
 When porting art from tools with inverted Y, fix at import — not by negating projection ad hoc.
 
@@ -167,7 +167,7 @@ Change `halfExtentY` over time for zoom punch — lerp in rig tick or script. As
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### halfExtentY zoom metaphor
 
@@ -177,7 +177,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Directly matches ortho top/bottom planes; width follows aspect.
 
-**In Spark:** `Camera2D.hpp`.
+**In Afire:** `Camera2D.hpp`.
 
 ### Z rotation only
 
@@ -187,7 +187,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Side-scrollers rarely need X/Y tilt; keeps math in XY plane.
 
-**In Spark:** `ViewMatrix` axis angle.
+**In Afire:** `ViewMatrix` axis angle.
 
 ### OrthographicVulkan for 2D
 
@@ -197,7 +197,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One viewport/scissor pipeline; sprites respect flip.
 
-**In Spark:** `Camera2D.cpp`.
+**In Afire:** `Camera2D.cpp`.
 
 ### Bounded follow for tilemaps
 
@@ -207,7 +207,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tilemaps have finite extent; avoid black margins.
 
-**In Spark:** `Platformer2DDemo`.
+**In Afire:** `Platformer2DDemo`.
 
 ### Shared SceneRenderParams path
 
@@ -217,17 +217,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One renderer; only matrices change.
 
-**In Spark:** `SubmitStandardLitSceneFromWorldWithCamera`.
+**In Afire:** `SubmitStandardLitSceneFromWorldWithCamera`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/Camera2D.hpp`
-- `src/spark/scene/Camera2D.cpp`
-- `include/spark/ecs/components/camera/Camera2DComponent.hpp`
-- `include/spark/ecs/components/camera/Camera2DRigComponent.hpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
+- `include/afire/scene/Camera2D.hpp`
+- `src/afire/scene/Camera2D.cpp`
+- `include/afire/ecs/components/camera/Camera2DComponent.hpp`
+- `include/afire/ecs/components/camera/Camera2DRigComponent.hpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
 
 ### Step 1 — Fixed camera
 

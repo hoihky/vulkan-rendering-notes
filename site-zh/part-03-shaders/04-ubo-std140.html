@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 统一缓冲对象与 std140 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1061,13 +1061,13 @@
 <p><strong>你将学会：</strong></p>
 <ul>
 <li>解释 std140 对齐规则，以及它们为什么对 Vulkan UBO 重要。</li>
-<li>把 Spark 场景 UBO 的每个字段从 C++ 写入器映射到着色器的 <code>ubo</code> 访问。</li>
+<li>把 Afire 场景 UBO 的每个字段从 C++ 写入器映射到着色器的 <code>ubo</code> 访问。</li>
 <li>用在飞帧缓冲安全地更新 UBO。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>统一缓冲对象（UBO）携带许多绘制共享的<strong>每帧</strong>数据：相机矩阵、光照方向、阴影矩阵、簇网格元数据。和推送常量（小、每次绘制）不同，UBO 可以装几百字节，但必须服从严格的<strong>内存布局</strong>规则。</p>
 <p>C++ 结构打包和 GLSL <code>std140</code> 不一致时，GPU 读到的是垃圾——灯光漂移、阴影剪切、簇下标指向错误的灯。症状很隐蔽：“阴影差不多能用”或“环境色染错了通道”。</p>
-<p>Spark 的场景 UBO 是 <strong>656 字节</strong>，级联阴影用嵌套的 <code>mat4</code> 数组。本章在这份真实布局上讲 std140，而不是玩具式的 <code>vec4 color</code> 例子。</p>
+<p>Afire 的场景 UBO 是 <strong>656 字节</strong>，级联阴影用嵌套的 <code>mat4</code> 数组。本章在这份真实布局上讲 std140，而不是玩具式的 <code>vec4 color</code> 例子。</p>
 <h3 id="section-1">给初学者的统一缓冲</h3>
 <p><strong>统一缓冲</strong>是一块 GPU 内存，着色器以 <code>layout(binding = 0) uniform SceneUBO { ... } ubo;</code> 来读。它适合<strong>一帧里许多绘制共享</strong>的数据：</p>
 <ul>
@@ -1089,7 +1089,7 @@
 <pre><code class="language-cpp">// WRONG — vec3 followed by float may pad differently than you expect
 struct Bad { Vector3 a; float b; };
 </code></pre>
-<p>std140 规则要求 <code>vec3</code> 对齐到 16 字节。Spark 用 <code>static_assert(sizeof(SceneUniformGpu) == 656)</code>，并在 <code>scene_ubo.glsl</code> 里写匹配的 GLSL——加字段时两边都更新，再跑断言。</p>
+<p>std140 规则要求 <code>vec3</code> 对齐到 16 字节。Afire 用 <code>static_assert(sizeof(SceneUniformGpu) == 656)</code>，并在 <code>scene_ubo.glsl</code> 里写匹配的 GLSL——加字段时两边都更新，再跑断言。</p>
 <p><strong>症状速查：</strong></p>
 <table class="table">
 <thead>
@@ -1137,10 +1137,10 @@ layout(std140, set = 0, binding = 0) uniform SceneUBO {
     vec4 iblParams;
 } ubo;
 </code></pre>
-<p>每个字段都按 <code>ubo.viewProj</code>、<code>ubo.lightDir.xyz</code> 等方式访问——包含守卫 <code>SPARK_SCENE_UBO_GLSL</code> 防止多个头拉入同一布局时重复定义。</p>
+<p>每个字段都按 <code>ubo.viewProj</code>、<code>ubo.lightDir.xyz</code> 等方式访问——包含守卫 <code>AFIRE_SCENE_UBO_GLSL</code> 防止多个头拉入同一布局时重复定义。</p>
 <h3 id="c">带大小证明的 C++ 镜像</h3>
-<p>Spark 的 CPU 写入结构按字节匹配：</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<p>Afire 的 CPU 写入结构按字节匹配：</p>
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -1240,7 +1240,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 </tr>
 </tbody>
 </table>
-<p>Spark 把帧全局数据放在 UBO（绑定 0），把点光源<strong>数组</strong>放在 SSBO（绑定 3+），因为 std140 在大数组上会浪费填充。</p>
+<p>Afire 把帧全局数据放在 UBO（绑定 0），把点光源<strong>数组</strong>放在 SSBO（绑定 3+），因为 std140 在大数组上会浪费填充。</p>
 <h3 id="std140-1">std140 对齐规则（必要子集）</h3>
 <table class="table">
 <thead>
@@ -1285,7 +1285,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 <li><strong><code>mat4</code> 数组</strong>——每个矩阵 64 字节，步长 64（不是 16）。</li>
 <li><strong>不能紧凑打包</strong>——你不能 memcpy 一个带 <code>#pragma pack(1)</code> 的 C 结构，就指望它匹配 GLSL。</li>
 </ol>
-<h3 id="spark-sceneubo-glsl">Spark 的 SceneUBO GLSL 声明</h3>
+<h3 id="afire-sceneubo-glsl">Afire 的 SceneUBO GLSL 声明</h3>
 <pre><code class="language-glsl">layout(std140, set = 0, binding = 0) uniform SceneUBO {
     mat4 viewProj;           // offset 0
     vec4 lightDir;           // 64
@@ -1381,8 +1381,8 @@ static_assert(offsetof(Ubo, iblParams) == 640);
 <pre><code class="language-text">CPU: VulkanSceneUniformWriter::Write → mapped host-visible buffer
 GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 </code></pre>
-<p>Spark 使用<strong>在飞帧</strong> UBO 切片：每个交换链帧下标映射到更大 <code>VkBuffer</code> 的不同区域，这样 GPU 读上一帧时 CPU 写这一帧——除了等栅栏，不必再加显式同步。</p>
-<p>UBO 最小对齐：<code>VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment</code>（常常是 256）。Spark 为每个帧槽分配 <code>kSceneUniformGpuBytes</code>，向上取整到对齐。</p>
+<p>Afire 使用<strong>在飞帧</strong> UBO 切片：每个交换链帧下标映射到更大 <code>VkBuffer</code> 的不同区域，这样 GPU 读上一帧时 CPU 写这一帧——除了等栅栏，不必再加显式同步。</p>
+<p>UBO 最小对齐：<code>VkPhysicalDeviceLimits::minUniformBufferOffsetAlignment</code>（常常是 256）。Afire 为每个帧槽分配 <code>kSceneUniformGpuBytes</code>，向上取整到对齐。</p>
 <h3 id="std140-std430">std140 与 std430</h3>
 <table class="table">
 <thead>
@@ -1405,40 +1405,40 @@ GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 </tr>
 </tbody>
 </table>
-<p>Spark 的蒙皮骨骼用 <code>layout(std430) buffer SkinSSBO</code>——<code>mat4 bones[]</code> 的步长更小。不要把大的动态数组放进 UBO；填充会爆炸。</p>
+<p>Afire 的蒙皮骨骼用 <code>layout(std430) buffer SkinSSBO</code>——<code>mat4 bones[]</code> 的步长更小。不要把大的动态数组放进 UBO；填充会爆炸。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="scene_ubo.glsl">共享的 scene_ubo.glsl 包含</h3>
 <p><strong>概念：</strong> GLSL SceneUBO 声明</p>
 <p><strong>决策：</strong> 单个头文件被 <code>scene.vert</code>、<code>scene.frag</code>、阴影着色器包含</p>
 <p><strong>原因：</strong> 绑定 0 只有一处定义；各阶段不可能在布局上不一致。</p>
-<p><strong>在 Spark 中：</strong> <code>shaders/scene_ubo.glsl</code>，包含守卫 <code>SPARK_SCENE_UBO_GLSL</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>shaders/scene_ubo.glsl</code>，包含守卫 <code>AFIRE_SCENE_UBO_GLSL</code>。</p>
 <h3 id="gpu-float16-matrix4">GPU 结构用 float[16]，不用 Matrix4</h3>
 <p><strong>概念：</strong> C++ 镜像</p>
 <p><strong>决策：</strong> <code>SceneUniformGpu</code> 用原始浮点，从 <code>Matrix4::m</code> memcpy</p>
 <p><strong>原因：</strong> GPU 结构保持 POD，与 GLSL 内存精确匹配；没有类对齐带来的隐藏 C++ 填充。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneUniformWriter::Write</code> 的开头几行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneUniformWriter::Write</code> 的开头几行。</p>
 <h3 id="offsetof-static_assert">对 offsetof 做积极的 static_assert</h3>
 <p><strong>概念：</strong> std140 对齐</p>
 <p><strong>决策：</strong> 断言关键偏移，不只断言总大小</p>
 <p><strong>原因：</strong> 总大小 656 可以碰巧相等，中间字段却移位了——offsetof 能抓住插入。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneUniformWriter.cpp</code> 第 24–33 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneUniformWriter.cpp</code> 第 24–33 行。</p>
 <h3 id="ubo-1">阴影矩阵放在 UBO，不放推送常量</h3>
 <p><strong>概念：</strong> UBO 与推送常量</p>
 <p><strong>决策：</strong> 四份 <code>worldToShadowClip</code> 矩阵放在帧 UBO 里</p>
 <p><strong>原因：</strong> 256 字节矩阵超出实用的推送常量预算；一帧里所有绘制相同。</p>
-<p><strong>在 Spark 中：</strong> 统一缓冲写入器里的级联更新 + 阴影通道集成（第 5 部分）。</p>
+<p><strong>在 Afire 中：</strong> 统一缓冲写入器里的级联更新 + 阴影通道集成（第 5 部分）。</p>
 <h3 id="ubo-ssbo-1">簇元数据在 UBO，灯光在 SSBO</h3>
 <p><strong>概念：</strong> std140 与 std430</p>
 <p><strong>决策：</strong> <code>clusterGrid</code> / <code>clusterDepth</code> 的 vec4 在 UBO；灯光列表在 SSBO</p>
 <p><strong>原因：</strong> 网格尺寸很小；成百上千盏灯需要 std430 打包。</p>
-<p><strong>在 Spark 中：</strong> <code>clustered_lights.glsl</code> 读取 SSBO 绑定 3+。</p>
+<p><strong>在 Afire 中：</strong> <code>clustered_lights.glsl</code> 读取 SSBO 绑定 3+。</p>
 <h2 id="section-7">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>include/spark/render/scene/VulkanSceneUniformGpu.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneUniformGpu.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 <li>场景渲染器里的描述符设置（绑定 0，<code>VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER</code>）</li>
 </ul>
 <h3 id="ubo-2">步骤 1——从着色器倾倒 UBO</h3>
@@ -1461,7 +1461,7 @@ GPU: vkCmdBindDescriptorSets (set 0) → scene.frag reads ubo.*
 <pre><code class="language-text">offset = i * alignedSize
 vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic uniform buffer
 </code></pre>
-<p>Spark 可能每个帧用单独的描述符集，或用动态偏移——照着做时检查你的描述符池实现。</p>
+<p>Afire 可能每个帧用单独的描述符集，或用动态偏移——照着做时检查你的描述符池实现。</p>
 <h3 id="renderdoc">步骤 5——用 RenderDoc 检查缓冲</h3>
 <p>抓一帧。在资源检查器里打开这次绘制绑定的统一缓冲。把偏移 64（<code>lightDir</code>）处的十六进制转储和 CPU 写入器的值比一比。</p>
 <h2 id="section-9">5. 与引擎其余部分的关系</h2>
@@ -1484,7 +1484,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
 <li>用 <code>spirv-cross</code> 或 RenderDoc 反汇编生成的 SPIR-V 里 UBO 成员偏移。</li>
 </ol>
 <h2 id="section-12">小结</h2>
-<p>Spark 的场景 UBO 是经 <code>scene_ubo.glsl</code> 在顶点和片元阶段共享的 656 字节 std140 块。C++ 按匹配布局写入 <code>SceneUniformGpu</code>，并用 <code>static_assert</code> 守住。在加阴影或簇字段之前，先理解 vec4 对齐、mat4 数组步长，以及在飞帧缓冲。</p>
+<p>Afire 的场景 UBO 是经 <code>scene_ubo.glsl</code> 在顶点和片元阶段共享的 656 字节 std140 块。C++ 按匹配布局写入 <code>SceneUniformGpu</code>，并用 <code>static_assert</code> 守住。在加阴影或簇字段之前，先理解 vec4 对齐、mat4 数组步长，以及在飞帧缓冲。</p>
 <hr>
 <p>下一章：<a href="05-push-constants.html">推送常量</a>。</p>
 </div>
@@ -1543,7 +1543,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-sceneubo-glsl">Spark 的 SceneUBO GLSL 声明</a>
+                          <a href="#afire-sceneubo-glsl">Afire 的 SceneUBO GLSL 声明</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1591,7 +1591,7 @@ vkCmdBindDescriptorSets(..., dynamicOffset = offset)  // if using dynamic unifor
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

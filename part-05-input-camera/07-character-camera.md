@@ -13,7 +13,7 @@
 
 Action games need a camera tied to a **character** — not a free fly cam. First-person puts the eye at the head; third-person orbits behind a pivot with a look target on the upper body. glTF avatars add complexity: bind pose forward may be −Z with extra quaternion fixes.
 
-`CharacterCameraRig` is Spark's **standalone** character camera (non-ECS) used in `CharacterCameraDemo` and `Maze3DDemo`. It complements ECS `SpringArm3D` (Chapter 6) with tighter integration to walk input and skinned mesh facing.
+`CharacterCameraRig` is Afire's **standalone** character camera (non-ECS) used in `CharacterCameraDemo` and `Maze3DDemo`. It complements ECS `SpringArm3D` (Chapter 6) with tighter integration to walk input and skinned mesh facing.
 
 ### Character camera vs fly camera (beginner)
 
@@ -27,7 +27,7 @@ Action games need a camera tied to a **character** — not a free fly cam. First
 
 **Third person:** camera orbits behind a shoulder pivot — you see the character mesh. Walk input moves **character**, not camera; camera catches up.
 
-**glTF facing gotcha:** many rigs face **−Z** in bind pose. Spark applies `gltfFacingOffset` quaternion so "forward" in code matches artist intent — without it, W walks sideways.
+**glTF facing gotcha:** many rigs face **−Z** in bind pose. Afire applies `gltfFacingOffset` quaternion so "forward" in code matches artist intent — without it, W walks sideways.
 
 **Separate yaw:** store `characterYaw` (body rotation) and `cameraPitch` (look up/down) independently — standard third-person control.
 
@@ -36,7 +36,7 @@ Action games need a camera tied to a **character** — not a free fly cam. First
 ### First vs third person fields
 
 ```cpp
-// include/spark/scene/camera/CharacterCameraRig.hpp
+// include/afire/scene/camera/CharacterCameraRig.hpp
 struct CharacterCameraRig {
     CharacterCameraMode mode = CharacterCameraMode::ThirdPerson;
     Vector3 characterPosition{};
@@ -179,7 +179,7 @@ Shipped content may migrate rigs to ECS; learning path starts here.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Standalone rig struct
 
@@ -189,7 +189,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Rapid iteration on TPS/FPS without ECS ceremony.
 
-**In Spark:** `CharacterCameraRig.hpp`.
+**In Afire:** `CharacterCameraRig.hpp`.
 
 ### Split visual vs facing offset
 
@@ -199,7 +199,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Art pipeline fixes without re-exporting mesh.
 
-**In Spark:** Comments in header; `ThirdPersonFlatForward`.
+**In Afire:** Comments in header; `ThirdPersonFlatForward`.
 
 ### Third person no A/D strafe
 
@@ -209,7 +209,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tank controls + mouse turn — common console-style on PC demos.
 
-**In Spark:** `ProcessWalk` implementation.
+**In Afire:** `ProcessWalk` implementation.
 
 ### Focus ahead of pivot
 
@@ -219,7 +219,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Aim horizon stable when pivot at chest height.
 
-**In Spark:** `CharacterCameraRig.cpp`.
+**In Afire:** `CharacterCameraRig.cpp`.
 
 ### Toggle mode at runtime
 
@@ -229,16 +229,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Debug compare perspectives in one demo binary.
 
-**In Spark:** `CharacterCameraDemo` key bind.
+**In Afire:** `CharacterCameraDemo` key bind.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/CharacterCameraRig.hpp`
-- `src/spark/scene/CharacterCameraRig.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
-- `src/spark/demo/Maze3DDemo.cpp` (FPS maze)
+- `include/afire/scene/CharacterCameraRig.hpp`
+- `src/afire/scene/CharacterCameraRig.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
+- `src/afire/demo/Maze3DDemo.cpp` (FPS maze)
 
 ### Step 1 — Third person default
 

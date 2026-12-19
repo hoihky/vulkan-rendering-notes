@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Component Quick Reference · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1066,9 +1066,9 @@
 <li>Trace component → SceneRenderParams → GPU path in three greps.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Spark's ECS has dozens of components — for rendering study, a <strong>working subset</strong> matters. This appendix lists transforms, meshes, materials, cameras, lights, sky, particles, terrain, sprites, tilemaps, and audio cues with <strong>submit consumer</strong> hints.</p>
+<p>Afire's ECS has dozens of components — for rendering study, a <strong>working subset</strong> matters. This appendix lists transforms, meshes, materials, cameras, lights, sky, particles, terrain, sprites, tilemaps, and audio cues with <strong>submit consumer</strong> hints.</p>
 <p>Use it when extending the engine: if a component lacks a SceneSubmit line, it will not appear on screen.</p>
-<p>Appendix chapter 05 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.</p>
+<p>Appendix chapter 05 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.</p>
 <p>Schedule 30-minute appendix refresh after any PR touching <code>SceneSubmit</code>, descriptor layouts, or <code>RecreateSwapchain</code>.</p>
 <p>Complete the five-component trace lab once with RenderDoc paused on the skinned draw — future component bugs will take minutes instead of hours because the path muscle memory exists.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1080,7 +1080,7 @@ MaterialComponent   ─┘
 </code></pre>
 <p>Serialization (Part XIII) saves components; GPU never reads JSON — it reads params built at submit.</p>
 <h3 id="component-domains">Component domains</h3>
-<p>Spark organizes under <code>include/spark/ecs/components/</code>:</p>
+<p>Afire organizes under <code>include/afire/ecs/components/</code>:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1426,7 +1426,7 @@ GameWorld / ECS ────┼─ PhysicsWorld2D → Simulate2D
 </tr>
 </tbody>
 </table>
-<p><code>#ifdef SPARK_DEVELOPER_TOOLS</code> wraps gather branches — retail build must not reference editor components or link editor translation units.</p>
+<p><code>#ifdef AFIRE_DEVELOPER_TOOLS</code> wraps gather branches — retail build must not reference editor components or link editor translation units.</p>
 <p>When porting editor component to runtime (e.g., trigger volume visualization), add explicit gather to debug pass — not opaque scene pass.</p>
 <p>Component <code>enabled</code> flag default true — disable instead of remove for seasonal props. Gather checks enabled before append to params arrays.</p>
 <h3 id="physics-vs-render-transform-sync">Physics vs render transform sync</h3>
@@ -1439,16 +1439,16 @@ SceneSubmit → reads Transform for modelMatrix
 <p>Desync symptom: mesh floating offset from collider debug draw — grep who last wrote Transform before submit.</p>
 <h3 id="component-kind-enum-grep-workflow">Component Kind enum grep workflow</h3>
 <p>Authoritative component list:</p>
-<pre><code class="language-bash">rg 'enum class ComponentKind' include/spark/ecs/
-rg 'case ComponentKind::' src/spark/ecene/
+<pre><code class="language-bash">rg 'enum class ComponentKind' include/afire/ecs/
+rg 'case ComponentKind::' src/afire/ecene/
 </code></pre>
-<p>Each Kind maps to serializer, optional gather, optional interop in SparkInteropComponents.cpp — three grep hits expected for rendering components.</p>
+<p>Each Kind maps to serializer, optional gather, optional interop in AfireInteropComponents.cpp — three grep hits expected for rendering components.</p>
 <p>Adding component requires:</p>
 <pre><code class="language-text">1. ComponentKind value
 2. C++ component class header
 3. Serializer in SceneDocumentIO
 4. Gather in SceneSubmit (if renders)
-5. Optional SparkComponentKind interop
+5. Optional AfireComponentKind interop
 6. Row in this appendix table
 </code></pre>
 <p>Missing step 4 → invisible in play mode with no compile error — most common student fork bug.</p>
@@ -1457,7 +1457,7 @@ rg 'case ComponentKind::' src/spark/ecene/
 <pre><code class="language-text">world = parentWorld * local
 </code></pre>
 <p>Gather uses world matrix for modelMatrix — local only incorrect for child props parented to moving platform. glTF import sets parent links; runtime spawn must <code>SetParent</code> explicitly.</p>
-<p>Scale zero on axis breaks normal matrix for lighting — guard in gather or assert in debug when MeshComponent present. Non-uniform scale on skinned mesh may need normal recompute — Spark baseline assumes uniform or small skew for learning assets.</p>
+<p>Scale zero on axis breaks normal matrix for lighting — guard in gather or assert in debug when MeshComponent present. Non-uniform scale on skinned mesh may need normal recompute — Afire baseline assumes uniform or small skew for learning assets.</p>
 <p>Rotate parent 90° — child collider and mesh both rotate if physics reads same Transform after step — verify debug draw uses world space.</p>
 <h3 id="material-and-mesh-component-interaction-table">Material and mesh component interaction table</h3>
 <p>Rendering requires <strong>consistent material/mesh pairing</strong> — gather skips or uses defaults when pairing breaks:</p>
@@ -1524,50 +1524,50 @@ rg 'case ComponentKind::' src/spark/ecene/
 </table>
 <p>Lights without Transform — skip gather with debug LOG. Zero intensity lights should cull before cluster upload to save SSBO bandwidth. Directional overrides time-of-day when both present — see lighting precedence table in appendix ch02.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="scenesubmit-translation-layer">SceneSubmit translation layer</h3>
 <p><strong>Concept:</strong> ECS vs snapshot</p>
 <p><strong>Decision:</strong> SceneSubmit translation layer</p>
 <p><strong>Why:</strong> Single gather module — renderer O(draws) independent of entity count scaling tricks.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/SceneSubmit.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/SceneSubmit.cpp</code>.</p>
 <h3 id="folder-per-domain">Folder per domain</h3>
 <p><strong>Concept:</strong> Component domains</p>
 <p><strong>Decision:</strong> Folder per domain</p>
 <p><strong>Why:</strong> Scales to 40+ component types without flat include chaos.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/</code>.</p>
 <h3 id="submit-skips-incomplete">Submit skips incomplete</h3>
 <p><strong>Concept:</strong> Required component pairs</p>
 <p><strong>Decision:</strong> Submit skips incomplete</p>
 <p><strong>Why:</strong> Fail-soft in debug logs — avoids drawing garbage with null mesh.</p>
-<p><strong>In Spark:</strong> RigidDrawableSubmitSink guards.</p>
+<p><strong>In Afire:</strong> RigidDrawableSubmitSink guards.</p>
 <h3 id="foreach-typed-getters">ForEach + typed getters</h3>
 <p><strong>Concept:</strong> Submit gather pattern</p>
 <p><strong>Decision:</strong> ForEach + typed getters</p>
 <p><strong>Why:</strong> No reflection — explicit switches keep compile-time safety.</p>
-<p><strong>In Spark:</strong> SceneSubmit.cpp mesh walk.</p>
+<p><strong>In Afire:</strong> SceneSubmit.cpp mesh walk.</p>
 <h3 id="programming-guide-component-ref">Programming guide component ref</h3>
 <p><strong>Concept:</strong> Cross-reference workflow</p>
 <p><strong>Decision:</strong> Programming guide component ref</p>
-<p><strong>Why:</strong> Spark maintains extended markdown list — link from your wiki.</p>
-<p><strong>In Spark:</strong> <code>docs/programming-guide/.../07-game-component-reference.md</code>.</p>
+<p><strong>Why:</strong> Afire maintains extended markdown list — link from your wiki.</p>
+<p><strong>In Afire:</strong> <code>docs/programming-guide/.../07-game-component-reference.md</code>.</p>
 <h3 id="five-component-trace-lab-in-onboarding">Five-component trace lab in onboarding</h3>
 <p><strong>Concept:</strong> Component gather reference table</p>
 <p><strong>Decision:</strong> Five-component trace lab in onboarding</p>
 <p><strong>Why:</strong> New engineers trace Transform→GPU in 45 min — faster than re-reading Parts IV–VII.</p>
-<p><strong>In Spark:</strong> SceneSubmit.cpp gather functions.</p>
+<p><strong>In Afire:</strong> SceneSubmit.cpp gather functions.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>include/spark/ecs/Ecs.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>include/afire/ecs/Ecs.hpp</code></li>
 <li><code>docs/programming-guide/1-overview-architecture/07-game-component-reference.md</code></li>
 </ul>
 <h3 id="step-1-grep-five-components-in-scenesubmit">Step 1 — Grep five components in SceneSubmit</h3>
 <p>Transform, MeshComponent, MaterialComponent, SpriteComponent, TerrainComponent — note line of gather.</p>
 <p><em>Submit gather and frustum cull region</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 242–260)
 Array&lt;SceneDrawItem&gt; drawList;
 drawList.Reserve(48);
 
@@ -1629,7 +1629,7 @@ if (sceneForCulling != nullptr) {
 <li>List components required for skinned character draw from table.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Core ECS components feed SceneSubmit gather functions that build SceneRenderParams. Spark organizes components by domain; audio and AI use parallel subsystems outside the snapshot. Component gather, serialization, subsystem parallel paths, and editor/runtime split document every ECS-to-GPU route in Spark.</p>
+<p>Core ECS components feed SceneSubmit gather functions that build SceneRenderParams. Afire organizes components by domain; audio and AI use parallel subsystems outside the snapshot. Component gather, serialization, subsystem parallel paths, and editor/runtime split document every ECS-to-GPU route in Afire.</p>
 </div>
           <footer class="doc-footer">
             <p>Generated by <strong>hoihky</strong> with <strong>MDWeb</strong> and with assistance from <strong>AI</strong></p>
@@ -1766,7 +1766,7 @@ if (sceneForCulling != nullptr) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

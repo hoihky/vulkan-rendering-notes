@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 sky pipeline · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1071,8 +1071,8 @@ You need a <strong>pipeline variant</strong> (or dynamic state) with depth test/
 <p>Build along: diff <code>pipelineSky</code> vs <code>pipelineLit</code> create info and verify sort order puts sky draws first.</p>
 <h2 id="b.concept-deep-dive-two-pipelines-one-spir-v">1b. Concept Deep Dive — Two Pipelines, One SPIR-V</h2>
 <h3 id="same-shaders-different-fixed-function-state">Same shaders, different fixed-function state</h3>
-<p>Spark compiles <code>scene.vert</code> / <code>scene.frag</code> once but creates <strong>two</strong> <code>VkPipeline</code> objects differing only in rasterizer and depth stencil:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 128–160)
+<p>Afire compiles <code>scene.vert</code> / <code>scene.frag</code> once but creates <strong>two</strong> <code>VkPipeline</code> objects differing only in rasterizer and depth stencil:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 128–160)
 VkPipelineRasterizationStateCreateInfo rasterizer{};
 rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;           // lit meshes
 
@@ -1089,7 +1089,7 @@ depthStencilSky.depthWriteEnable = VK_FALSE;
 </code></pre>
 <p><strong>Why no depth on sky?</strong> Sky should render behind everything without fighting depth precision at the far plane. Lit geometry writes depth; sky fills remaining pixels.</p>
 <h3 id="per-draw-pipeline-bind-in-opaque-pass">Per-draw pipeline bind in opaque pass</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
 for (each SceneDrawItem d) {
     const bool isSky = (d.skyMode != SceneSkyMode::None);
     if (isSky) {
@@ -1111,7 +1111,7 @@ for (each SceneDrawItem d) {
 <p><code>push.skyMode</code> is set from <code>SceneDrawItem.skyMode</code> for every draw — vertex shader uses it for far-plane projection; fragment shader for early-out radiance path. Same push block layout as lit draws; unused PBR fields are ignored.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="shared-shaders-different-pipeline">Shared shaders, different pipeline</h3>
-<p>Spark uses the <strong>same</strong> <code>scene.vert</code> / <code>scene.frag</code> modules for lit meshes and sky, but creates <code>pipelineSky</code> with different depth/raster state. Record loop binds sky pipeline when <code>d.skyMode != None</code>.</p>
+<p>Afire uses the <strong>same</strong> <code>scene.vert</code> / <code>scene.frag</code> modules for lit meshes and sky, but creates <code>pipelineSky</code> with different depth/raster state. Record loop binds sky pipeline when <code>d.skyMode != None</code>.</p>
 <h3 id="depth-test-off-for-sky">Depth test off for sky</h3>
 <p><code>depthStencilSky</code> disables depth test <strong>and</strong> write. Combined with vertex shader pushing <code>z = w * (1 - ε)</code>, sky fills color buffer first; opaque meshes always win depth later.</p>
 <h3 id="draw-sort-key-100">Draw sort key −100</h3>
@@ -1119,40 +1119,40 @@ for (each SceneDrawItem d) {
 <h3 id="dynamic-cull-override">Dynamic cull override</h3>
 <p><code>VulkanSceneApplyRasterState</code> sets <code>VK_CULL_MODE_NONE</code> for sky — view from inside the sphere requires no back-face cull.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="duplicate-create-info-with-depthstencilsky">Duplicate create info with depthStencilSky</h3>
 <p><strong>Concept:</strong> pipelineSky sibling</p>
 <p><strong>Decision:</strong> Duplicate create info with depthStencilSky</p>
 <p><strong>Why:</strong> Minimal shader duplication; only depth and cull defaults differ from pipelineLit.</p>
-<p><strong>In Spark:</strong> <code>src/spark/render/scene/VulkanScenePipeline.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/render/scene/VulkanScenePipeline.cpp</code></p>
 <h3 id="gl_position.z-w-1-1e-4-when-skymode-0">gl_Position.z = w * (1 - 1e-4) when skyMode != 0</h3>
 <p><strong>Concept:</strong> Clip-space z bias in vertex shader</p>
 <p><strong>Decision:</strong> gl_Position.z = w * (1 - 1e-4) when skyMode != 0</p>
-<p><strong>Why:</strong> Keeps sky at far plane when depth test is enabled in other engines; Spark disables test entirely.</p>
-<p><strong>In Spark:</strong> <code>shaders/scene.vert</code> lines 124–128</p>
+<p><strong>Why:</strong> Keeps sky at far plane when depth test is enabled in other engines; Afire disables test entirely.</p>
+<p><strong>In Afire:</strong> <code>shaders/scene.vert</code> lines 124–128</p>
 <h3 id="toggle-pipelinesky-pipelinelit-in-draw-loop">Toggle pipelineSky / pipelineLit in draw loop</h3>
 <p><strong>Concept:</strong> Runtime pipeline bind switch</p>
 <p><strong>Decision:</strong> Toggle pipelineSky / pipelineLit in draw loop</p>
 <p><strong>Why:</strong> Avoids separate render pass; sky and opaque share HDR target and descriptor set.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass::Record</code></p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass::Record</code></p>
 <h3 id="sky-first-then-mesh-slot-layers">Sky first, then mesh slot layers</h3>
 <p><strong>Concept:</strong> Stable insertion sort by sort key</p>
 <p><strong>Decision:</strong> Sky first, then mesh slot layers</p>
 <p><strong>Why:</strong> Deterministic order across platforms; transparent pass excludes sky items.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitDrawPartition.cpp</code> DrawSortKey</p>
+<p><strong>In Afire:</strong> <code>SceneSubmitDrawPartition.cpp</code> DrawSortKey</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneRaster.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneRaster.hpp</code></li>
 <li><code>shaders/scene.vert</code></li>
 </ul>
 <h3 id="step-1-inspect-sky-pipeline-create-info">Step 1 — Inspect sky pipeline create info</h3>
 <p><em>rasterizerSky cull none; depthStencilSky test/write disabled.</em></p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 127–152)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 127–152)
 VkPipelineRasterizationStateCreateInfo rasterizerSky{};
 rasterizerSky.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
 rasterizerSky.polygonMode = VK_POLYGON_MODE_FILL;
@@ -1194,7 +1194,7 @@ if (push.skyMode != 0) {
 </code></pre>
 <h3 id="step-3-trace-record-time-pipeline-bind">Step 3 — Trace record-time pipeline bind</h3>
 <p><em>Bind pipelineSky when draw is sky; apply raster override.</em></p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
 bool skyPipelineBound = false;
 ModelPushConstants push{};
 SceneMeshGeometryBinding bound = SceneMeshGeometryBinding::None;
@@ -1223,7 +1223,7 @@ for (std::size_t di = 0; di &lt; ctx.scene-&gt;draws.GetSize(); ++di) {
 </code></pre>
 <h3 id="step-4-confirm-sort-order-at-submit">Step 4 — Confirm sort order at submit</h3>
 <p><em>DrawSortKey — sky items sort before mesh layers.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
 int DrawSortKey(const SceneDrawItem&amp; it) {
     if (it.skyMode != SceneSkyMode::None) {
         return -100;
@@ -1234,7 +1234,7 @@ int DrawSortKey(const SceneDrawItem&amp; it) {
 <p>Demos call <code>StableSortDrawItems(drawList)</code> before pushing into <code>params.draws</code>.</p>
 <h3 id="step-5-dynamic-cull-for-interior-view">Step 5 — Dynamic cull for interior view</h3>
 <p><em>VulkanSceneApplyRasterState — CULL_MODE_NONE for sky.</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneRaster.hpp (lines 17–33)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneRaster.hpp (lines 17–33)
 /** Sets dynamic cull/front-face state required by &lt;c&gt;VulkanScenePipeline&lt;/c&gt; before each indexed draw. */
 inline void VulkanSceneApplyRasterState(
         VkCommandBuffer commandBuffer,
@@ -1263,7 +1263,7 @@ when flattening ECS into <code>params.draws</code>. Part <strong>X</strong> tone
 <li><strong>Sky after opaque draws</strong> — wastes fill rate tinting the whole screen wrong; sort key must be lowest.</li>
 <li><strong>Depth write on sky</strong> — z-fighting with distant terrain; keep depthStencilSky write disabled.</li>
 <li><strong>Back-face cull on sphere</strong> — invisible from interior; force CULL_MODE_NONE.</li>
-<li><strong>Separate render pass for sky</strong> — valid but Spark avoids extra pass; match one-pass pattern unless profiling demands split.</li>
+<li><strong>Separate render pass for sky</strong> — valid but Afire avoids extra pass; match one-pass pattern unless profiling demands split.</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1357,7 +1357,7 @@ when flattening ECS into <code>params.draws</code>. Part <strong>X</strong> tone
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

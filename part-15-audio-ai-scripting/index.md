@@ -9,6 +9,6 @@ Wire playback and spatial audio, add steering-based movement AI, and host C# scr
 | 3 | [AI Steering](03-ai-steering.md) |
 | 4 | [C# Scripting](04-scripting.md) |
 
-**Arc:** `SoundEngine` PumpFrame → spatial listener + `SoundCueComponent` flush → `SteeringComposer` on `AiBlackboard` → `SparkInterop` C ABI for managed gameplay.
+**Arc:** `SoundEngine` PumpFrame → spatial listener + `SoundCueComponent` flush → `SteeringComposer` on `AiBlackboard` → `AfireInterop` C ABI for managed gameplay.
 
 Continue to [Part XVI — Production](../part-16-production/index.md).

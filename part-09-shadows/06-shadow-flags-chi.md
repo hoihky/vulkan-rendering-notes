@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 一个网格能在地板上投下阴影，自身却不接收阴影。
 
-**Spark API 说明：** 阴影标志在 **`LitSceneSubmitter`** 收集网格时盖上。正式演示经 **`world.Rendering().SubmitLit`** 走到这条路径。**`FillStandardLitSceneFromWorld`** 是同一步提交的旧名字。
+**Afire API 说明：** 阴影标志在 **`LitSceneSubmitter`** 收集网格时盖上。正式演示经 **`world.Rendering().SubmitLit`** 走到这条路径。**`FillStandardLitSceneFromWorld`** 是同一步提交的旧名字。
 
 **你将学到：**
 
@@ -14,21 +14,21 @@
 
 不是每个网格都该**投射**阴影（粒子、不可见代理）。不是每个表面都该**接收**它们（天空、自发光公告板）。没有显式标志，阴影通道的填充率会被浪费，发光表面也会被错误地压暗。
 
-Spark 把这些标志存在场景绘制项上，在提交和录制时过滤。
+Afire 把这些标志存在场景绘制项上，在提交和录制时过滤。
 
 ## 1b. 概念深挖——kSceneShadowCast 与 kSceneShadowReceive
 
 ### SceneDrawItem 上的位标志
 
 ```cpp
-// include/spark/render/lighting/SceneLightingProfile.hpp (lines 9–12)
+// include/afire/render/lighting/SceneLightingProfile.hpp (lines 9–12)
 inline constexpr std::int32_t kSceneShadowCast = 1;
 inline constexpr std::int32_t kSceneShadowReceive = 2;
 inline constexpr std::int32_t kSceneShadowCastAndReceive = kSceneShadowCast | kSceneShadowReceive;
 ```
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (line 213)
+// include/afire/engine/SceneRenderParams.hpp (line 213)
 std::int32_t shadowFlags = kSceneShadowCastAndReceive;
 ```
 
@@ -37,7 +37,7 @@ std::int32_t shadowFlags = kSceneShadowCastAndReceive;
 ### 阴影通道只过滤投射体
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (line 48)
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (line 48)
 if ((d.shadowFlags & kSceneShadowCast) == 0) continue;
 ```
 
@@ -58,7 +58,7 @@ if (ubo.shadowParams.w > 0.5 && (push.shadowFlags & 2) != 0) {
 ### 光照配置给出的默认标志
 
 ```cpp
-// src/spark/render/lighting/SceneLightingProfile.cpp (lines 114–122)
+// src/afire/render/lighting/SceneLightingProfile.cpp (lines 114–122)
 std::int32_t DefaultShadowFlagsFor(const ResolvedSceneLighting& resolved) {
     std::int32_t flags = 0;
     if (resolved.defaultShadowCast)   flags |= kSceneShadowCast;
@@ -103,19 +103,19 @@ std::int32_t DefaultShadowFlagsFor(const ResolvedSceneLighting& resolved) {
 | 格式 | 纹理查看器 | 文档所说的 D32 / RGBA16F |
 | 画面 | 跑演示 | 没有游动、痤疮，或全黑通道 |
 
-输出和 Spark 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
+输出和 Afire 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
 
 ### 矩阵与空间约定
 
-Spark 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
+Afire 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Spark 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
+偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Afire 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
 
-移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
+移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
 
 ### 阴影标志位域
 
@@ -153,7 +153,7 @@ kSceneShadowCastAndReceive = 3
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
+PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
 
 降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。
 
@@ -243,7 +243,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 ### 投射 / 接收演算例子
 
-用 RenderDoc 走一遍 Spark 的 **ThreeDDemo**：
+用 RenderDoc 走一遍 Afire 的 **ThreeDDemo**：
 
 1. 选地面绘制。推送常量显示 `shadowFlags = 3`（投射+接收）。
 2. 选角色。除非被覆盖，否则是同一默认值。
@@ -262,7 +262,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 ### 引擎移植说明
 
-从 Unity / Unreal 术语移植时：Cast Shadows 对应 kSceneShadowCast；Receive Shadows 对应 kSceneShadowReceive。Spark 没有 Unity 的 Light layers。用光的 castsShadow 加上网格标志一起达到等价控制。
+从 Unity / Unreal 术语移植时：Cast Shadows 对应 kSceneShadowCast；Receive Shadows 对应 kSceneShadowReceive。Afire 没有 Unity 的 Light layers。用光的 castsShadow 加上网格标志一起达到等价控制。
 
 ### 收尾说明
 
@@ -274,7 +274,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### SceneDrawItem 上的字段
 
@@ -282,9 +282,9 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **决定：** SceneDrawItem 上的字段
 
-**原因：** Spark 把阴影标志存在提交时收集的场景绘制项上，不写死在 Vulkan 录制代码里。
+**原因：** Afire 把阴影标志存在提交时收集的场景绘制项上，不写死在 Vulkan 录制代码里。
 
-**Spark 中：** `SceneRenderParams` 绘制项包含投射 / 接收布尔。
+**Afire 中：** `SceneRenderParams` 绘制项包含投射 / 接收布尔。
 
 ### 在阴影投射循环里过滤
 
@@ -294,7 +294,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **原因：** `VulkanShadowCastDraw` 在发出索引绘制之前跳过关掉投射的绘制。
 
-**Spark 中：** 阴影录制上下文遍历打包的绘制列表并检查标志。
+**Afire 中：** 阴影录制上下文遍历打包的绘制列表并检查标志。
 
 ### 组件级创作
 
@@ -304,7 +304,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **原因：** `MeshRenderer` 或材质组件露出开关，提交时映射成绘制标志。
 
-**Spark 中：** ECS 组件 → `SceneSubmit` → 绘制项标志。
+**Afire 中：** ECS 组件 → `SceneSubmit` → 绘制项标志。
 
 ### 阴影采样之前分支
 
@@ -314,7 +314,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **原因：** 接收为假时，在片元着色器里跳过 PCF 纹理取样。自发光和调试几何省带宽。
 
-**Spark 中：** `scene.frag` 里用推送常量或逐绘制标志做门。
+**Afire 中：** `scene.frag` 里用推送常量或逐绘制标志做门。
 
 ### 调试先上 RenderDoc
 
@@ -324,7 +324,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **原因：** 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。
 
-**Spark 中：** 演示 README 的抓帧说明；对照 Spark 的参考抓帧。
+**Afire 中：** 演示 README 的抓帧说明；对照 Afire 的参考抓帧。
 
 ### 级联数学里的跟踪注释
 
@@ -332,23 +332,23 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 
 **决定：** 级联数学里的跟踪注释
 
-**原因：** Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
+**原因：** Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
 
-**Spark 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
+**Afire 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/render/shadow/VulkanShadowCastDraw.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/render/shadow/VulkanShadowCastDraw.cpp`
 
 ### 步骤 1——在 SceneRenderParams 里找到标志字段
 
-在 Spark 里搜绘制项结构上的 `castsShadow` 和 `receivesShadow`。记下生成演示实体时的默认值。
+在 Afire 里搜绘制项结构上的 `castsShadow` 和 `receivesShadow`。记下生成演示实体时的默认值。
 
 ### 步骤 2——顺着提交路径
 
@@ -379,12 +379,12 @@ for (const Draw& d : scene.draws) {
 
 ### 步骤 9——读 C++ 里的阴影投射过滤
 
-发出绘制之前的 CPU 侧投射过滤，是 Spark 的标准模式。
+发出绘制之前的 CPU 侧投射过滤，是 Afire 的标准模式。
 
 *投射标志和天空过滤*
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 43–50)
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 43–50)
     for (std::size_t di = 0; di < ctx.scene->draws.GetSize(); ++di) {
         const SceneDrawItem& d = ctx.scene->draws[di];
         if (d.skyMode != SceneSkyMode::None) {

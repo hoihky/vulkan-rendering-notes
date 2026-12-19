@@ -10,7 +10,7 @@
 
 ## 1. The Problem We Are Solving
 
-Imported glTF props cannot each own a permanent device buffer if scenes churn at edit time. Spark packs every
+Imported glTF props cannot each own a permanent device buffer if scenes churn at edit time. Afire packs every
 `SceneMeshSlot::Custom` mesh into **shared dynamic buffers**, uploading when the set of unique meshes changes.
 
 Build along: spawn two glTF trees on Custom slots and confirm one pooled vertex/index buffer in RenderDoc.
@@ -42,7 +42,7 @@ Draw mesh B:
 ### CustomMeshGpuSlice — draw-time lookup
 
 ```cpp
-// include/spark/render/scene/VulkanCustomMeshPool.hpp (concept)
+// include/afire/render/scene/VulkanCustomMeshPool.hpp (concept)
 struct CustomMeshGpuSlice {
     std::uint32_t firstIndex = 0;
     std::uint32_t indexCount = 0;
@@ -57,7 +57,7 @@ At record time, `VulkanSceneOpaquePass` resolves `d.customMesh.Get()` → slice 
 ### Skinned interleave — joints as float bit pattern
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp (lines 42–70)
+// src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp (lines 42–70)
 void AppendSkinnedVertexToInterleaved(const SkinnedMesh::Vertex& v, Array<float>& out) {
     // position, normal, texCoord0/1, tangent, color ...
     out.PushBack(std::bit_cast<float>(v.joints[0]));
@@ -114,7 +114,7 @@ Each unique `Mesh*` or `SkinnedMesh*` maps to vertex/index subranges in the big 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanCustomMeshPool class
 
@@ -124,7 +124,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One dynamic buffer pair serves arbitrary imported content; built-ins bypass the pool entirely.
 
-**In Spark:** `include/spark/render/scene/VulkanCustomMeshPool.hpp`
+**In Afire:** `include/afire/render/scene/VulkanCustomMeshPool.hpp`
 
 ### Fnv64 over Custom draw meshes
 
@@ -134,7 +134,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cheap early-out when static scene; repack when spawn/despawn changes unique mesh set.
 
-**In Spark:** `ComputeFingerprint` — VulkanCustomMeshPool.cpp
+**In Afire:** `ComputeFingerprint` — VulkanCustomMeshPool.cpp
 
 ### UpdateFromScene + RecordUploads
 
@@ -144,7 +144,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** CPU pack can run before command buffer; GPU copy happens inside render pass setup.
 
-**In Spark:** `VulkanCustomMeshPool` public methods
+**In Afire:** `VulkanCustomMeshPool` public methods
 
 ### rigidSlices / skinnedSlices HashMaps
 
@@ -154,25 +154,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Submit sets customMesh or skinnedMesh pointer; pool resolves byte offsets at pack time.
 
-**In Spark:** `PackSceneGeometry` — collects unique Mesh* and SkinnedMesh*
+**In Afire:** `PackSceneGeometry` — collects unique Mesh* and SkinnedMesh*
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanCustomMeshPool.hpp`
-- `src/spark/render/scene/VulkanCustomMeshPool.cpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `include/afire/render/scene/VulkanCustomMeshPool.hpp`
+- `src/afire/render/scene/VulkanCustomMeshPool.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### Step 1 — Read pool responsibilities
 
 *Dynamic rigid/skinned geometry — CPU pack, async GPU upload.*
 
 ```cpp
-// include/spark/render/scene/VulkanCustomMeshPool.hpp (lines 17–50)
+// include/afire/render/scene/VulkanCustomMeshPool.hpp (lines 17–50)
 /**
  * Dynamic custom rigid/skinned mesh geometry: CPU pack, async GPU upload via command buffer copies,
  * deferred buffer retirement (no vkDeviceWaitIdle on rebuild).
@@ -214,7 +214,7 @@ public:
 *MeshComponent Custom slot copies SharedPtr into SceneDrawItem.*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 92–97)
+// src/afire/scene/SceneSubmit.cpp (lines 92–97)
         SceneDrawItem item{};
         item.model = worldM;
         item.mesh = mc.GetSlot();
@@ -228,7 +228,7 @@ public:
 *Mix mesh pointers + vertex/index counts from all Custom draws.*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 193–224)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 193–224)
 std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& scene) const {
     std::uint64_t h = Fnv64Begin();
     auto mixDraw = [&](const SceneDrawItem& d) {
@@ -268,7 +268,7 @@ std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& 
 *PackSceneGeometry → memcpy staging → EnsureDeviceCapacity.*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 368–400)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 368–400)
     const std::uint64_t fp = ComputeFingerprint(scene);
     if (fp == lastFingerprint && active.vertexBuffer != VK_NULL_HANDLE && !uploadPending) {
         return;
@@ -309,7 +309,7 @@ std::uint64_t VulkanCustomMeshPool::ComputeFingerprint(const SceneRenderParams& 
 *vkCmdCopyBuffer + vertex/index input barriers.*
 
 ```cpp
-// src/spark/render/scene/VulkanCustomMeshPool.cpp (lines 403–450)
+// src/afire/render/scene/VulkanCustomMeshPool.cpp (lines 403–450)
 void VulkanCustomMeshPool::RecordUploads(const VkCommandBuffer commandBuffer) {
     if (!uploadPending || device == VK_NULL_HANDLE || commandBuffer == VK_NULL_HANDLE) {
         return;
@@ -362,7 +362,7 @@ void VulkanCustomMeshPool::RecordUploads(const VkCommandBuffer commandBuffer) {
 
 ### Step 6 — Spawn two different glTF props
 
-Place Tree_1 and Tree_3 from Spark assets — RenderDoc should show one vertex buffer with two index ranges via CustomMeshGpuSlice offsets.
+Place Tree_1 and Tree_3 from Afire assets — RenderDoc should show one vertex buffer with two index ranges via CustomMeshGpuSlice offsets.
 
 ### Step 7 — Despawn and verify retire path
 
@@ -381,7 +381,7 @@ skinned interleaved layout and joint attributes. Built-in UnitCube/GroundPlane s
 
 - **Slot reuse without upload** — stale fingerprint skips copy; ensure draw item mesh pointer updates invalidate hash.
 - **Index count mismatch** — slice past buffer end → validation error; verify PackSceneGeometry counts.
-- **Creating VkBuffer per prop** — defeats the pool; always route Custom through the pool in Spark's path.
+- **Creating VkBuffer per prop** — defeats the pool; always route Custom through the pool in Afire's path.
 - **Forgetting barriers** — TRANSFER_DST → VERTEX_INPUT required before draw.
 
 ## 7. Exercises

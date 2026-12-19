@@ -13,7 +13,7 @@
 
 开放世界会露出 **绘制距离**、远处网格的 z-fighting，以及几何突然冒出来。**距离雾** 把像素混向地平线颜色，让远裁剪面在美术上消失。**高度雾** 加上贴地的雾气；**雾体积** 让设计师在沼泽、洞穴或毒区里覆盖密度和颜色。
 
-Spark 用 `FogVolumeComponent` 和 `SceneRenderParams` 在 CPU 上解析雾参数。跟着做的一步，是在色调映射消费 HDR 颜色之前，把指数衰减接进 `scene.frag`。
+Afire 用 `FogVolumeComponent` 和 `SceneRenderParams` 在 CPU 上解析雾参数。跟着做的一步，是在色调映射消费 HDR 颜色之前，把指数衰减接进 `scene.frag`。
 
 ## 1b. 概念深挖 — 线性 HDR 空间里的前向雾
 
@@ -22,7 +22,7 @@ Spark 用 `FogVolumeComponent` 和 `SceneRenderParams` 在 CPU 上解析雾参�
 `ApplyRegionalRenderVolumes` 在后处理循环之前先跑雾循环：同一套点在体积内的测试，优先级计数分开。摄像机进入 `FogVolumeComponent` 范围时，参数覆盖全局雾字段：
 
 ```cpp
-// src/spark/scene/volume/RenderVolumes.cpp (lines 64–85)
+// src/afire/scene/volume/RenderVolumes.cpp (lines 64–85)
         if (!fogFound || fog->GetPriority() > fogPriority) {
             fogFound = true;
             fogPriority = fog->GetPriority();
@@ -38,7 +38,7 @@ GPU 接到 `scene.frag` 是跟着做的一步：在 HDR 存储和色调映射之
 
 ### 前向雾与基于深度的后处理雾
 
-Spark 选择在场景着色器里 **前向应用**，这样自发光粒子和玻璃可以用材质标志跳过雾。基于深度的后处理雾会对自发光和透明排序一视同仁，更简单，但发光特效穿过雾时是错的。
+Afire 选择在场景着色器里 **前向应用**，这样自发光粒子和玻璃可以用材质标志跳过雾。基于深度的后处理雾会对自发光和透明排序一视同仁，更简单，但发光特效穿过雾时是错的。
 
 ```glsl
 // build-along target in scene.frag (concept)
@@ -102,7 +102,7 @@ fogAmount *= heightFactor;
 | 前向（scene.frag） | 可以按材质跳过；用的是受光颜色 | 每个不透明像素都要算 |
 | 后处理（只用深度） | 一次全屏通道 | 对自发光和玻璃一视同仁 |
 
-Spark 把雾参数放在 `SceneRenderParams` 上，并期望场景着色器里做 **前向应用**。无光照或自发光材质在接上标志之后可以跳过雾。GPU 路径的注释也写了：数据可以先存在，着色器稍后才消费。
+Afire 把雾参数放在 `SceneRenderParams` 上，并期望场景着色器里做 **前向应用**。无光照或自发光材质在接上标志之后可以跳过雾。GPU 路径的注释也写了：数据可以先存在，着色器稍后才消费。
 
 
 ### 和天空颜色对齐
@@ -126,7 +126,7 @@ fogColor ≈ lerp(groundAmbient, skyAmbient, horizonBlend)
 从反照率文件追一个纹素到显示器：
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 ```
 
 多做一次 `pow(..., 2.2)`，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 **超过 1.0** 时才有用。用 RenderDoc 的纹理检视确认。
@@ -141,20 +141,20 @@ sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → g
 
 ### 实操深度
 
-Spark 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
+Afire 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
 
-**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
+**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
 
 **在飞帧索引**必须前后一致：CPU 写 UBO 槽 *i* 时，GPU 可能还在读上一帧提交留下的槽 *i*。`WriteUniformBuffer(frameIndex)` 上传的阴影矩阵，必须和传给 `RecordShadowMapPass`、以及场景通道描述符绑定的 `frameIndex` 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。
 
-扩展 Spark 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
+扩展 Afire 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
 
 
 ### 雾参数的含义
 
 `fogStart` / `fogEnd` 是给美术的线性斜坡端点；`fogDensity` 驱动指数项。摄像机在区域内时，`FogVolumeComponent` 覆盖全部字段，优先级最高者获胜，和后处理体积一样。
 
-Spark 把参数放在 CPU 上。**接到 scene.frag 的 GPU 接线** 是跟着做的一步：在写入 HDR 之前，用视距把受光后的线性颜色混向 `fogColor`。
+Afire 把参数放在 CPU 上。**接到 scene.frag 的 GPU 接线** 是跟着做的一步：在写入 HDR 之前，用视距把受光后的线性颜色混向 `fogColor`。
 
 
 ### 贴合地平线
@@ -218,7 +218,7 @@ if (fogParams.w > 0.5) {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### SceneRenderParams 上的雾字段
 
@@ -228,7 +228,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 提交时收集全局雾参数，密度、颜色、起止点可以交给场景 UBO 写入器。
 
-**在 Spark 里：** `SceneRenderParams` 第 377–382 行的雾字段。
+**在 Afire 里：** `SceneRenderParams` 第 377–382 行的雾字段。
 
 ### 着色器一侧的高度项
 
@@ -238,7 +238,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 接到 scene.frag 之后，用 varying 里的世界 Y，不必额外纹理。
 
-**在 Spark 里：** 场景着色末尾的前向雾块（和 Spark 参数一起实现）。
+**在 Afire 里：** 场景着色末尾的前向雾块（和 Afire 参数一起实现）。
 
 ### FogVolumeComponent 加 RenderVolumes
 
@@ -248,7 +248,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 区域覆盖和后处理体积共用点在体积内的测试。
 
-**在 Spark 里：** `RenderVolumes.cpp` 雾循环第 64–86 行。
+**在 Afire 里：** `RenderVolumes.cpp` 雾循环第 64–86 行。
 
 ### 目标：场景着色器里的前向雾
 
@@ -258,7 +258,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 可以按材质控制。无光照路径标了标志时，自发光粒子可以跳过雾。
 
-**在 Spark 里：** 参数今天在 CPU 上；GPU 接线是跟着做的练习。
+**在 Afire 里：** 参数今天在 CPU 上；GPU 接线是跟着做的练习。
 
 ### 接入 TimeOfDayDemo
 
@@ -268,7 +268,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 室外演示里，雾色由天空和环境设置驱动。
 
-**在 Spark 里：** `src/spark/demo/TimeOfDayDemo.cpp` 里随时间变化的雾参数。
+**在 Afire 里：** `src/afire/demo/TimeOfDayDemo.cpp` 里随时间变化的雾参数。
 
 ### scene.frag 里雾在光照之后
 
@@ -278,7 +278,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 薄雾里仍能保住阴影剪影；SSAO 单独调。
 
-**在 Spark 里：** 顺序写成：BRDF → 阴影 → 雾 → HDR 输出。
+**在 Afire 里：** 顺序写成：BRDF → 阴影 → 雾 → HDR 输出。
 
 ### 包含 color_space.glsl
 
@@ -288,7 +288,7 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 场景和 UI 里采样反照率的路径共用一个 sRGB 解码函数。
 
-**在 Spark 里：** `shaders/color_space.glsl` 的 sparkSrgbToLinear。
+**在 Afire 里：** `shaders/color_space.glsl` 的 afireSrgbToLinear。
 
 ### VulkanHdrTonemapPass 与 VulkanScreenSpaceEffectsPass 分开
 
@@ -298,28 +298,28 @@ if (fogParams.w > 0.5) {
 
 **为什么：** 场景模块从不引入交换链呈现通道，只拿 HDR 句柄。
 
-**在 Spark 里：** `include/spark/render/post/` 的模块拆分。
+**在 Afire 里：** `include/afire/render/post/` 的模块拆分。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/RenderVolumes.cpp`
-- `include/spark/ecs/components/rendering/FogVolumeComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/demo/TimeOfDayDemo.cpp`
+- `src/afire/scene/RenderVolumes.cpp`
+- `include/afire/ecs/components/rendering/FogVolumeComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/demo/TimeOfDayDemo.cpp`
 - `shaders/scene.frag`
 
 ### 步骤 1 — 在 SceneRenderParams 里找到雾字段
 
-Spark 把雾写成区域数据路径：GPU 还没消费之前，渲染快照上这些字段就已经在。
+Afire 把雾写成区域数据路径：GPU 还没消费之前，渲染快照上这些字段就已经在。
 
 *雾的开关、颜色、密度、起止*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 377–382)
+// include/afire/engine/SceneRenderParams.hpp (lines 377–382)
     /** Regional fog from <c>FogVolumeComponent</c> (data path; GPU may ignore until wired). */
     bool fogEnabled = false;
     Vector3 fogColor{0.72F, 0.78F, 0.86F};
@@ -335,7 +335,7 @@ Spark 把雾写成区域数据路径：GPU 还没消费之前，渲染快照上�
 *雾体积的优先级解析*
 
 ```cpp
-// src/spark/scene/RenderVolumes.cpp (lines 64–86)
+// src/afire/scene/RenderVolumes.cpp (lines 64–86)
     bool fogFound = false;
     std::int32_t fogPriority = 0;
     world.ForEachActiveGameObject([&](GameObject* o) {
@@ -392,7 +392,7 @@ Spark 把雾写成区域数据路径：GPU 还没消费之前，渲染快照上�
 *雾体积组件字段*
 
 ```cpp
-// include/spark/ecs/components/rendering/FogVolumeComponent.hpp (lines 9–38)
+// include/afire/ecs/components/rendering/FogVolumeComponent.hpp (lines 9–38)
 /** Regional fog overrides collected into <c>SceneRenderParams</c> each submit. */
 class FogVolumeComponent final : public GameComponent {
 public:
@@ -452,7 +452,7 @@ public:
 
 ## 小结
 
-雾在线性 HDR 里用距离和高度，把远处像素混向雾色。Spark 在 RenderVolumes 里于 CPU 上解析体积覆盖；在 scene.frag 里做前向应用，是跟着做的 GPU 一步。
+雾在线性 HDR 里用距离和高度，把远处像素混向雾色。Afire 在 RenderVolumes 里于 CPU 上解析体积覆盖；在 scene.frag 里做前向应用，是跟着做的 GPU 一步。
 
 ---
 

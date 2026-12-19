@@ -1,6 +1,6 @@
 # Building a Real-Time Renderer with Vulkan
 
-A **teaching book** on designing and implementing a real-time forward renderer with Vulkan — built alongside the **Spark** reference engine. Each chapter explains theory, design decisions, and step-by-step implementation with real Spark source citations.
+A **teaching book** on designing and implementing a real-time forward renderer with Vulkan — built alongside the **Afire** reference engine. Each chapter explains theory, design decisions, and step-by-step implementation with real Afire source citations.
 
 **Read the book online:** [https://hoihky.github.io/vulkan-rendering-notes/site/](https://hoihky.github.io/vulkan-rendering-notes/site/)
 

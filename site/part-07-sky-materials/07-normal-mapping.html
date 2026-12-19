@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 normal mapping · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1070,7 +1070,7 @@
 <p>Build along: assign a normal texture on <code>MaterialComponent</code>, toggle it in <code>MaterialShowcase3DDemo</code> (<strong>2</strong> key), and compare specular footprint on the high-segment sphere.</p>
 <h2 id="b.concept-deep-dive-tbn-construction-in-scene.frag">1b. Concept Deep Dive — TBN Construction in scene.frag</h2>
 <h3 id="submit-registers-normal-map-layer">Submit registers normal map layer</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 if (mat-&gt;GetNormalTexture()) {
     item.normalMapLayer = FindOrAddSceneTexture(params, mat-&gt;GetNormalTexture(), ...);
     item.normalScale = mat-&gt;GetNormalScale();
@@ -1081,7 +1081,7 @@ if (mat-&gt;GetNormalTexture()) {
 <h3 id="fragment-shader-normal-perturbation">Fragment shader normal perturbation</h3>
 <pre><code class="language-glsl">// shaders/scene.frag (concept — normal map block)
 if (push.normalMapLayer &gt;= 0) {
-    vec3 tN = texture(sceneTextures, vec3(sparkMapUv(1), float(push.normalMapLayer))).xyz;
+    vec3 tN = texture(sceneTextures, vec3(afireMapUv(1), float(push.normalMapLayer))).xyz;
     tN = tN * 2.0 - 1.0;
     tN.y = -tN.y;  // OpenGL-style green channel convention
     tN.xy *= max(push.normalScale, 0.0);
@@ -1103,7 +1103,7 @@ if (push.normalMapLayer &gt;= 0) {
 </code></pre>
 <p><strong>MikkTSpace tangents</strong> from glTF land in <code>vTangent</code> (location 3) with <code>w</code> = bitangent sign. Derivative fallback costs extra ALU but saves broken imports.</p>
 <h3 id="procedural-normal-in-materialshowcase3ddemo">Procedural normal in MaterialShowcase3DDemo</h3>
-<pre><code class="language-cpp">// src/spark/demo/MaterialShowcase3DDemo.cpp (concept)
+<pre><code class="language-cpp">// src/afire/demo/MaterialShowcase3DDemo.cpp (concept)
 Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
     // encode unit normals to RGB: (n * 0.5 + 0.5)
     // ripple pattern in XY, Z always positive (pointing out)
@@ -1113,7 +1113,7 @@ Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
 </code></pre>
 <p>Press <strong>2</strong> to toggle — specular highlights follow ripple bumps without adding geometry subdivisions.</p>
 <h3 id="normal-affects-all-shading-branches">Normal affects all shading branches</h3>
-<p>Perturbed <code>N</code> feeds <code>evalBRDF</code>, toon stepped N·L, IBL <code>sparkEvalSpecularIbl</code>, and shadow bias calculations — one TBN block before shading model branch.</p>
+<p>Perturbed <code>N</code> feeds <code>evalBRDF</code>, toon stepped N·L, IBL <code>afireEvalSpecularIbl</code>, and shadow bias calculations — one TBN block before shading model branch.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="tangent-space-perturbation">Tangent-space perturbation</h3>
 <p>Normal maps store surface detail as RGB offsets in tangent space (typically Z-up in map space). The shader builds a <strong>TBN</strong> matrix and transforms sampled perturbation to world <strong>N</strong> before any lighting dot products.</p>
@@ -1144,42 +1144,42 @@ Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
 <h3 id="normalmaplayer-index">normalMapLayer index</h3>
 <p>When <code>push.normalMapLayer &gt;= 0</code>, fragment shader samples <code>sceneTextures</code> array layer. <code>−1</code> skips map and uses interpolated vertex normal only.</p>
 <h3 id="handedness-fix">Handedness fix</h3>
-<p>Spark flips <code>tN.y = -tN.y</code> after <code>* 2 - 1</code> decode — common OpenGL vs DirectX normal map green channel convention mismatch. If lighting inverts when you import from Substance, toggle this line first.</p>
+<p>Afire flips <code>tN.y = -tN.y</code> after <code>* 2 - 1</code> decode — common OpenGL vs DirectX normal map green channel convention mismatch. If lighting inverts when you import from Substance, toggle this line first.</p>
 <h3 id="derivative-tbn-fallback">Derivative TBN fallback</h3>
 <p>If vertex tangents are degenerate (<code>dot(vTangent, vTangent) &lt; ε</code>), <code>dFdx</code>/<code>dFdy</code> of world position and UV reconstruct <strong>T</strong> and <strong>B</strong> — costs fragment bandwidth but saves broken glTF imports missing tangents.</p>
 <h3 id="mikktspace-and-gltf">MikkTSpace and glTF</h3>
-<p>glTF assets baked with MikkTSpace produce tangents that match standard normal maps. Spark's glTF loader (Part VI) preserves tangent vec4 on vertices; procedural meshes from <code>CreateSkySphere</code> may rely on derivative fallback.</p>
+<p>glTF assets baked with MikkTSpace produce tangents that match standard normal maps. Afire's glTF loader (Part VI) preserves tangent vec4 on vertices; procedural meshes from <code>CreateSkySphere</code> may rely on derivative fallback.</p>
 <h3 id="data-vs-color-texture">Data vs color texture</h3>
-<p>Normal maps are <strong>linear data</strong> — no <code>sparkSrgbToLinear</code> on sample. Upload as <code>VK_FORMAT_R8G8B8A8_UNORM</code> (or similar), not sRGB.</p>
+<p>Normal maps are <strong>linear data</strong> — no <code>afireSrgbToLinear</code> on sample. Upload as <code>VK_FORMAT_R8G8B8A8_UNORM</code> (or similar), not sRGB.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="findoraddscenetexture-for-normal-map">FindOrAddSceneTexture for normal map</h3>
 <p><strong>Concept:</strong> Register layer at submit</p>
 <p><strong>Decision:</strong> Dedup by <code>SharedPtr</code> identity</p>
 <p><strong>Why:</strong> Same rules as albedo — stable layer index across draws.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitMaterial.cpp</code> <code>ApplyMaterialComponentToSceneDrawItem</code></p>
+<p><strong>In Afire:</strong> <code>SceneSubmitMaterial.cpp</code> <code>ApplyMaterialComponentToSceneDrawItem</code></p>
 <h3 id="no-srgb-decode-on-normal-sample">No sRGB decode on normal sample</h3>
 <p><strong>Concept:</strong> Linear normal data</p>
 <p><strong>Decision:</strong> Raw <code>.xyz</code> from texture</p>
-<p><strong>Why:</strong> Only albedo uses <code>sparkSrgbToLinear</code>.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> normal map block</p>
+<p><strong>Why:</strong> Only albedo uses <code>afireSrgbToLinear</code>.</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> normal map block</p>
 <h3 id="vtangent-vec4-with-w-handedness">vTangent vec4 with w handedness</h3>
 <p><strong>Concept:</strong> Vertex tangent carry</p>
 <p><strong>Decision:</strong> Location 3 in vertex layout</p>
 <p><strong>Why:</strong> Standard MikkTSpace <strong>w</strong> sign for bitangent cross product.</p>
-<p><strong>In Spark:</strong> <code>scene.vert</code> tangent output</p>
+<p><strong>In Afire:</strong> <code>scene.vert</code> tangent output</p>
 <h3 id="buildtangentnormalripples-cpu-texture">BuildTangentNormalRipples CPU texture</h3>
 <p><strong>Concept:</strong> Procedural normal in showcase</p>
 <p><strong>Decision:</strong> Demo generates ripples when no asset file</p>
 <p><strong>Why:</strong> Validates mapping without external glTF.</p>
-<p><strong>In Spark:</strong> <code>MaterialShowcase3DDemo.cpp</code> <code>BuildTangentNormalRipples</code></p>
+<p><strong>In Afire:</strong> <code>MaterialShowcase3DDemo.cpp</code> <code>BuildTangentNormalRipples</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/scene.vert</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
-<li><code>src/spark/demo/MaterialShowcase3DDemo.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>src/afire/demo/MaterialShowcase3DDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-normal-mapping-block">Step 1 — Read normal mapping block</h3>
 <p><em>ORM fetch then TBN construction and normal perturbation.</em></p>
@@ -1221,7 +1221,7 @@ if (push.normalMapLayer &gt;= 0) {
 </code></pre>
 <p>Submit sets <code>item.normalMapLayer</code> via <code>ApplyMaterialComponentToSceneDrawItem</code> with <code>&amp;params</code> overload.</p>
 <h3 id="step-3-trace-submit-registration">Step 3 — Trace submit registration</h3>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitMaterial.cpp
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitMaterial.cpp
 if (mat-&gt;GetNormalTexture()) {
     item.normalMapLayer = SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat-&gt;GetNormalTexture());
 }
@@ -1254,7 +1254,7 @@ if (mat-&gt;GetNormalTexture()) {
 <li>Count extra texture samples per fragment when normal + ORM + albedo all bound.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Normal maps perturb <strong>N</strong> via TBN from <code>normalMapLayer</code>; Spark decodes linear tangent data with Y flip and derivative fallback when tangents are missing.</p>
+<p>Normal maps perturb <strong>N</strong> via TBN from <code>normalMapLayer</code>; Afire decodes linear tangent data with Y flip and derivative fallback when tangents are missing.</p>
 <hr>
 <p>Next: <a href="08-orm-textures.html">ORM Textures</a>.</p>
 </div>
@@ -1349,7 +1349,7 @@ if (mat-&gt;GetNormalTexture()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

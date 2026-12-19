@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 光照配置档 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> <code>SceneLightingProfile::Outdoor</code> 配合 <code>useTimeOfDay</code>，经 <code>ApplyTimeOfDayLighting</code> 驱动太阳方向、颜色、强度和半球环境光。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 昼夜驱动在 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> 期间、<code>SceneLightingResolver::Resolve</code> 之前运行。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是包住同一条 <strong><code>LitSceneSubmitter</code></strong> 路径的旧包装。</p>
+<p><strong>Afire API 说明：</strong> 昼夜驱动在 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> 期间、<code>SceneLightingResolver::Resolve</code> 之前运行。<strong><code>FillStandardLitSceneFromWorld</code></strong> 是包住同一条 <strong><code>LitSceneSubmitter</code></strong> 路径的旧包装。</p>
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>在 Default、Outdoor、Interior、NightInterior 预设之间选择。</li>
@@ -1074,7 +1074,7 @@
 <li>夜间地牢，太阳很暗，环境光探针很强</li>
 <li><strong>一天中的时刻</strong> — 日出橙、正午白、日落红、夜间蓝</li>
 </ul>
-<p>Spark 把这些编成 <strong><code>SceneLightingProfile</code> 预设</strong>，再加上可选的 <strong><code>useTimeOfDay</code></strong> 动画。<code>SceneLightingResolver</code> 把预设、<code>SceneRenderParams</code> 上的覆盖，以及解析的太阳 / 环境光曲线，合并进 <code>ResolvedSceneLighting</code>，并改写快照上的太阳字段。</p>
+<p>Afire 把这些编成 <strong><code>SceneLightingProfile</code> 预设</strong>，再加上可选的 <strong><code>useTimeOfDay</code></strong> 动画。<code>SceneLightingResolver</code> 把预设、<code>SceneRenderParams</code> 上的覆盖，以及解析的太阳 / 环境光曲线，合并进 <code>ResolvedSceneLighting</code>，并改写快照上的太阳字段。</p>
 <p>本章收束第四部分——你现在可以给网格贴图，并用感知配置档的前向着色给它们打光。</p>
 <h3 id="section-1">用白话讲一天中的时刻（入门）</h3>
 <p>游戏常常伪造 24 小时循环，而不去模拟天文学。<strong>一天中的时刻</strong> 通常是：</p>
@@ -1116,7 +1116,7 @@
 <p><strong>阴影跟着太阳走：</strong> <code>lightDir</code> 旋转时，阴影贴图的正交视锥必须更新（第九部分）——否则黄昏时阴影会滑错位置。</p>
 <h2 id="b.scenelightingprofile-applytimeofdaylighting">1b. 概念深入 — SceneLightingProfile 与 ApplyTimeOfDayLighting</h2>
 <h3 id="section-2">预设枚举驱动默认值</h3>
-<pre><code class="language-cpp">// include/spark/render/lighting/SceneLightingProfile.hpp
+<pre><code class="language-cpp">// include/afire/render/lighting/SceneLightingProfile.hpp
 enum class SceneLightingProfile : std::uint8_t {
     Default = 0,
     Outdoor = 1,        // sun arc, long shadow fade, cool sky fill
@@ -1127,7 +1127,7 @@ enum class SceneLightingProfile : std::uint8_t {
 <p><code>LightingProfileSettingsFor(profile)</code> 返回曝光、级联近 / 远、环境光半球颜色，以及该预设行是否启用一天中的时刻。</p>
 <h3 id="section-3">由归一化时钟得出的解析太阳</h3>
 <p><code>ApplyTimeOfDayLighting</code> 把 <code>normalizedTime ∈ [0,1]</code> 映射到太阳方向、颜色和强度：</p>
-<pre><code class="language-cpp">// src/spark/render/lighting/SceneLightingProfile.cpp (concept)
+<pre><code class="language-cpp">// src/afire/render/lighting/SceneLightingProfile.cpp (concept)
 void ApplyTimeOfDayLighting(
         const float normalizedTime,
         const SceneLightingProfile profile,
@@ -1271,40 +1271,40 @@ sunShadow = mix(sunShadow, 1.0, fade);
 </code></pre>
 <p>阴影在远处消散——在开放世界里藏住级联的极限。</p>
 <h2 id="section-13">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="json">预设枚举，而不是每个场景一份 JSON</h3>
 <p><strong>概念：</strong> 配置档枚举</p>
 <p><strong>决策：</strong> C++ switch 里四行内置数据</p>
 <p><strong>原因：</strong> 快、类型安全，默认值不必加载资源；游戏以后可以用数据包一层。</p>
-<p><strong>Spark 中：</strong> <code>SceneLightingProfile.cpp</code> 的 <code>LightingProfileSettingsFor</code>。</p>
+<p><strong>Afire 中：</strong> <code>SceneLightingProfile.cpp</code> 的 <code>LightingProfileSettingsFor</code>。</p>
 <h3 id="scenerenderparams">覆盖放在 SceneRenderParams 上</h3>
 <p><strong>概念：</strong> 解析器合并</p>
 <p><strong>决策：</strong> 快照上的 <code>exposure</code>、<code>shadowCascadeFar</code> 等在 &gt; 0 时覆盖预设</p>
 <p><strong>原因：</strong> 逐关卡调参，不必新增枚举值。</p>
-<p><strong>Spark 中：</strong> <code>ResolveSceneLightingFromParams</code>。</p>
+<p><strong>Afire 中：</strong> <code>ResolveSceneLightingFromParams</code>。</p>
 <h3 id="section-14">解析昼夜，而不是天空纹理</h3>
 <p><strong>概念：</strong> ApplyTimeOfDayLighting</p>
 <p><strong>决策：</strong> 用数学算太阳 + 环境光；可选的等距柱状天空另算</p>
 <p><strong>原因：</strong> 没有美术也能工作；天空网格仍可以使用纹理层。</p>
-<p><strong>Spark 中：</strong> <code>SceneLightingProfile.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>SceneLightingProfile.cpp</code>。</p>
 <h3 id="outdoor">Outdoor 默认开启昼夜</h3>
 <p><strong>概念：</strong> 预设表</p>
 <p><strong>决策：</strong> <code>timeOfDay.enabled = true</code>，<code>normalizedTime = 0.42</code></p>
 <p><strong>原因：</strong> 开放场景开箱就是偏早晨的光照。</p>
-<p><strong>Spark 中：</strong> <code>LightingProfileSettingsFor</code> 里的 Outdoor 分支。</p>
+<p><strong>Afire 中：</strong> <code>LightingProfileSettingsFor</code> 里的 Outdoor 分支。</p>
 <h3 id="section-15">室内用环境光探针</h3>
 <p><strong>概念：</strong> 半球环境光</p>
 <p><strong>决策：</strong> NightInterior 的 <code>probeWeight</code> 高</p>
 <p><strong>原因：</strong> 太阳很暗，封闭空间里仍能看见补光，不必到处假点光。</p>
-<p><strong>Spark 中：</strong> NightInterior 预设行。</p>
+<p><strong>Afire 中：</strong> NightInterior 预设行。</p>
 <h2 id="section-16">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/lighting/SceneLightingProfile.hpp</code></li>
-<li><code>src/spark/render/lighting/SceneLightingProfile.cpp</code></li>
-<li><code>src/spark/render/lighting/SceneLightingResolver.cpp</code></li>
-<li><code>src/spark/demo/TimeOfDayDemo.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code>（环境光打包）</li>
+<li><code>include/afire/render/lighting/SceneLightingProfile.hpp</code></li>
+<li><code>src/afire/render/lighting/SceneLightingProfile.cpp</code></li>
+<li><code>src/afire/render/lighting/SceneLightingResolver.cpp</code></li>
+<li><code>src/afire/demo/TimeOfDayDemo.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code>（环境光打包）</li>
 </ul>
 <h3 id="section-17">步骤 1 — 扫一遍配置档</h3>
 <p>同一场景分别跑 Default、Outdoor、Interior、NightInterior——截图看阴影距离和环境光。</p>
@@ -1338,7 +1338,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 <li>列出统一缓冲写入器里所有从 <code>ResolvedSceneLighting</code> 填入的 UBO 字段。</li>
 </ol>
 <h2 id="section-24">小结</h2>
-<p>Spark 通过 <code>SceneLightingProfile</code> 预设（Default、Outdoor、Interior、NightInterior）给场景打光，由 <code>SceneLightingResolver</code> 解析，并可选逐场景覆盖。一天中的时刻用归一化相位上的解析曲线，动画太阳方向、颜色、强度和半球环境光。环境光的地面 / 天空 / 探针以及曝光进入 UBO 和色调映射路径。按关卡选择配置档，动画 <code>timeOfDay</code> 做昼夜循环，预设接近但还差一点时再覆盖单个字段。</p>
+<p>Afire 通过 <code>SceneLightingProfile</code> 预设（Default、Outdoor、Interior、NightInterior）给场景打光，由 <code>SceneLightingResolver</code> 解析，并可选逐场景覆盖。一天中的时刻用归一化相位上的解析曲线，动画太阳方向、颜色、强度和半球环境光。环境光的地面 / 天空 / 探针以及曝光进入 UBO 和色调映射路径。按关卡选择配置档，动画 <code>timeOfDay</code> 做昼夜循环，预设接近但还差一点时再覆盖单个字段。</p>
 <hr>
 <p>继续阅读 <a href="../part-05-input-camera/index.html">第五部分 — 输入与摄像机</a>。</p>
 </div>
@@ -1453,7 +1453,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

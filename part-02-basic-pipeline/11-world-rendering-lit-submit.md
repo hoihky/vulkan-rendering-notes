@@ -11,7 +11,7 @@
 
 ## 1. The Problem We Are Solving
 
-Chapter 10 taught ECS → `SceneRenderParams` with free functions in `SceneSubmit.hpp`. Spark refactored that path: demos now call **`world.Rendering()`**, a thin facet on `GameWorld` that forwards to `LitScene::Fill` / `LitScene::Submit` and the internal **`LitSceneSubmitter`**.
+Chapter 10 taught ECS → `SceneRenderParams` with free functions in `SceneSubmit.hpp`. Afire refactored that path: demos now call **`world.Rendering()`**, a thin facet on `GameWorld` that forwards to `LitScene::Fill` / `LitScene::Submit` and the internal **`LitSceneSubmitter`**.
 
 Long positional argument lists (sun direction, ambient, particle basis, sprite sort mode) are error-prone. **`LitSceneSubmitOptions`** groups per-frame inputs. Frustum culling hooks through `WithSceneForCulling(&scene)` instead of ad-hoc flags scattered in demos.
 
@@ -22,7 +22,7 @@ Build along: open any current 3D demo `OnRender`, trace `world.Rendering().Submi
 ### WorldRendering facet
 
 ```cpp
-// include/spark/scene/core/world/WorldRendering.hpp
+// include/afire/scene/core/world/WorldRendering.hpp
 class WorldRendering final : public WorldView {
 public:
     void FillLit(IEngineContext& context, const Matrix4& viewProjection,
@@ -40,7 +40,7 @@ public:
 
 Access: `gameWorld.Rendering().SubmitLit(...)`. Same pattern as other world facets — zero extra storage on `GameWorld`.
 
-### Typical demo OnRender (current Spark)
+### Typical demo OnRender (current Afire)
 
 ```cpp
 LitSceneSubmitOptions opts{};
@@ -90,12 +90,12 @@ Partitioning transparent draws moved to **`SceneDrawListSorter`** (replaces olde
 | `SubmitStandardLitSceneFromWorld` | Fill + `SetSceneRenderParams` — prefer `SubmitLit` |
 | `LitScene::Builder` | Deprecated fluent style |
 
-New game code should cite **`docs/LIT_RENDER_API.md`** in Spark, not add new call sites on `SceneSubmit::*` free functions.
+New game code should cite **`docs/LIT_RENDER_API.md`** in Afire, not add new call sites on `SceneSubmit::*` free functions.
 
 ### LitSceneSubmitOptions fields
 
 ```cpp
-// include/spark/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
+// include/afire/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
 struct LitSceneSubmitOptions {
     Vector3 lightDirectionWorld;
     Vector3 lightColor;
@@ -135,12 +135,12 @@ Chapter 10 manual `SceneDrawItem` assembly remains valid for **understanding** t
 
 ## 4. Implementation Walkthrough
 
-### Spark files
+### Afire files
 
-- `include/spark/scene/core/world/WorldRendering.hpp`
-- `include/spark/scene/submit/LitSceneSubmitter.hpp`
-- `src/spark/scene/submit/LitSceneSubmitter.cpp`
-- `include/spark/scene/submit/LitSceneSubmitOptions.hpp`
+- `include/afire/scene/core/world/WorldRendering.hpp`
+- `include/afire/scene/submit/LitSceneSubmitter.hpp`
+- `src/afire/scene/submit/LitSceneSubmitter.cpp`
+- `include/afire/scene/submit/LitSceneSubmitOptions.hpp`
 - `docs/LIT_RENDER_API.md`
 
 ### Milestone check

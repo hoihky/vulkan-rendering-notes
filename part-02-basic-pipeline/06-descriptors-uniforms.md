@@ -12,7 +12,7 @@
 
 Shaders need **per-frame** data (view matrix, lights) and **per-draw** data (model matrix). Vulkan exposes two main mechanisms:
 
-| Mechanism | Best for | Spark usage |
+| Mechanism | Best for | Afire usage |
 |-----------|----------|-------------|
 | Uniform buffer (UBO) | Small, frequently changing frame data | `SceneUBO` at set 0 binding 0 |
 | Push constants | Small per-draw data, low latency | `model` matrix in `scene.vert` |
@@ -23,10 +23,10 @@ Shaders need **per-frame** data (view matrix, lights) and **per-draw** data (mod
 
 ### Layout mirrors GLSL bindings — binding 0 is SceneUBO
 
-Spark's `VulkanSceneDescriptors::CreateSetLayout` declares 14 bindings matching `scene.vert` / `scene.frag`. Part II focuses on binding 0 — the per-frame uniform buffer both stages read:
+Afire's `VulkanSceneDescriptors::CreateSetLayout` declares 14 bindings matching `scene.vert` / `scene.frag`. Part II focuses on binding 0 — the per-frame uniform buffer both stages read:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
+// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
 void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
     VkDescriptorSetLayoutBinding bindings[14]{};
     bindings[0].binding = 0;
@@ -56,10 +56,10 @@ The layout handle is passed to `vkCreatePipelineLayout` before any graphics pipe
 
 ### Per-flight uniform buffers — CPU writes while GPU reads prior frame
 
-With two frames in flight, Spark allocates one host-visible UBO per flight index. Each buffer is mapped once at creation and `memcpy`'d every frame after the fence wait:
+With two frames in flight, Afire allocates one host-visible UBO per flight index. Each buffer is mapped once at creation and `memcpy`'d every frame after the fence wait:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
+// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
 void VulkanSceneDescriptors::CreateUniformBuffers(
         VkPhysicalDevice physicalDevice, VkDevice device, std::uint32_t framesInFlight) {
     constexpr VkDeviceSize bufferSize = kSceneUniformGpuBytes;
@@ -84,7 +84,7 @@ Frame 1: CPU writes uniformBuffersMapped[1]  →  GPU still reading flight 0 UBO
 `WriteUniformBuffer` calls `VulkanSceneUniformWriter::Write`, which packs `SceneRenderParams` and resolved lighting into the GPU layout with static asserts on every field offset:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
+// src/afire/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
 void VulkanSceneUniformWriter::Write(
         void* mappedUbo,
         const SceneRenderParams& scene,
@@ -110,7 +110,7 @@ Misaligned CPU packing causes subtle bugs — wrong light direction but no valid
 `VulkanSceneOpaquePass::Record` binds set 0 once per pass, then loops draws with push constants for per-object data:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
     vkCmdBindDescriptorSets(
             commandBuffer,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -172,7 +172,7 @@ Map once at creation (`HOST_VISIBLE`), `memcpy` each frame after fence wait.
 
 ### Descriptor pool and sets
 
-`VkDescriptorPool` allocates `VkDescriptorSet` handles from the layout. Spark creates one set per flight index and updates bindings when textures change (Part IV).
+`VkDescriptorPool` allocates `VkDescriptorSet` handles from the layout. Afire creates one set per flight index and updates bindings when textures change (Part IV).
 
 Typical allocation flags: `FREE_DESCRIPTOR_SET` optional; pool sizes count UBO + combined image sampler slots.
 
@@ -186,7 +186,7 @@ Set index `0` matches `set = 0` in GLSL. Push constants use `vkCmdPushConstants`
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanSceneDescriptors owns layout + pool + sets
 
@@ -196,7 +196,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Binding slots 0–9 evolve together; splitting risks mismatch between layout and updates.
 
-**In Spark:** `include/spark/render/scene/VulkanSceneDescriptors.hpp`.
+**In Afire:** `include/afire/render/scene/VulkanSceneDescriptors.hpp`.
 
 ### SceneUBO at binding 0 only for Part II essentials
 
@@ -206,7 +206,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Enough data for lit cube in Part II; shadow and cluster bindings added without changing the pattern.
 
-**In Spark:** `VulkanSceneUniformWriter.cpp` + `scene_ubo.glsl`.
+**In Afire:** `VulkanSceneUniformWriter.cpp` + `scene_ubo.glsl`.
 
 ### Mapped uniform memory
 
@@ -216,7 +216,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids `vkMapMemory` per frame; coherent host memory visible to GPU after write.
 
-**In Spark:** `VulkanSceneDescriptors::UniformMapped`.
+**In Afire:** `VulkanSceneDescriptors::UniformMapped`.
 
 ### Descriptor set bound in opaque pass
 
@@ -226,18 +226,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** All lit draws share frame UBO; per-draw model uses push constants after bind.
 
-**In Spark:** `VulkanSceneOpaquePass.cpp`.
+**In Afire:** `VulkanSceneOpaquePass.cpp`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
 - `shaders/scene_ubo.glsl`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
 
 ### Step 1 — Shader UBO block
 
@@ -272,7 +272,7 @@ public:
 
 ### Step 3 — Write uniforms each frame
 
-After `WaitForCurrentFrameFence` in `DrawFrame`, Spark calls `WriteUniformBuffer(currentFrame)` which copies resolved lighting and `pendingScene.viewProjection` into the mapped buffer for that flight index.
+After `WaitForCurrentFrameFence` in `DrawFrame`, Afire calls `WriteUniformBuffer(currentFrame)` which copies resolved lighting and `pendingScene.viewProjection` into the mapped buffer for that flight index.
 
 **Build-along:** Find `WriteUniformBuffer` in `VulkanRenderer.cpp` and list which `SceneRenderParams` fields feed the UBO.
 
@@ -311,13 +311,13 @@ Descriptors are how frame-level shader inputs scale without recompiling pipeline
 ## 7. Exercises
 
 1. Open RenderDoc, capture a frame, inspect descriptor set 0 contents at a draw call.
-2. How many uniform buffers does Spark allocate for two frames in flight?
+2. How many uniform buffers does Afire allocate for two frames in flight?
 3. Why are push constants used for `model` but not for `viewProj`?
 4. List bindings 0–3 in `VulkanSceneDescriptors` comments — which are Part II vs Part IV?
 
 ## Summary
 
-Descriptor sets connect CPU-owned buffers to shader bindings. Spark's `SceneUBO` at set 0 binding 0 carries per-frame view and lighting; per-flight buffers prevent GPU races. Bind the descriptor set once per pass, then issue draws with push constants for per-object data.
+Descriptor sets connect CPU-owned buffers to shader bindings. Afire's `SceneUBO` at set 0 binding 0 carries per-frame view and lighting; per-flight buffers prevent GPU races. Bind the descriptor set once per pass, then issue draws with push constants for per-object data.
 
 ---
 

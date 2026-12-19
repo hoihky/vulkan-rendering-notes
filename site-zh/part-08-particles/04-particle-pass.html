@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 Vulkan 粒子通道 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <p>跟着做：顺着 Record，从 <code>scene.particles</code> 经 scratchVertices 到 <code>vkCmdDraw</code>。</p>
 <h2 id="b.vulkanparticlepassrecord">1b. 概念深挖——VulkanParticlePass::Record</h2>
 <h3 id="mb">主机可见的 10 MB 顶点环</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
 constexpr VkDeviceSize kParticleVertexBytes = 10 * 1024 * 1024;
 constexpr std::uint32_t kParticleFloatsPerVertex = 10;
 // CreateBuffer(... HOST_VISIBLE | HOST_COHERENT, vertexBuffer, vertexBufferMemory);
@@ -1094,7 +1094,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <p><code>!sceneParamsValid</code>、管线为空、<code>scene.particles</code> 为空，或 <code>nPart</code> 同时超出 <code>MaxParticles</code> 和缓冲容量（<code>maxByBuffer = vertexCapacityBytes / (40 * 4)</code>）时，Record 立刻返回。</p>
 <h2 id="section-2">2. 核心概念</h2>
 <h3 id="section-3">主机可见顶点环</h3>
-<p>Spark 把一块 10 MB 的主机一致顶点缓冲映射一次。Record 每帧 memcpy 展开后的四边形，粒子不做暂存拷贝，也不用设备本地缓冲。</p>
+<p>Afire 把一块 10 MB 的主机一致顶点缓冲映射一次。Record 每帧 memcpy 展开后的四边形，粒子不做暂存拷贝，也不用设备本地缓冲。</p>
 <h3 id="cpu-1">CPU 四边形展开</h3>
 <p>每个 SceneParticleInstance 变成六个顶点（两个三角形）。每个顶点携带中心位置、颜色、尺寸，以及角偏移（公告板角，-1..1）。</p>
 <h3 id="float">10 个 float 的顶点布局</h3>
@@ -1102,37 +1102,37 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <h3 id="ubo">每帧 UBO</h3>
 <p>ParticleUniformGpu 持有 viewProj、cameraPos、cameraRight、cameraUp。飞行中的每一帧一个描述符集。</p>
 <h2 id="section-4">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="host_visible-host_coherent">HOST_VISIBLE | HOST_COHERENT 顶点缓冲</h3>
 <p><strong>概念：</strong> 主机可见顶点环</p>
 <p><strong>决定：</strong> HOST_VISIBLE | HOST_COHERENT 顶点缓冲</p>
 <p><strong>原因：</strong> 粒子数量变化很大；这个规模下 memcpy 比环形缓冲的设备上传更简单。</p>
-<p><strong>Spark 中：</strong> <code>VulkanParticlePass::CreateGpuResources</code> 的顶点缓冲</p>
+<p><strong>Afire 中：</strong> <code>VulkanParticlePass::CreateGpuResources</code> 的顶点缓冲</p>
 <h3 id="record">在 Record 展开，不在着色器里</h3>
 <p><strong>概念：</strong> CPU 四边形展开</p>
 <p><strong>决定：</strong> 在 Record 展开，不在着色器里</p>
-<p><strong>原因：</strong> 带 SSBO 的程序化顶点着色器是以后的事；Spark 选显式展开，为了清楚，也更安全于 MoltenVK。</p>
-<p><strong>Spark 中：</strong> <code>VulkanParticlePass::Record</code> 的 scratchVertices 循环</p>
+<p><strong>原因：</strong> 带 SSBO 的程序化顶点着色器是以后的事；Afire 选显式展开，为了清楚，也更安全于 MoltenVK。</p>
+<p><strong>Afire 中：</strong> <code>VulkanParticlePass::Record</code> 的 scratchVertices 循环</p>
 <h3 id="location">四个属性 location</h3>
 <p><strong>概念：</strong> 10 个 float 的顶点布局</p>
 <p><strong>决定：</strong> 四个属性 location</p>
 <p><strong>原因：</strong> 角偏移让顶点着色器不用实例化 API 就能重建公告板。所有顶点一次 <code>vkCmdDraw</code>。</p>
-<p><strong>Spark 中：</strong> <code>kParticleFloatsPerVertex = 10</code></p>
+<p><strong>Afire 中：</strong> <code>kParticleFloatsPerVertex = 10</code></p>
 <h3 id="section-5">飞行中每帧一个描述符集</h3>
 <p><strong>概念：</strong> 每帧 UBO</p>
 <p><strong>决定：</strong> 飞行中每帧一个描述符集</p>
 <p><strong>原因：</strong> 避免统一缓冲写入的 GPU 竞争。模式和场景描述符一样。</p>
-<p><strong>Spark 中：</strong> Record 里的 <code>uniformBuffers[frameIndex]</code></p>
+<p><strong>Afire 中：</strong> Record 里的 <code>uniformBuffers[frameIndex]</code></p>
 <h2 id="section-6">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="api">步骤 1——读通道公开 API</h3>
 <p><em>CreateGpuResources、CreateGraphicsPipeline、Record。</em></p>
-<pre><code class="language-cpp">// include/spark/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
+<pre><code class="language-cpp">// include/afire/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
 /** GPU particle billboards rendered into the HDR pass. */
 class VulkanParticlePass {
 public:
@@ -1155,7 +1155,7 @@ public:
 </code></pre>
 <h3 id="gpu">步骤 2——创建 GPU 资源</h3>
 <p><em>描述符布局、池、每帧 UBO 缓冲。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
 void VulkanParticlePass::CreateGpuResources(
         const VkPhysicalDevice physicalDevice,
         const VkDevice device,
@@ -1181,7 +1181,7 @@ void VulkanParticlePass::CreateGpuResources(
 </code></pre>
 <h3 id="section-7">步骤 3——加载粒子着色器</h3>
 <p><em>从着色器加载器读 particle.vert.spv 和 particle.frag.spv。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
 const Array&lt;char&gt; pv = shaders.ReadSpvFile("particle.vert.spv");
 const Array&lt;char&gt; pf = shaders.ReadSpvFile("particle.frag.spv");
 vertModule = shaders.CreateShaderModule(pv);
@@ -1189,7 +1189,7 @@ fragModule = shaders.CreateShaderModule(pf);
 </code></pre>
 <h3 id="record-1">步骤 4——研究 Record 的提前返回和上限</h3>
 <p><em>空则跳过；按 MaxParticles 和顶点缓冲容量夹取数量。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
 void VulkanParticlePass::Record(
         const VkCommandBuffer commandBuffer,
         const std::uint32_t frameIndex,
@@ -1216,7 +1216,7 @@ void VulkanParticlePass::Record(
 </code></pre>
 <h3 id="section-8">步骤 5——顺着四边形展开和绘制</h3>
 <p><em>建 scratchVertices，memcpy 到已映射顶点缓冲，绑管线，vkCmdDraw。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
 scratchVertices.Clear();
 const float corners[4][2] = { {-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}};
 const std::uint32_t idx0[] = {0, 1, 2, 0, 2, 3};
@@ -1368,7 +1368,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

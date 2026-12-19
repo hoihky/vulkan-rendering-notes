@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 混合与深度状态 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1068,8 +1068,8 @@
 <p>混合模式错了，火看起来像脏兮兮的 alpha 裁切卡片。深度设置错了，粒子会穿墙，或者挡住世界。粒子特效需要 <strong>加法 HDR 混合</strong>，并且 <strong>测深度、不写深度</strong>。</p>
 <p>跟着做：读 <code>VulkanParticlePass.cpp</code> 里 <code>CreateGraphicsPipeline</code> 的混合与深度结构，在有遮挡物的场景里验证（ParticleDemo 的参考立方体）。</p>
 <h2 id="b.creategraphicspipeline">1b. 概念深挖——CreateGraphicsPipeline 里的管线状态</h2>
-<h3 id="spark">加法颜色混合（Spark 的精确取值）</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
+<h3 id="afire">加法颜色混合（Afire 的精确取值）</h3>
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
 blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
 blendAtt.blendEnable = VK_TRUE;
 blendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -1180,36 +1180,36 @@ ds.depthCompareOp = VK_COMPARE_OP_LESS;
 <h3 id="hdr">HDR 附件</h3>
 <p>管线瞄准和场景光照绘制同一条 HDR 渲染通道。加法能量在线性空间累加，之后色调映射再压缩高光。</p>
 <h3 id="alpha">Alpha 通道写掩码</h3>
-<p>Spark 只写 RGB（<code>colorWriteMask</code> 不含 alpha 位）。离屏 HDR 目标不关心交换链 alpha。</p>
+<p>Afire 只写 RGB（<code>colorWriteMask</code> 不含 alpha 位）。离屏 HDR 目标不关心交换链 alpha。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="src_alphaone">SRC_ALPHA、ONE</h3>
 <p><strong>概念：</strong> 加法颜色混合</p>
 <p><strong>决定：</strong> 不用标准的盖在上面（<code>SRC_ALPHA</code>，<code>ONE_MINUS_SRC_ALPHA</code>）</p>
 <p><strong>原因：</strong> 火和魔法读起来应是自发光；盖在上面会变暗，看起来像烟雾卡片。</p>
-<p><strong>Spark 中：</strong> <code>CreateGraphicsPipeline</code> 的 <code>blendAtt</code></p>
+<p><strong>Afire 中：</strong> <code>CreateGraphicsPipeline</code> 的 <code>blendAtt</code></p>
 <h3 id="less-depthwriteenable-false">LESS 比较，depthWriteEnable 为 FALSE</h3>
 <p><strong>概念：</strong> 测深度，不写深度</p>
 <p><strong>决定：</strong> 读深度，永不写</p>
 <p><strong>原因：</strong> 粒子藏在几何体后面，但彼此的深度顺序并不完美。加法特效可以接受。</p>
-<p><strong>Spark 中：</strong> <code>VkPipelineDepthStencilStateCreateInfo</code> 的 <code>ds</code></p>
+<p><strong>Afire 中：</strong> <code>VkPipelineDepthStencilStateCreateInfo</code> 的 <code>ds</code></p>
 <h3 id="cull_mode_none">CULL_MODE_NONE</h3>
 <p><strong>概念：</strong> 不剔除面</p>
 <p><strong>决定：</strong> 只在粒子管线上关闭剔除</p>
 <p><strong>原因：</strong> 公告板四边形对齐摄像机；剔除模式错了，一半粒子会消失。</p>
-<p><strong>Spark 中：</strong> <code>CreateGraphicsPipeline</code> 里的 <code>rast.cullMode</code></p>
+<p><strong>Afire 中：</strong> <code>CreateGraphicsPipeline</code> 里的 <code>rast.cullMode</code></p>
 <h3 id="hdrrenderpass">创建管线时绑定 hdrRenderPass</h3>
 <p><strong>概念：</strong> HDR 附件</p>
 <p><strong>决定：</strong> <code>particlePass.CreateGraphicsPipeline(device, hdrTonemapPass.HdrRenderPass())</code></p>
 <p><strong>原因：</strong> 色调映射通道稍后压缩累加的辉光；粒子必须写入线性 HDR 颜色。</p>
-<p><strong>Spark 中：</strong> <code>VulkanRenderer.cpp</code> 初始化</p>
+<p><strong>Afire 中：</strong> <code>VulkanRenderer.cpp</code> 初始化</p>
 <h2 id="section-8">4. 实现走读</h2>
-<h3 id="spark-1">本章涉及的 Spark 文件</h3>
+<h3 id="afire-1">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="section-9">步骤 1——读深度模板状态</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp
 VkPipelineDepthStencilStateCreateInfo ds{};
 ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 ds.depthTestEnable = VK_TRUE;
@@ -1279,7 +1279,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 <li>改成标准 alpha 混合（<code>SRC_ALPHA</code>，<code>ONE_MINUS_SRC_ALPHA</code>），对比火的外观和加法。</li>
 <li>在 RenderDoc 里检查粒子管线的颜色混合附件状态。</li>
 <li>打开粒子管线的深度写入，描述地平面上的排序瑕疵。</li>
-<li>列出 Spark 里粒子和精灵混合状态的三处差别。</li>
+<li>列出 Afire 里粒子和精灵混合状态的三处差别。</li>
 </ol>
 <h2 id="section-18">小结</h2>
 <p>粒子管线用加法 <code>SRC_ALPHA</code> / <code>ONE</code> 混合，深度比较为 <code>LESS</code> 且不写深度，也不剔除。这是为被场景几何遮挡的 HDR 辉光调的。</p>
@@ -1305,7 +1305,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">加法颜色混合（Spark 的精确取值）</a>
+                          <a href="#afire">加法颜色混合（Afire 的精确取值）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1365,7 +1365,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

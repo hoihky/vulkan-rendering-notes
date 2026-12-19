@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 飞行摄像机 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,14 +1066,14 @@
 <li>把飞行摄像机接上 <code>IInput</code> 和引擎循环。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>编辑器、调试视图和早期三维演示需要一架 <strong>自由飞行的摄像机</strong>——没有物理，没有目标实体，响应即时。<code>FlyCamera</code> 是 Spark 最小的 FPS 装置：一个带位置、偏航、俯仰和速度的结构体——不是 ECS 组件。</p>
+<p>编辑器、调试视图和早期三维演示需要一架 <strong>自由飞行的摄像机</strong>——没有物理，没有目标实体，响应即时。<code>FlyCamera</code> 是 Afire 最小的 FPS 装置：一个带位置、偏航、俯仰和速度的结构体——不是 ECS 组件。</p>
 <p>它期望：</p>
 <ul>
 <li>使用前先 <code>PollEvents</code> 再 <code>BeginFrame</code>（第 3 章）</li>
 <li>鼠标观察时捕获光标（可选，但很典型）</li>
 <li>在结构体外应用 <code>PerspectiveVulkan</code>（第 4 章）</li>
 </ul>
-<p>本章实现移动、观察和视图矩阵——大多数人从游戏开发教程里认得的模式，经 Spark 的 <code>IInput</code> 抽象接进来。</p>
+<p>本章实现移动、观察和视图矩阵——大多数人从游戏开发教程里认得的模式，经 Afire 的 <code>IInput</code> 抽象接进来。</p>
 <h3 id="section-1">飞行摄像机控制说明（入门）</h3>
 <p><strong>飞行摄像机</strong> 像编辑器里的观察者模式——你不是走在地面网格上，而是漂过世界。</p>
 <p><strong>偏航和俯仰：</strong></p>
@@ -1094,7 +1094,7 @@ Space/Shift → up/down in world space (optional)
 <p><strong>F1 光标捕获：</strong> 不捕获时，鼠标撞到屏幕边缘就停转——捕获隐藏光标并每帧重新居中，观察可以无限转。</p>
 <h2 id="b.flycamera-lookat">1b. 概念深入 — FlyCamera 的移动与 LookAt</h2>
 <h3 id="ecs">结构体，不是 ECS 组件</h3>
-<pre><code class="language-cpp">// include/spark/scene/camera/FlyCamera.hpp
+<pre><code class="language-cpp">// include/afire/scene/camera/FlyCamera.hpp
 struct FlyCamera {
     Vector3 position{0.0F, 4.2F, 16.0F};
     float yaw = 0.0F;
@@ -1107,7 +1107,7 @@ struct FlyCamera {
 </code></pre>
 <p>演示把 <code>FlyCamera</code> 放在栈上或演示状态里——不需要 <code>GameObject</code>。投影（FOV、宽高比、裁剪平面）留在结构体外。</p>
 <h3 id="section-2">由偏航 / 俯仰得到的前方向量</h3>
-<pre><code class="language-cpp">// src/spark/scene/camera/FlyCamera.cpp
+<pre><code class="language-cpp">// src/afire/scene/camera/FlyCamera.cpp
 Vector3 FlyCamera::Forward() const noexcept {
     const float cy = std::cos(yaw), sy = std::sin(yaw);
     const float cp = std::cos(pitch), sp = std::sin(pitch);
@@ -1168,7 +1168,7 @@ Vector3 FlyCamera::Forward() const noexcept {
     return f.Normalized();
 }
 </code></pre>
-<p>Spark 的前方：偏航 = 0、俯仰 = 0 时是 <strong>−Z</strong>——对齐摄像机和 glTF 约定。</p>
+<p>Afire 的前方：偏航 = 0、俯仰 = 0 时是 <strong>−Z</strong>——对齐摄像机和 glTF 约定。</p>
 <h3 id="addlook">AddLook — 鼠标积分</h3>
 <pre><code class="language-cpp">void AddLook(float deltaX, float deltaY) {
     yaw += deltaX * mouseSensitivity * 0.01f;
@@ -1176,7 +1176,7 @@ Vector3 FlyCamera::Forward() const noexcept {
     pitch = clamp(pitch, -1.54f, 1.54f);  // ~±88°
 }
 </code></pre>
-<p>俯仰符号：鼠标 <strong>向上</strong> 移动会减小 Spark 约定里的俯仰（向上看）。按游戏手感调 <code>mouseSensitivity</code>。</p>
+<p>俯仰符号：鼠标 <strong>向上</strong> 移动会减小 Afire 约定里的俯仰（向上看）。按游戏手感调 <code>mouseSensitivity</code>。</p>
 <h3 id="processmovement">ProcessMovement — 键盘</h3>
 <pre><code class="language-cpp">void FlyCamera::ProcessMovement(IInput&amp; input, float dt) {
     Vector3 forward = Forward();
@@ -1234,39 +1234,39 @@ params.cameraPositionWorld = camera.position;
 </code></pre>
 <p>近 / 远和 FOV 是场景策略——不写死在 <code>FlyCamera</code> 里。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-8">结构体，不是组件</h3>
 <p><strong>概念：</strong> FlyCamera 状态</p>
-<p><strong>决策：</strong> <code>spark/scene/</code> 里的普通结构体</p>
+<p><strong>决策：</strong> <code>afire/scene/</code> 里的普通结构体</p>
 <p><strong>原因：</strong> 演示 / 编辑器不必承担 ECS 开销；需要时再拷进场景。</p>
-<p><strong>Spark 中：</strong> <code>FlyCamera.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>FlyCamera.hpp</code>。</p>
 <h3 id="section-9">偏航 / 俯仰，而不是四元数</h3>
 <p><strong>概念：</strong> 由偏航 / 俯仰得到前方</p>
 <p><strong>决策：</strong> 只有飞行摄像机用欧拉角</p>
 <p><strong>原因：</strong> 鼠标映射直观；俯仰可以显式钳制。</p>
-<p><strong>Spark 中：</strong> <code>FlyCamera.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>FlyCamera.cpp</code>。</p>
 <h3 id="processmovement-glfw">ProcessMovement 里用 GLFW 键</h3>
 <p><strong>概念：</strong> ProcessMovement</p>
 <p><strong>决策：</strong> <code>FlyCamera.cpp</code> 为键常量包含 GLFW</p>
 <p><strong>原因：</strong> 移动绑定是实现细节；以后可以挪到键位映射。</p>
-<p><strong>Spark 中：</strong> 只有 <code>.cpp</code> 包含 GLFW，头文件的消费者不包含。</p>
+<p><strong>Afire 中：</strong> 只有 <code>.cpp</code> 包含 GLFW，头文件的消费者不包含。</p>
 <h3 id="y">垂直移动沿世界 Y</h3>
 <p><strong>概念：</strong> 空格 / Shift</p>
 <p><strong>决策：</strong> 俯仰时不沿摄像机的上方向</p>
 <p><strong>原因：</strong> 编辑器风格的“电梯”飞行；和某些 FPS 游戏不同——对玩家要写清楚。</p>
-<p><strong>Spark 中：</strong> <code>ProcessMovement</code>。</p>
+<p><strong>Afire 中：</strong> <code>ProcessMovement</code>。</p>
 <h3 id="lookat-up">LookAt 里的备用 up</h3>
 <p><strong>概念：</strong> ViewMatrix 守卫</p>
 <p><strong>决策：</strong> 前方 ≈ ±Y 时改用 UnitZ</p>
 <p><strong>原因：</strong> 从陡角看地面时防止地平线翻转。</p>
-<p><strong>Spark 中：</strong> <code>ViewMatrix</code> 的注释块。</p>
+<p><strong>Afire 中：</strong> <code>ViewMatrix</code> 的注释块。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/FlyCamera.hpp</code></li>
-<li><code>src/spark/scene/FlyCamera.cpp</code></li>
-<li><code>src/spark/demo/ThreeDDemo.cpp</code></li>
-<li><code>src/spark/demo/SceneEditor3DDemo.cpp</code>（环绕扩展）</li>
+<li><code>include/afire/scene/FlyCamera.hpp</code></li>
+<li><code>src/afire/scene/FlyCamera.cpp</code></li>
+<li><code>src/afire/demo/ThreeDDemo.cpp</code></li>
+<li><code>src/afire/demo/SceneEditor3DDemo.cpp</code>（环绕扩展）</li>
 </ul>
 <h3 id="section-11">步骤 1 — 静态摄像机</h3>
 <p>设置位置，<code>SnapLookAt(origin)</code>，渲染——在启用移动之前先核对取景。</p>
@@ -1287,7 +1287,7 @@ params.cameraPositionWorld = camera.position;
 <ul>
 <li><strong>没有鼠标观察</strong> — 捕获关着，或第 0 帧尖峰没守卫。</li>
 <li><strong>鼠标 Y 反了</strong> — 如果更喜欢另一种，在 <code>AddLook</code> 里翻符号。</li>
-<li><strong>斜向滑得更快</strong> — 如果把 WASD 合成一个向量，要归一化（Spark 按轴分开移动——斜向可能略快）。</li>
+<li><strong>斜向滑得更快</strong> — 如果把 WASD 合成一个向量，要归一化（Afire 按轴分开移动——斜向可能略快）。</li>
 <li><strong>头文件里出现 GLFW</strong> — 为了模块边界，键只留在 <code>.cpp</code>。</li>
 <li><strong>前方错了</strong> — 核对 <code>Forward()</code> 与 <code>LookAt</code> 的目标方向一致。</li>
 </ul>
@@ -1407,7 +1407,7 @@ params.cameraPositionWorld = camera.position;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

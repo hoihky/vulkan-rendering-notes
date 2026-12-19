@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 ai steering · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,12 +1067,12 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Sliding enemies feel robotic. <strong>Steering behaviors</strong> compute direction from simple rules — seek the player, flee when threatened, arrive without overshoot — and sum into acceleration.</p>
-<p>Spark packages behaviors behind <code>ISteeringBehavior</code> with shared <code>AiBlackboard</code> storage on <code>AiAgentComponent</code>. You will drive Transform or rigidbody velocity from composed acceleration <strong>before</strong> SceneSubmit, and optionally link speed to Part XI sprite FSM states.</p>
+<p>Afire packages behaviors behind <code>ISteeringBehavior</code> with shared <code>AiBlackboard</code> storage on <code>AiAgentComponent</code>. You will drive Transform or rigidbody velocity from composed acceleration <strong>before</strong> SceneSubmit, and optionally link speed to Part XI sprite FSM states.</p>
 <p>Milestone: enemy in SteeringShowcase3DDemo seeks player with Arrive slowing — stops within 0.5 m without oscillating.</p>
 <h2 id="b.concept-deep-dive-steeringcomposer-weights">1b. Concept Deep Dive — SteeringComposer Weights</h2>
 <h3 id="behaviors-return-acceleration-not-velocity">Behaviors return acceleration, not velocity</h3>
 <p>Each <code>ISteeringBehavior</code> maps agent state + blackboard targets → desired <strong>acceleration</strong>. <code>SteeringComposer</code> sums weighted outputs:</p>
-<pre><code class="language-cpp">// include/spark/ai/steering/SteeringBehaviors.hpp
+<pre><code class="language-cpp">// include/afire/ai/steering/SteeringBehaviors.hpp
 class SteeringComposer final {
     void AddBehavior(const ISteeringBehavior&amp; behavior, const float weight);
     [[nodiscard]] Vector2 Compose(
@@ -1116,7 +1116,7 @@ class SteeringComposer final {
 </tr>
 </tbody>
 </table>
-<p>Spark's 2D behaviors implement <code>ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)</code>. A <strong>SteeringComposer</strong> sums weighted outputs — add new behaviors without editing Seek's code.</p>
+<p>Afire's 2D behaviors implement <code>ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)</code>. A <strong>SteeringComposer</strong> sums weighted outputs — add new behaviors without editing Seek's code.</p>
 <h3 id="aiblackboard-slot-convention">AiBlackboard slot convention</h3>
 <p>Behaviors read targets from <strong>AiBlackboard</strong> float/int slots:</p>
 <pre><code class="language-text">Seek/Arrive: float(0)=targetX, float(1)=targetZ
@@ -1151,7 +1151,7 @@ Wander:      int(0)=RNG seed scratch
 desired = normalize(offset) * speed
 accel = (desired - velocity) * weight
 </code></pre>
-<p>Tune <code>slowRadius</code> relative to agent max speed — Spark defaults <code>br &gt; 0.05</code> guard in <code>SteeringArrive</code>.</p>
+<p>Tune <code>slowRadius</code> relative to agent max speed — Afire defaults <code>br &gt; 0.05</code> guard in <code>SteeringArrive</code>.</p>
 <h3 id="aiagentcomponent-as-ai-hub">AiAgentComponent as AI hub</h3>
 <p>Beyond steering, <code>AiAgentComponent</code> optionally hosts FSM, GOAP library, fuzzy module, path polyline — each gated by enable flags. For this chapter focus on:</p>
 <pre><code class="language-text">blackboard + steeringComposer + maxSpeed + steeringPlane
@@ -1164,50 +1164,50 @@ blackboard combat int → hurt/attack overlay clip
 </code></pre>
 <p>Ai subsystem writes velocity; animation reads state — do not drive steering from animation timers.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="isteeringbehavior-steeringcomposer">ISteeringBehavior + SteeringComposer</h3>
 <p><strong>Concept:</strong> Steering as acceleration composition</p>
 <p><strong>Decision:</strong> ISteeringBehavior + SteeringComposer</p>
 <p><strong>Why:</strong> Weighted sum extensibility — add Flee without modifying Seek source.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ai/steering/SteeringBehaviors.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ai/steering/SteeringBehaviors.hpp</code>.</p>
 <h3 id="float-slots-02-for-2d-seekarrive">Float slots 0–2 for 2D seek/arrive</h3>
 <p><strong>Concept:</strong> AiBlackboard slot convention</p>
 <p><strong>Decision:</strong> Float slots 0–2 for 2D seek/arrive</p>
 <p><strong>Why:</strong> Keeps behavior implementations stateless and reusable across demos.</p>
-<p><strong>In Spark:</strong> <code>src/spark/ai/steering/SteeringBehaviors.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/ai/steering/SteeringBehaviors.cpp</code>.</p>
 <h3 id="enum-on-aiagentcomponent">Enum on AiAgentComponent</h3>
 <p><strong>Concept:</strong> AiSteeringPlane</p>
 <p><strong>Decision:</strong> Enum on AiAgentComponent</p>
 <p><strong>Why:</strong> Single agent code path serves 2D physics and 3D XZ walkers.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/ai/AiAgentComponent.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/ai/AiAgentComponent.hpp</code>.</p>
 <h3 id="steeringarrive-uses-slowing-radius-slot">SteeringArrive uses slowing radius slot</h3>
 <p><strong>Concept:</strong> Arrive vs Seek stability</p>
 <p><strong>Decision:</strong> SteeringArrive uses slowing radius slot</p>
 <p><strong>Why:</strong> Teaches stable chasing without hand-tuned velocity clamps in gameplay.</p>
-<p><strong>In Spark:</strong> SteeringBehaviors.cpp lines 34–51.</p>
+<p><strong>In Afire:</strong> SteeringBehaviors.cpp lines 34–51.</p>
 <h3 id="kaiblackboardintsprite2dcombatcommand">kAiBlackboardIntSprite2DCombatCommand</h3>
 <p><strong>Concept:</strong> Linking motion to animation</p>
 <p><strong>Decision:</strong> kAiBlackboardIntSprite2DCombatCommand</p>
 <p><strong>Why:</strong> Documents cross-system slot for FSM without hard includes between AI and animation modules.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ai/AiBlackboardSprite2DAnim.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ai/AiBlackboardSprite2DAnim.hpp</code>.</p>
 <h3 id="gameaisubsystemsimulategameai">GameAiSubsystem::SimulateGameAi</h3>
 <p><strong>Concept:</strong> AiAgentComponent as AI hub</p>
 <p><strong>Decision:</strong> GameAiSubsystem::SimulateGameAi</p>
 <p><strong>Why:</strong> Central tick for nav, perception, and agent subsystem — same entry point for C++ and interop.</p>
-<p><strong>In Spark:</strong> <code>src/spark/ai/GameAiSubsystem.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/ai/GameAiSubsystem.cpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/ai/steering/SteeringBehaviors.cpp</code></li>
-<li><code>include/spark/ai/steering/SteeringBehaviors.hpp</code></li>
-<li><code>include/spark/ecs/components/ai/AiAgentComponent.hpp</code></li>
-<li><code>src/spark/ai/GameAiSubsystem.cpp</code></li>
+<li><code>src/afire/ai/steering/SteeringBehaviors.cpp</code></li>
+<li><code>include/afire/ai/steering/SteeringBehaviors.hpp</code></li>
+<li><code>include/afire/ecs/components/ai/AiAgentComponent.hpp</code></li>
+<li><code>src/afire/ai/GameAiSubsystem.cpp</code></li>
 </ul>
 <h3 id="step-1-browse-steering-headers">Step 1 — Browse steering headers</h3>
 <p><em>Seek, Arrive, SteeringComposer</em></p>
-<pre><code class="language-cpp">// include/spark/ai/steering/SteeringBehaviors.hpp (lines 8–80)
+<pre><code class="language-cpp">// include/afire/ai/steering/SteeringBehaviors.hpp (lines 8–80)
 class SteeringSeek final : public ISteeringBehavior {
 public:
     Vector2 ComputeAcceleration(
@@ -1229,7 +1229,7 @@ public:
 </code></pre>
 <h3 id="step-2-read-seek-and-arrive-implementation">Step 2 — Read Seek and Arrive implementation</h3>
 <p><em>Seek and Arrive acceleration</em></p>
-<pre><code class="language-cpp">// src/spark/ai/steering/SteeringBehaviors.cpp (lines 9–51)
+<pre><code class="language-cpp">// src/afire/ai/steering/SteeringBehaviors.cpp (lines 9–51)
 Vector2 SteeringSeek::ComputeAcceleration(
         const Vector2&amp; positionXZ, const Vector2&amp; /*velocityXZ*/, AiBlackboard&amp; board) const {
     const Vector2 target{board.GetFloat(0), board.GetFloat(1)};
@@ -1275,7 +1275,7 @@ velocity += accel * dt;
 <h3 id="step-8-milestone-arrive-without-oscillation">Step 8 — Milestone — Arrive without oscillation</h3>
 <p>Enemy stops within 0.5 m of player without reversing direction for 3 s.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
-<p>Part <strong>XI</strong> sprite FSM reads velocity and blackboard combat int. Part <strong>XIV</strong> physics may carry agent velocity on <code>Rigidbody2DComponent</code>. Chapter 4 exposes <code>spark_world_simulate_game_ai</code> for managed parity.</p>
+<p>Part <strong>XI</strong> sprite FSM reads velocity and blackboard combat int. Part <strong>XIV</strong> physics may carry agent velocity on <code>Rigidbody2DComponent</code>. Chapter 4 exposes <code>afire_world_simulate_game_ai</code> for managed parity.</p>
 <p>Demo <strong>14</strong> validates 3D steering; Platformer enemies may use simpler chase without full agent stack — scale complexity to game genre.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
@@ -1294,7 +1294,7 @@ velocity += accel * dt;
 <li>Log blackboard floats 0–1 every frame while player moves — confirm no stale values.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>AI steering composes ISteeringBehavior accelerations on AiBlackboard data with AiSteeringPlane selecting 2D vs XZ worlds. Spark separates behavior math from ECS motion integration and animation FSM.</p>
+<p>AI steering composes ISteeringBehavior accelerations on AiBlackboard data with AiSteeringPlane selecting 2D vs XZ worlds. Afire separates behavior math from ECS motion integration and animation FSM.</p>
 <hr>
 <p>Next: <a href="04-scripting.html">C# Scripting</a>.</p>
 </div>
@@ -1393,7 +1393,7 @@ velocity += accel * dt;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

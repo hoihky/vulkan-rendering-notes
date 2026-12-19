@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 HDR 渲染目标 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1062,13 +1062,13 @@
 <ul>
 <li>为场景主通道分配浮点颜色附件和深度附件。</li>
 <li>把场景、精灵、粒子三条记录接进同一个 HDR 子通道。</li>
-<li>顺着 Spark 里由 VulkanHdrTonemapPass 持有的 HDR 渲染通道走一遍。</li>
+<li>顺着 Afire 里由 VulkanHdrTonemapPass 持有的 HDR 渲染通道走一遍。</li>
 <li>交换链尺寸变化时重建 HDR 目标。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>场景通道如果直接写 <strong>UNORM8</strong> 交换链颜色，光照在曝光和美术调色之前就会顶在 1.0。太阳圆盘、自发光面板、高光，都需要线性空间里 <strong>高于 1.0 的余量</strong>，后处理才能把动态范围压下来，而不是先裁成一片白。</p>
 <p>正式引擎的做法是：先画到 <strong>带深度的浮点离屏颜色</strong>，在 <strong>线性空间</strong> 里累加光照，再 <strong>色调映射</strong> 到面向显示器的交换链。第十部分就是在第四到第九部分之上搭这条管线。</p>
-<p>Spark 已经让世界绘制走 <code>VulkanHdrTonemapPass</code> 的 HDR 目标。你要顺着渲染通道的创建、场景录进 HDR 帧缓冲的路径走一遍，并在 RenderDoc 里核对迁移清单，再把同一套做法搬到自己的引擎。</p>
+<p>Afire 已经让世界绘制走 <code>VulkanHdrTonemapPass</code> 的 HDR 目标。你要顺着渲染通道的创建、场景录进 HDR 帧缓冲的路径走一遍，并在 RenderDoc 里核对迁移清单，再把同一套做法搬到自己的引擎。</p>
 <h3 id="section-1">显示器画不出“真实”亮度（入门）</h3>
 <p>显示器每个通道大致只显示 <strong>0（黑）到 1（白）</strong>。真实光照没有这条上限：</p>
 <ul>
@@ -1079,7 +1079,7 @@
 <p>直接画进 8 位交换链，再把太阳、天空、车灯加在一起，结果会 <strong>全部截成白色</strong>，亮部细节没了（高光溢出）。</p>
 <p><strong>HDR 渲染</strong>分两步解决：</p>
 <ol>
-<li><strong>先把场景画进能存大于 1.0 的浮点缓冲</strong>（Spark 用 <code>R16G16B16A16_SFLOAT</code>）。</li>
+<li><strong>先把场景画进能存大于 1.0 的浮点缓冲</strong>（Afire 用 <code>R16G16B16A16_SFLOAT</code>）。</li>
 <li><strong>再色调映射</strong>到 0–1 给显示器（第十部分第 2 章）。</li>
 </ol>
 <pre><code class="language-text">类比：HDR 缓冲 = 摄影师的 RAW（动态范围很宽）
@@ -1090,7 +1090,7 @@
 <p>加上 HDR 之前（教程路径）：</p>
 <pre><code class="language-text">场景通道 → 交换链图像（UNORM8）→ 显示器
 </code></pre>
-<p>加上 HDR 之后（Spark 路径）：</p>
+<p>加上 HDR 之后（Afire 路径）：</p>
 <pre><code class="language-text">场景通道 → HDR 离屏（RGBA16F）→ 色调映射通道 → 交换链 → 显示器
 </code></pre>
 <p>原先画到交换链的每一条通道，现在都要改画 <strong>HDR 帧缓冲</strong>，包括：</p>
@@ -1098,13 +1098,13 @@
 <li>不透明网格</li>
 <li>天空</li>
 <li>半透明物体</li>
-<li>精灵和粒子（Spark 里也是）</li>
+<li>精灵和粒子（Afire 里也是）</li>
 </ul>
 <p>阴影贴图 <strong>不是</strong> HDR 颜色。它们是独立的深度通道，在 HDR 场景通道 <strong>之前</strong> 跑完。</p>
 <h2 id="b">1b. 概念深挖 — 后处理模块拥有场景目标</h2>
 <h3 id="rgba16f">RGBA16F 是所有世界通道必须对准的格式</h3>
-<p>Spark 把 HDR 格式收成一个常量：半精度浮点颜色，尾数够在色调映射之前保住太阳和自发光：</p>
-<pre><code class="language-cpp">// include/spark/render/post/VulkanHdrTonemapPass.hpp (lines 14–17)
+<p>Afire 把 HDR 格式收成一个常量：半精度浮点颜色，尾数够在色调映射之前保住太阳和自发光：</p>
+<pre><code class="language-cpp">// include/afire/render/post/VulkanHdrTonemapPass.hpp (lines 14–17)
 /** HDR offscreen targets (R16G16B16A16) and swapchain tonemap pass. */
 class VulkanHdrTonemapPass {
 public:
@@ -1121,7 +1121,7 @@ vkCmdEndRenderPass
   → TransitionColorToShaderRead  // SSAO 与色调映射采样这张图
 </code></pre>
 <h3 id="hdr-1">玻璃与透射用的 HDR 续画通道</h3>
-<p>半透明 PBR 不一定能和不透明几何共用最初那次 CLEAR。Spark 在不透明加天空之后结束 HDR 通道，把颜色拷到 <code>sceneOpaqueColor</code>，再以颜色和深度都 LOAD 的方式开始 <code>hdrResumeRenderPass</code>，让透射着色器采样玻璃后面的不透明世界（<code>gltf_pbr_extensions.glsl</code> 的绑定 13）。</p>
+<p>半透明 PBR 不一定能和不透明几何共用最初那次 CLEAR。Afire 在不透明加天空之后结束 HDR 通道，把颜色拷到 <code>sceneOpaqueColor</code>，再以颜色和深度都 LOAD 的方式开始 <code>hdrResumeRenderPass</code>，让透射着色器采样玻璃后面的不透明世界（<code>gltf_pbr_extensions.glsl</code> 的绑定 13）。</p>
 <h3 id="section-3">交换链尺寸变化时的重建挂钩</h3>
 <p>HDR 尺寸必须每帧都和交换链一致。<code>RecreateSwapchain</code> 在依赖渲染通道兼容性的管线重建之前调用 <code>RecreateHdrFlightTargets()</code>。漏掉这一步会得到 <code>VK_ERROR_INCOMPATIBLE_RENDER_PASS</code>，或者后处理被拉变形。</p>
 <h2 id="section-4">2. 核心概念</h2>
@@ -1151,10 +1151,10 @@ vkCmdEndRenderPass
 </tr>
 </tbody>
 </table>
-<p><strong>反照率</strong> 贴图存的是 sRGB 编码，进 BRDF 之前要解成线性（<code>sparkSrgbToLinear</code>）。<strong>光照</strong> 在线性空间累加，自发光和高光可以超过 1.0。<strong>色调映射</strong>（第 2 章）压缩动态范围；<strong>gamma 编码</strong> 把 UNORM 交换链图像准备成符合人眼的输出。</p>
+<p><strong>反照率</strong> 贴图存的是 sRGB 编码，进 BRDF 之前要解成线性（<code>afireSrgbToLinear</code>）。<strong>光照</strong> 在线性空间累加，自发光和高光可以超过 1.0。<strong>色调映射</strong>（第 2 章）压缩动态范围；<strong>gamma 编码</strong> 把 UNORM 交换链图像准备成符合人眼的输出。</p>
 <pre><code class="language-text">sRGB 反照率 → 线性 BRDF → HDR 缓冲（RGBA16F）→ 色调映射 → gamma → 交换链
 </code></pre>
-<p>在 <code>scene.frag</code> 里提前钳制，会毁掉曝光体积和类泛光效果需要的余量。Spark 输出未钳制的线性辐射亮度，把范围压缩留给后处理。</p>
+<p>在 <code>scene.frag</code> 里提前钳制，会毁掉曝光体积和类泛光效果需要的余量。Afire 输出未钳制的线性辐射亮度，把范围压缩留给后处理。</p>
 <h3 id="hdr-2">HDR 附件怎么配对</h3>
 <p>世界主通道对准一张 <strong>离屏帧缓冲</strong>：浮点颜色加深度。</p>
 <pre><code class="language-text">HDR 帧缓冲（每个在飞帧一份）：
@@ -1185,7 +1185,7 @@ depth:  D32_SFLOAT             DEPTH_STENCIL_ATTACHMENT
 </table>
 <p><strong>交换链图像保持不动</strong>，直到色调映射通道。场景、天空、半透明、瓦片、精灵、粒子的管线都必须声明与 <code>hdrRenderPass</code> 兼容，而不是第一部分的呈现通道句柄。</p>
 <h3 id="hdr-3">共享的 HDR 子通道</h3>
-<p>Spark 用 <strong>一次</strong> <code>vkCmdBeginRenderPass</code> 录下整段世界绘制：</p>
+<p>Afire 用 <strong>一次</strong> <code>vkCmdBeginRenderPass</code> 录下整段世界绘制：</p>
 <pre><code class="language-text">vkCmdBeginRenderPass（HDR）
   → sceneOpaquePass（天空、不透明、半透明）
   → composite2DPass（瓦片 + 精灵）
@@ -1194,7 +1194,7 @@ vkCmdEndRenderPass
 </code></pre>
 <p>深度必须留在这张缓冲里：第八部分的粒子要测试同一子通道里更早画下的不透明几何。把精灵拆成另一次渲染通道，就得解析或重载深度，既贵又容易出错。</p>
 <h3 id="hdr-4">半透明材质的 HDR 续画通道</h3>
-<p>不透明度小于 1、alpha 混合、或 glTF 透射的半透明 PBR，不一定能和不透明几何共用同一次渲染通道开始。Spark 在不透明加天空之后 <strong>结束</strong> HDR 通道，把不透明颜色拷到 <code>sceneOpaqueColor</code>，再开始一次颜色和深度都 <code>LOAD</code> 的 <strong>续画</strong> 通道：</p>
+<p>不透明度小于 1、alpha 混合、或 glTF 透射的半透明 PBR，不一定能和不透明几何共用同一次渲染通道开始。Afire 在不透明加天空之后 <strong>结束</strong> HDR 通道，把不透明颜色拷到 <code>sceneOpaqueColor</code>，再开始一次颜色和深度都 <code>LOAD</code> 的 <strong>续画</strong> 通道：</p>
 <pre><code class="language-text">hdrRenderPass         — CLEAR 颜色 + 深度（不透明 + 天空）
   → [结束通道]
   → RecordCopyFromHdrColor → opaqueBackground 纹理
@@ -1243,7 +1243,7 @@ hdrResumeRenderPass   — LOAD 颜色 + 深度（半透明 + 二维 + 粒子）
 → 场景管线重建                 // 渲染通道兼容性
 → SSAO / 色调映射管线
 </code></pre>
-<p>HDR 尺寸和 <code>vkCmdSetViewport</code> 的尺寸对不上，会出现校验错误，或者后处理被拉伸。Spark 在渲染器的交换链路径（第 119 行）挂上 <code>RecreateHdrFlightTargets</code>，让 HDR 图像在依赖它们的管线之前重建。</p>
+<p>HDR 尺寸和 <code>vkCmdSetViewport</code> 的尺寸对不上，会出现校验错误，或者后处理被拉伸。Afire 在渲染器的交换链路径（第 119 行）挂上 <code>RecreateHdrFlightTargets</code>，让 HDR 图像在依赖它们的管线之前重建。</p>
 <p>在飞帧：每个 flight 索引有自己的 HDR 颜色图。CPU 写 UBO 时，GPU 可能还在读上一帧的 HDR 做后处理。</p>
 <h3 id="hdr-5">HDR 迁移清单</h3>
 <p>从“直接画交换链”迁走时，每一条画过世界的通道都要改：</p>
@@ -1280,20 +1280,20 @@ hdrResumeRenderPass   — LOAD 颜色 + 深度（半透明 + 二维 + 粒子）
 <p>在 RenderDoc 里核对：场景绘制的颜色附件是 <strong>RGBA16F</strong>，不是 <code>B8G8R8A8_UNORM</code>。朝向太阳的像素在色调映射把它们压下去之前，HDR 里应当超过 1.0。</p>
 <h3 id="section-8">线性工作流核对</h3>
 <p>从反照率文件追一个纹素到显示器：</p>
-<pre><code class="language-text">sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+<pre><code class="language-text">sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 </code></pre>
 <p>多做一次 <code>pow(..., 2.2)</code>，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 <strong>超过 1.0</strong> 时才有用。用 RenderDoc 的纹理检视确认。</p>
 <h3 id="section-9">后处理通道彼此隔离</h3>
 <p>色调映射和 SSAO 都画 <strong>全屏三角形</strong>，但渲染通道和输入视图不同。分成两个类，场景代码就不会在画世界时误绑交换链。每个后处理通道自己带推送常量（曝光，或 <code>ssaoRadius</code>），不必每帧重新分配 UBO。</p>
 <h3 id="section-10">实操深度与演示验证</h3>
 <h3 id="section-11">实操深度</h3>
-<p>Spark 的参考演示（<strong>ThreeDDemo</strong>、<strong>TerrainDemo</strong>、<strong>TimeOfDayDemo</strong>）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。</p>
-<p><strong>描述符集 0</strong> 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。</p>
+<p>Afire 的参考演示（<strong>ThreeDDemo</strong>、<strong>TerrainDemo</strong>、<strong>TimeOfDayDemo</strong>）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。</p>
+<p><strong>描述符集 0</strong> 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。</p>
 <p><strong>在飞帧索引</strong>必须前后一致：CPU 写 UBO 槽 <em>i</em> 时，GPU 可能还在读上一帧提交留下的槽 <em>i</em>。<code>WriteUniformBuffer(frameIndex)</code> 上传的阴影矩阵，必须和传给 <code>RecordShadowMapPass</code>、以及场景通道描述符绑定的 <code>frameIndex</code> 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。</p>
-<p>扩展 Spark 时，优先把 <strong>纯 CPU 模块</strong>（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。</p>
+<p>扩展 Afire 时，优先把 <strong>纯 CPU 模块</strong>（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。</p>
 <h3 id="rgba16f-1">RGBA16F 的精度</h3>
 <p>半精度浮点的 <strong>尾数是 10 位</strong>，色调映射之前的场景辐射亮度够用。大约 10–20 的太阳值仍能区分；经过 ACES 之后会落到显示范围。只有科学级 HDR，或特别贪的 GPU 泛光余量，才需要 RGBA32F——带宽会翻倍。</p>
-<p>确认极端自发光不会变成 Inf 或 NaN。加法叠在一起的火焰粒子，如果存储前不加以节制，可能溢出（Spark 的粒子用了压过的自发光系数）。</p>
+<p>确认极端自发光不会变成 Inf 或 NaN。加法叠在一起的火焰粒子，如果存储前不加以节制，可能溢出（Afire 的粒子用了压过的自发光系数）。</p>
 <h3 id="section-12">多条通道共享深度</h3>
 <p>瓦片、精灵、粒子读的是不透明场景几何写下的同一张深度。HDR 通道开始时的 <strong>LoadOp CLEAR</strong> 会重置深度；不透明物体先画，建立起遮挡。加法混合的粒子仍然对不透明深度做测试——第八部分依赖这个顺序。</p>
 <h3 id="section-13">重建依赖图</h3>
@@ -1318,51 +1318,51 @@ hdrResumeRenderPass   — LOAD 颜色 + 深度（半透明 + 二维 + 粒子）
 </code></pre>
 <p>把第 4 条弄反、让 UI 画在色调映射之前，控件会被曝光缩放。违反第 2 条，SSAO 或色调映射去采样 HDR 时会触发校验错误。</p>
 <h2 id="section-15">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="scene.frag">scene.frag 里不钳制</h3>
 <p><strong>概念：</strong> 线性颜色与显示参考颜色</p>
 <p><strong>决策：</strong> scene.frag 里不钳制</p>
 <p><strong>为什么：</strong> 场景着色器输出未钳制的线性辐射亮度，显示压缩交给色调映射。提前钳制之后，曝光调节和自发光高光都做不成。</p>
-<p><strong>在 Spark 里：</strong> <code>scene.frag</code> 主函数末尾附近的 HDR 输出，数值可以超过 1.0。</p>
+<p><strong>在 Afire 里：</strong> <code>scene.frag</code> 主函数末尾附近的 HDR 输出，数值可以超过 1.0。</p>
 <h3 id="vulkanhdrtonemappass-hdr">VulkanHdrTonemapPass 拥有 HDR 渲染通道</h3>
 <p><strong>概念：</strong> HDR 附件配对</p>
 <p><strong>决策：</strong> VulkanHdrTonemapPass 拥有 HDR 渲染通道</p>
 <p><strong>为什么：</strong> 一个模块定义 RGBA16F + D32 的附件描述、子通道依赖和每个在飞帧的帧缓冲。场景代码只消费句柄，不复制附件规格。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanHdrTonemapPass::CreateRenderPass</code> 第 10–68 行。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanHdrTonemapPass::CreateRenderPass</code> 第 10–68 行。</p>
 <h3 id="section-16">世界绘制共用一次渲染通道</h3>
 <p><strong>概念：</strong> 共享的 HDR 子通道</p>
 <p><strong>决策：</strong> 世界绘制共用一次渲染通道</p>
 <p><strong>为什么：</strong> 不透明网格、二维合成和粒子共享深度来做遮挡。一次开始、一次结束，布局转换更少，也符合前向渲染器的合成方式。</p>
-<p><strong>在 Spark 里：</strong> <code>RecordSceneCommandBuffer</code> 第 269–330 行，一个 HDR 子通道。</p>
+<p><strong>在 Afire 里：</strong> <code>RecordSceneCommandBuffer</code> 第 269–330 行，一个 HDR 子通道。</p>
 <h3 id="section-17">后处理模块创建，场景模块消费</h3>
 <p><strong>概念：</strong> 渲染通道归属</p>
 <p><strong>决策：</strong> 后处理模块创建，场景模块消费</p>
 <p><strong>为什么：</strong> 显示格式或 HDR 精度一变，只改一处就能传开。场景管线创建时收到 <code>hdrTonemapPass.HdrRenderPass()</code>。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code>。</p>
 <h3 id="recreatehdrflighttargets">RecreateHdrFlightTargets 挂钩</h3>
 <p><strong>概念：</strong> 缩放时重建</p>
 <p><strong>决策：</strong> RecreateHdrFlightTargets 挂钩</p>
 <p><strong>为什么：</strong> 每次缩放之后，HDR 图像都跟上交换链尺寸。从 <code>RecreateSwapchain</code> 调用，时机在依赖管线重建之前。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer::RecreateSwapchain</code> 在第 119 行调用 <code>RecreateHdrFlightTargets()</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer::RecreateSwapchain</code> 在第 119 行调用 <code>RecreateHdrFlightTargets()</code>。</p>
 <h3 id="transitioncolortoshaderread">场景通道之后 TransitionColorToShaderRead</h3>
 <p><strong>概念：</strong> HDR 迁移清单</p>
 <p><strong>决策：</strong> 场景通道之后 TransitionColorToShaderRead</p>
 <p><strong>为什么：</strong> <code>vkCmdEndRenderPass</code> 之后的显式屏障把 HDR 颜色放到 <code>SHADER_READ_ONLY_OPTIMAL</code>，SSAO 和色调映射采样时不会碰到校验风险。</p>
-<p><strong>在 Spark 里：</strong> 第 332 行的 <code>hdrTonemapPass.TransitionColorToShaderRead</code>。</p>
+<p><strong>在 Afire 里：</strong> 第 332 行的 <code>hdrTonemapPass.TransitionColorToShaderRead</code>。</p>
 <h2 id="section-18">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/post/VulkanHdrTonemapPass.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/post/VulkanHdrTonemapPass.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="hdr-6">步骤 1 — 读 HDR 渲染通道的创建</h3>
 <p><code>CreateRenderPass</code> 把 float16 颜色和 D32 深度配在一起。注意颜色的 <code>finalLayout = SHADER_READ_ONLY_OPTIMAL</code>：后处理采样这张附件时不必再拷一次。</p>
 <p><em>带颜色和深度附件的 HDR 渲染通道</em></p>
-<pre><code class="language-cpp">// src/spark/render/post/VulkanHdrTonemapPass.cpp (lines 10–68)
+<pre><code class="language-cpp">// src/afire/render/post/VulkanHdrTonemapPass.cpp (lines 10–68)
 void VulkanHdrTonemapPass::CreateRenderPass(VkDevice device, VkFormat depthFormat) {
     DestroyRenderPass(device);
 
@@ -1426,7 +1426,7 @@ void VulkanHdrTonemapPass::CreateRenderPass(VkDevice device, VkFormat depthForma
 <h3 id="hdr-7">步骤 2 — 跟着场景录制进入 HDR</h3>
 <p>阴影通道之后，渲染器清除 HDR 颜色和深度，在 <strong>同一个</strong> 子通道里录下不透明场景、二维合成和粒子，然后结束通道。</p>
 <p><em>HDR 子通道：场景、二维合成、粒子</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 255–330)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 255–330)
 VkRenderPassBeginInfo renderPassBeginInfo{};
 renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 if (!hdrTonemapPass.HasFlight(frameIndex) ||
@@ -1505,9 +1505,9 @@ particlePass.Record(commandBuffer, frameIndex, presentSwapchain().extent, pendin
 vkCmdEndRenderPass(commandBuffer);
 </code></pre>
 <h3 id="hdr-8">步骤 3 — 把 HDR 转到着色器可读</h3>
-<p><code>vkCmdEndRenderPass</code> 一结束，Spark 就转换 HDR 颜色图像，供后处理采样。SSAO 和色调映射都依赖这个布局。</p>
+<p><code>vkCmdEndRenderPass</code> 一结束，Afire 就转换 HDR 颜色图像，供后处理采样。SSAO 和色调映射都依赖这个布局。</p>
 <p><em>场景之后的 HDR 布局转换</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 330–333)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 330–333)
 vkCmdEndRenderPass(commandBuffer);
 
 hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
@@ -1516,7 +1516,7 @@ hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
 <h3 id="section-19">步骤 4 — 顺着交换链重建路径走</h3>
 <p>窗口缩放时，HDR 在飞帧目标和呈现资源一起重建。确认你的引擎在重建场景管线 <strong>之前</strong> 做了等价的一步。</p>
 <p><em>HDR 目标随交换链一起重建</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 112–119)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 112–119)
 frameCapture.RecreateSwapchainResources(
         physicalDevice(), device(), presentSwapchain().imageFormat, presentSwapchain().extent);
 
@@ -1552,7 +1552,7 @@ RecreateHdrFlightTargets();
 <li>写下 HDR 颜色附件和深度附件的加载、存储操作。</li>
 </ol>
 <h2 id="section-25">小结</h2>
-<p>HDR 渲染目标是离屏的浮点颜色加深度。Spark 让所有世界绘制走 VulkanHdrTonemapPass 拥有的一个 HDR 子通道，通道结束后把颜色转到着色器可读，再交给 SSAO 和色调映射采样。</p>
+<p>HDR 渲染目标是离屏的浮点颜色加深度。Afire 让所有世界绘制走 VulkanHdrTonemapPass 拥有的一个 HDR 子通道，通道结束后把颜色转到着色器可读，再交给 SSAO 和色调映射采样。</p>
 <hr>
 <p>下一章：<a href="02-aces-tonemap.html">ACES 色调映射</a>。</p>
 </div>
@@ -1699,7 +1699,7 @@ RecreateHdrFlightTargets();
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

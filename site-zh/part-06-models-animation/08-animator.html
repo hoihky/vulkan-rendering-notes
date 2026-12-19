@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 动画片段 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> 蒙皮角色循环播放走路动画，手动切换时交叉淡化平滑。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 关节调色板必须在 <strong><code>OnUpdate</code> 里定稿</strong>，并且发生在 <strong><code>OnRender</code> 中的 <code>world.Rendering().SubmitLit</code> 之前</strong>。旧文档说“在 <code>FillStandardLitSceneFromWorld</code> 之前”，那个名字转到的是同一个 <strong><code>LitSceneSubmitter</code></strong> 收集。</p>
+<p><strong>Afire API 说明：</strong> 关节调色板必须在 <strong><code>OnUpdate</code> 里定稿</strong>，并且发生在 <strong><code>OnRender</code> 中的 <code>world.Rendering().SubmitLit</code> 之前</strong>。旧文档说“在 <code>FillStandardLitSceneFromWorld</code> 之前”，那个名字转到的是同一个 <strong><code>LitSceneSubmitter</code></strong> 收集。</p>
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>用 AnimatorComponent 上的循环模式推进片段时间。</li>
@@ -1086,13 +1086,13 @@ world × inverseBind → jointPalette[i]
 <p><strong>循环模式：</strong> <code>Loop</code>（走路循环）、<code>Once</code>（攻击）、<code>Hold</code>（停在最后一帧）。</p>
 <h2 id="b">1b. 概念深挖 — 片段播放与交叉淡化</h2>
 <h3 id="fsm-animator">更新优先级：FSM 在 Animator 之前</h3>
-<pre><code class="language-cpp">// include/spark/ecs/GameComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/GameComponent.hpp (concept)
 ComponentUpdatePriority::AnimationDriver = 100;   // Character3DAnimFsm
 ComponentUpdatePriority::AnimatorPlayback = 200;    // AnimatorComponent
 </code></pre>
 <p>第 N 帧由 FSM 选择片段下标；Animator 在 FSM 之后推进时间并采样关键帧。同一实体，按优先级排序。</p>
 <h3 id="computejointpalette">ComputeJointPalette — 交叉淡化混合两份姿势</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t paletteMax) const {
     if (crossfade.active &amp;&amp; crossfade.duration &gt; 1.0e-4F) {
         const float blend = crossfade.elapsed / crossfade.duration;
@@ -1108,7 +1108,7 @@ void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t p
 </code></pre>
 <p><code>SetClipIndexWithCrossfade</code> 设置 <code>crossfade.fromClip</code>、<code>crossfade.elapsed</code> 和 <code>crossfade.duration</code>。移动状态机从待机切到走路时调用它，脚不会突然跳一下。</p>
 <h3 id="skinnedmeshpalette">提交时的 SkinnedMeshPalette — 动画器或绑定姿势</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/detail/SkinnedMeshPalette.cpp
+<pre><code class="language-cpp">// src/afire/scene/submit/detail/SkinnedMeshPalette.cpp
 bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
     if (animator != nullptr &amp;&amp; animator-&gt;GetSkeleton()) {
         animator-&gt;ComputeJointPalette(outPalette, paletteMax);
@@ -1123,7 +1123,7 @@ bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
 </code></pre>
 <p>有蒙皮网格但没有动画的静态道具仍然能以绑定姿势正确绘制。编辑器在指定片段之前摆放物体时，这很有用。</p>
 <h3 id="animloopmode">AnimLoopMode 控制片段结束时的时间</h3>
-<pre><code class="language-cpp">// include/spark/animation/AnimLoopMode.hpp
+<pre><code class="language-cpp">// include/afire/animation/AnimLoopMode.hpp
 enum class AnimLoopMode : std::uint8_t {
     Loop = 0,   // wrap time with fmod
     Once = 1,   // clamp at duration, IsClipFinished() returns true
@@ -1143,38 +1143,38 @@ enum class AnimLoopMode : std::uint8_t {
 <h3 id="section-4">按名字查找片段</h3>
 <p>Skeleton 提供精确查找和不区分大小写的查找。片段表因资源而异时，FSM 和工具可以按名字解析待机 / 走 / 跑，不必写死下标。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="animatorcomponent">带速度和循环模式的 AnimatorComponent</h3>
 <p><strong>概念：</strong> OnUpdate 上的片段播放</p>
 <p><strong>决策：</strong> 带速度和循环模式的 AnimatorComponent</p>
 <p><strong>原因：</strong> 把 <strong>时间推进</strong> 和 <strong>片段选择</strong> 分开（选择是 FSM 的事）。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/ecs/components/animation/AnimatorComponent.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/ecs/components/animation/AnimatorComponent.hpp</code></p>
 <h3 id="setclipindexwithcrossfade">SetClipIndexWithCrossfade</h3>
 <p><strong>概念：</strong> 片段之间的交叉淡化</p>
 <p><strong>决策：</strong> SetClipIndexWithCrossfade</p>
 <p><strong>原因：</strong> 默认混合 0.2 秒；FSM 按角色体量设置交叉淡化时长。</p>
-<p><strong>在 Spark 中：</strong> <code>AnimatorComponent.cpp</code> — CrossfadeState 加上 ComputeBlendedPalette</p>
+<p><strong>在 Afire 中：</strong> <code>AnimatorComponent.cpp</code> — CrossfadeState 加上 ComputeBlendedPalette</p>
 <h3 id="api">给提交用的公开调色板 API</h3>
 <p><strong>概念：</strong> ComputeJointPalette 管线</p>
 <p><strong>决策：</strong> 给提交用的公开调色板 API</p>
 <p><strong>原因：</strong> 场景代码保持薄：一次调用填满 SceneDrawItem.jointPalette 数组。</p>
-<p><strong>在 Spark 中：</strong> <code>AnimatorComponent::ComputeJointPalette</code></p>
+<p><strong>在 Afire 中：</strong> <code>AnimatorComponent::ComputeJointPalette</code></p>
 <h3 id="section-6">换模型而不重新生成实体</h3>
 <p><strong>概念：</strong> RetargetSkeleton</p>
 <p><strong>决策：</strong> 换模型而不重新生成实体</p>
 <p><strong>原因：</strong> 保留 GameObject 层级；更新骨骼指针和片段下标。</p>
-<p><strong>在 Spark 中：</strong> <code>CharacterCameraDemo::ApplyAvatarModel</code> — 调用 RetargetSkeleton</p>
+<p><strong>在 Afire 中：</strong> <code>CharacterCameraDemo::ApplyAvatarModel</code> — 调用 RetargetSkeleton</p>
 <h2 id="section-7">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/animation/AnimatorComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/animation/AnimatorComponent.cpp</code></li>
-<li><code>include/spark/animation/Skeleton.hpp</code></li>
+<li><code>include/afire/ecs/components/animation/AnimatorComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/animation/AnimatorComponent.cpp</code></li>
+<li><code>include/afire/animation/Skeleton.hpp</code></li>
 </ul>
 <h3 id="animatorcomponent-api">步骤 1 — 读 AnimatorComponent API</h3>
 <p><em>OnUpdate、交叉淡化、ComputeJointPalette、片段查询。</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
+<pre><code class="language-cpp">// include/afire/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
 class AnimatorComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Animator;
@@ -1216,7 +1216,7 @@ public:
 </code></pre>
 <h3 id="section-8">步骤 2 — 顺着时间推进走</h3>
 <p><em>OnUpdate：AdvanceCrossfade 加上 AdvancePrimaryTime。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
 void AnimatorComponent::OnUpdate(const FrameTiming&amp; timing, GameObject&amp; /*owner*/, IEngineContext&amp; /*context*/) {
     if (!skeleton || skeleton-&gt;GetClipCount() == 0) {
         return;
@@ -1243,7 +1243,7 @@ void AnimatorComponent::AdvanceCrossfade_(const float deltaSeconds) {
 </code></pre>
 <h3 id="section-9">步骤 3 — 看交叉淡化请求</h3>
 <p><em>SetClipIndexWithCrossfade：记下 fromClip / fromTime。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
 void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const float crossfadeDurationSec) {
     if (!skeleton || c &gt;= skeleton-&gt;GetClipCount()) {
         SetClipIndex(c);
@@ -1263,7 +1263,7 @@ void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const f
 </code></pre>
 <h3 id="computejointpalette-2">步骤 4 — 跟着 ComputeJointPalette</h3>
 <p><em>交叉淡化分支，对比 SampleClipPose 加 BuildPaletteFromPose。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, const std::uint32_t paletteMax) const {
     if (outPalette == nullptr || !skeleton || skeleton-&gt;GetJointCount() == 0) {
         return;
@@ -1309,7 +1309,7 @@ anim.SetLoopMode(AnimLoopMode::Loop);
 <p><strong>移动状态机</strong> 选择片段下标；Animator 执行播放。<strong>GPU 蒙皮</strong> 读取每次绘制从 jointPalette 上传的调色板。<strong>Skeleton</strong> 拥有从 glTF 导入的片段数据。</p>
 <h2 id="section-13">6. 坑与调试</h2>
 <ul>
-<li><strong>欧拉插值</strong> — Spark 在旋转通道上对四元数做球面插值；不要手工线性插值欧拉关键帧。</li>
+<li><strong>欧拉插值</strong> — Afire 在旋转通道上对四元数做球面插值；不要手工线性插值欧拉关键帧。</li>
 <li><strong>瞬间切换片段</strong> — 移动变化要用交叉淡化。</li>
 <li><strong>片段还没指定就采样</strong> — 无效的片段下标会闪出绑定姿势；生成时校验片段数量。</li>
 <li><strong>在提交之后才 tick</strong> — 调色板滞后一帧；遵守 UpdatePriority 的顺序。</li>
@@ -1412,7 +1412,7 @@ anim.SetLoopMode(AnimLoopMode::Loop);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -11,13 +11,13 @@
 
 ## 1. 要解决的问题
 
-场景文件是一列实体，每条带 **带类型的组件块**。没有注册表的话，每加一种组件，加载器里的巨型 switch 就再胀一截，到第十四篇就没法维护。Spark 的 `ComponentSnapshotRegistry` 是扩展点：处理器拥有载荷格式；核心代码拥有实体图和行 IO。
+场景文件是一列实体，每条带 **带类型的组件块**。没有注册表的话，每加一种组件，加载器里的巨型 switch 就再胀一截，到第十四篇就没法维护。Afire 的 `ComponentSnapshotRegistry` 是扩展点：处理器拥有载荷格式；核心代码拥有实体图和行 IO。
 
 你会把 `TransformSnapshotHandler` 当成最小模板追一遍，再跟上编辑器保存钩子。那些钩子提供捕获网格和材质时需要的资源路径上下文。
 
 里程碑：一个带 Transform + MeshComponent 的实体，经 Capture → Apply 往返，不调用 WriteToFile；平移在 1e-4 误差内对得上。
 
-## 1b. 概念深挖 — Spark 里的注册表处理器
+## 1b. 概念深挖 — Afire 里的注册表处理器
 
 ### 每种组件一对处理器
 
@@ -93,7 +93,7 @@ SceneEditor3DDemo 经捕获回调把摆放的实体映射成相对工程的路�
 
 ### 恢复失败时的策略
 
-`TryRestore` 返回 false 时，严格组件会中止 Apply。Spark 对 `skinned_mesh` 做了特例：骨架资源缺失时推迟到 `SceneManager::RetryPendingComponents`，而不是立刻失败。写清楚哪些组件是硬失败、哪些是延迟，玩法程序员才知道加载时的体验。
+`TryRestore` 返回 false 时，严格组件会中止 Apply。Afire 对 `skinned_mesh` 做了特例：骨架资源缺失时推迟到 `SceneManager::RetryPendingComponents`，而不是立刻失败。写清楚哪些组件是硬失败、哪些是延迟，玩法程序员才知道加载时的体验。
 
 部分成功会把已创建的实体留在世界里。重试之前，调用方必须 UnloadScene 或先清空。
 
@@ -111,7 +111,7 @@ Pass 3: SetParent(child, parent[id])
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### ComponentSnapshotRegistry::Default()
 
@@ -121,7 +121,7 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 内置处理器在 RegisterBuiltInHandlers 里注册；扩展模块再加更多。
 
-**在 Spark 里：** `include/spark/scene/serialization/ComponentSnapshotRegistry.hpp`
+**在 Afire 里：** `include/afire/scene/serialization/ComponentSnapshotRegistry.hpp`
 
 ### 十浮点载荷的 TransformSnapshotHandler
 
@@ -131,7 +131,7 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 最简单的处理器演示了不带资源 IO 的 Capture/Restore。
 
-**在 Spark 里：** `ComponentSnapshotRegistry.cpp` 第 82–148 行
+**在 Afire 里：** `ComponentSnapshotRegistry.cpp` 第 82–148 行
 
 ### ComponentRecord 的 kind 加 payload 字符串
 
@@ -141,7 +141,7 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 行格式归处理器所有；核心解析器保持通用。
 
-**在 Spark 里：** SceneSerializer.cpp 里的 `ParseComponentLine`
+**在 Afire 里：** SceneSerializer.cpp 里的 `ParseComponentLine`
 
 ### SceneDeserializer 里的三遍 Apply
 
@@ -151,7 +151,7 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 先创建全部实体再接父节点，避免悬空的父指针。
 
-**在 Spark 里：** `SceneDeserializer::Apply` 第 436–494 行
+**在 Afire 里：** `SceneDeserializer::Apply` 第 436–494 行
 
 ### 每个处理器都收到上下文结构体
 
@@ -161,7 +161,7 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 编辑器路径解析和异步资源加载器不靠全局状态。
 
-**在 Spark 里：** `SceneCaptureContext` / `SceneApplyContext` 头文件
+**在 Afire 里：** `SceneCaptureContext` / `SceneApplyContext` 头文件
 
 ### 第一次硬失败就返回 false
 
@@ -171,18 +171,18 @@ Pass 3: SetParent(child, parent[id])
 
 **原因：** 蒙皮网格可以推迟；多数组件尽快失败，错误信息才清楚。
 
-**在 Spark 里：** Apply 循环里对 skinned_mesh 的例外
+**在 Afire 里：** Apply 循环里对 skinned_mesh 的例外
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/scene/serialization/ComponentSnapshotRegistry.hpp`
-- `src/spark/scene/serialization/ComponentSnapshotRegistry.cpp`
-- `src/spark/scene/serialization/SceneSerializer.cpp`
-- `src/spark/demo/SceneEditor3DDemo.cpp`
+- `include/afire/scene/serialization/ComponentSnapshotRegistry.hpp`
+- `src/afire/scene/serialization/ComponentSnapshotRegistry.cpp`
+- `src/afire/scene/serialization/SceneSerializer.cpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
 
 ### 步骤 1 — 读 IComponentSnapshotHandler 接口
 
@@ -191,7 +191,7 @@ Pass 3: SetParent(child, parent[id])
 *处理器接口约定*
 
 ```cpp
-// include/spark/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
+// include/afire/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
 struct SceneCaptureContext {
     Utf8String (*resolveMeshAssetPath)(const GameObject& owner, void* userData) = nullptr;
     void* meshAssetUserData = nullptr;
@@ -217,7 +217,7 @@ struct SceneApplyContext {
 *完整的 TransformSnapshotHandler*
 
 ```cpp
-// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
+// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
 class TransformSnapshotHandler final : public IComponentSnapshotHandler {
 public:
     [[nodiscard]] const char* GetKindTag() const noexcept override { return "transform"; }
@@ -267,7 +267,7 @@ public:
 *RegisterBuiltInHandlers*
 
 ```cpp
-// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
+// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
 void RegisterBuiltInHandlers(ComponentSnapshotRegistry& registry) {
     RegisterHandler<TransformSnapshotHandler>(registry);
     RegisterHandler<MeshSnapshotHandler>(registry);
@@ -289,7 +289,7 @@ void RegisterBuiltInHandlers(ComponentSnapshotRegistry& registry) {
 *SceneDeserializer::Apply*
 
 ```cpp
-// src/spark/scene/serialization/SceneSerializer.cpp (lines 436–437)
+// src/afire/scene/serialization/SceneSerializer.cpp (lines 436–437)
     // Pass 1: CreateGameObject for each EntityRecord → idToObject
     // Pass 2: TryRestore each ComponentRecord via FindByTag
     // Pass 3: SetParent(child, parent) using record.parentId
@@ -302,7 +302,7 @@ SceneEditor3DDemo 用 SceneCaptureContext 的 lambda 为摆放的道具解析网
 *捕获上下文里的路径解析器*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 870–906)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 870–906)
 ctx.resolveMeshAssetPath = [](const GameObject& owner, void* userData) -> Utf8String {
     SceneEditor3DDemo* self = static_cast<CaptureCtx*>(userData)->self;
     for (std::size_t i = 0; i < self->placed.GetSize(); ++i) {
@@ -352,7 +352,7 @@ ctx.resolveMeshAssetPath = [](const GameObject& owner, void* userData) -> Utf8St
 
 ## 小结
 
-组件快照为每种 ECS 类型准备一对 TryCapture/TryRestore 处理器。Spark 把带类型标签的记录放进 SceneDocument，用稳定实体 id 和三遍父子链接。
+组件快照为每种 ECS 类型准备一对 TryCapture/TryRestore 处理器。Afire 把带类型标签的记录放进 SceneDocument，用稳定实体 id 和三遍父子链接。
 
 ---
 

@@ -16,10 +16,10 @@ Build along: read `CreateGraphicsPipeline` blend and depth structs in `VulkanPar
 
 ## 1b. Concept Deep Dive — Pipeline State in CreateGraphicsPipeline
 
-### Additive color blend (exact Spark values)
+### Additive color blend (exact Afire values)
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
 blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
 blendAtt.blendEnable = VK_TRUE;
 blendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -83,11 +83,11 @@ Pipeline targets the same HDR render pass as scene lit draws — additive energy
 
 ### Alpha channel write mask
 
-Spark writes RGB only (`colorWriteMask` without alpha bit) — swapchain alpha is irrelevant for HDR offscreen target.
+Afire writes RGB only (`colorWriteMask` without alpha bit) — swapchain alpha is irrelevant for HDR offscreen target.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### SRC_ALPHA, ONE
 
@@ -97,7 +97,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fire and magic read as emissive glow; alpha-over darkens and looks like smoke cards.
 
-**In Spark:** `CreateGraphicsPipeline` `blendAtt`
+**In Afire:** `CreateGraphicsPipeline` `blendAtt`
 
 ### LESS compare, depthWriteEnable FALSE
 
@@ -107,7 +107,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Particles hide behind geometry but do not block each other's depth order perfectly — acceptable for additive VFX.
 
-**In Spark:** `VkPipelineDepthStencilStateCreateInfo` `ds`
+**In Afire:** `VkPipelineDepthStencilStateCreateInfo` `ds`
 
 ### CULL_MODE_NONE
 
@@ -117,7 +117,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Billboard quads are camera-aligned; wrong cull mode makes half the particles vanish.
 
-**In Spark:** `rast.cullMode` in `CreateGraphicsPipeline`
+**In Afire:** `rast.cullMode` in `CreateGraphicsPipeline`
 
 ### hdrRenderPass at pipeline create
 
@@ -127,18 +127,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tonemap pass later compresses accumulated glow; particles must write linear HDR color.
 
-**In Spark:** `VulkanRenderer.cpp` init
+**In Afire:** `VulkanRenderer.cpp` init
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### Step 1 — Read depth stencil state
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp
+// src/afire/render/sprites2d/VulkanParticlePass.cpp
     VkPipelineDepthStencilStateCreateInfo ds{};
     ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     ds.depthTestEnable = VK_TRUE;
@@ -202,7 +202,7 @@ Stack two emitters at same position — HDR values add brighter where overlap (b
 2. Switch to standard alpha blend (`SRC_ALPHA`, `ONE_MINUS_SRC_ALPHA`) — compare fire appearance vs additive.
 3. RenderDoc: inspect color blend attachment state on particle pipeline.
 4. Enable depth write on particle pipeline — describe sorting artifacts on ground plane.
-5. List three differences between particle and sprite blend state in Spark.
+5. List three differences between particle and sprite blend state in Afire.
 
 ## Summary
 

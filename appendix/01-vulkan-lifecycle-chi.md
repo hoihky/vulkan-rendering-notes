@@ -5,16 +5,16 @@
 **你将学会：**
 
 - 设备空闲之后，按依赖的相反顺序销毁 Vulkan 对象。
-- 把句柄映射到 Spark 的主人类。
+- 把句柄映射到 Afire 的主人类。
 - 区分交换链重建和整个应用关机。
 
 ## 1. 我们要解决的问题
 
 Vulkan 句柄类型有严格的父子规则。验证在退出或改大小时报告晦涩错误，工程师需要的是一份**生命周期速查**，而不是再开一章教程。
 
-第 I 部分做启动审计、第 XVI 部分做拆解复查时，用这份附录。Spark 把设备和交换链集中在 `VulkanDeviceContext`，把部分拆解放在 `RecreateSwapchain`。
+第 I 部分做启动审计、第 XVI 部分做拆解复查时，用这份附录。Afire 把设备和交换链集中在 `VulkanDeviceContext`，把部分拆解放在 `RecreateSwapchain`。
 
-附录第 1 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。
+附录第 1 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。
 
 任何改动 `SceneSubmit`、描述符布局或 `RecreateSwapchain` 的 PR 之后，安排 30 分钟刷新附录。
 
@@ -39,7 +39,7 @@ VkInstance
                   → VkSemaphore / VkFence
 ```
 
-Spark 把前面几步集中在 `VulkanDeviceContext`；`VulkanRenderer` 拥有通道和管线。示例从不直接调用 `vkCreateDevice`。
+Afire 把前面几步集中在 `VulkanDeviceContext`；`VulkanRenderer` 拥有通道和管线。示例从不直接调用 `vkCreateDevice`。
 
 ### 销毁顺序（由内到外）
 
@@ -77,7 +77,7 @@ WaitIdle
 
 ### 单一主人规则
 
-| 句柄 | Spark 主人 |
+| 句柄 | Afire 主人 |
 |--------|-------------|
 | 实例、设备、交换链 | `VulkanDeviceContext` |
 | 按功能划分的渲染通道和管线 | 通道类（`HdrTonemapPass`、`ShadowPass`） |
@@ -102,11 +102,11 @@ WaitIdle
 
 RAII 包装（`UniqueVkBuffer`）有帮助，但 C++ 里**成员声明顺序**仍然决定销毁顺序。通道对象作为渲染器的成员，会在析构函数里先于 `VulkanDeviceContext` 被销毁。
 
-Spark 把通道上显式的 `Destroy()` 和上下文析构混在一起——加新的通道成员时，去读析构函数体。
+Afire 把通道上显式的 `Destroy()` 和上下文析构混在一起——加新的通道成员时，去读析构函数体。
 
 ### 调试信使的生命周期
 
-`VkDebugUtilsMessengerEXT` 必须在 `vkDestroyInstance` **之前**销毁——Spark 在 VulkanDeviceContext 启动时创建它。信使泄漏会在每个测试进程退出时，用验证把 CI 日志刷屏。
+`VkDebugUtilsMessengerEXT` 必须在 `vkDestroyInstance` **之前**销毁——Afire 在 VulkanDeviceContext 启动时创建它。信使泄漏会在每个测试进程退出时，用验证把 CI 日志刷屏。
 
 验证层本身不是 Vk 对象——但信使回调在实例开始拆解之后，不能再调用 Vulkan。
 
@@ -118,7 +118,7 @@ Spark 把通道上显式的 `Destroy()` 和上下文析构混在一起——加�
 
 **栅栏**让 CPU 等 GPU（帧完成）。**信号量**是获取 / 提交 / 呈现这些队列操作之间的 GPU–GPU 同步。关机时，栅栏在等待之后销毁，信号量在设备空闲之后销毁。
 
-等错了对象，就会验证报错或死锁——Spark 的 `VulkanFrameSync` 把这包起来；抄的是这个模式，不是散落在玩法里的个别 `vkWait` 调用。
+等错了对象，就会验证报错或死锁——Afire 的 `VulkanFrameSync` 把这包起来；抄的是这个模式，不是散落在玩法里的个别 `vkWait` 调用。
 
 ### 对象命名
 
@@ -128,14 +128,14 @@ Spark 把通道上显式的 `Destroy()` 和上下文析构混在一起——加�
 
 附录章节用在**调试**时，不是第一次阅读时——验证报告销毁顺序，就打开生命周期；阴影全黑，就打开描述符对照；实体看得见但没有绘制，就打开 SceneRenderParams。
 
-分叉着色器时，把绑定表的 CSV 本地副本跟着更新——你一旦偏离 Spark，附录就会落后于代码。
+分叉着色器时，把绑定表的 CSV 本地副本跟着更新——你一旦偏离 Afire，附录就会落后于代码。
 
 ### 先搜再问
 
 ```bash
 rg 'SceneDrawItem' src/scene/SceneSubmit.cpp
 rg 'binding = 0' shaders/
-rg 'RecreateSwapchain' src/spark/render/
+rg 'RecreateSwapchain' src/afire/render/
 ```
 
 三次搜索能解开大多数学生卡住的地方——教初级同事先搜，再来问人。
@@ -148,13 +148,13 @@ rg 'RecreateSwapchain' src/spark/render/
 
 ### 可打印的速查
 
-把 Markdown 各节导出成一页 PDF《Spark GPU 速查》，放在桌上——生命周期图一页，绑定表一页，示例目录一页。
+把 Markdown 各节导出成一页 PDF《Afire GPU 速查》，放在桌上——生命周期图一页，绑定表一页，示例目录一页。
 
 通宵时 IDE 崩了，纸质打印还在。
 
 ### 分叉后的命名
 
-在你的引擎里给 Spark 类型改名时，仍然保留附录里的角色表（相机块、绘制数组），哪怕结构体改了名——从 Spark 换成你们工作室的引擎名之后，概念地图还在。
+在你的引擎里给 Afire 类型改名时，仍然保留附录里的角色表（相机块、绘制数组），哪怕结构体改了名——从 Afire 换成你们工作室的引擎名之后，概念地图还在。
 
 ### 生产调试纪律
 
@@ -164,9 +164,9 @@ rg 'RecreateSwapchain' src/spark/render/
 
 ### 边做边 diff 的习惯
 
-每一节之后，把你的引擎和 Spark 被引用的那个文件做 `diff`——不是整份照抄，而是逐行理解。书教的是模式；你的类名可以不同。行为一旦分叉，先修数据契约，再读下一章——第 IX–XVI 部分叠起来的错误，拆起来很痛。
+每一节之后，把你的引擎和 Afire 被引用的那个文件做 `diff`——不是整份照抄，而是逐行理解。书教的是模式；你的类名可以不同。行为一旦分叉，先修数据契约，再读下一章——第 IX–XVI 部分叠起来的错误，拆起来很痛。
 
-维护一份个人变更记录，把你分叉的文件映射到 Spark 的对应文件——附录引用假定的是 Spark 路径。
+维护一份个人变更记录，把你分叉的文件映射到 Afire 的对应文件——附录引用假定的是 Afire 路径。
 
 ### 附录第 1 章的维护
 
@@ -176,7 +176,7 @@ rg 'RecreateSwapchain' src/spark/render/
 
 ### 完整生命周期对照表
 
-| 阶段 | Vk 对象 | Spark 主人 | 创建触发 | 销毁触发 |
+| 阶段 | Vk 对象 | Afire 主人 | 创建触发 | 销毁触发 |
 |-------|----------|-------------|----------------|-----------------|
 | 启动 | VkInstance | VulkanDeviceContext | 引擎初始化 | 引擎关机 |
 | Surface | VkSurfaceKHR | VulkanDeviceContext | 窗口创建 | 交换链之后 |
@@ -225,7 +225,7 @@ rg 'RecreateSwapchain' src/spark/render/
 
 ### RecreateSwapchain 部分拆解核对清单
 
-验证在**改大小期间**开火（不是退出时），按这个有序清单对照 Spark 的 `RecreateSwapchain`：
+验证在**改大小期间**开火（不是退出时），按这个有序清单对照 Afire 的 `RecreateSwapchain`：
 
 | 步骤 | 动作 | 跳过时的验证 |
 |------|--------|----------------------|
@@ -258,15 +258,15 @@ rg 'RecreateSwapchain' src/spark/render/
 | VkSemaphore（获取） | vkDeviceWaitIdle | 仅关机 |
 | VkSemaphore（渲染完成） | vkDeviceWaitIdle | 仅关机 |
 
-Spark 的 `VulkanFrameSync` 拥有栅栏环——除了关机，不要在会话中途销毁单个栅栏。RecreateSwapchain 等到空闲——等于隐式等待了所有栅栏。
+Afire 的 `VulkanFrameSync` 拥有栅栏环——除了关机，不要在会话中途销毁单个栅栏。RecreateSwapchain 等到空闲——等于隐式等待了所有栅栏。
 
-**死锁模式：** CPU 等一个永远不会发出信号的栅栏，因为命令缓冲根本没提交——获取返回 OUT_OF_DATE 提前返回、又没有推进帧索引时会发生；核对 Spark 的提前返回路径没有跳过栅栏发信号的安排。
+**死锁模式：** CPU 等一个永远不会发出信号的栅栏，因为命令缓冲根本没提交——获取返回 OUT_OF_DATE 提前返回、又没有推进帧索引时会发生；核对 Afire 的提前返回路径没有跳过栅栏发信号的安排。
 
 在调试工具里把栅栏命名为 `FrameFence[i]`——验证里 “fence in use” 就能对上帧索引。
 
 ### 实例与层枚举速查
 
-| 步骤 | API | Spark 位置 |
+| 步骤 | API | Afire 位置 |
 |------|-----|----------------|
 | 启用层 | VkInstanceCreateInfo ppEnabledLayerNames | VulkanDeviceContext 启动 |
 | 扩展 | VK_KHR_surface、swapchain、debug utils | 同一处 |
@@ -280,7 +280,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### VulkanDeviceContext 启动
 
@@ -290,7 +290,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 一条代码路径从实例创建到交换链——示例不能跳过队列族选择。
 
-**在 Spark 里：** `include/spark/render/core/VulkanDeviceContext.hpp`。
+**在 Afire 里：** `include/afire/render/core/VulkanDeviceContext.hpp`。
 
 ### RecreateSwapchain 部分拆解
 
@@ -300,7 +300,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 改大小不能重建设备——太慢；只重建按范围定尺寸的附件。
 
-**在 Spark 里：** `VulkanRenderer::RecreateSwapchain`。
+**在 Afire 里：** `VulkanRenderer::RecreateSwapchain`。
 
 ### 通道 Destroy() 在设备之前
 
@@ -310,7 +310,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 每个通道在 `Destroy(device)` 里释放管线；渲染器先调用所有通道，再处理上下文。
 
-**在 Spark 里：** ShadowPass、HdrTonemapPass 的析构函数。
+**在 Afire 里：** ShadowPass、HdrTonemapPass 的析构函数。
 
 ### 玩法里没有 VkDevice
 
@@ -320,7 +320,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 由包含策略强制——只有 `render/core` 和 `render/gpu` 包含 vulkan.h。
 
-**在 Spark 里：** 第 I 部分的架构规则。
+**在 Afire 里：** 第 I 部分的架构规则。
 
 ### 为了教学使用显式的通道 Destroy
 
@@ -330,7 +330,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 对学习者来说，在调试器里比单靠隐式析构链更清楚。
 
-**在 Spark 里：** VulkanRenderer 的关机序列。
+**在 Afire 里：** VulkanRenderer 的关机序列。
 
 ### CONTRIBUTING.md 里的退出验证仪式
 
@@ -340,16 +340,16 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 
 **原因：** 改大小之后的泄漏和退出泄漏不一样——这套仪式两边都能抓住。
 
-**在 Spark 里：** VulkanDeviceContext 的析构顺序。
+**在 Afire 里：** VulkanDeviceContext 的析构顺序。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/core/VulkanDeviceContext.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanDeviceContext.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 第 1 步 —— 追踪 RecreateSwapchain 的部分拆解
 
@@ -358,7 +358,7 @@ macOS 上的 MoltenVK 可能报告不同的内存堆布局——生命周期顺�
 *空闲等待和交换链清理的开头*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 96–110)
+// src/afire/render/core/VulkanRenderer.cpp (lines 96–110)
 void VulkanRenderer::RecreateSwapchain() {
     deviceContext.WaitDeviceIdle();
 
@@ -433,7 +433,7 @@ void VulkanRenderer::RecreateSwapchain() {
 
 ## 小结
 
-由外到内创建；`vkDeviceWaitIdle` 之后由内到外销毁。Spark 把设备和交换链集中在 VulkanDeviceContext，把部分拆解放在 RecreateSwapchain。生命周期表、重建的部分清单，以及同步对象的销毁时机，覆盖改大小和退出两种验证失败。
+由外到内创建；`vkDeviceWaitIdle` 之后由内到外销毁。Afire 把设备和交换链集中在 VulkanDeviceContext，把部分拆解放在 RecreateSwapchain。生命周期表、重建的部分清单，以及同步对象的销毁时机，覆盖改大小和退出两种验证失败。
 
 ---
 

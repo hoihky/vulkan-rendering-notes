@@ -12,7 +12,7 @@
 
 Large outdoor terrain and prop counts submit too many draws if every mesh reaches the GPU. **Frustum culling** tests axis-aligned bounds against the camera frustum during **SceneSubmit** — keeping GPU work proportional to visible content, not total placed objects.
 
-Spark builds the frustum once from the same column-major view-projection matrix used for rendering, then tests each drawable AABB before filling `SceneRenderParams`. Sprites and tilemaps reuse that frustum through `SceneSpriteTileCull` so mesh and 2D visibility stay consistent at screen edges.
+Afire builds the frustum once from the same column-major view-projection matrix used for rendering, then tests each drawable AABB before filling `SceneRenderParams`. Sprites and tilemaps reuse that frustum through `SceneSpriteTileCull` so mesh and 2D visibility stay consistent at screen edges.
 
 Milestone: log visible draw count on TerrainDemo — count drops when camera faces sky away from terrain; tilemap visible tile count drops when panning map off-screen.
 
@@ -20,10 +20,10 @@ Milestone: log visible draw count on TerrainDemo — count drops when camera fac
 
 ### One frustum from the same viewProj used for rendering
 
-Spark builds `Frustum::FromColumnMajorViewProjection(viewProjection)` once per submit, then tests axis-aligned bounds before filling `SceneRenderParams`. Off-screen meshes never reach `vkCmdDraw`:
+Afire builds `Frustum::FromColumnMajorViewProjection(viewProjection)` once per submit, then tests axis-aligned bounds before filling `SceneRenderParams`. Off-screen meshes never reach `vkCmdDraw`:
 
 ```cpp
-// src/spark/scene/submit/SceneSpatialCull.cpp (concept)
+// src/afire/scene/submit/SceneSpatialCull.cpp (concept)
 const Frustum fr = Frustum::FromColumnMajorViewProjection(viewProjection);
 if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
     sink.OnDrawable(r.object, *r.mesh, r.material, r.world);
@@ -44,7 +44,7 @@ Terrain draw record carries world AABB spanning the full heightfield extent — 
 
 ### View frustum from view-projection
 
-**Frustum culling** removes draw items whose bounds fall outside the camera view before snapshot fill. Spark builds `Frustum::FromColumnMajorViewProjection(viewProjection)` once per submit, then tests axis-aligned boxes against six clip planes.
+**Frustum culling** removes draw items whose bounds fall outside the camera view before snapshot fill. Afire builds `Frustum::FromColumnMajorViewProjection(viewProjection)` once per submit, then tests axis-aligned boxes against six clip planes.
 
 CPU cost is bounded per object (AABB test) instead of paying GPU vertex transform for off-screen meshes. For terrain with high subdiv, culling the entire terrain AABB when looking at sky saves opaque pass work — though conservative bounds may still include large hills when partially visible.
 
@@ -72,7 +72,7 @@ Understand brute force before enabling BVH — when object count is below a few 
 
 ### Spatial acceleration options
 
-**SceneSpatialCull** (`src/spark/scene/submit/SceneSpatialCull.cpp`) implements multiple **`ScenePartitionKind`** strategies selected via **`SceneSpatialPolicyComponent`**:
+**SceneSpatialCull** (`src/afire/scene/submit/SceneSpatialCull.cpp`) implements multiple **`ScenePartitionKind`** strategies selected via **`SceneSpatialPolicyComponent`**:
 
 | `ScenePartitionKind` | Structure | Notes |
 |------------------------|-----------|--------|
@@ -83,7 +83,7 @@ Understand brute force before enabling BVH — when object count is below a few 
 | `Octree` | `OctTree` | 3D cells |
 | `QuadTree` | `QuadTree` on XZ | Outdoor props; Y slab |
 
-Reusable tree types live under `include/spark/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp`. **`DispatchDrawableFrustumCull`** keeps a uniform API — collectors stay unaware of tree type.
+Reusable tree types live under `include/afire/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp`. **`DispatchDrawableFrustumCull`** keeps a uniform API — collectors stay unaware of tree type.
 
 **Skinned meshes:** lit submit may run **`BruteForce`** skinned cull even when rigid policy uses BVH — check `LitSceneSubmitter::CollectMeshDraws` when tuning hero crowds vs static props.
 
@@ -103,7 +103,7 @@ Cull after animation update so bounds reflect current pose; cull before sort to 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Frustum::FromColumnMajorViewProjection
 
@@ -113,7 +113,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single matrix source shared by mesh, sprite, and tile cull — consistent pop-in behavior.
 
-**In Spark:** Used in SceneSpriteTileCull and SceneSpatialCull.
+**In Afire:** Used in SceneSpriteTileCull and SceneSpatialCull.
 
 ### Sink pattern for submit packing
 
@@ -123,7 +123,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cull and non-cull paths share SceneDrawItem builder — no duplicate submit logic.
 
-**In Spark:** `SceneSubmit.cpp` lines 245–260 rigidSink + DispatchDrawableFrustumCull.
+**In Afire:** `SceneSubmit.cpp` lines 245–260 rigidSink + DispatchDrawableFrustumCull.
 
 ### BruteForceCull in SceneSpatialCull.cpp
 
@@ -133,7 +133,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Reference implementation for validation and small scenes.
 
-**In Spark:** `SceneSpatialCull.cpp` lines 125–132.
+**In Afire:** `SceneSpatialCull.cpp` lines 125–132.
 
 ### ScenePartitionKind dispatch
 
@@ -143,7 +143,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scenes opt into BVH via policy component without changing submit call sites.
 
-**In Spark:** `src/spark/scene/SceneSpatialCull.cpp`.
+**In Afire:** `src/afire/scene/SceneSpatialCull.cpp`.
 
 ### SceneSpriteTileCull shared helper
 
@@ -153,7 +153,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One frustum per submit for all 2D visibility — pairs with Part XI chunking.
 
-**In Spark:** `src/spark/scene/SceneSpriteTileCull.cpp`.
+**In Afire:** `src/afire/scene/SceneSpriteTileCull.cpp`.
 
 ### Before params handoff to renderer
 
@@ -163,18 +163,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** GPU never sees culled items — record cost scales with visible count.
 
-**In Spark:** `DispatchDrawableFrustumCull` call at SceneSubmit line 247.
+**In Afire:** `DispatchDrawableFrustumCull` call at SceneSubmit line 247.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSpatialCull.cpp`
-- `src/spark/scene/SceneSpriteTileCull.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSpatialCull.cpp`
+- `src/afire/scene/SceneSpriteTileCull.cpp`
 
 ### Step 1 — Find DispatchDrawableFrustumCull call
 
@@ -183,7 +183,7 @@ Frustum cull in submit — locate where rigid draws enter the cull dispatch befo
 *DispatchDrawableFrustumCull*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 245–260)
+// src/afire/scene/SceneSubmit.cpp (lines 245–260)
     RigidDrawableSubmitSink rigidSink{drawList, params, findOrAddTexture, defaultShadowFlags};
     if (sceneForCulling != nullptr) {
         DispatchDrawableFrustumCull(
@@ -209,7 +209,7 @@ AABB vs frustum loop — the teaching baseline.
 *BruteForceCull*
 
 ```cpp
-// src/spark/scene/SceneSpatialCull.cpp (lines 125–132)
+// src/afire/scene/SceneSpatialCull.cpp (lines 125–132)
 void BruteForceCull(const Array<DrawableRecord>& records, const Frustum& frustum, DrawableFrustumSink& sink) {
     for (std::size_t i = 0; i < records.GetSize(); ++i) {
         const DrawableRecord& r = records[i];
@@ -227,7 +227,7 @@ SceneSpriteTileCull ctor — same viewProj as mesh cull.
 *SceneSpriteTileCull*
 
 ```cpp
-// src/spark/scene/SceneSpriteTileCull.cpp (lines 10–28)
+// src/afire/scene/SceneSpriteTileCull.cpp (lines 10–28)
 SceneSpriteTileCull::SceneSpriteTileCull(const Matrix4& viewProjection) noexcept
     : frustum(Frustum::FromColumnMajorViewProjection(viewProjection)) {}
 

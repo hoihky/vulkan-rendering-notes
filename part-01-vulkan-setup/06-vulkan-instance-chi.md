@@ -1,6 +1,6 @@
 # Vulkan 实例与验证层
 
-> **同步动手里程碑：** 你能说明 `VkInstance` 做什么、Spark 打开了哪些扩展，以及验证消息怎样到达控制台。
+> **同步动手里程碑：** 你能说明 `VkInstance` 做什么、Afire 打开了哪些扩展，以及验证消息怎样到达控制台。
 
 **你将学会：**
 
@@ -36,8 +36,8 @@
 | 前提 | 原因 |
 |--------------|-----|
 | 已安装 Vulkan SDK | 提供加载器、验证层、`glslangValidator` |
-| C++ 编译器 | Spark 是 C++23 |
-| GLFW（经 Spark） | 创建窗口和 Vulkan surface |
+| C++ 编译器 | Afire 是 C++23 |
+| GLFW（经 Afire） | 创建窗口和 Vulkan surface |
 | 耐心 | 第 I 部分只做启动——第 II 部分之前没有好看的画面 |
 
 ## 1b. 概念深挖 —— 把 Vulkan 加载器拉起来
@@ -46,13 +46,13 @@
 
 `VkInstance` 常被误解成“GPU 句柄”。它不是——单靠实例你不能分配缓冲，也不能提交绘制。实例把你的进程接到 Vulkan **加载器**上，登记你需要哪些**实例扩展**（surface 支持、调试工具），可选地启用**验证层**，然后才允许你枚举 `VkPhysicalDevice` 句柄。
 
-Spark 把合并逻辑集中在 `VulkanGpuInstance::GetRequiredInstanceExtensions`：从 GLFW 的平台 surface 扩展开始，在 Apple 上为 MoltenVK 加上 `VK_KHR_portability_enumeration`，验证打开时再附上 `VK_EXT_debug_utils`。调试构建还会装一个 `VkDebugUtilsMessengerEXT`，它的回调把 `VUID-...` 消息打到 stderr——在这些字符串变成黑屏的海森堡 bug 之前，它们是学习 Vulkan 隐含契约最快的办法。
+Afire 把合并逻辑集中在 `VulkanGpuInstance::GetRequiredInstanceExtensions`：从 GLFW 的平台 surface 扩展开始，在 Apple 上为 MoltenVK 加上 `VK_KHR_portability_enumeration`，验证打开时再附上 `VK_EXT_debug_utils`。调试构建还会装一个 `VkDebugUtilsMessengerEXT`，它的回调把 `VUID-...` 消息打到 stderr——在这些字符串变成黑屏的海森堡 bug 之前，它们是学习 Vulkan 隐含契约最快的办法。
 
 发布构建用 `if constexpr (kEnableValidationLayers)` 把验证整个编掉——发行二进制里层的开销为零。所有构建里实例仍然需要 surface 扩展；缺了 `VK_KHR_surface`，`vkCreateInstance` 会成功，随后 `glfwCreateWindowSurface` 失败，这比创建时就失败更难诊断。
 
-### Spark 里创建实例的核对清单
+### Afire 里创建实例的核对清单
 
-| 步骤 | Spark 函数 | 失败时的症状 |
+| 步骤 | Afire 函数 | 失败时的症状 |
 |------|----------------|-----------------|
 | 核对层（调试） | `CheckValidationLayerSupport` | 创建之前就抛出 |
 | 合并扩展 | `GetRequiredInstanceExtensions` | 稍后 surface 创建失败 |
@@ -76,10 +76,10 @@ CreateDebugUtilsMessenger  →  stderr [Vulkan] VUID-...
 ### 扩展合并 —— GLFW 列表加上平台和调试的额外项
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuInstance.cpp (lines 40–48)
+// src/afire/render/gpu/VulkanGpuInstance.cpp (lines 40–48)
 Array<const char*> VulkanGpuInstance::GetRequiredInstanceExtensions(const Window& appWindow) {
     Array<const char*> extensions = appWindow.RequiredVulkanInstanceExtensions();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     extensions.PushBack(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
 #endif
     if constexpr (VulkanGpuInstance::kEnableValidationLayers) {
@@ -92,7 +92,7 @@ Array<const char*> VulkanGpuInstance::GetRequiredInstanceExtensions(const Window
 ### 验证回调 —— 警告和错误打到 stderr
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuInstance.cpp (lines 12–23)
+// src/afire/render/gpu/VulkanGpuInstance.cpp (lines 12–23)
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanGpuDefaultDebugMessengerCallback(
         VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
         VkDebugUtilsMessageTypeFlagsEXT messageType,
@@ -111,11 +111,11 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanGpuDefaultDebugMessengerCallback(
 ### `vkCreateInstance` —— API 1.3，层可选
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 180–207, abbreviated)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 180–207, abbreviated)
 void VulkanDeviceContext::CreateInstance() {
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "Spark";
+    appInfo.pApplicationName = "Afire";
     appInfo.apiVersion = VK_API_VERSION_1_3;
 
     const Array<const char*> extensions = VulkanRendererGpu::GetRequiredInstanceExtensions(*boundWindow);
@@ -125,7 +125,7 @@ void VulkanDeviceContext::CreateInstance() {
     createInfo.pApplicationInfo = &appInfo;
     createInfo.enabledExtensionCount = static_cast<std::uint32_t>(extensions.GetSize());
     createInfo.ppEnabledExtensionNames = extensions.GetData();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
@@ -158,7 +158,7 @@ void VulkanDeviceContext::CreateInstance() {
 appInfo.apiVersion = VK_API_VERSION_1_3;
 ```
 
-如果你请求的特性超出驱动支持，驱动可能会警告。Spark 针对 1.3，是为了后面用到的现代动态状态和 synchronization2 特性。
+如果你请求的特性超出驱动支持，驱动可能会警告。Afire 针对 1.3，是为了后面用到的现代动态状态和 synchronization2 特性。
 
 ### 实例扩展
 
@@ -169,7 +169,7 @@ appInfo.apiVersion = VK_API_VERSION_1_3;
 
 调试构建在验证启用时加上 `VK_EXT_debug_utils`——调试信使回调需要它。
 
-在 macOS 上，Spark 还会设置：
+在 macOS 上，Afire 还会设置：
 
 ```cpp
 createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
@@ -185,7 +185,7 @@ Khronos 验证层（`VK_LAYER_KHRONOS_validation`）拦截 Vulkan 调用并报�
 - 同步错误（缺屏障）
 - 渲染通道附件不匹配
 
-Spark 在 `!NDEBUG` 时启用它：
+Afire 在 `!NDEBUG` 时启用它：
 
 ```cpp
 static constexpr bool kEnableValidationLayers = true;  // debug only
@@ -195,13 +195,13 @@ static constexpr bool kEnableValidationLayers = true;  // debug only
 
 ### 调试信使
 
-`VkDebugUtilsMessengerEXT` 注册一个回调，接收消息严重级别、类型和文本。Spark 经 `DefaultDebugMessengerCallback` 把警告和错误送到 `stderr`。
+`VkDebugUtilsMessengerEXT` 注册一个回调，接收消息严重级别、类型和文本。Afire 经 `DefaultDebugMessengerCallback` 把警告和错误送到 `stderr`。
 
 没有信使的话，层可能只记到某个你永远看不到的平台调试器里。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### VulkanGpuInstance 静态辅助函数
 
@@ -211,7 +211,7 @@ static constexpr bool kEnableValidationLayers = true;  // debug only
 
 **原因：** `VulkanDeviceContext` 保持可读——一行调用 `GetRequiredInstanceExtensions`，而不是把 GLFW 合并逻辑复制一遍。
 
-**在 Spark 里：** `include/spark/render/gpu/VulkanGpuInstance.hpp`。
+**在 Afire 里：** `include/afire/render/gpu/VulkanGpuInstance.hpp`。
 
 ### constexpr 验证开关
 
@@ -221,7 +221,7 @@ static constexpr bool kEnableValidationLayers = true;  // debug only
 
 **原因：** 发行构建运行时开销为零；创建调用里不必散落 `#ifdef`——`if constexpr` 会把层的代码剥掉。
 
-**在 Spark 里：** `VulkanGpuInstance.hpp` —— `#ifndef NDEBUG`。
+**在 Afire 里：** `VulkanGpuInstance.hpp` —— `#ifndef NDEBUG`。
 
 ### 实例之后再 CreateDebugMessenger
 
@@ -231,7 +231,7 @@ static constexpr bool kEnableValidationLayers = true;  // debug only
 
 **原因：** 信使需要有效的 `VkInstance`；实例创建失败时，不该留下半初始化的调试状态。
 
-**在 Spark 里：** `VulkanDeviceContext.cpp` —— 在 `CreateInstance()` 之后。
+**在 Afire 里：** `VulkanDeviceContext.cpp` —— 在 `CreateInstance()` 之后。
 
 ### 扩展来自 Window，再加上 debug utils
 
@@ -241,21 +241,21 @@ static constexpr bool kEnableValidationLayers = true;  // debug only
 
 **原因：** 创建时只用这一个函数——不可能在某个平台上忘了 surface 扩展。
 
-**在 Spark 里：** `src/spark/render/gpu/VulkanGpuInstance.cpp`。
+**在 Afire 里：** `src/afire/render/gpu/VulkanGpuInstance.cpp`。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/gpu/VulkanGpuInstance.hpp`
-- `src/spark/render/gpu/VulkanGpuInstance.cpp`
-- `src/spark/render/core/VulkanDeviceContext.cpp`
+- `include/afire/render/gpu/VulkanGpuInstance.hpp`
+- `src/afire/render/gpu/VulkanGpuInstance.cpp`
+- `src/afire/render/core/VulkanDeviceContext.cpp`
 
 ### 第 1 步 —— 检查验证层
 
-创建实例之前，Spark 确认层存在（仅调试）：
+创建实例之前，Afire 确认层存在（仅调试）：
 
 ```cpp
 // VulkanDeviceContext.cpp (lines 10–15)
@@ -278,9 +278,9 @@ VulkanDeviceContext::VulkanDeviceContext(Window& window) : boundWindow(&window) 
 void VulkanDeviceContext::CreateInstance() {
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pApplicationName = "Spark";
+    appInfo.pApplicationName = "Afire";
     appInfo.applicationVersion = VK_MAKE_VERSION(0, 1, 0);
-    appInfo.pEngineName = "Spark";
+    appInfo.pEngineName = "Afire";
     appInfo.engineVersion = VK_MAKE_VERSION(0, 1, 0);
     appInfo.apiVersion = VK_API_VERSION_1_3;
 
@@ -291,7 +291,7 @@ void VulkanDeviceContext::CreateInstance() {
     createInfo.pApplicationInfo = &appInfo;
     createInfo.enabledExtensionCount = static_cast<std::uint32_t>(extensions.GetSize());
     createInfo.ppEnabledExtensionNames = extensions.GetData();
-#ifdef SPARK_PLATFORM_APPLE
+#ifdef AFIRE_PLATFORM_APPLE
     createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
@@ -365,7 +365,7 @@ void VulkanDeviceContext::CreateDebugMessenger() {
 
 ## 小结
 
-`VkInstance` 用应用元数据、GLFW 的 surface 扩展和可选的验证层把 Vulkan 启动起来。Spark 把扩展合并集中在 `VulkanGpuInstance`，并在调试构建里接上调试信使。实例创建是第 I 部分其余部分能够继续之前，必须成功的第一次 Vulkan 调用。
+`VkInstance` 用应用元数据、GLFW 的 surface 扩展和可选的验证层把 Vulkan 启动起来。Afire 把扩展合并集中在 `VulkanGpuInstance`，并在调试构建里接上调试信使。实例创建是第 I 部分其余部分能够继续之前，必须成功的第一次 Vulkan 调用。
 
 ---
 

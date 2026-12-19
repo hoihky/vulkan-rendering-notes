@@ -57,7 +57,7 @@ FlyCamera / CameraComponent
 ### std140 布局（656 字节）
 
 ```cpp
-// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -76,7 +76,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 ### 写入器从 SceneRenderParams 拷贝
 
 ```cpp
-// src/spark/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
+// src/afire/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
 std::memcpy(u.viewProj, scene.viewProjection.m, sizeof(u.viewProj));
 u.cameraPos[0] = scene.cameraPositionWorld.x;
 u.cameraPos[1] = scene.cameraPositionWorld.y;
@@ -231,7 +231,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### viewProj 在快照上，不只在 UBO 里
 
@@ -241,7 +241,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 **原因：** 阴影 / 簇的 CPU 通道在 GPU 上传之前读同一张矩阵。
 
-**Spark 中：** `SceneRenderParams.hpp`。
+**Afire 中：** `SceneRenderParams.hpp`。
 
 ### cameraPos 是单独字段
 
@@ -251,7 +251,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 **原因：** 视图是摄像机变换的逆；世界空间的眼睛是 **摄像机世界** 矩阵的平移列，从视图里抽并不平凡。
 
-**Spark 中：** 所有演示填充路径都设置两者。
+**Afire 中：** 所有演示填充路径都设置两者。
 
 ### 上传时计算 invViewProj
 
@@ -261,7 +261,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 **原因：** 避免只缓存了 viewProj 时逆过期；处理奇异失败。
 
-**Spark 中：** `VulkanSceneUniformWriter.cpp`。
+**Afire 中：** `VulkanSceneUniformWriter.cpp`。
 
 ### viewportSize 放在同一个 UBO
 
@@ -271,7 +271,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 **原因：** 逐像素射线需要 `gl_FragCoord` / 可绘制尺寸，再加上 `invViewProj`。
 
-**Spark 中：** `scene.frag` 的天空块。
+**Afire 中：** `scene.frag` 的天空块。
 
 ### 所有场景绘制共用一个 UBO
 
@@ -281,15 +281,15 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 
 **原因：** 所有网格每帧共享一台摄像机——前向渲染器的基线。
 
-**Spark 中：** `VulkanSceneDescriptors`。
+**Afire 中：** `VulkanSceneDescriptors`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/scene/VulkanSceneUniformGpu.hpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/scene/VulkanSceneUniformGpu.hpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 - `shaders/scene_ubo.glsl`
 - `shaders/scene.vert`、`shaders/scene.frag`
 
@@ -337,7 +337,7 @@ CPU 簇构建器（`VulkanClusteredForwardLights`）拿 `viewProj` 和 `cameraPo
 2. 用数学证明视图矩阵的平移列 ≠ 摄像机世界位置。
 3. 用一张图把 `CharacterCameraDemo` 从 `ViewMatrix()` 追到 UBO 字节。
 4. 测量每帧一次 4×4 `TryInvert` 的代价——可以忽略？
-5. 列出所有读取 `ubo.viewProj` 或 `ubo.cameraPos` 的 Spark 着色器（grep）。
+5. 列出所有读取 `ubo.viewProj` 或 `ubo.cameraPos` 的 Afire 着色器（grep）。
 
 ## 小结
 

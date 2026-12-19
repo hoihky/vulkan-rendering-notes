@@ -12,7 +12,7 @@
 
 同步加载 glTF / PNG 会让 `PresentFrame` **卡一下**。平均帧率看起来还行，用户仍然觉得顿。**异步资源**在线程外解码，在主线程上收进已有的 `Texture2D` / `Mesh` CPU 类型，再经 `DeferredUploadBatch` 上传。
 
-Spark 的 `GameWorldAssetLoader` 工作线程和 `SceneManager::Pump`（第十三部分）合在一起，就是本章要扩展的正式加载管线。
+Afire 的 `GameWorldAssetLoader` 工作线程和 `SceneManager::Pump`（第十三部分）合在一起，就是本章要扩展的正式加载管线。
 
 里程碑：异步加载一个大场景，带 ImGui 进度条。加载期间单帧最大毫秒数保持在正常游玩帧预算的 2 倍以内。
 
@@ -21,7 +21,7 @@ Spark 的 `GameWorldAssetLoader` 工作线程和 `SceneManager::Pump`（第十�
 ### 工作线程解码；主线程注册并上传
 
 ```cpp
-// include/spark/scene/assets/GameWorldAssetLoader.hpp
+// include/afire/scene/assets/GameWorldAssetLoader.hpp
 class GameWorldAssetLoader {
     void RequestGltf(const char* path);
     void OnGltfReady(const char* path, AssetLoadCallback callback);
@@ -63,11 +63,11 @@ Worker:  disk read → decode (PNG/glTF/WAV) → CPU-ready blob
 Main:    Pump → register in GameWorld cache → queue GPU upload → mark ready
 ```
 
-在 Spark 的默认模型里，Vulkan 对象创建留在**主线程**。工作线程从不调用 `vkCreateImage`。第十六部分教的是线程外解码；GPU 收尾复用第四部分的指纹门控。
+在 Afire 的默认模型里，Vulkan 对象创建留在**主线程**。工作线程从不调用 `vkCreateImage`。第十六部分教的是线程外解码；GPU 收尾复用第四部分的指纹门控。
 
 ### GameWorldAssetLoader
 
-Spark 的 `GameWorldAssetLoader` 拥有一条工作线程：
+Afire 的 `GameWorldAssetLoader` 拥有一条工作线程：
 
 | API | 线程 | 动作 |
 |-----|--------|--------|
@@ -90,7 +90,7 @@ Pending → LoadingDocument → ApplyingEntities → UploadingGpu → Ready
 
 ### 占位材质
 
-GPU 纹理层还没就绪时，用**棋盘格**或一层粉色占位来画。Spark 的场景纹理上传器会等到**指纹**和已上传内容匹配才绑定（第四部分）。描述符写入发生在 `DeferredUploadBatch` 完成拷贝时，不是工作线程上 PNG 解码结束的那一刻。
+GPU 纹理层还没就绪时，用**棋盘格**或一层粉色占位来画。Afire 的场景纹理上传器会等到**指纹**和已上传内容匹配才绑定（第四部分）。描述符写入发生在 `DeferredUploadBatch` 完成拷贝时，不是工作线程上 PNG 解码结束的那一刻。
 
 ### 用世代编号取消
 
@@ -127,7 +127,7 @@ Worker                          Main thread
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 工作线程解码，主线程上传
 
@@ -137,7 +137,7 @@ Worker                          Main thread
 
 **原因：** 命令缓冲录制和 Vulkan 分配留在一条线程上，锁更少。
 
-**在 Spark 中：** `GameWorldAssetLoader.hpp` 的类注释加 `Pump`。
+**在 Afire 中：** `GameWorldAssetLoader.hpp` 的类注释加 `Pump`。
 
 ### BeginLoadSceneAsync 加 Pump
 
@@ -147,7 +147,7 @@ Worker                          Main thread
 
 **原因：** 和同步走同一份文档路径，加载器代码不必写两套。
 
-**在 Spark 中：** `SceneManager.cpp` 的 `BeginLoadSceneAsync` 和 `Pump`。
+**在 Afire 中：** `SceneManager.cpp` 的 `BeginLoadSceneAsync` 和 `Pump`。
 
 ### 上传器里的指纹门控
 
@@ -157,7 +157,7 @@ Worker                          Main thread
 
 **原因：** 避免绑定上传到一半的图像，否则会校验报错或像素是垃圾。
 
-**在 Spark 中：** 第四部分的 `SceneTextureUploader` 模式。
+**在 Afire 中：** 第四部分的 `SceneTextureUploader` 模式。
 
 ### 流式用的世代编号
 
@@ -165,9 +165,9 @@ Worker                          Main thread
 
 **决策：** 把模式写给地形块加载用。
 
-**原因：** Spark 的地形流式（第十二部分）复用同一套丢弃过期结果的模型。
+**原因：** Afire 的地形流式（第十二部分）复用同一套丢弃过期结果的模型。
 
-**在 Spark 中：** 地形块加载请求上的扩展点。
+**在 Afire 中：** 地形块加载请求上的扩展点。
 
 ### 单帧最大毫秒数这项指标
 
@@ -177,7 +177,7 @@ Worker                          Main thread
 
 **原因：** 哪怕平均帧率看起来很好，卡一帧也过不了发行。
 
-**在 Spark 中：** 对比同步 `LoadSceneFromFile` 的泵循环和异步摊开。
+**在 Afire 中：** 对比同步 `LoadSceneFromFile` 的泵循环和异步摊开。
 
 ### 场景收尾之前先 assetLoader.Pump
 
@@ -187,18 +187,18 @@ Worker                          Main thread
 
 **原因：** 引用纹理的场景组件需要缓存先填好，才能 `FinalizeInstanceReadyState`。
 
-**在 Spark 中：** `SceneManager::Pump` 第 206 行。
+**在 Afire 中：** `SceneManager::Pump` 第 206 行。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/GameWorldAssetLoader.cpp`
-- `include/spark/scene/GameWorldAssetLoader.hpp`
-- `src/spark/scene/SceneManager.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/scene/GameWorldAssetLoader.cpp`
+- `include/afire/scene/GameWorldAssetLoader.hpp`
+- `src/afire/scene/SceneManager.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 第 1 步 — 读 GameWorldAssetLoader 头文件
 
@@ -207,7 +207,7 @@ Worker                          Main thread
 *后台 IO 加 CPU 解码*
 
 ```cpp
-// include/spark/scene/GameWorldAssetLoader.hpp (lines 34–61)
+// include/afire/scene/GameWorldAssetLoader.hpp (lines 34–61)
 /**
  * Background I/O + CPU decode for GameWorld asset caches.
  * Call Pump from the main thread each frame; GameWorld caches are updated only in Pump.
@@ -228,7 +228,7 @@ public:
 *工作线程在后台解码 glTF*
 
 ```cpp
-// src/spark/scene/GameWorldAssetLoader.cpp (lines 270–283)
+// src/afire/scene/GameWorldAssetLoader.cpp (lines 270–283)
         switch (job.key.kind) {
             case AssetLoadJobKind::Gltf: {
                 CompletedGltf result{};
@@ -253,7 +253,7 @@ public:
 *主线程提交工作线程的结果*
 
 ```cpp
-// src/spark/scene/GameWorldAssetLoader.cpp (lines 186–210)
+// src/afire/scene/GameWorldAssetLoader.cpp (lines 186–210)
 void GameWorldAssetLoader::Pump(GameWorld& world) {
     Array<CompletedGltf> gltfBatch;
     // ... move completed* arrays under lock ...
@@ -279,7 +279,7 @@ void GameWorldAssetLoader::Pump(GameWorld& world) {
 *LoadSceneFromFile 同步泵到就绪*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 169–172)
+// src/afire/scene/SceneManager.cpp (lines 169–172)
     constexpr int kMaxPumpIterations = 100000;
     for (int i = 0; i < kMaxPumpIterations && !instance->ready && !instance->failed; ++i) {
         Pump();
@@ -289,7 +289,7 @@ void GameWorldAssetLoader::Pump(GameWorld& world) {
 异步路径立刻返回：
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 205–214)
+// src/afire/scene/SceneManager.cpp (lines 205–214)
 void SceneManager::Pump() {
     assetLoader.Pump(world);
     for (std::size_t i = 0; i < instances.GetSize(); ++i) {

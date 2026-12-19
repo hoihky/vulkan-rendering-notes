@@ -18,7 +18,7 @@ Chapter 1 left pixels on the CPU. The GPU cannot sample host RAM directly — yo
 3. **Layout transitions** (UNDEFINED → TRANSFER_DST → SHADER_READ_ONLY)
 4. A **sampler** + **image view** for shader binding
 
-Spark wraps this in `VulkanSceneTextureUploader` — one 2D array atlas, 16 layers, 512×512 texels each, single mip level. This chapter walks creation, per-frame dirty tracking, and command buffer recording.
+Afire wraps this in `VulkanSceneTextureUploader` — one 2D array atlas, 16 layers, 512×512 texels each, single mip level. This chapter walks creation, per-frame dirty tracking, and command buffer recording.
 
 ### Getting pixels onto the GPU (beginner)
 
@@ -44,16 +44,16 @@ The CPU has `Texture2D` bytes in RAM. The GPU texture unit reads from **VRAM** o
 
 A **barrier** (`vkCmdPipelineBarrier`) tells the driver to finish copies before shaders sample — skipping it causes validation errors or garbage texels.
 
-Spark batches uploads in `deferredUploadBatch.Record` **before** scene draws each frame — only **dirty** layers (content fingerprint changed) copy again.
+Afire batches uploads in `deferredUploadBatch.Record` **before** scene draws each frame — only **dirty** layers (content fingerprint changed) copy again.
 
 ## 1b. Concept Deep Dive — VulkanSceneTextureUploader Lifecycle
 
 ### Fixed atlas dimensions
 
-Spark packs all scene materials into one device-local 2D array:
+Afire packs all scene materials into one device-local 2D array:
 
 ```cpp
-// include/spark/render/scene/VulkanSceneTextureUploader.hpp
+// include/afire/render/scene/VulkanSceneTextureUploader.hpp
 class VulkanSceneTextureUploader {
 public:
     static constexpr std::uint32_t kLayerSize = 1024;
@@ -96,7 +96,7 @@ A layer re-uploads when the `Texture2D*` pointer changes **or** `GetContentFinge
 
 ### Why a 2D texture array
 
-Instead of 16 separate `VkImage` objects and 16 descriptor bindings, Spark packs materials into **one array image**:
+Instead of 16 separate `VkImage` objects and 16 descriptor bindings, Afire packs materials into **one array image**:
 
 ```text
 sceneTextures CPU[0..15]  →  GPU array layers 0..15
@@ -149,7 +149,7 @@ stagingSize = layerPitch * 16 = 16 MB
 
 Vulkan images have a **layout** state machine. Sampling requires `SHADER_READ_ONLY_OPTIMAL`; copies require `TRANSFER_DST_OPTIMAL`.
 
-Spark uses `VulkanRendererGpu::SceneTexBarrier` — a helper emitting `vkCmdPipelineBarrier` with correct `VkImageMemoryBarrier` for all array layers:
+Afire uses `VulkanRendererGpu::SceneTexBarrier` — a helper emitting `vkCmdPipelineBarrier` with correct `VkImageMemoryBarrier` for all array layers:
 
 ```text
 Initial create:  UNDEFINED → TRANSFER_DST  (first white fill)
@@ -160,7 +160,7 @@ Wrong layout → validation error or corrupted sampling.
 
 ### No GPU mipmaps
 
-Spark does **not** call `vkCmdBlitImage` or generate mips. Sampler uses `minLod = maxLod = 0`. Distance shimmering is mitigated by:
+Afire does **not** call `vkCmdBlitImage` or generate mips. Sampler uses `minLod = maxLod = 0`. Distance shimmering is mitigated by:
 
 - 512² atlas resolution (adequate for mid-distance props)
 - Linear filtering on the single mip
@@ -201,7 +201,7 @@ Draw:
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Fixed 512² atlas layers
 
@@ -211,7 +211,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Predictable VRAM (16 MB color + overhead); simple shader `clamp(layer, 0, 15)`; matches mobile budget teaching.
 
-**In Spark:** `VulkanSceneTextureUploader.hpp` constants.
+**In Afire:** `VulkanSceneTextureUploader.hpp` constants.
 
 ### UNORM not SRGB format
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same format for albedo, normal, ORM data textures; only albedo needs gamma decode (Chapter 5).
 
-**In Spark:** Comment in uploader header; `sparkSrgbToLinear` in fragment shader.
+**In Afire:** Comment in uploader header; `afireSrgbToLinear` in fragment shader.
 
 ### Single staging buffer, all layers
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One allocation; sequential copies in one `RecordUploads` pass.
 
-**In Spark:** `CreateResources` in `VulkanSceneTextureUploader.cpp`.
+**In Afire:** `CreateResources` in `VulkanSceneTextureUploader.cpp`.
 
 ### Nearest CPU resample
 
@@ -241,7 +241,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fast; sharp pixels for stylized art; bilinear available if switched.
 
-**In Spark:** `PrepareUploads` loop.
+**In Afire:** `PrepareUploads` loop.
 
 ### White initial fill
 
@@ -251,16 +251,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Unassigned layers sample white (neutral multiply) instead of black or garbage.
 
-**In Spark:** `CreateResources` one-time command buffer.
+**In Afire:** `CreateResources` one-time command buffer.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanSceneTextureUploader.hpp`
-- `src/spark/render/scene/VulkanSceneTextureUploader.cpp`
-- `include/spark/render/gpu/VulkanGpuBufferImage.hpp` (helpers)
-- `src/spark/render/scene/VulkanDeferredUploadBatch.cpp`
+- `include/afire/render/scene/VulkanSceneTextureUploader.hpp`
+- `src/afire/render/scene/VulkanSceneTextureUploader.cpp`
+- `include/afire/render/gpu/VulkanGpuBufferImage.hpp` (helpers)
+- `src/afire/render/scene/VulkanDeferredUploadBatch.cpp`
 
 ### Step 1 — Create resources at init
 
@@ -313,7 +313,7 @@ Upload is **asynchronous** with respect to CPU — staging memcpy happens before
 ## 7. Exercises
 
 1. Calculate exact VRAM for the array image (512×512×16×4 bytes) plus staging (host).
-2. Change one layer's pixels — confirm all 16 layers copy (current Spark behavior).
+2. Change one layer's pixels — confirm all 16 layers copy (current Afire behavior).
 3. Add logging in `NeedsUpload` listing which layer index changed fingerprint.
 4. Sketch barrier `srcStageMask`/`dstStageMask` for `SceneTexBarrier` (transfer vs fragment shader).
 5. Compare visual quality: nearest vs bilinear resample to 512² on a high-res photo.

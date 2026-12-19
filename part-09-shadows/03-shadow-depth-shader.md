@@ -12,7 +12,7 @@
 
 The shadow pass does not need albedo, normals, or lighting — only **correct clip-space depth** from the light's view. Most bugs are pipeline mismatch (color writes left on) or matrix mismatch (different light projection than the sampling shader expects).
 
-Spark's `shadow_depth.vert` is the reference implementation you will mirror in your engine.
+Afire's `shadow_depth.vert` is the reference implementation you will mirror in your engine.
 
 ### Depth-only pass for beginners
 
@@ -78,7 +78,7 @@ No material, no camera `viewProj`. `RecordShadowCastMeshes` memcpy's `d.model` a
 ### RecordShadowCastMeshes — indexed draws from scene snapshot
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
 for (std::size_t di = 0; di < ctx.scene->draws.GetSize(); ++di) {
     const SceneDrawItem& d = ctx.scene->draws[di];
     if (d.skyMode != SceneSkyMode::None) continue;
@@ -134,25 +134,25 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Push constant byte budget
 
-Vulkan guarantees at least **128 bytes** push constant space per pipeline layout. Spark's `ShadowPush` carries two `mat4` (128 bytes) plus skinning ints — at the limit. If you add material indices, use SSBO or dynamic UBO offsets instead of expanding push constants.
+Vulkan guarantees at least **128 bytes** push constant space per pipeline layout. Afire's `ShadowPush` carries two `mat4` (128 bytes) plus skinning ints — at the limit. If you add material indices, use SSBO or dynamic UBO offsets instead of expanding push constants.
 
 Verify with:
 ```text
@@ -190,7 +190,7 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
@@ -204,14 +204,14 @@ Reduce cost: lower atlas resolution on far cascades only (requires split atlas s
 
 When creating the shadow pipeline, set `VkPipelineRasterizationStateCreateInfo` cull mode to back-face unless art requires double-sided foliage shadows. Depth bias enable at pipeline level adds constant/slope factors during rasterization — coordinate with shader receiver bias (Chapter 8).
 
-`VkPipelineVertexInputStateCreateInfo` must reference `VulkanSceneVertexLayout` — six attributes for rigid+skin path. Fragment shader stage can be omitted entirely (no FS module) when depth writes come from rasterizer alone — Spark uses minimal FS or empty depending on pass setup; verify in RenderDoc whether FS runs.
+`VkPipelineVertexInputStateCreateInfo` must reference `VulkanSceneVertexLayout` — six attributes for rigid+skin path. Fragment shader stage can be omitted entirely (no FS module) when depth writes come from rasterizer alone — Afire uses minimal FS or empty depending on pass setup; verify in RenderDoc whether FS runs.
 
 
 ### Per-draw push update cadence
 
 Every caster draw updates push constants with `model` and cascade-specific `lightViewProj`. Batch draws that share the same mesh binding but differ in model matrix — each needs its own push before draw. Skinned draws additionally bind SSBO offset for bone palette slice.
 
-Profile CPU cost: shadow record is often draw-call bound on large scenes — instancing or GPU-driven draws are future optimizations; correctness first via Spark's explicit loop.
+Profile CPU cost: shadow record is often draw-call bound on large scenes — instancing or GPU-driven draws are future optimizations; correctness first via Afire's explicit loop.
 
 
 ### GLSL ShadowPush layout
@@ -227,7 +227,7 @@ layout(push_constant) uniform ShadowPush {
 } sp;
 ```
 
-Total 136 bytes — exceeds 128-byte minimum guarantee on some mobile parts if padding differs. Spark relies on desktop-class limits; verify `VkPhysicalDeviceLimits::maxPushConstantsSize` on min-spec target. C++ `VulkanShadowPushConstants` must match GLSL layout exactly — use static_assert on sizeof.
+Total 136 bytes — exceeds 128-byte minimum guarantee on some mobile parts if padding differs. Afire relies on desktop-class limits; verify `VkPhysicalDeviceLimits::maxPushConstantsSize` on min-spec target. C++ `VulkanShadowPushConstants` must match GLSL layout exactly — use static_assert on sizeof.
 
 
 ### Depth-only render pass gotchas
@@ -248,7 +248,7 @@ Place one `castsShadow` cube and one directional light. Capture RenderDoc — sh
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Dedicated shadow_depth.vert
 
@@ -258,7 +258,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Do not branch the lit vertex shader for depth-only draws — a slim shader keeps pipeline creation fast and validation clear.
 
-**In Spark:** `shaders/shadow_depth.vert` — compiled into the directional and punctual shadow pipelines.
+**In Afire:** `shaders/shadow_depth.vert` — compiled into the directional and punctual shadow pipelines.
 
 ### ShadowPush with lightViewProj per cascade
 
@@ -268,7 +268,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Per-draw `model` plus per-cascade `lightViewProj` in push constants avoids dynamic UBO offsets inside tight caster loops.
 
-**In Spark:** GLSL block `ShadowPush` matches C++ `ShadowPushConstants`.
+**In Afire:** GLSL block `ShadowPush` matches C++ `ShadowPushConstants`.
 
 ### Identical input to scene pass
 
@@ -278,7 +278,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Rigid meshes share layout; skinned paths include joint/weight attributes at the same locations as `scene.vert`.
 
-**In Spark:** `VulkanSceneVertexLayout` is referenced when creating the shadow pipeline.
+**In Afire:** `VulkanSceneVertexLayout` is referenced when creating the shadow pipeline.
 
 ### Optional pipeline depth bias
 
@@ -288,7 +288,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Slope and constant depth bias on the shadow pass pipeline complement receiver-side shader bias (Chapter 8).
 
-**In Spark:** `VulkanDirectionalShadowPass` pipeline creation sets depth bias enable when configured.
+**In Afire:** `VulkanDirectionalShadowPass` pipeline creation sets depth bias enable when configured.
 
 ### RenderDoc-first debugging
 
@@ -298,7 +298,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -306,20 +306,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/shadow_depth.vert`
-- `src/spark/render/shadow/VulkanShadowCastDraw.cpp`
-- `src/spark/render/shadow/VulkanDirectionalShadowPass.cpp`
+- `src/afire/render/shadow/VulkanShadowCastDraw.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowPass.cpp`
 
 ### Step 1 — Read shadow_depth.vert
 
@@ -386,21 +386,21 @@ layout(std430, set = 0, binding = 2) readonly buffer SkinSSBO {
 
 ### Step 3 — Trace caster draw helper
 
-Spark centralizes shadow draw recording in `VulkanShadowCastDraw` — filter casters, bind pipeline, push constants, draw indexed.
+Afire centralizes shadow draw recording in `VulkanShadowCastDraw` — filter casters, bind pipeline, push constants, draw indexed.
 
 *Shadow cast draw module (open file and follow Record calls)*
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
-#include "spark/render/shadow/VulkanShadowCastDraw.hpp"
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
+#include "afire/render/shadow/VulkanShadowCastDraw.hpp"
 
-#include "spark/math/Matrix4.hpp"
-#include "spark/render/lighting/SceneLightingProfile.hpp"
-#include "spark/render/scene/VulkanSceneMeshDraw.hpp"
+#include "afire/math/Matrix4.hpp"
+#include "afire/render/lighting/SceneLightingProfile.hpp"
+#include "afire/render/scene/VulkanSceneMeshDraw.hpp"
 
 #include <cstring>
 
-namespace Spark {
+namespace Afire {
 
 void RecordShadowCastMeshes(
         const VkCommandBuffer commandBuffer,
@@ -496,7 +496,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-Shadow depth rendering is a light-view vertex transform with depth write enabled and no color output. Spark shares mesh layouts and skin SSBO bindings with the lit pass.
+Shadow depth rendering is a light-view vertex transform with depth write enabled and no color output. Afire shares mesh layouts and skin SSBO bindings with the lit pass.
 
 ---
 

@@ -12,7 +12,7 @@
 
 Fire, sparks, snow, and hit effects need hundreds of **short-lived quads** facing the camera. Treating each as a full mesh draw with material push constants wastes CPU time, complicates sorting, and bloats `SceneDrawItem` arrays.
 
-A dedicated **particle pipeline** simulates on CPU, flattens to a compact instance array, and draws in one pass with additive blending. Build along: trace Spark's path from `ParticleEmitterComponent` through `SceneRenderParams::particles` to `VulkanParticlePass::Record`.
+A dedicated **particle pipeline** simulates on CPU, flattens to a compact instance array, and draws in one pass with additive blending. Build along: trace Afire's path from `ParticleEmitterComponent` through `SceneRenderParams::particles` to `VulkanParticlePass::Record`.
 
 ### What are particles? (beginner)
 
@@ -27,7 +27,7 @@ Each particle is usually:
 - A size
 - A lifetime (spawn → age → die)
 
-You do **not** import a glTF model per spark. You simulate hundreds of lightweight structs on CPU and draw them as textured quads in **one** GPU pass.
+You do **not** import a glTF model per afire. You simulate hundreds of lightweight structs on CPU and draw them as textured quads in **one** GPU pass.
 
 ```text
 Analogy: particles = confetti pieces
@@ -42,7 +42,7 @@ Drawing 500 particles as 500 `SceneDrawItem` mesh draws would:
 - Rebind pipeline state unnecessarily
 - Waste push constant bandwidth
 
-Spark instead:
+Afire instead:
 
 1. `ParticleEmitterComponent::OnUpdate` — spawn, move, kill particles on CPU.
 2. Submit copies alive particles to `SceneRenderParams::particles[]`.
@@ -51,14 +51,14 @@ Spark instead:
 
 Particles run **after** opaque scene geometry in the HDR pass so they depth-test against the world but glow on top.
 
-## 1b. Concept Deep Dive — Spark's Particle Pipeline End-to-End
+## 1b. Concept Deep Dive — Afire's Particle Pipeline End-to-End
 
 ### Three-layer separation in production code
 
-Spark keeps simulation, snapshot, and GPU draw in three distinct types:
+Afire keeps simulation, snapshot, and GPU draw in three distinct types:
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 class ParticleEmitterComponent final : public GameComponent {
     void OnUpdate(...) override;  // CPU sim: spawn, integrate, kill
     void CollectInstances(Array<SceneParticleInstance>& out) const;
@@ -69,7 +69,7 @@ private:
 ```
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
+// include/afire/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
 struct SceneParticleInstance {
     Vector3 position{};
     float size = 0.1F;
@@ -81,7 +81,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
 ```
 
 ```cpp
-// include/spark/render/sprites2d/VulkanParticlePass.hpp
+// include/afire/render/sprites2d/VulkanParticlePass.hpp
 void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
             const SceneRenderParams& scene, bool sceneParamsValid) const;
 ```
@@ -96,7 +96,7 @@ Simulation never touches Vulkan. Submit copies a flat array once per frame. Reco
 
 ### Simulation vs rendering split
 
-Spark simulates particles on CPU inside `ParticleEmitterComponent::OnUpdate`. Rendering never reads live ECS state — submit copies a flat `Array<SceneParticleInstance>` into `SceneRenderParams` each frame, immutable for the GPU slot.
+Afire simulates particles on CPU inside `ParticleEmitterComponent::OnUpdate`. Rendering never reads live ECS state — submit copies a flat `Array<SceneParticleInstance>` into `SceneRenderParams` each frame, immutable for the GPU slot.
 
 ```text
 ┌─────────────────────┐     OnUpdate      ┌──────────────────┐
@@ -139,7 +139,7 @@ Particles skip the lit mesh pipeline entirely — no BRDF, no textures, no skinn
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### ParticleEmitterComponent owns sim
 
@@ -149,7 +149,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Gameplay attaches emitters to entities; renderer stays agnostic — same pattern as `MeshComponent` → submit.
 
-**In Spark:** `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
+**In Afire:** `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
 
 ### Minimal snapshot struct
 
@@ -159,7 +159,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Interpolate size/color on CPU during `CollectInstances`; GPU only billboards and soft-disc alpha.
 
-**In Spark:** `SceneParticleInstance` in `SceneRenderParams.hpp`
+**In Afire:** `SceneParticleInstance` in `SceneRenderParams.hpp`
 
 ### Basis vectors in SceneRenderParams
 
@@ -169,7 +169,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One normalized basis shared by all particles — avoids storing rotation per instance.
 
-**In Spark:** Filled from active camera in submit or demo
+**In Afire:** Filled from active camera in submit or demo
 
 ### Dedicated VulkanParticlePass
 
@@ -179,15 +179,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No special cases in `scene.frag` or opaque pass record loop.
 
-**In Spark:** `include/spark/render/sprites2d/VulkanParticlePass.hpp`
+**In Afire:** `include/afire/render/sprites2d/VulkanParticlePass.hpp`
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/sprites2d/VulkanParticlePass.hpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/sprites2d/VulkanParticlePass.hpp`
 
 ### Step 1 — Read the data-flow diagram
 
@@ -201,7 +201,7 @@ GameObject + TransformComponent + ParticleEmitterComponent
 ### Step 2 — Inspect SceneParticleInstance
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 /** One billboard particle instance (CPU sim → Vulkan particle pass). */
 struct SceneParticleInstance {
     Vector3 position{};
@@ -213,7 +213,7 @@ struct SceneParticleInstance {
 ### Step 3 — Read emitter component header
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 /**
  * CPU particle emitter: spawns, simulates, and exposes instances for SceneRenderParams::particles.
  * Expects a TransformComponent on the same GameObject (emission origin = world translation).
@@ -228,7 +228,7 @@ public:
 ### Step 4 — Locate particles array in scene params
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
     /** Billboard particles (additive pass). Filled from ParticleEmitterComponent. */
     static constexpr std::uint32_t MaxParticles = 8192;
     Array<SceneParticleInstance> particles;

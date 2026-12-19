@@ -12,7 +12,7 @@
 
 静态精灵够道具用；角色需要 **翻页动画**，随时间轮换图集格子。片段选择和帧计时归 CPU；GPU 只在实例数据里收到当前 UV 范围，绘制路径和第 1 章的实例化绘制相同。
 
-Spark 的 `SpriteAnimatorComponent` 演示均匀网格图集；`Sprite2DCharacterAnimFsmComponent` 把片段接到二维物理速度上，做出平台跳跃的手感。里程碑：Kenney 图集上的 4 帧待机循环，边缘干净，输入时切到跳跃片段。
+Afire 的 `SpriteAnimatorComponent` 演示均匀网格图集；`Sprite2DCharacterAnimFsmComponent` 把片段接到二维物理速度上，做出平台跳跃的手感。里程碑：Kenney 图集上的 4 帧待机循环，边缘干净，输入时切到跳跃片段。
 
 ## 1b. 概念深挖 — CPU 管时间，GPU 管 UV 矩形
 
@@ -21,7 +21,7 @@ Spark 的 `SpriteAnimatorComponent` 演示均匀网格图集；`Sprite2DCharacte
 动画不换网格。CPU 随时间推进帧下标，把当前图集子矩形写到 `SpriteComponent::uvRect`。静态精灵和动画精灵的实例化绘制路径相同：
 
 ```cpp
-// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 12–39)
+// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 12–39)
 Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
         const std::uint32_t columns, const std::uint32_t rows,
         const std::uint32_t linearFrame, ...) noexcept {
@@ -49,7 +49,7 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 
 ### 翻页片段就是 UV 矩形
 
-**精灵动画** 不换网格，它改的是着色器每一帧采样的 **图集子矩形**。Spark 把片段存在 `SpriteAnimationClip` 里：
+**精灵动画** 不换网格，它改的是着色器每一帧采样的 **图集子矩形**。Afire 把片段存在 `SpriteAnimationClip` 里：
 
 ```cpp
 struct SpriteAnimationClip {
@@ -65,7 +65,7 @@ CPU 随时间推进帧下标；GPU 只在 `SpriteComponent` 上收到当前 `uvR
 
 片段是一段 **时间范围** 加上有序帧下标，不是单独的纹理。`SpriteAnimationClip` 存起止帧号和每秒帧数；`SpriteAnimatorComponent` 把经过的时间换成帧下标，再换成 UV 矩形。不均匀的片段（8 帧奔跑、2 帧跳跃）可以共处一张图集，因为 UV 数学按帧算，不按片段纹理算。从 Aseprite 或 TexturePacker 导出时，把片段边界对齐网格格，`ComputeUniformGridUv` 就不必自定义逐帧表。存归一化的 0–1 坐标，分辨率变了动画也不会坏。
 
-导出管线应产出 **对齐网格的格子**，像素尺寸一致，这样 `AddClip` 的帧范围和图像坐标一一对应。同一张图集里片段长度不同时，用重复的最后一帧把短片段补齐，不要留空格，空格会把 UV 数学搞乱。运行时片段混合（走和跑之间交叉淡入）不在 Spark 基线里。状态机切换时直接换片段下标。内存保持扁平，因为每帧只改 UV 矩形，不改顶点缓冲。
+导出管线应产出 **对齐网格的格子**，像素尺寸一致，这样 `AddClip` 的帧范围和图像坐标一一对应。同一张图集里片段长度不同时，用重复的最后一帧把短片段补齐，不要留空格，空格会把 UV 数学搞乱。运行时片段混合（走和跑之间交叉淡入）不在 Afire 基线里。状态机切换时直接换片段下标。内存保持扁平，因为每帧只改 UV 矩形，不改顶点缓冲。
 
 
 ### 均匀网格图集的约定
@@ -77,11 +77,11 @@ Vector4 ComputeUniformGridUv(columns, rows, linearFrame);
 // returns (u0, v0, u1, v1)
 ```
 
-Spark 的 `Platformer2DDemo` 里 Kenney 平台跳跃表用的就是这个布局。宽度不一的帧（变宽字形图集）需要一张逐帧显式 UV 矩形的片段表。片段结构体可以不变，只换 UV 查找函数。存归一化的 0–1 坐标，分辨率变化不会弄坏动画。
+Afire 的 `Platformer2DDemo` 里 Kenney 平台跳跃表用的就是这个布局。宽度不一的帧（变宽字形图集）需要一张逐帧显式 UV 矩形的片段表。片段结构体可以不变，只换 UV 查找函数。存归一化的 0–1 坐标，分辨率变化不会弄坏动画。
 
 ComputeUniformGridUv 用左下原点。Tiled 的左上导出要在导入时翻转 Y。columns 或 rows 为零时护到 1，避免除以零。
 
-Spark 的网格原点在 UV 空间的 **左下**：帧 (0,0) 在图集角上，列下标增大沿 +U，行下标增大沿 +V。导出原点在左上的工具，导入时要翻行。在资源管线说明里写一次就够。`SetUniformGrid(cols, rows)` 把单位正方形均分。PNG 里格子不是正方形也行，只要网格元数据和像素布局一致。PNG 格子之间的留白应大于 GPU 线性过滤的足迹；再配合 `sprite.vert` 的半纹素内缩，1080p 的像素画能保持干脆，4K 也不会闪。
+Afire 的网格原点在 UV 空间的 **左下**：帧 (0,0) 在图集角上，列下标增大沿 +U，行下标增大沿 +V。导出原点在左上的工具，导入时要翻行。在资源管线说明里写一次就够。`SetUniformGrid(cols, rows)` 把单位正方形均分。PNG 里格子不是正方形也行，只要网格元数据和像素布局一致。PNG 格子之间的留白应大于 GPU 线性过滤的足迹；再配合 `sprite.vert` 的半纹素内缩，1080p 的像素画能保持干脆，4K 也不会闪。
 
 
 ### 时间积分与循环策略
@@ -112,7 +112,7 @@ UpdatePriority 里 AnimationDriver 跑在 AnimatorPlayback 之前。优先级打
 
 ### 图集渗色与半纹素内缩
 
-线性过滤跨过格子边界时，相邻图集像素会渗进来。Spark 在 **CPU 网格 UV 和顶点着色器两边** 都做半纹素内缩（`sprite.vert` 里假定 `kLayerSize = 512`）。从 Tiled 或 TexturePacker 导入时，在 **构建片段时** 内缩，不要在玩法里逐帧做。
+线性过滤跨过格子边界时，相邻图集像素会渗进来。Afire 在 **CPU 网格 UV 和顶点着色器两边** 都做半纹素内缩（`sprite.vert` 里假定 `kLayerSize = 512`）。从 Tiled 或 TexturePacker 导入时，在 **构建片段时** 内缩，不要在玩法里逐帧做。
 
 渗色的症状：相邻帧的鬼影像素，动画过程中闪烁。修法是把 UV 范围每边向内收 `0.5 / atlasWidth`。用 ImGui 帧拖动条（第 7 章）停在每个格子边界上核对。
 
@@ -133,7 +133,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### SpriteAnimatorComponent 拥有计时
 
@@ -143,7 +143,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 动画是模拟，在 OnUpdate 里更新，绝不在 Vulkan 录制里更新。
 
-**在 Spark 里：** `include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp`。
+**在 Afire 里：** `include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp`。
 
 ### ComputeUniformGridUv 静态辅助
 
@@ -153,7 +153,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 纯函数，没有 GPU 也能测。把线性下标映射成归一化矩形。
 
-**在 Spark 里：** `SpriteAnimatorComponent.cpp` 第 11–27 行。
+**在 Afire 里：** `SpriteAnimatorComponent.cpp` 第 11–27 行。
 
 ### 循环用 fmod，一次性用钳制
 
@@ -163,7 +163,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 战斗和待机的播放可预期，不必另做时钟类型。
 
-**在 Spark 里：** `SpriteAnimatorComponent::OnUpdate` 第 89–106 行。
+**在 Afire 里：** `SpriteAnimatorComponent::OnUpdate` 第 89–106 行。
 
 ### 更新优先级高于动画器
 
@@ -173,7 +173,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 驱动选出片段下标；动画器只在该片段内推进时间。
 
-**在 Spark 里：** `include/spark/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp`。
+**在 Afire 里：** `include/afire/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp`。
 
 ### 在 sprite.vert 的 UV 重映射里内缩
 
@@ -183,7 +183,7 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 即使 CPU 导入片段时忘了内缩，GPU 侧仍有一道保险。
 
-**在 Spark 里：** `shaders/sprite.vert` 第 25–29 行。
+**在 Afire 里：** `shaders/sprite.vert` 第 25–29 行。
 
 ### IsCurrentClipFinished 查询
 
@@ -193,17 +193,17 @@ IsCurrentClipFinished 把时间和片段时长比较，用于攻击恢复到待�
 
 **为什么：** 玩法轮询完成，而不是用和帧率对不齐的硬编码计时器。
 
-**在 Spark 里：** `SpriteAnimatorComponent.hpp` 第 52 行。
+**在 Afire 里：** `SpriteAnimatorComponent.hpp` 第 52 行。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp`
-- `src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp`
-- `include/spark/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp`
+- `include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp`
+- `src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp`
+- `include/afire/ecs/components/animation/Sprite2DCharacterAnimFsmComponent.hpp`
 
 ### 步骤 1 — 读片段结构体和网格 API
 
@@ -212,7 +212,7 @@ SpriteAnimationClip，以及网格 UV 辅助。
 *SpriteAnimatorComponent*
 
 ```cpp
-// include/spark/ecs/components/animation/SpriteAnimatorComponent.hpp (lines 15–55)
+// include/afire/ecs/components/animation/SpriteAnimatorComponent.hpp (lines 15–55)
 struct SpriteAnimationClip {
     std::uint32_t firstFrame = 0;
     std::uint32_t frameCount = 1;
@@ -263,7 +263,7 @@ public:
 *ComputeUniformGridUv*
 
 ```cpp
-// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 11–27)
+// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 11–27)
 Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
         std::uint32_t columns, std::uint32_t rows, std::uint32_t linearFrame) noexcept {
     if (columns == 0 || rows == 0) {
@@ -290,7 +290,7 @@ Vector4 SpriteAnimatorComponent::ComputeUniformGridUv(
 *OnUpdate*
 
 ```cpp
-// src/spark/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 68–112)
+// src/afire/ecs/components/animation/SpriteAnimatorComponent.cpp (lines 68–112)
 void SpriteAnimatorComponent::OnUpdate(const FrameTiming& timing, GameObject& owner, IEngineContext& /*context*/) {
     SpriteComponent* sprite = owner.GetComponent<SpriteComponent>();
     if (sprite == nullptr) {
@@ -374,7 +374,7 @@ SetClipIndex，不重置变换。
 - **状态机在组件顺序上排在动画器之后** — 驱动必须先跑；检查 UpdatePriority。
 - **在累加溢出上发事件** — 脚步在帧下标变化时触发，不要在循环把同一帧包两次时触发。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 断点之后帧被跳过时，封住增量推进，避免一整段片段在一帧里放完。在图像编辑器叠层里核对网格尺寸和 PNG。测得比较熟的演示里，状态机片段下标越界会退回待机。开发期间在你的引擎里断言。
 

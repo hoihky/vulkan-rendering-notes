@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Fork a Spark demo into a single-entry shipping game template.
+- Fork a Afire demo into a single-entry shipping game template.
 - Apply quality presets at runtime without recompile.
 - Strip validation, ImGui, and scripting for retail builds.
 
@@ -12,18 +12,18 @@
 
 The book built a **capability stack** — production needs a **shipping-shaped** project: one game entry, quality presets, developer tools optional, smoke-tested resize/load/shutdown.
 
-Spark's demo shell proves subsystems work; this chapter compresses that into **MyGame.exe** — same renderer, fewer menus, packaged assets, retail CMake flags.
+Afire's demo shell proves subsystems work; this chapter compresses that into **MyGame.exe** — same renderer, fewer menus, packaged assets, retail CMake flags.
 
 Milestone: build `MyGame` target, launch from install directory (not source tree), play 60 s with validation off.
 
 ## 1b. Concept Deep Dive — Demo Shell vs MyGame
 
-### SparkDemo shell vs single-entry shipping
+### AfireDemo shell vs single-entry shipping
 
 The book built capability through **20 demo modes** — each validates one part. Shipping compresses that into one `IGame` entry:
 
 ```text
-SparkDemo shell:
+AfireDemo shell:
   menu → ThreeDDemo | Platformer2DDemo | SceneEditor3DDemo | ...
 
 MyGame (shipping):
@@ -39,8 +39,8 @@ Same renderer, same asset loader — fewer menus, packaged assets under install 
 | Validation layers on | Validation off |
 | ImGui overlay + F3 FPS | Optional or stripped |
 | 20-mode demo shell | Single game target |
-| Source-relative assets | `SPARK_BUILD_ASSETS_DIR` install copy |
-| Script host enabled | Optional `spark_script_host_run` |
+| Source-relative assets | `AFIRE_BUILD_ASSETS_DIR` install copy |
+| Script host enabled | Optional `afire_script_host_run` |
 
 Launch from the **install directory** to verify relative asset paths match what players receive — running from the build tree hides path bugs.
 
@@ -52,10 +52,10 @@ Play 60 s with validation off: resize window twice, async-load one scene, exit c
 
 ### Demo vs shipping shape
 
-SparkDemo shell launches **20 modes** — each validates a book part. Shipping game replaces selector with **one** `IGame` entry, fixed default scene, packaged assets.
+AfireDemo shell launches **20 modes** — each validates a book part. Shipping game replaces selector with **one** `IGame` entry, fixed default scene, packaged assets.
 
 ```text
-SparkShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
+AfireShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
 MyGame.exe      →  MyGame : IGame only
 ```
 
@@ -101,7 +101,7 @@ Retail builds disable:
 #endif
 ```
 
-Use CMake compile definitions — `#ifdef SPARK_DEVELOPER_TOOLS` wraps overlays and verbose logging. Link-time removal beats runtime `if` for attack surface and binary size.
+Use CMake compile definitions — `#ifdef AFIRE_DEVELOPER_TOOLS` wraps overlays and verbose logging. Link-time removal beats runtime `if` for attack surface and binary size.
 
 ### Asset packaging
 
@@ -110,7 +110,7 @@ Ship `assets/` relative to binary or embed pak — scene files use paths from Pa
 ```cmake
 add_custom_command(TARGET MyGame POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${SPARK_ASSETS_DIR}/assets" "$<TARGET_FILE_DIR:MyGame>/assets")
+    "${AFIRE_ASSETS_DIR}/assets" "$<TARGET_FILE_DIR:MyGame>/assets")
 ```
 
 ### Smoke test checklist
@@ -133,7 +133,7 @@ if (HasArg("--smoke-test")) {
 
 ### Retail vs dev CMake diff
 
-| Item | Dev (SparkDemo) | Retail (MyGame) |
+| Item | Dev (AfireDemo) | Retail (MyGame) |
 |------|-----------------|-----------------|
 | Validation layers | On (`!NDEBUG`) | Off |
 | ImGui | Linked | Stripped |
@@ -145,7 +145,7 @@ Run `nm` or `dumpbin` on retail binary — `ImGui::` symbols should be absent. F
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Fork Platformer or ThreeDDemo
 
@@ -155,7 +155,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Proven Init order and subsystem list — faster than greenfield `main`.
 
-**In Spark:** Appendix demo catalog.
+**In Afire:** Appendix demo catalog.
 
 ### Runtime struct applied at renderer init
 
@@ -165,7 +165,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artists iterate shadow size without programmer rebuild — preset drives `CreateImage` sizes.
 
-**In Spark:** Renderer init or dedicated preset function.
+**In Afire:** Renderer init or dedicated preset function.
 
 ### NDEBUG gates validation layers
 
@@ -175,7 +175,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Validation doubles CPU cost and surfaces driver-specific errors to players.
 
-**In Spark:** `VulkanGpuInstance.hpp` lines 19–23.
+**In Afire:** `VulkanGpuInstance.hpp` lines 19–23.
 
 ### Separate MyGame CMake target
 
@@ -185,7 +185,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single target with all demos bloats retail binary and link time.
 
-**In Spark:** `CMakeLists.txt` pattern for game targets.
+**In Afire:** `CMakeLists.txt` pattern for game targets.
 
 ### POST_BUILD asset copy
 
@@ -195,7 +195,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Mirrors `SoundFileLoader` and scene path resolution at runtime.
 
-**In Spark:** CMake POST_BUILD on game target.
+**In Afire:** CMake POST_BUILD on game target.
 
 ### Smoke test CLI flag
 
@@ -205,18 +205,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Automates minimum regression without full GPU CI farm.
 
-**In Spark:** Implement in your forked game entry.
+**In Afire:** Implement in your forked game entry.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/demo/SparkShellDemo.cpp`
+- `src/afire/demo/AfireShellDemo.cpp`
 - `CMakeLists.txt`
-- `include/spark/render/gpu/VulkanGpuInstance.hpp`
+- `include/afire/render/gpu/VulkanGpuInstance.hpp`
 
 ### Step 1 — Pick template demo
 
@@ -229,7 +229,7 @@ Retail `main` constructs `Engine(MakeUnique<MyGame>())` directly:
 *Launcher menu — reference only for shipping fork*
 
 ```cpp
-// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -250,8 +250,8 @@ Parse in `OnAttach`, pass to renderer facade setter before shadow resources crea
 
 ```cmake
 add_executable(MyGame src/MyGame.cpp ...)
-target_link_libraries(MyGame PRIVATE spark_engine ...)
-target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
+target_link_libraries(MyGame PRIVATE afire_engine ...)
+target_compile_definitions(MyGame PRIVATE AFIRE_DEVELOPER_TOOLS=0 NDEBUG)
 ```
 
 Verify ImGui and validation compile out — binary size drops measurably.
@@ -261,7 +261,7 @@ Verify ImGui and validation compile out — binary size drops measurably.
 *Release builds disable validation*
 
 ```cpp
-// include/spark/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
+// include/afire/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
 #ifndef NDEBUG
     static constexpr bool kEnableValidationLayers = true;
 #else
@@ -306,7 +306,7 @@ Part **XVI** Chapters 1–4 hardening (resize, memory, async, profiling) are pre
 
 ## Summary
 
-Game templates fork one Spark demo with quality presets, packaged assets, and stripped developer tools. CMake flags gate validation, ImGui, capture hotkeys, and optional scripting. Retail shipping requires POST_BUILD asset packaging and smoke automation — dev SparkDemo stays the CI regression harness.
+Game templates fork one Afire demo with quality presets, packaged assets, and stripped developer tools. CMake flags gate validation, ImGui, capture hotkeys, and optional scripting. Retail shipping requires POST_BUILD asset packaging and smoke automation — dev AfireDemo stays the CI regression harness.
 
 ---
 

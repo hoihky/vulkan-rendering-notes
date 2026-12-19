@@ -4,7 +4,7 @@
 
 **本节你会学到：**
 
-- 把一个 Spark 演示分叉成单入口的发行游戏模板。
+- 把一个 Afire 演示分叉成单入口的发行游戏模板。
 - 运行时套用画质预设，不必重编。
 - 为发行构建剥掉校验、ImGui 和脚本。
 
@@ -12,18 +12,18 @@
 
 这本书搭的是一套**能力栈**。上线需要的是**发行形态**的工程：一个游戏入口、画质预设、开发工具可选，并且对缩放、加载和关闭做过冒烟测试。
 
-Spark 的演示外壳证明子系统能工作。本章把它压成 **MyGame.exe**：同一套渲染器，菜单更少，资源已打包，CMake 标志按发行来。
+Afire 的演示外壳证明子系统能工作。本章把它压成 **MyGame.exe**：同一套渲染器，菜单更少，资源已打包，CMake 标志按发行来。
 
 里程碑：构建 `MyGame` 目标，从安装目录启动（不是源码树），校验关掉，玩 60 秒。
 
 ## 1b. 概念深挖 — 演示外壳和 MyGame
 
-### SparkDemo 外壳和单入口发行
+### AfireDemo 外壳和单入口发行
 
 这本书用 **20 个演示模式**把能力做出来，每个模式验证一个部分。发行把这些压成一个 `IGame` 入口：
 
 ```text
-SparkDemo shell:
+AfireDemo shell:
   menu → ThreeDDemo | Platformer2DDemo | SceneEditor3DDemo | ...
 
 MyGame (shipping):
@@ -39,8 +39,8 @@ MyGame (shipping):
 | 校验层打开 | 校验关闭 |
 | ImGui 叠层加 F3 帧率 | 可选，或直接剥掉 |
 | 20 个模式的演示外壳 | 单个游戏目标 |
-| 相对源码的资源 | `SPARK_BUILD_ASSETS_DIR` 的安装拷贝 |
-| 脚本宿主启用 | 可选的 `spark_script_host_run` |
+| 相对源码的资源 | `AFIRE_BUILD_ASSETS_DIR` 的安装拷贝 |
+| 脚本宿主启用 | 可选的 `afire_script_host_run` |
 
 从**安装目录**启动，才能核对相对资源路径和玩家拿到的一致。从构建树里跑会把路径 bug 藏起来。
 
@@ -52,10 +52,10 @@ MyGame (shipping):
 
 ### 演示形态和发行形态
 
-SparkDemo 外壳启动 **20 个模式**，每个验证书里的一个部分。发行游戏用**一个** `IGame` 入口换掉选择器，默认场景固定，资源已打包。
+AfireDemo 外壳启动 **20 个模式**，每个验证书里的一个部分。发行游戏用**一个** `IGame` 入口换掉选择器，默认场景固定，资源已打包。
 
 ```text
-SparkShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
+AfireShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
 MyGame.exe      →  MyGame : IGame only
 ```
 
@@ -101,7 +101,7 @@ struct QualityPreset {
 #endif
 ```
 
-用 CMake 编译定义。`#ifdef SPARK_DEVELOPER_TOOLS` 包住叠层和啰嗦的日志。链接期去掉比运行时 `if` 更有利于攻击面和二进制体积。
+用 CMake 编译定义。`#ifdef AFIRE_DEVELOPER_TOOLS` 包住叠层和啰嗦的日志。链接期去掉比运行时 `if` 更有利于攻击面和二进制体积。
 
 ### 资源打包
 
@@ -110,7 +110,7 @@ struct QualityPreset {
 ```cmake
 add_custom_command(TARGET MyGame POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${SPARK_ASSETS_DIR}/assets" "$<TARGET_FILE_DIR:MyGame>/assets")
+    "${AFIRE_ASSETS_DIR}/assets" "$<TARGET_FILE_DIR:MyGame>/assets")
 ```
 
 ### 冒烟测试清单
@@ -133,7 +133,7 @@ if (HasArg("--smoke-test")) {
 
 ### 发行和开发的 CMake 差异
 
-| 项目 | 开发（SparkDemo） | 发行（MyGame） |
+| 项目 | 开发（AfireDemo） | 发行（MyGame） |
 |------|-----------------|-----------------|
 | 校验层 | 开（`!NDEBUG`） | 关 |
 | ImGui | 链接进去 | 剥掉 |
@@ -145,7 +145,7 @@ if (HasArg("--smoke-test")) {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 从横版或 ThreeDDemo 分叉
 
@@ -155,7 +155,7 @@ if (HasArg("--smoke-test")) {
 
 **原因：** Init 顺序和子系统清单已经验证过，比从零写 `main` 快。
 
-**在 Spark 中：** 附录里的演示目录。
+**在 Afire 中：** 附录里的演示目录。
 
 ### 运行时结构在渲染器初始化时套用
 
@@ -165,7 +165,7 @@ if (HasArg("--smoke-test")) {
 
 **原因：** 美术可以改阴影尺寸，不必等程序员重编。预设驱动 `CreateImage` 的尺寸。
 
-**在 Spark 中：** 渲染器初始化，或单独的预设函数。
+**在 Afire 中：** 渲染器初始化，或单独的预设函数。
 
 ### NDEBUG 控制校验层
 
@@ -175,7 +175,7 @@ if (HasArg("--smoke-test")) {
 
 **原因：** 校验让 CPU 成本翻倍，还会把驱动特有的错误亮给玩家。
 
-**在 Spark 中：** `VulkanGpuInstance.hpp` 第 19–23 行。
+**在 Afire 中：** `VulkanGpuInstance.hpp` 第 19–23 行。
 
 ### 单独的 MyGame CMake 目标
 
@@ -185,7 +185,7 @@ if (HasArg("--smoke-test")) {
 
 **原因：** 一个目标塞进所有演示，会把发行二进制和链接时间都胀大。
 
-**在 Spark 中：** `CMakeLists.txt` 里游戏目标的模式。
+**在 Afire 中：** `CMakeLists.txt` 里游戏目标的模式。
 
 ### POST_BUILD 拷贝资源
 
@@ -195,7 +195,7 @@ if (HasArg("--smoke-test")) {
 
 **原因：** 和运行时 `SoundFileLoader`、场景路径解析一致。
 
-**在 Spark 中：** 游戏目标上的 CMake POST_BUILD。
+**在 Afire 中：** 游戏目标上的 CMake POST_BUILD。
 
 ### 冒烟测试的命令行标志
 
@@ -205,17 +205,17 @@ if (HasArg("--smoke-test")) {
 
 **原因：** 没有完整 GPU CI 机群时，也能自动做最低限度的回归。
 
-**在 Spark 中：** 做在你分叉出来的游戏入口里。
+**在 Afire 中：** 做在你分叉出来的游戏入口里。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/demo/SparkShellDemo.cpp`
+- `src/afire/demo/AfireShellDemo.cpp`
 - `CMakeLists.txt`
-- `include/spark/render/gpu/VulkanGpuInstance.hpp`
+- `include/afire/render/gpu/VulkanGpuInstance.hpp`
 
 ### 第 1 步 — 选定模板演示
 
@@ -228,7 +228,7 @@ if (HasArg("--smoke-test")) {
 *启动菜单，只作为发行分叉的参照*
 
 ```cpp
-// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -249,8 +249,8 @@ static constexpr const char* kLauncherDemoLabels[] = {
 
 ```cmake
 add_executable(MyGame src/MyGame.cpp ...)
-target_link_libraries(MyGame PRIVATE spark_engine ...)
-target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
+target_link_libraries(MyGame PRIVATE afire_engine ...)
+target_compile_definitions(MyGame PRIVATE AFIRE_DEVELOPER_TOOLS=0 NDEBUG)
 ```
 
 确认 ImGui 和校验被编译掉。二进制体积应有看得见的下降。
@@ -260,7 +260,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
 *发布构建关掉校验*
 
 ```cpp
-// include/spark/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
+// include/afire/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
 #ifndef NDEBUG
     static constexpr bool kEnableValidationLayers = true;
 #else
@@ -305,7 +305,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
 
 ## 小结
 
-游戏模板从一个 Spark 演示分叉而来，带上画质预设、打包资源和被剥掉的开发工具。CMake 标志控制校验、ImGui、截取热键和可选脚本。发行需要 POST_BUILD 的资源打包和冒烟自动化。开发用的 SparkDemo 仍然是 CI 回归套件。
+游戏模板从一个 Afire 演示分叉而来，带上画质预设、打包资源和被剥掉的开发工具。CMake 标志控制校验、ImGui、截取热键和可选脚本。发行需要 POST_BUILD 的资源打包和冒烟自动化。开发用的 AfireDemo 仍然是 CI 回归套件。
 
 ---
 

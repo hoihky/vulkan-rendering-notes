@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 动态球体撞到地面，同一帧按物理更新后的位置画出来。
 
-**Spark API 说明：** **`Simulate3D`** 之后，带光照的场景通过 **`world.Rendering().SubmitLit`** 抓取变换。**`FillStandardLitSceneFromWorld`** 是 **`LitSceneSubmitter`** 内部同一次收集步骤的名字。
+**Afire API 说明：** **`Simulate3D`** 之后，带光照的场景通过 **`world.Rendering().SubmitLit`** 抓取变换。**`FillStandardLitSceneFromWorld`** 是 **`LitSceneSubmitter`** 内部同一次收集步骤的名字。
 
 **本节你会学到：**
 
@@ -13,7 +13,7 @@
 
 ## 1. 我们要解决的问题
 
-三维游戏需要刚体、可控制的角色，以及触发体积。Spark 把它们拆成几个模拟器，由 **PhysicsSubsystem** 串起来。你在 Update 里调用 `Simulate3D` 或 `SimulateAll3D`，再用更新后的变换提交场景。子步用 CPU 换堆叠和高速抛射物的接触稳定性。
+三维游戏需要刚体、可控制的角色，以及触发体积。Afire 把它们拆成几个模拟器，由 **PhysicsSubsystem** 串起来。你在 Update 里调用 `Simulate3D` 或 `SimulateAll3D`，再用更新后的变换提交场景。子步用 CPU 换堆叠和高速抛射物的接触稳定性。
 
 除了玩法系统，渲染不引入物理头文件。桥始终是 `TransformComponent`。
 
@@ -26,7 +26,7 @@
 三维模拟把帧时间拆成 `settings.substeps` 次积分。高速抛射物和堆起来的箱子才稳得住：
 
 ```cpp
-// src/spark/physics/PhysicsWorld3D.cpp
+// src/afire/physics/PhysicsWorld3D.cpp
 void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const int substeps = std::max(1, settings.substeps);
     const float h = dt / static_cast<float>(substeps);
@@ -51,7 +51,7 @@ void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
 基础刚体、角色控制器和触发体积分成独立的遍：
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp
+// src/afire/physics/PhysicsSubsystem.cpp
 void PhysicsSubsystem::SimulateAll3D(GameWorld& world, const FrameTiming& timing) {
     world3D.Simulate(world, timing);
     characterController3D.Simulate(world, timing);
@@ -69,7 +69,7 @@ void PhysicsSubsystem::SimulateAll3D(GameWorld& world, const FrameTiming& timing
 
 ### PhysicsWorld3D 的范围
 
-三维模拟处理刚体（动态、静态、运动学）、盒子 / 球体 / 胶囊碰撞体，以及关节。Spark 把**角色控制器**和**触发体积**拆成单独的模拟器，放在基础刚体步之后调用。控制器覆盖玩家胶囊的原始积分；触发器发出重叠事件，但不挡住运动。
+三维模拟处理刚体（动态、静态、运动学）、盒子 / 球体 / 胶囊碰撞体，以及关节。Afire 把**角色控制器**和**触发体积**拆成单独的模拟器，放在基础刚体步之后调用。控制器覆盖玩家胶囊的原始积分；触发器发出重叠事件，但不挡住运动。
 
 积分路径上的扫描 CCD 能减少高速物体隧穿。当速度 × dt 超过碰撞体厚度时就该打开。
 
@@ -103,7 +103,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 带独立模拟器的 PhysicsSubsystem 门面
 
@@ -113,7 +113,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** Simulate3D、SimulateCharacterControllers3D、SimulateTriggerVolumes3D 可以单独调用。
 
-**在 Spark 中：** `include/spark/physics/PhysicsSubsystem.hpp`
+**在 Afire 中：** `include/afire/physics/PhysicsSubsystem.hpp`
 
 ### PhysicsWorld3DSettings.substeps
 
@@ -123,7 +123,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** 质量和性能可配；演示把滑条放进界面。
 
-**在 Spark 中：** `PhysicsWorld3D::Simulate` 的子步循环
+**在 Afire 中：** `PhysicsWorld3D::Simulate` 的子步循环
 
 ### 控制器排在刚体基础步之后
 
@@ -133,7 +133,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** 同一帧里，玩家移动覆盖原始刚体结果。
 
-**在 Spark 中：** `PhysicsSubsystem::SimulateAll3D`
+**在 Afire 中：** `PhysicsSubsystem::SimulateAll3D`
 
 ### ApplyTranslationDeltaToBody 辅助函数
 
@@ -143,7 +143,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** 窄相几何和被绘制网格的原点保持对齐。
 
-**在 Spark 中：** `RigidbodyIntegrator3D.cpp`
+**在 Afire 中：** `RigidbodyIntegrator3D.cpp`
 
 ### 投掷冲量加材质调节
 
@@ -153,7 +153,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** 和 ThreeDDemo 并排的最小三维物理回归场景。
 
-**在 Spark 中：** `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
+**在 Afire 中：** `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
 
 ### 和 ThreeDDemo 用同一次 SceneSubmit
 
@@ -163,18 +163,18 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 
 **原因：** 物理只改 ECS 变换和刚体状态。
 
-**在 Spark 中：** 模拟之后的标准光照收集
+**在 Afire 中：** 模拟之后的标准光照收集
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/physics/PhysicsSubsystem.cpp`
-- `src/spark/physics/PhysicsWorld3D.cpp`
-- `include/spark/demo/PhysicsBallThrow3DDemo.hpp`
-- `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
+- `src/afire/physics/PhysicsSubsystem.cpp`
+- `src/afire/physics/PhysicsWorld3D.cpp`
+- `include/afire/demo/PhysicsBallThrow3DDemo.hpp`
+- `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
 
 ### 第 1 步 — 读 SimulateAll3D 的顺序
 
@@ -183,7 +183,7 @@ world3D.Simulate → characterController3D → triggerVolumes3D
 *SimulateAll3D 的顺序*
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp (lines 12–33)
+// src/afire/physics/PhysicsSubsystem.cpp (lines 12–33)
 void PhysicsSubsystem::Simulate2D(GameWorld& world, const FrameTiming& timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -207,7 +207,7 @@ void PhysicsSubsystem::SimulateAll3D(GameWorld& world, const FrameTiming& timing
 *PhysicsWorld3D::Simulate*
 
 ```cpp
-// src/spark/physics/PhysicsWorld3D.cpp (lines 17–41)
+// src/afire/physics/PhysicsWorld3D.cpp (lines 17–41)
 void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const float dt = timing.deltaTimeSeconds;
     if (dt <= 0.0F) {
@@ -244,17 +244,17 @@ void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
 *投掷输入与 Simulate3D*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
         if (in.IsMouseButtonPressedThisFrame(0)) {
-            const Spark::Vector3 dir = camera.Forward().Normalized();
+            const Afire::Vector3 dir = camera.Forward().Normalized();
             ballTr->SetTranslation(camera.position + dir * 0.55F);
-            ballRb->SetAngularVelocity(Spark::Vector3::Zero);
-            ballRb->SetVelocity(dir * guiThrow + Spark::Vector3::UnitY * upKick);
+            ballRb->SetAngularVelocity(Afire::Vector3::Zero);
+            ballRb->SetVelocity(dir * guiThrow + Afire::Vector3::UnitY * upKick);
         }
         if (in.IsKeyPressedThisFrame(GLFW_KEY_R)) {
             ballTr->SetTranslation({0.0F, 1.25F, 2.0F});
-            ballRb->SetVelocity(Spark::Vector3::Zero);
-            ballRb->SetAngularVelocity(Spark::Vector3::Zero);
+            ballRb->SetVelocity(Afire::Vector3::Zero);
+            ballRb->SetAngularVelocity(Afire::Vector3::Zero);
         }
 
         PhysicsWorld3DSettings& phys = physics.GetWorld3D().GetSettings();
@@ -272,12 +272,12 @@ void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
 *带盒子碰撞体和材质的地面实体*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
-        const float hx = Spark::kSceneGroundHalfExtent;
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
+        const float hx = Afire::kSceneGroundHalfExtent;
         const float hy = 0.18F;
-        ground->AddComponent<Spark::BoxCollider3DComponent>(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-        ground->AddComponent<Spark::Rigidbody3DComponent>(Spark::RigidbodyBodyType3D::Static, 1.0F);
-        ground->AddComponent<Spark::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
+        ground->AddComponent<Afire::BoxCollider3DComponent>(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+        ground->AddComponent<Afire::Rigidbody3DComponent>(Afire::RigidbodyBodyType3D::Static, 1.0F);
+        ground->AddComponent<Afire::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
 ```
 
 ### 第 6 步 — 调节 PhysicsMaterial3D
@@ -318,7 +318,7 @@ void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
 
 ## 小结
 
-三维物理经 PhysicsSubsystem 运行，积分分子步，控制器和触发器按顺序跟在后面。Spark 用 PhysicsBallThrow3DDemo 展示可调的求解器设置。
+三维物理经 PhysicsSubsystem 运行，积分分子步，控制器和触发器按顺序跟在后面。Afire 用 PhysicsBallThrow3DDemo 展示可调的求解器设置。
 
 ---
 

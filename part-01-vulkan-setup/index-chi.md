@@ -1,12 +1,12 @@
 # 第 1 部分：Vulkan 启动
 
-跟着 Spark 把 Vulkan 起起来：窗口、实例、设备、交换链，以及每帧同步。读完这一部分，你会明白 Spark 是怎样把像素送到屏幕上的——此时还不必在第 II 部分里画网格。
+跟着 Afire 把 Vulkan 起起来：窗口、实例、设备、交换链，以及每帧同步。读完这一部分，你会明白 Afire 是怎样把像素送到屏幕上的——此时还不必在第 II 部分里画网格。
 
 | # | 章节 |
 |---|---------|
 | 1 | [什么是实时渲染引擎？](01-what-is-a-renderer-chi.md) |
 | 2 | [引擎架构一览](02-engine-architecture-chi.md) |
-| 3 | [编译参考工程](03-building-spark-chi.md) |
+| 3 | [编译参考工程](03-building-afire-chi.md) |
 | 4 | [引擎主循环](04-engine-loop-chi.md) |
 | 5 | [用 GLFW 创建窗口](05-window-glfw-chi.md) |
 | 6 | [Vulkan 实例与验证层](06-vulkan-instance-chi.md) |

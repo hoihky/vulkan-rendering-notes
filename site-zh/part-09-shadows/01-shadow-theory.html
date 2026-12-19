@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 阴影贴图原理 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1062,13 +1062,13 @@
 <ul>
 <li>把阴影贴图解释成光空间里的两遍深度比较。</li>
 <li>在帧图里把阴影通道放在 HDR 场景通道之前。</li>
-<li>认出 Spark 的方向光阴影通道对象和点状光阴影通道对象。</li>
+<li>认出 Afire 的方向光阴影通道对象和点状光阴影通道对象。</li>
 <li>把纹素脚印和阴影贴图分辨率、级联数量联系起来。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>每一种直接光着色模型都问同一个问题：<strong>这个点从光源看得到吗？</strong> 光线追踪用和场景几何求交来回答。准确，但对每帧画几千个网格的前向渲染器太贵。</p>
 <p><strong>阴影贴图</strong>用速度换精确：从光源视角渲染场景，每个纹素存最近的深度，主通道里再把每个着色点的光空间深度和那张纹理比较。答错时会看到块状边缘、痤疮，或脱离表面的阴影。核心做法几十年来在引擎里是稳定的。</p>
-<p>前面各部分你已经有带深度测试的不透明网格绘制。第九部分加上离屏深度图像、仅深度管线、<code>worldToShadowClip</code> 的矩阵上传，以及太阳项里的可见性乘数。Spark 实现了整条路径。动手写之前，先从上到下把它走一遍。</p>
+<p>前面各部分你已经有带深度测试的不透明网格绘制。第九部分加上离屏深度图像、仅深度管线、<code>worldToShadowClip</code> 的矩阵上传，以及太阳项里的可见性乘数。Afire 实现了整条路径。动手写之前，先从上到下把它走一遍。</p>
 <h3 id="section-1">用白话讲阴影</h3>
 <p>晴天站在户外。地上的<strong>影子</strong>存在，是因为<strong>更靠近太阳的东西挡住了光</strong>，光到不了你。GPU 对每个受光像素问同一个问题：</p>
 <blockquote class="blockquote">
@@ -1121,9 +1121,9 @@
 </tbody>
 </table>
 <p>主通道的深度测试你在第二部分已经有了。阴影贴图再加一块从光源视角来的<strong>第二深度缓冲</strong>。</p>
-<h2 id="b.spark">1b. 概念深挖——Spark 的两遍阴影做法</h2>
+<h2 id="b.afire">1b. 概念深挖——Afire 的两遍阴影做法</h2>
 <h3 id="hdr">帧图：阴影在 HDR 场景之前</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp — RecordSceneCommandBuffer
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp — RecordSceneCommandBuffer
 RecordShadowMapPass(commandBuffer, frameIndex);   // depth-only, offscreen
 hdrTonemapPass.BeginColorAttachmentBarrierIfNeeded(...);
 // ... opaque scene pass, sprites, particles ...
@@ -1184,9 +1184,9 @@ ndc       = clipLight.xyz / clipLight.w          // perspective or ortho
 uv        = ndc.xy * 0.5 + 0.5                   // [0,1]²
 refDepth  = ndc.z                                  // after bias (Ch. 8)
 mapDepth  = texture(shadowMap, uv).r
-visible   = (refDepth &lt;= mapDepth)                 // Spark: lower Z = closer
+visible   = (refDepth &lt;= mapDepth)                 // Afire: lower Z = closer
 </code></pre>
-<p>阴影通道的投影和场景比较的<strong>手性</strong>必须一致。Spark 构建 <code>worldToShadowClip</code> 时乘一个线性 Z 翻转矩阵，让 Vulkan 的 <code>[0,1]</code> 深度范围和存下的纹素一致。<strong>Y 翻转</strong>取决于视口约定。Spark 看 <code>ubo.viewportSize.w</code>，采样时可能翻转 V。</p>
+<p>阴影通道的投影和场景比较的<strong>手性</strong>必须一致。Afire 构建 <code>worldToShadowClip</code> 时乘一个线性 Z 翻转矩阵，让 Vulkan 的 <code>[0,1]</code> 深度范围和存下的纹素一致。<strong>Y 翻转</strong>取决于视口约定。Afire 看 <code>ubo.viewportSize.w</code>，采样时可能翻转 V。</p>
 <p>眼睛摄像机永远不会渲染观察者身后、却仍在摄像机<strong>前方</strong>投下阴影的遮挡物。只有光空间深度通道能看见那些剪影。</p>
 <h3 id="section-7">仅深度附件</h3>
 <p>阴影通道<strong>不需要颜色缓冲</strong>。光栅化把裁剪空间的 <strong>Z</strong> 写入深度图像；片元着色器可以是空的，甚至整个省掉。</p>
@@ -1194,7 +1194,7 @@ visible   = (refDepth &lt;= mapDepth)                 // Spark: lower Z = closer
 <thead>
 <tr>
 <th>属性</th>
-<th>Spark 的典型值</th>
+<th>Afire 的典型值</th>
 <th>原因</th>
 </tr>
 </thead>
@@ -1221,7 +1221,7 @@ visible   = (refDepth &lt;= mapDepth)                 // Spark: lower Z = closer
 </tr>
 </tbody>
 </table>
-<p>管线要点：<code>depthTestEnable = true</code>，<code>depthWriteEnable = true</code>，<code>depthCompareOp = LESS</code>，<strong>没有</strong>颜色附件，剔除通常是背面。<code>vkCmdEndRenderPass</code> 之后，深度图像必须处于受光通道能采样的布局。Spark 在附件描述的 <code>finalLayout</code> 里设好。</p>
+<p>管线要点：<code>depthTestEnable = true</code>，<code>depthWriteEnable = true</code>，<code>depthCompareOp = LESS</code>，<strong>没有</strong>颜色附件，剔除通常是背面。<code>vkCmdEndRenderPass</code> 之后，深度图像必须处于受光通道能采样的布局。Afire 在附件描述的 <code>finalLayout</code> 里设好。</p>
 <h3 id="section-8">帧图位置</h3>
 <p>阴影工作在<strong>上传之后</strong>、HDR 场景子通道<strong>之前</strong>：</p>
 <pre><code class="language-text">vkBeginCommandBuffer
@@ -1271,7 +1271,7 @@ vkEndCommandBuffer
 </tr>
 </tbody>
 </table>
-<p>Spark 用<strong>前向 PBR</strong> 加阴影贴图，因为同一套网格缓冲、蒙皮路径和绘制列表同时服务受光通道和阴影通道。光线追踪阴影以后可以换掉比较，但 BRDF 里的<strong>可见性项</strong>还在：直接光乘以 <code>shadow ∈ [0,1]</code>。</p>
+<p>Afire 用<strong>前向 PBR</strong> 加阴影贴图，因为同一套网格缓冲、蒙皮路径和绘制列表同时服务受光通道和阴影通道。光线追踪阴影以后可以换掉比较，但 BRDF 里的<strong>可见性项</strong>还在：直接光乘以 <code>shadow ∈ [0,1]</code>。</p>
 <h3 id="renderdoc">RenderDoc 阴影调试流程</h3>
 <p>用打开阴影的 <strong>ThreeDDemo</strong> 抓一帧。在事件浏览器里展开方向光阴影通道，确认投射体的索引绘制。选一次阴影绘制，核对 <code>lightViewProj</code> 的推送常量字节，是否和同一级联下标上传到 UBO 的矩阵一致。</p>
 <p>切到 HDR 场景通道，选一次不透明绘制。片元着色器输入里应能看到 UBO 中的 <code>worldToShadowClip</code> 数组。绑定 3 的纹理查看器应显示深度图集格子，不是清除后的白。</p>
@@ -1280,59 +1280,59 @@ vkEndCommandBuffer
 <p>2048² D32 的方向光 CSM 图集，每个飞行目标大约 16 MB。四块 512² 的聚光瓦片再加上两张点光立方体面，点状光内存叠在上面。预算：</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
+<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
 <p>降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。</p>
 <h3 id="section-12">历史背景与限度</h3>
 <p>阴影贴图来自经典实时图形。算法是<strong>有偏的</strong>（每个纹素一次深度采样），并且<strong>受分辨率限制</strong>，但在可编程 GPU 上可预测。现代引擎把 CSM、PCF 和斜率偏移当基线；光线追踪阴影在高端路径上补质量。</p>
 <p>没有任何一种偏移能在所有表面上同时去掉痤疮<strong>和</strong>彼得潘；也没有任何单一贴图分辨率能同时照顾接触细节和 500 米的绘制距离。把级联和美术侧偏移（第 8 章）当成功能的一部分来规划，不要当成抛光阶段。</p>
 <h2 id="section-13">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="section-14">按光的类别各做一个通道对象</h3>
 <p><strong>概念：</strong> 两遍阴影做法</p>
 <p><strong>决定：</strong> 按光的类别各做一个通道对象</p>
 <p><strong>原因：</strong> 方向光 CSM 和点状光的聚光 / 点光贴图，投影、图集布局和槽表都不同。<code>VulkanDirectionalShadowPass</code> 和 <code>VulkanPunctualShadowPass</code> 各自拥有渲染通道、图像、管线和录制函数。HDR 场景通道是深度目标的消费者，不是生产者。</p>
-<p><strong>Spark 中：</strong> <code>include/spark/render/shadow/VulkanDirectionalShadowPass.hpp</code> 和 <code>VulkanPunctualShadowPass.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>include/afire/render/shadow/VulkanDirectionalShadowPass.hpp</code> 和 <code>VulkanPunctualShadowPass.hpp</code>。</p>
 <h3 id="section-15">单深度附件的渲染通道</h3>
 <p><strong>概念：</strong> 仅深度附件</p>
 <p><strong>决定：</strong> 单深度附件的渲染通道</p>
 <p><strong>原因：</strong> 省掉颜色附件，加载 / 存储更简单，也不会意外写颜色。附件描述上 <code>finalLayout = DEPTH_STENCIL_READ_ONLY_OPTIMAL</code>，通道结束时把图像转到着色器可读。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowPass::CreateResources</code> 第 104–112 行，深度附件的最终布局是只读。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowPass::CreateResources</code> 第 104–112 行，深度附件的最终布局是只读。</p>
 <h3 id="hdr-recordshadowmappass">HDR 开始之前的 RecordShadowMapPass</h3>
 <p><strong>概念：</strong> 帧图位置</p>
 <p><strong>决定：</strong> HDR 开始之前的 RecordShadowMapPass</p>
 <p><strong>原因：</strong> 先完成上传；阴影贴图填好并转移；然后 HDR 子通道采样它们。调用集中在第 213 行，通道顺序一眼能审。</p>
-<p><strong>Spark 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>，上传录制之后立刻 <code>RecordShadowMapPass</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>，上传录制之后立刻 <code>RecordShadowMapPass</code>。</p>
 <h3 id="vulkanshadowrecordcontext">经 VulkanShadowRecordContext 共用网格绑定</h3>
 <p><strong>概念：</strong> 光空间坐标</p>
 <p><strong>决定：</strong> 经 VulkanShadowRecordContext 共用网格绑定</p>
 <p><strong>原因：</strong> 投射体复用不透明场景通道的静态 / 自定义顶点缓冲、索引缓冲和蒙皮 SSBO。不同的只有管线、推送常量（<code>lightViewProj</code>）和剔除状态。CPU 上不复制几何。</p>
-<p><strong>Spark 中：</strong> <code>RecordShadowMapPass</code> 用和 <code>VulkanSceneOpaqueRecordContext</code> 相同的缓冲构建 <code>VulkanShadowRecordContext</code>。</p>
+<p><strong>Afire 中：</strong> <code>RecordShadowMapPass</code> 用和 <code>VulkanSceneOpaqueRecordContext</code> 相同的缓冲构建 <code>VulkanShadowRecordContext</code>。</p>
 <h3 id="section-16">固定图集尺寸，上限写在文档里</h3>
 <p><strong>概念：</strong> 分辨率与纹素脚印</p>
 <p><strong>决定：</strong> 固定图集尺寸，上限写在文档里</p>
 <p><strong>原因：</strong> 方向光 CSM 打进已知图集；点状光上限（<code>kMaxSpotShadowMaps = 4</code>，<code>kMaxPointShadowMaps = 2</code>）框住最坏 GPU 内存。写下来的常数让玩法代码能推理阴影槽分配。</p>
-<p><strong>Spark 中：</strong> <code>punctual_shadows.glsl</code> 的常数，以及 <code>VulkanDirectionalShadowPass.cpp</code> 里方向光的 <code>kMapSize</code>。</p>
+<p><strong>Afire 中：</strong> <code>punctual_shadows.glsl</code> 的常数，以及 <code>VulkanDirectionalShadowPass.cpp</code> 里方向光的 <code>kMapSize</code>。</p>
 <h3 id="glsl">GLSL 里手工比较深度</h3>
 <p><strong>概念：</strong> 阴影贴图和其他可见性技术</p>
 <p><strong>决定：</strong> GLSL 里手工比较深度</p>
-<p><strong>原因：</strong> Spark 不用 <code>sampler2DShadow</code> 的硬件比较，以兼容 MoltenVK / 可移植子集。场景和点状光的 include 用显式的 <code>refZ &lt;= mapZ</code> 做 PCF。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 在绑定 3 的注释：深度比较在着色器里，不是阴影采样器。</p>
+<p><strong>原因：</strong> Afire 不用 <code>sampler2DShadow</code> 的硬件比较，以兼容 MoltenVK / 可移植子集。场景和点状光的 include 用显式的 <code>refZ &lt;= mapZ</code> 做 PCF。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 在绑定 3 的注释：深度比较在着色器里，不是阴影采样器。</p>
 <h2 id="section-17">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanPunctualShadowPass.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanPunctualShadowPass.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
 <li><code>shaders/shadow_depth.vert</code></li>
 <li><code>shaders/scene.frag</code></li>
-<li><code>include/spark/render/lighting/SceneLightingProfile.hpp</code></li>
+<li><code>include/afire/render/lighting/SceneLightingProfile.hpp</code></li>
 </ul>
-<h3 id="spark-1">步骤 1——顺着 Spark 的通道顺序</h3>
+<h3 id="afire-1">步骤 1——顺着 Afire 的通道顺序</h3>
 <p>打开 <code>VulkanRenderer::RecordSceneCommandBuffer</code>。延迟上传和自定义网格上传之后，<strong><code>RecordShadowMapPass</code></strong> 运行，仍在 HDR 渲染通道外面。这一个调用点是整个第九部分的帧图锚点。</p>
 <p><em>HDR 工作之前的阴影通道槽位</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 211–214)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 211–214)
 deferredUploadBatch.Record(commandBuffer, device(), sceneTextureUploader, screenUi);
 customMeshPool.RecordUploads(commandBuffer);
 RecordShadowMapPass(commandBuffer, frameIndex);
@@ -1341,7 +1341,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 <h3 id="section-18">步骤 2——查看方向光阴影资源创建</h3>
 <p><code>CreateResources</code> 分配一个比较采样器（留给以后可能用），建一条<strong>单附件</strong>渲染通道，并为每次飞行创建带 <code>SAMPLED</code> 用途的深度图像。仔细读附件描述：<code>storeOp = STORE</code>，<code>finalLayout = DEPTH_STENCIL_READ_ONLY_OPTIMAL</code>。</p>
 <p><em>仅深度的附件和子通道</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowPass.cpp (lines 104–120)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowPass.cpp (lines 104–120)
 VkAttachmentDescription depthAttachment{};
 depthAttachment.format = depthFormat;
 depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1363,7 +1363,7 @@ subpass.pDepthStencilAttachment = &amp;depthRef;
 <h3 id="section-19">步骤 3——跟着阴影录制分发</h3>
 <p>描述符集不可用时，<code>RecordShadowMapPass</code> 提前返回。然后用和不透明场景路径相同的网格与蒙皮绑定填 <code>VulkanShadowRecordContext</code>。<strong>点状光</strong>阴影先录，然后是<strong>方向光</strong> CSM。两者都遍历同一份 <code>SceneRenderParams::draws</code> 列表，按投射标志过滤。</p>
 <p><em>阴影录制入口和上下文</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 624–647)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 624–647)
 void VulkanRenderer::RecordShadowMapPass(VkCommandBuffer commandBuffer, std::uint32_t frameIndex) {
     if (frameIndex &gt;= sceneDescriptors.DescriptorSetCount()) {
         return;
@@ -1390,9 +1390,9 @@ void VulkanRenderer::RecordShadowMapPass(VkCommandBuffer commandBuffer, std::uin
 }
 </code></pre>
 <h3 id="section-20">步骤 4——读级联数学的跟踪注释</h3>
-<p>改矩阵之前，先读 Spark 写下来的管线：从 <code>lightDir</code> 到 CPU 的 <code>worldToShadowClip</code>，到阴影推送常量，再到场景 PCF。阴影看起来偏移或在游动时，这条注释是权威清单。</p>
+<p>改矩阵之前，先读 Afire 写下来的管线：从 <code>lightDir</code> 到 CPU 的 <code>worldToShadowClip</code>，到阴影推送常量，再到场景 PCF。阴影看起来偏移或在游动时，这条注释是权威清单。</p>
 <p><em>端到端的阴影数据路径跟踪</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–20)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–20)
 /*
  * Shadow pipeline trace (single directional cascade):
  * 1) VulkanSceneUniformWriter: lightDir = normalize(scene.lightDirectionWorld) — toward sun.
@@ -1405,7 +1405,7 @@ void VulkanRenderer::RecordShadowMapPass(VkCommandBuffer commandBuffer, std::uin
 <h3 id="section-21">步骤 5——确认统一缓冲上传顺序</h3>
 <p>采样用的阴影矩阵在 <code>WriteUniformBuffer</code> 期间上传，<strong>早于</strong>该帧的命令缓冲录制。点状光的 <code>PrepareAndUpload</code> 先跑；然后 <code>sceneUniformWriter.Write</code> 填 <code>scene.frag</code> 要用的级联数组。</p>
 <p><em>GPU 录制之前的 CPU 阴影状态</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 649–668)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 649–668)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -1438,7 +1438,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
 <h3 id="section-22">步骤 7——在你的引擎里镜像这个槽位</h3>
 <p>在同样的位置加一次 <code>RecordShadowMaps(cmd, frameIndex)</code>：资源上传之后、你的 HDR（或交换链）场景通道之前。矩阵准备留在填写场景 UBO 的 CPU 路径上，这样每个飞行中帧下标的阴影通道推送常量和受光着色器 UBO 保持同步。</p>
 <h3 id="section-23">步骤 8——写下你的深度约定</h3>
-<p>写下来：每种光是正交还是透视、NDC 的 Z 范围、采样时是否翻转 Y，以及比较用 <code>&lt;=</code> 还是 <code>&gt;=</code>。Spark 的 Z 翻转矩阵和视口标志存在，是因为这里不匹配会让几何明明正确、阴影却<strong>反了或在游</strong>。</p>
+<p>写下来：每种光是正交还是透视、NDC 的 Z 范围、采样时是否翻转 Y，以及比较用 <code>&lt;=</code> 还是 <code>&gt;=</code>。Afire 的 Z 翻转矩阵和视口标志存在，是因为这里不匹配会让几何明明正确、阴影却<strong>反了或在游</strong>。</p>
 <h2 id="section-24">5. 与引擎其余部分如何衔接</h2>
 <p><strong>第四部分</strong>的方向光和点状光代码提供辐射亮度；第九部分把它乘上<strong>可见性</strong>。<strong>第六部分</strong>的蒙皮网格在 <code>shadow_depth.vert</code> 里复用骨骼 SSBO（第 7 章）。<strong>第三部分</strong>的 UBO 和推送常量布局持有级联矩阵和 <code>shadowParams</code>。<strong>第十部分</strong>的 HDR 色调映射跑在阴影调制线性辐射亮度<strong>之后</strong>。在显示空间里调阴影会把对比问题藏起来。</p>
 <h2 id="section-25">6. 陷阱与调试</h2>
@@ -1453,11 +1453,11 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
 <li>画出数据流：网格顶点缓冲 → 阴影通道 → 深度图像 → 场景片元着色器比较。</li>
 <li>在 ThreeDDemo 上抓 RenderDoc，列出 HDR 不透明绘制之前的每一个通道。</li>
 <li>比较管线创建信息：列出场景光照管线和阴影深度管线的三处差别。</li>
-<li>按 Spark 的方向光图集尺寸，估算离摄像机 10 米处的世界纹素大小。</li>
+<li>按 Afire 的方向光图集尺寸，估算离摄像机 10 米处的世界纹素大小。</li>
 <li>用一段话解释：为什么光源必须渲染眼睛看不见的遮挡物。</li>
 </ol>
 <h2 id="section-27">小结</h2>
-<p>阴影贴图是光空间深度预通道，加上受光着色器里的深度比较。Spark 在 HDR 子通道之前录制方向光和点状光阴影通道，和不透明场景通道共用网格绑定，并在命令缓冲录制之前于 CPU 上上传级联矩阵。</p>
+<p>阴影贴图是光空间深度预通道，加上受光着色器里的深度比较。Afire 在 HDR 子通道之前录制方向光和点状光阴影通道，和不透明场景通道共用网格绑定，并在命令缓冲录制之前于 CPU 上上传级联矩阵。</p>
 <hr>
 <p>下一章：<a href="02-directional-csm.html">方向光 CSM</a>。</p>
 </div>
@@ -1484,7 +1484,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖——Spark 的两遍阴影做法</a>
+                          <a href="#1b-afire">1b. 概念深挖——Afire 的两遍阴影做法</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1572,11 +1572,11 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#1-spark">步骤 1——顺着 Spark 的通道顺序</a>
+                          <a href="#1-afire">步骤 1——顺着 Afire 的通道顺序</a>
                         </li>
                         
                         <li class="toc-h3">

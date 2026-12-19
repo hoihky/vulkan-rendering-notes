@@ -1,6 +1,6 @@
 # 图形管线基础
 
-> **跟着做的里程碑：** 你能列出 `VkGraphicsPipelineCreateInfo` 里的固定功能和可编程阶段，并找到 Spark 创建场景管线的位置。
+> **跟着做的里程碑：** 你能列出 `VkGraphicsPipelineCreateInfo` 里的固定功能和可编程阶段，并找到 Afire 创建场景管线的位置。
 
 **你将学会：**
 
@@ -16,7 +16,7 @@
 bind pipeline → bind descriptors → bind vertex buffers → vkCmdDraw*
 ```
 
-本章走一遍 Spark 塞进 `VulkanScenePipeline::CreateGraphicsPipeline` 的内容——第 7 章最小三角形管线会用同一套结构。
+本章走一遍 Afire 塞进 `VulkanScenePipeline::CreateGraphicsPipeline` 的内容——第 7 章最小三角形管线会用同一套结构。
 
 ### 什么是图形管线？（完全入门）
 
@@ -37,7 +37,7 @@ Analogy: OpenGL = cooking with adjustable knobs on the stove
          Vulkan   = pre-printed recipe cards; swap the whole card to change the dish
 ```
 
-Spark 为同一对着色器做了三张配方卡：
+Afire 为同一对着色器做了三张配方卡：
 
 | 管线 | 何时使用 | 关键差别 |
 |----------|-----------|----------------|
@@ -63,13 +63,13 @@ Spark 为同一对着色器做了三张配方卡：
 [Framebuffer color attachment]
 ```
 
-**顶点着色器**每个顶点跑一次。**片元着色器**每个像素大约跑一次（GPU 会优化）。在 Spark 的前向渲染器里，光照和贴图发生在片元着色器。
+**顶点着色器**每个顶点跑一次。**片元着色器**每个像素大约跑一次（GPU 会优化）。在 Afire 的前向渲染器里，光照和贴图发生在片元着色器。
 
 ### 为什么管线在渲染通道之后创建
 
 编译管线时，Vulkan 需要知道**颜色附件的格式**（例如 HDR 的 `R16G16B16A16_SFLOAT`，交换链的 `B8G8R8A8_UNORM`）。这个格式来自**渲染通道**定义。
 
-Spark 的受光网格画进**屏幕外的 HDR 缓冲**，不直接画进窗口。因此：
+Afire 的受光网格画进**屏幕外的 HDR 缓冲**，不直接画进窗口。因此：
 
 ```text
 Create HDR render pass  →  Create scene pipelines compatible with HDR pass
@@ -82,7 +82,7 @@ Create present pass     →  Create tonemap/UI pipelines compatible with swapcha
 
 ### 一对 SPIR-V，三个管线对象
 
-Spark 不为每种材质建一条管线。同一对 `scene.vert.spv` / `scene.frag.spv` 模块喂给三个 `VkPipeline` 句柄，差别只在光栅化、深度和混合状态：
+Afire 不为每种材质建一条管线。同一对 `scene.vert.spv` / `scene.frag.spv` 模块喂给三个 `VkPipeline` 句柄，差别只在光栅化、深度和混合状态：
 
 | 管线 | 深度写入 | 剔除 | 混合 | 用途 |
 |----------|-------------|------|-------|----------|
@@ -91,7 +91,7 @@ Spark 不为每种材质建一条管线。同一对 `scene.vert.spv` / `scene.fr
 | `pipelineLitTransparent` | 关 | BACK | alpha | 玻璃、淡出 |
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 228–247)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 228–247)
     if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipelineCreateInfo, nullptr, &pipelineLit) !=
             VK_SUCCESS) {
         throw std::runtime_error("VulkanScenePipeline: vkCreateGraphicsPipelines failed");
@@ -120,7 +120,7 @@ Spark 不为每种材质建一条管线。同一对 `scene.vert.spv` / `scene.fr
 管线描述 GPU 如何读取每个交错顶点。每个 `location` 必须与 `scene.vert` 里的 `layout(location = N)` 一致：
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 71–86)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 71–86)
     using VL = VulkanSceneVertexLayout;
     VkVertexInputBindingDescription binding{};
     binding.binding = 0;
@@ -142,10 +142,10 @@ Spark 不为每种材质建一条管线。同一对 `scene.vert.spv` / `scene.fr
 
 ### 管线布局——描述符集 0 + ModelPushConstants
 
-在 `vkCreateGraphicsPipelines` 之前，Spark 创建一个布局，引用场景描述符集布局，以及大小为 `ModelPushConstants` 的推送常量区间：
+在 `vkCreateGraphicsPipelines` 之前，Afire 创建一个布局，引用场景描述符集布局，以及大小为 `ModelPushConstants` 的推送常量区间：
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 197–225)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 197–225)
     VkPushConstantRange pushConstantRange{};
     pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     pushConstantRange.offset = 0;
@@ -183,12 +183,12 @@ RecreateSwapchain()
 
 ### 可编程阶段
 
-| 阶段 | 着色器 | Spark 文件 |
+| 阶段 | 着色器 | Afire 文件 |
 |-------|--------|------------|
 | 顶点 | `VK_SHADER_STAGE_VERTEX_BIT` | `scene.vert.spv` |
 | 片元 | `VK_SHADER_STAGE_FRAGMENT_BIT` | `scene.frag.spv` |
 
-可选阶段（几何、细分、网格）在 Spark 的前向路径里不用。每个阶段是一个 `VkShaderModule` 加上入口点名（`"main"`）。
+可选阶段（几何、细分、网格）在 Afire 的前向路径里不用。每个阶段是一个 `VkShaderModule` 加上入口点名（`"main"`）。
 
 ### 顶点输入状态
 
@@ -197,18 +197,18 @@ RecreateSwapchain()
 - **绑定**——步长，以及按顶点还是按实例推进
 - **属性**——`location`、`format`、在每个顶点里的偏移
 
-Spark 的受光网格布局用**一个绑定**，步长来自 `VulkanSceneVertexLayout::kStrideBytes`，六个属性（位置、法线、UV、切线、关节索引、权重）。
+Afire 的受光网格布局用**一个绑定**，步长来自 `VulkanSceneVertexLayout::kStrideBytes`，六个属性（位置、法线、UV、切线、关节索引、权重）。
 
 C++ 交错数据和着色器 `layout(location = N)` 对不上，会得到校验错误或垃圾顶点。
 
 ### 顶点布局：C++ 内存如何变成着色器输入
 
-Spark 里每个网格顶点在内存里是一段连续的浮点。GPU 不懂 C++ 结构体——你必须用 `VkVertexInputBindingDescription` 和 `VkVertexInputAttributeDescription` 描述布局。
+Afire 里每个网格顶点在内存里是一段连续的浮点。GPU 不懂 C++ 结构体——你必须用 `VkVertexInputBindingDescription` 和 `VkVertexInputAttributeDescription` 描述布局。
 
-Spark 的场景网格用**一个绑定**（绑定下标 0），步长为 `VulkanSceneVertexLayout::kStrideBytes`：
+Afire 的场景网格用**一个绑定**（绑定下标 0），步长为 `VulkanSceneVertexLayout::kStrideBytes`：
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 71–110)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 71–110)
     using VL = VulkanSceneVertexLayout;
     VkVertexInputBindingDescription binding{};
     binding.binding = 0;
@@ -232,15 +232,15 @@ Spark 的场景网格用**一个绑定**（绑定下标 0），步长为 `Vulkan
 | `location` | 必须匹配 GLSL 的 `layout(location = N)` |
 | `format` | 读多少个浮点/整数（`R32G32B32_SFLOAT` = 3 个浮点） |
 | `offset` | 从顶点结构起点算起的字节偏移 |
-| `binding` | 哪条顶点缓冲流（Spark 只用 0） |
+| `binding` | 哪条顶点缓冲流（Afire 只用 0） |
 
 绘制时你绑定一个 `VkBuffer`，并告诉 Vulkan“绑定 0 从偏移 0 开始”。管线的顶点输入状态告诉 GPU 如何把每 80 字节（或任何步长）的一块解释成位置、法线、UV 等。
 
-**常见入门错误：** C++ 的 `sizeof(Vertex)` 因为填充和对不上 `stride`。Spark 把偏移集中在 `VulkanSceneVertexLayout`，让管线创建、网格上传和 glTF 导入达成一致。
+**常见入门错误：** C++ 的 `sizeof(Vertex)` 因为填充和对不上 `stride`。Afire 把偏移集中在 `VulkanSceneVertexLayout`，让管线创建、网格上传和 glTF 导入达成一致。
 
-### 逐步：在 Spark 里创建 pipelineLit
+### 逐步：在 Afire 里创建 pipelineLit
 
-窗口缩放后 `RecreateSwapchain` 运行时，Spark 调用 `VulkanScenePipeline::CreateGraphicsPipeline`。函数按这个顺序做：
+窗口缩放后 `RecreateSwapchain` 运行时，Afire 调用 `VulkanScenePipeline::CreateGraphicsPipeline`。函数按这个顺序做：
 
 1. **从磁盘加载 SPIR-V**（`scene.vert.spv`、`scene.frag.spv`）。
 2. **创建着色器模块**（`vkCreateShaderModule`）。
@@ -258,7 +258,7 @@ Spark 的场景网格用**一个绑定**（绑定下标 0），步长为 `Vulkan
 
 ### 从零搭建 Vulkan 渲染器管线
 
-Spark 不会在启动时创建一个“巨型管线”。`VulkanRenderer` 构造函数里的**引导序列**展示了每个引擎都必须遵守的依赖顺序：
+Afire 不会在启动时创建一个“巨型管线”。`VulkanRenderer` 构造函数里的**引导序列**展示了每个引擎都必须遵守的依赖顺序：
 
 ```text
 VulkanDeviceContext (instance → surface → device → queues)
@@ -271,7 +271,7 @@ VulkanDeviceContext (instance → surface → device → queues)
 构造函数把这写得很明确：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–54)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–54)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -292,9 +292,9 @@ VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow)
 | `RecreateSwapchain` | 表面 + 设备 | 交换链、**HDR 渲染通道**、场景/精灵/粒子管线 |
 | `frameSync` | 设备 | 每飞帧栅栏、获取/呈现信号量 |
 
-在知道**渲染通道句柄**和**附件格式**之前，不能创建图形管线。Spark 的场景管线对准 `hdrTonemapPass.HdrRenderPass()`——不是交换链呈现通道。所以管线创建住在 `RecreateSwapchain` 里，不在构造函数的第一行。
+在知道**渲染通道句柄**和**附件格式**之前，不能创建图形管线。Afire 的场景管线对准 `hdrTonemapPass.HdrRenderPass()`——不是交换链呈现通道。所以管线创建住在 `RecreateSwapchain` 里，不在构造函数的第一行。
 
-在 `RecreateSwapchain` 内部，Spark 从一对着色器（`scene.vert` / `scene.frag`）创建**三条**场景管线：
+在 `RecreateSwapchain` 内部，Afire 从一对着色器（`scene.vert` / `scene.frag`）创建**三条**场景管线：
 
 ```text
 pipelineLit           — depth write ON,  blend OFF  (opaque meshes)
@@ -306,7 +306,7 @@ pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
 
 从零做自己的引擎时，复制这层划分：
 
-1. **设备引导**——隔离在 `DeviceContext` 类里（Spark：`VulkanDeviceContext`）。
+1. **设备引导**——隔离在 `DeviceContext` 类里（Afire：`VulkanDeviceContext`）。
 2. **依赖交换链的资源**——隔离在 `RecreateSwapchain`，缩放时只重建必须变的部分。
 3. **管线三件套**——一对 SPIR-V 做出不透明 / 天空 / 透明；避免每种材质 N 条管线。
 4. **录制通道**——网格绘制委托给 `VulkanSceneOpaquePass::Record`，让 `VulkanRenderer` 保持编排者角色。
@@ -317,11 +317,11 @@ pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
 
 ### 视口与剪裁
 
-Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里设置）。启用动态状态时，创建管线时的固定视口是可选的。
+Vulkan 允许动态视口/剪裁（Afire 在 `VulkanSceneOpaquePass::Record` 里设置）。启用动态状态时，创建管线时的固定视口是可选的。
 
 ### 光栅化
 
-| 字段 | Spark 的典型值 | 效果 |
+| 字段 | Afire 的典型值 | 效果 |
 |-------|---------------------|--------|
 | `polygonMode` | `FILL` | 实心三角形 |
 | `cullMode` | `BACK` | 剔除背面 |
@@ -340,7 +340,7 @@ Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### VulkanScenePipeline 拥有模块和管线
 
@@ -350,7 +350,7 @@ Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里
 
 **原因：** 销毁顺序是模块 → 管线 → 布局。创建放在一起，重载着色器时不会漏掉 `VkShaderModule`。
 
-**在 Spark 中：** `VulkanScenePipeline::CreateGraphicsPipeline` / `DestroyGraphicsPipeline`。
+**在 Afire 中：** `VulkanScenePipeline::CreateGraphicsPipeline` / `DestroyGraphicsPipeline`。
 
 ### 多条管线，一个布局
 
@@ -360,7 +360,7 @@ Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里
 
 **原因：** 描述符绑定相同；差别只是混合和深度写入。布局对象更少，要调试的描述符集兼容规则也更少。
 
-**在 Spark 中：** `VulkanScenePipeline.cpp`——三次 `vkCreateGraphicsPipelines` 调用。
+**在 Afire 中：** `VulkanScenePipeline.cpp`——三次 `vkCreateGraphicsPipelines` 调用。
 
 ### 顶点布局放在专门的头文件
 
@@ -370,7 +370,7 @@ Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里
 
 **原因：** `CreateSceneGeometry`、自定义网格上传和管线创建都读同一组常量——单一事实来源。
 
-**在 Spark 中：** `include/spark/render/scene/VulkanSceneVertexLayout.hpp`。
+**在 Afire 中：** `include/afire/render/scene/VulkanSceneVertexLayout.hpp`。
 
 ### 管线绑在 HDR 渲染通道上
 
@@ -380,22 +380,22 @@ Vulkan 允许动态视口/剪裁（Spark 在 `VulkanSceneOpaquePass::Record` 里
 
 **原因：** Vulkan 在创建管线时校验附件格式和采样数。
 
-**在 Spark 中：** `VulkanScenePipeline::CreateGraphicsPipeline(device, hdrRenderPass, ...)`。
+**在 Afire 中：** `VulkanScenePipeline::CreateGraphicsPipeline(device, hdrRenderPass, ...)`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/render/scene/VulkanScenePipeline.hpp`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
+- `include/afire/render/scene/VulkanScenePipeline.hpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
 
 ### 步骤 1——加载着色器模块
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 52–67)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 52–67)
     const Array<char> vertCode = shaders.ReadSpvFile("scene.vert.spv");
     const Array<char> fragCode = shaders.ReadSpvFile("scene.frag.spv");
     vertModule = shaders.CreateShaderModule(vertCode);
@@ -451,7 +451,7 @@ VkGraphicsPipelineCreateInfo
   └── renderPass (hdrRenderPass)
 ```
 
-精确的 `VkPipelineDepthStencilStateCreateInfo` 读 Spark 的文件——不透明：深度测试开、写入开。
+精确的 `VkPipelineDepthStencilStateCreateInfo` 读 Afire 的文件——不透明：深度测试开、写入开。
 
 ### 步骤 4——绘制前绑定管线
 
@@ -494,7 +494,7 @@ VkGraphicsPipelineCreateInfo
 
 ## 小结
 
-一条 Vulkan 图形管线把着色器阶段和固定功能状态捆在一起，对准某个渲染通道。Spark 的场景管线加载 `scene.vert` / `scene.frag`，描述交错顶点布局，并为不透明和透明混合创建分开的管线。先绑管线，再绑描述符，再绑缓冲，然后绘制。
+一条 Vulkan 图形管线把着色器阶段和固定功能状态捆在一起，对准某个渲染通道。Afire 的场景管线加载 `scene.vert` / `scene.frag`，描述交错顶点布局，并为不透明和透明混合创建分开的管线。先绑管线，再绑描述符，再绑缓冲，然后绘制。
 
 ---
 

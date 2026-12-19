@@ -16,10 +16,10 @@
 
 ## 1b. 概念深挖——CreateGraphicsPipeline 里的管线状态
 
-### 加法颜色混合（Spark 的精确取值）
+### 加法颜色混合（Afire 的精确取值）
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
 blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
 blendAtt.blendEnable = VK_TRUE;
 blendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -83,11 +83,11 @@ ds.depthCompareOp = VK_COMPARE_OP_LESS;
 
 ### Alpha 通道写掩码
 
-Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不关心交换链 alpha。
+Afire 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不关心交换链 alpha。
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### SRC_ALPHA、ONE
 
@@ -97,7 +97,7 @@ Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不�
 
 **原因：** 火和魔法读起来应是自发光；盖在上面会变暗，看起来像烟雾卡片。
 
-**Spark 中：** `CreateGraphicsPipeline` 的 `blendAtt`
+**Afire 中：** `CreateGraphicsPipeline` 的 `blendAtt`
 
 ### LESS 比较，depthWriteEnable 为 FALSE
 
@@ -107,7 +107,7 @@ Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不�
 
 **原因：** 粒子藏在几何体后面，但彼此的深度顺序并不完美。加法特效可以接受。
 
-**Spark 中：** `VkPipelineDepthStencilStateCreateInfo` 的 `ds`
+**Afire 中：** `VkPipelineDepthStencilStateCreateInfo` 的 `ds`
 
 ### CULL_MODE_NONE
 
@@ -117,7 +117,7 @@ Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不�
 
 **原因：** 公告板四边形对齐摄像机；剔除模式错了，一半粒子会消失。
 
-**Spark 中：** `CreateGraphicsPipeline` 里的 `rast.cullMode`
+**Afire 中：** `CreateGraphicsPipeline` 里的 `rast.cullMode`
 
 ### 创建管线时绑定 hdrRenderPass
 
@@ -127,18 +127,18 @@ Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不�
 
 **原因：** 色调映射通道稍后压缩累加的辉光；粒子必须写入线性 HDR 颜色。
 
-**Spark 中：** `VulkanRenderer.cpp` 初始化
+**Afire 中：** `VulkanRenderer.cpp` 初始化
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### 步骤 1——读深度模板状态
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp
+// src/afire/render/sprites2d/VulkanParticlePass.cpp
     VkPipelineDepthStencilStateCreateInfo ds{};
     ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     ds.depthTestEnable = VK_TRUE;
@@ -202,7 +202,7 @@ Spark 只写 RGB（`colorWriteMask` 不含 alpha 位）。离屏 HDR 目标不�
 2. 改成标准 alpha 混合（`SRC_ALPHA`，`ONE_MINUS_SRC_ALPHA`），对比火的外观和加法。
 3. 在 RenderDoc 里检查粒子管线的颜色混合附件状态。
 4. 打开粒子管线的深度写入，描述地平面上的排序瑕疵。
-5. 列出 Spark 里粒子和精灵混合状态的三处差别。
+5. 列出 Afire 里粒子和精灵混合状态的三处差别。
 
 ## 小结
 

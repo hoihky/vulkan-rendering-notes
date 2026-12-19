@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 collect particles · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> params.particles populated after submit with correct count and camera right/up.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Particle arrays are filled inside <strong><code>LitSceneSubmitter</code></strong> when you <strong><code>world.Rendering().SubmitLit</code></strong> with particles enabled in <strong><code>LitSceneSubmitOptions</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy entry that runs the same collection loop shown below.</p>
+<p><strong>Afire API note:</strong> Particle arrays are filled inside <strong><code>LitSceneSubmitter</code></strong> when you <strong><code>world.Rendering().SubmitLit</code></strong> with particles enabled in <strong><code>LitSceneSubmitOptions</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy entry that runs the same collection loop shown below.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Implement CollectInstances to export living particles with interpolated size and color.</li>
@@ -1072,7 +1072,7 @@ You need a <strong>collection step</strong> that flattens all enabled emitters i
 <p>Build along: after UpdateGameObjects, fill <code>params.particles</code> from every active ParticleEmitterComponent.</p>
 <h2 id="b.concept-deep-dive-collectinstances-and-scenesubmit-wiring">1b. Concept Deep Dive — CollectInstances and SceneSubmit Wiring</h2>
 <h3 id="export-loop-age-interpolation-on-cpu">Export loop — age interpolation on CPU</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
 void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const {
     for (std::uint32_t i = 0; i &lt; n; ++i) {
         const SimParticle&amp; p = slots[i];
@@ -1091,7 +1091,7 @@ void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&g
 </code></pre>
 <p>No ECS pointers leave the emitter — only plain structs suitable for <code>SceneRenderParams</code>.</p>
 <h3 id="fillstandardlitscenefromworld-global-cap-and-camera-basis">FillStandardLitSceneFromWorld — global cap and camera basis</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 524–547)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 524–547)
 params.particles.Clear();
 if (enableParticles) {
     params.particleCameraRight = particleCameraRight.Normalized();
@@ -1120,39 +1120,39 @@ if (enableParticles) {
 <h3 id="enableparticles-gate">enableParticles gate</h3>
 <p>2D demos pass <code>enableParticles = false</code> to skip collection overhead; 3D particle demos pass true with camera right/up from the active camera.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="const-method-append-to-caller-array">Const method, append to caller array</h3>
 <p><strong>Concept:</strong> CollectInstances export</p>
 <p><strong>Decision:</strong> Const method, append to caller array</p>
 <p><strong>Why:</strong> Submit owns the global array; emitter only exports its chunk — easy to test in isolation.</p>
-<p><strong>In Spark:</strong> <code>ParticleEmitterComponent::CollectInstances</code></p>
+<p><strong>In Afire:</strong> <code>ParticleEmitterComponent::CollectInstances</code></p>
 <h3 id="foreachactivegameobject-walk">ForEachActiveGameObject walk</h3>
 <p><strong>Concept:</strong> Submit integration</p>
 <p><strong>Decision:</strong> ForEachActiveGameObject walk</p>
 <p><strong>Why:</strong> Same active-hierarchy rule as mesh submit — disabled parent hides child emitters.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.cpp</code> particles block</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.cpp</code> particles block</p>
 <h3 id="hard-cap-at-submit-and-record">Hard cap at submit and Record</h3>
 <p><strong>Concept:</strong> Global MaxParticles cap</p>
 <p><strong>Decision:</strong> Hard cap at submit and Record</p>
 <p><strong>Why:</strong> Protects GPU vertex buffer overflow and frame time; oldest emitters may lose tail particles.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams::MaxParticles</code></p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams::MaxParticles</code></p>
 <h3 id="bool-parameter-on-fillstandardlitscenefromworld">Bool parameter on FillStandardLitSceneFromWorld</h3>
 <p><strong>Concept:</strong> enableParticles gate</p>
 <p><strong>Decision:</strong> Bool parameter on FillStandardLitSceneFromWorld</p>
 <p><strong>Why:</strong> Platformer2D skips particles; ParticleDemo and Maze3D enable them explicitly.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.hpp</code> enableParticles param</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.hpp</code> enableParticles param</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/ParticleDemo.cpp</code></li>
+<li><code>src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/ParticleDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-collectinstances">Step 1 — Read CollectInstances</h3>
 <p><em>Lerp size/color by normalized age; push SceneParticleInstance.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 130–149)
 void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const {
     if (slots.IsEmpty()) {
         return;
@@ -1176,7 +1176,7 @@ void ParticleEmitterComponent::CollectInstances(Array&lt;SceneParticleInstance&g
 </code></pre>
 <h3 id="step-2-trace-submit-collection-loop">Step 2 — Trace submit collection loop</h3>
 <p><em>Clear particles, set camera basis, walk emitters, cap at MaxParticles.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 373–396)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 373–396)
 params.particles.Clear();
 if (enableParticles) {
     params.particleCameraRight = particleCameraRight.Normalized();
@@ -1204,7 +1204,7 @@ if (enableParticles) {
 </code></pre>
 <h3 id="step-3-read-scene-helper">Step 3 — Read Scene helper</h3>
 <p><em>ForEachParticleEmitter — use when building params manually outside FillStandardLitScene.</em></p>
-<pre><code class="language-cpp">// include/spark/scene/Scene.hpp (lines 254–269)
+<pre><code class="language-cpp">// include/afire/scene/Scene.hpp (lines 254–269)
 /**
  * ParticleEmitterComponent on enabled objects. Use when building SceneRenderParams::particles
  * (after GameWorld::UpdateGameObjects so simulation is current).
@@ -1224,25 +1224,25 @@ void ForEachParticleEmitter(Fn&amp;&amp; fn) const {
 </code></pre>
 <h3 id="step-4-manual-collection-particledemo-pattern">Step 4 — Manual collection (ParticleDemo pattern)</h3>
 <p><em>Compute camera right/up, clear particles, ForEachParticleEmitter + CollectInstances.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/ParticleDemo.cpp (lines 247–261)
-const Spark::Vector3 u = Spark::Vector3::Cross(f, r).Normalized();
+<pre><code class="language-cpp">// src/afire/demo/ParticleDemo.cpp (lines 247–261)
+const Afire::Vector3 u = Afire::Vector3::Cross(f, r).Normalized();
 params.particleCameraRight = r;
 params.particleCameraUp = u;
 
 params.particles.Clear();
-scene.ForEachParticleEmitter([&amp;params](const Spark::ParticleEmitterComponent&amp; pe,
-                                            const Spark::Matrix4&amp; /*world*/) {
-    Spark::Array&lt;Spark::SceneParticleInstance&gt; chunk;
+scene.ForEachParticleEmitter([&amp;params](const Afire::ParticleEmitterComponent&amp; pe,
+                                            const Afire::Matrix4&amp; /*world*/) {
+    Afire::Array&lt;Afire::SceneParticleInstance&gt; chunk;
     pe.CollectInstances(chunk);
     for (std::size_t ci = 0; ci &lt; chunk.GetSize(); ++ci) {
-        if (params.particles.GetSize() &gt;= Spark::SceneRenderParams::MaxParticles) {
+        if (params.particles.GetSize() &gt;= Afire::SceneRenderParams::MaxParticles) {
             return;
         }
         params.particles.PushBack(chunk[ci]);
     }
 </code></pre>
 <h3 id="step-5-enable-via-standard-submit">Step 5 — Enable via standard submit</h3>
-<pre><code class="language-cpp">Spark::SubmitStandardLitSceneFromWorld(
+<pre><code class="language-cpp">Afire::SubmitStandardLitSceneFromWorld(
 world, context, viewProj, camPos,
 lightDir, lightColor, lightIntensity, ambient,
 /*enableParticles=*/ true,
@@ -1348,7 +1348,7 @@ params must be set before RecordSceneCommandBuffer. <strong>Particle Demo</stron
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

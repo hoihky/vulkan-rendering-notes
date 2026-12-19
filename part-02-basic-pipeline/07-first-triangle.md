@@ -1,6 +1,6 @@
 # Drawing Your First Triangle
 
-> **Build-Along Milestone:** You can explain a minimal Vulkan draw with `triangle.vert`/`triangle.frag` — or recognize the same steps inside Spark's full scene path.
+> **Build-Along Milestone:** You can explain a minimal Vulkan draw with `triangle.vert`/`triangle.frag` — or recognize the same steps inside Afire's full scene path.
 
 **You will learn:**
 
@@ -53,18 +53,18 @@ Everything in Part II converges on one API call:
 vkCmdDraw(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
 ```
 
-Before cubes, textures, and ECS, you need **one successful draw** — proof that shaders, render pass, pipeline, and sync from Part I work together. Spark's `triangle.vert` / `triangle.frag` are the smallest programs that produce colored fragments on screen.
+Before cubes, textures, and ECS, you need **one successful draw** — proof that shaders, render pass, pipeline, and sync from Part I work together. Afire's `triangle.vert` / `triangle.frag` are the smallest programs that produce colored fragments on screen.
 
-You may not run a separate triangle binary in Spark — the engine jumps to scene shaders quickly — but the **steps are identical** with fewer bindings. This chapter is the checklist you debug against when the screen stays black.
+You may not run a separate triangle binary in Afire — the engine jumps to scene shaders quickly — but the **steps are identical** with fewer bindings. This chapter is the checklist you debug against when the screen stays black.
 
-## 1b. Concept Deep Dive — Minimal Draw vs Spark Scene Path
+## 1b. Concept Deep Dive — Minimal Draw vs Afire Scene Path
 
 ### vkCmdDraw(3) vs vkCmdDrawIndexed — same GPU stages
 
-A tutorial triangle uses `vkCmdDraw` with positions hard-coded in the vertex shader via `gl_VertexIndex`. Spark's production path binds real geometry and calls `vkCmdDrawIndexed`:
+A tutorial triangle uses `vkCmdDraw` with positions hard-coded in the vertex shader via `gl_VertexIndex`. Afire's production path binds real geometry and calls `vkCmdDrawIndexed`:
 
 ```text
-Triangle bootstrap                    Spark scene path
+Triangle bootstrap                    Afire scene path
 ──────────────────                    ────────────────
 triangle.vert (gl_VertexIndex)        scene.vert (vertex attributes)
 empty vertex input state              8-attribute interleaved layout
@@ -80,7 +80,7 @@ Both paths require: active render pass, bound pipeline, correct sync semaphores,
 The triangle appears only after `DrawFrame` completes the full Part I shell — wait fence, acquire image, write UBO, record, submit, present:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 488–508)
+// src/afire/render/core/VulkanRenderer.cpp (lines 488–508)
     frameSync.ResetCurrentFrameFence(device());
 
     WriteUniformBuffer(currentFrame);
@@ -101,10 +101,10 @@ If the screen stays the swapchain clear color, the problem is before `vkCmdDraw*
 
 ### Inside the render pass — bind, optional bind, draw
 
-Spark's opaque pass follows the canonical order. For Part II with builtin meshes, the chain is pipeline → descriptors → vertex/index buffers → push constants → indexed draw:
+Afire's opaque pass follows the canonical order. For Part II with builtin meshes, the chain is pipeline → descriptors → vertex/index buffers → push constants → indexed draw:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLit);
     vkCmdBindVertexBuffers(commandBuffer, 0, 1, &ctx.meshBindings.staticVertexBuffer, &vbOffset);
     vkCmdBindIndexBuffer(commandBuffer, ctx.meshBindings.staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -115,13 +115,13 @@ Spark's opaque pass follows the canonical order. For Part II with builtin meshes
 
 Reduce mentally to triangle complexity: if scene draws fail, temporarily strip descriptors and custom meshes to isolate infrastructure.
 
-### Debugging checklist mapped to Spark files
+### Debugging checklist mapped to Afire files
 
-| Symptom | Check in Spark |
+| Symptom | Check in Afire |
 |---------|----------------|
 | Black screen, no validation | `sceneParamsValid`, empty `pendingScene.draws` |
 | Validation on draw | Render pass active? Pipeline compatible? |
-| Wrong colors | SPIR-V stale — rebuild `SparkShaders` |
+| Wrong colors | SPIR-V stale — rebuild `AfireShaders` |
 | Flickering | Per-flight UBO index mismatch with fence wait |
 | Nothing on screen but no error | Tonemap pass — scene may render to HDR offscreen |
 
@@ -166,11 +166,11 @@ vkCmdEndRenderPass
 
 Submit command buffer with semaphores from Part I. Present. Triangle appears.
 
-### Spark's equivalent path
+### Afire's equivalent path
 
-Spark's production path uses `vkCmdDrawIndexed` with scene geometry inside `VulkanSceneOpaquePass`. The triangle lesson maps as:
+Afire's production path uses `vkCmdDrawIndexed` with scene geometry inside `VulkanSceneOpaquePass`. The triangle lesson maps as:
 
-| Triangle tutorial | Spark scene path |
+| Triangle tutorial | Afire scene path |
 |-------------------|------------------|
 | `triangle.vert.spv` | `scene.vert.spv` |
 | No vertex buffer | `vertexBuffer` + index buffer |
@@ -183,7 +183,7 @@ If scene draws fail, reduce mentally to triangle complexity — isolate pipeline
 
 Think of Vulkan objects as a checklist. For one colored triangle, create them **in this order**:
 
-| Step | Object | Plain English | Spark / your engine |
+| Step | Object | Plain English | Afire / your engine |
 |------|--------|---------------|---------------------|
 | 1 | `VkInstance` | "Hello Vulkan, I am an app" | `VulkanDeviceContext::CreateInstance` |
 | 2 | `VkSurfaceKHR` | Connection to the OS window | GLFW creates surface |
@@ -216,7 +216,7 @@ Part I built steps 1–7 and 12. This chapter completes steps 8–11 for the sma
 
 ### What gl_VertexIndex does (line by line)
 
-In `triangle.vert`, Spark (and Vulkan tutorials) often avoid vertex buffers at first:
+In `triangle.vert`, Afire (and Vulkan tutorials) often avoid vertex buffers at first:
 
 ```glsl
 // shaders/triangle.vert (concept)
@@ -243,17 +243,17 @@ The GPU ends vertex processing with coordinates where **visible screen** maps to
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Keep triangle shaders in repo
 
 **Concept:** Hard-coded vertices
 
-**Decision:** `shaders/triangle.vert` and `triangle.frag` remain in `SparkShaders` target
+**Decision:** `shaders/triangle.vert` and `triangle.frag` remain in `AfireShaders` target
 
 **Why:** Fast regression test when porting to new hardware; minimal repro for shader toolchain bugs.
 
-**In Spark:** `shaders/triangle.vert`, `shaders/triangle.frag`.
+**In Afire:** `shaders/triangle.vert`, `shaders/triangle.frag`.
 
 ### NDC coordinates directly
 
@@ -263,7 +263,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No MVP matrix needed for first pixel — removes UBO from critical path.
 
-**In Spark:** Triangle vertex shader positions array.
+**In Afire:** Triangle vertex shader positions array.
 
 ### Solid color fragment shader
 
@@ -273,7 +273,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Confirms fragment stage runs; lighting bugs isolated later.
 
-**In Spark:** `triangle.frag`.
+**In Afire:** `triangle.frag`.
 
 ### Inline render pass contents
 
@@ -281,19 +281,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** `VK_SUBPASS_CONTENTS_INLINE` — all commands in primary buffer
 
-**Why:** Spark records draws directly in `RecordSceneCommandBuffer`; secondary buffers unused in Part II.
+**Why:** Afire records draws directly in `RecordSceneCommandBuffer`; secondary buffers unused in Part II.
 
-**In Spark:** `vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)`.
+**In Afire:** `vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/triangle.vert`
 - `shaders/triangle.frag`
-- `src/spark/render/core/VulkanRenderer.cpp` — command buffer record (compare)
+- `src/afire/render/core/VulkanRenderer.cpp` — command buffer record (compare)
 - Part I — `VulkanFrameSync` submit/present
 
 ### Step 1 — Study triangle shaders
@@ -322,7 +322,7 @@ vkCreateGraphicsPipelines(device, ..., &pipeline);
 // Per swapchain image: allocate command buffer
 ```
 
-Match color attachment format to your render pass (HDR in Spark, or swapchain for simplest test harness).
+Match color attachment format to your render pass (HDR in Afire, or swapchain for simplest test harness).
 
 ### Step 3 — Record one frame
 
@@ -336,9 +336,9 @@ vkEndCommandBuffer(cmd);
 // Submit + Present (Part I frame sync)
 ```
 
-### Step 4 — Compare Spark's indexed draw
+### Step 4 — Compare Afire's indexed draw
 
-When scene params are empty, opaque pass returns early. Add one `SceneDrawItem` with `UnitCube` (Chapter 8) — Spark uses:
+When scene params are empty, opaque pass returns early. Add one `SceneDrawItem` with `UnitCube` (Chapter 8) — Afire uses:
 
 ```cpp
 vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
@@ -378,7 +378,7 @@ The triangle is the **smallest proof** your Part I + Part II infrastructure work
 
 ## Summary
 
-Your first draw is `vkCmdDraw(3)` with triangle shaders and no vertex buffer, inside a begun render pass, after Part I sync. Spark's production path uses indexed scene draws with the same record-submit-present skeleton. Prove the skeleton with a triangle before debugging lit meshes.
+Your first draw is `vkCmdDraw(3)` with triangle shaders and no vertex buffer, inside a begun render pass, after Part I sync. Afire's production path uses indexed scene draws with the same record-submit-present skeleton. Prove the skeleton with a triangle before debugging lit meshes.
 
 ---
 

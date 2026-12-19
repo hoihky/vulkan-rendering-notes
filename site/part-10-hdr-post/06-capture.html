@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 capture · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,11 +1068,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Debugging HDR, shadows, and SSAO requires <strong>seeing intermediate buffers</strong> — not just the final tonemapped image. <strong>Capture tools</strong> copy GPU images to CPU files after safe layout transitions, fence waits, and correct row pitch alignment.</p>
-<p>Spark includes <code>VulkanFrameCapture</code> on the renderer with swapchain PNG and video paths — you will follow the record hook, then extend the same staging pattern to HDR attachments for linear diagnosis.</p>
+<p>Afire includes <code>VulkanFrameCapture</code> on the renderer with swapchain PNG and video paths — you will follow the record hook, then extend the same staging pattern to HDR attachments for linear diagnosis.</p>
 <h2 id="b.concept-deep-dive-gpu-readback-without-stalling-every-frame">1b. Concept Deep Dive — GPU Readback Without Stalling Every Frame</h2>
 <h3 id="request-flag-defers-copy-to-command-buffer-record">Request flag defers copy to command buffer record</h3>
 <p>Capture is dev-triggered, not per-frame. <code>RequestScreenshotSave</code> sets a pending path; the next <code>RecordSceneCommandBuffer</code> inserts the copy after tonemap, screen UI, and ImGui so captures include overlays when desired:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 409–412)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 409–412)
 frameCapture.RecordCopyFromSwapchain(
         commandBuffer,
         presentSwapchain().images[imageIndex],
@@ -1142,7 +1142,7 @@ frameCapture.RequestScreenshotSave(path);
 </code></pre>
 <p>Strip from shipping builds with <code>DEVELOPER_TOOLS</code> ifdef if capture adds measurable frame time.</p>
 <h3 id="swapchain-capture-hook">Swapchain capture hook</h3>
-<p>Spark records swapchain copy at end of scene command buffer when screenshot or video requested:</p>
+<p>Afire records swapchain copy at end of scene command buffer when screenshot or video requested:</p>
 <pre><code class="language-text">RecordSceneCommandBuffer
 → ... tonemap, UI, ImGui ...
 → frameCapture.RecordCopyFromSwapchain(swapchainImage, ...)
@@ -1157,17 +1157,17 @@ frameCapture.RequestScreenshotSave(path);
 <p><code>VulkanFrameCapture</code> multiplexes screenshot and <strong>video</strong> capture through shared staging setup. Video encodes consecutive swapchain frames after fence wait — profile disk bandwidth separately from PNG single-shot cost.</p>
 <h3 id="linear-workflow-audit">Linear workflow audit</h3>
 <p>Trace one texel from albedo file to monitor:</p>
-<pre><code class="language-text">sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+<pre><code class="language-text">sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 </code></pre>
 <p>Any extra <code>pow(..., 2.2)</code> or missing decode step washes out contrast. HDR headroom only helps if sun values <strong>exceed 1.0</strong> in the float buffer before tonemap — verify in RenderDoc texture inspect.</p>
 <h3 id="post-pass-isolation">Post pass isolation</h3>
 <p>Tonemap and SSAO share the <strong>fullscreen triangle</strong> pattern but target different render passes and input views. Keeping them in separate classes prevents scene code from accidentally binding swapchain during world draw. Each post pass owns its push constants — exposure vs ssaoRadius — avoiding UBO reallocation per frame.</p>
 <h3 id="operational-depth-and-demo-validation">Operational depth and demo validation</h3>
 <h3 id="operational-depth">Operational depth</h3>
-<p>Spark's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
-<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
+<p>Afire's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
+<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
 <p><strong>Frame-in-flight indexing</strong> must stay consistent: CPU writes UBO slot <em>i</em> while GPU may read slot <em>i</em> from the previous frame's submit. Shadow matrices uploaded in <code>WriteUniformBuffer(frameIndex)</code> must match the <code>frameIndex</code> passed to <code>RecordShadowMapPass</code> and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.</p>
-<p>When extending Spark's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
+<p>When extending Afire's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
 <h3 id="staging-buffer-alignment">Staging buffer alignment</h3>
 <p><code>vkCmdCopyImageToBuffer</code> row pitch must respect <code>bufferImageGranularity</code>. PNG encoders need padded rows — stb_image_write uses width × components, not necessarily <code>rowPitch</code>. Wrong pitch skews captured images diagonally.</p>
 <h3 id="swapchain-layout-chain">Swapchain layout chain</h3>
@@ -1195,9 +1195,9 @@ frameCapture.RequestScreenshotSave(path);
 <h3 id="developer-tools-guard">Developer tools guard</h3>
 <p>Wrap capture request APIs in <code>#ifdef DEVELOPER_TOOLS</code> for shipping builds — readback stalls and staging memory have no place in release. Hotkey registration in demo layer, not core renderer — keeps production binary lean while demos retain F12 screenshot workflow.</p>
 <h3 id="recordcopyfromswapchain-ordering">RecordCopyFromSwapchain ordering</h3>
-<p>Spark records video copy before screenshot copy in <code>RecordCopyFromSwapchain</code> — both may request the same swapchain image in one frame when recording video while screenshot hotkey fires. Ensure staging buffer sizing accommodates max(extent) and that layout transitions happen once per target image per frame to avoid redundant barriers.</p>
+<p>Afire records video copy before screenshot copy in <code>RecordCopyFromSwapchain</code> — both may request the same swapchain image in one frame when recording video while screenshot hotkey fires. Ensure staging buffer sizing accommodates max(extent) and that layout transitions happen once per target image per frame to avoid redundant barriers.</p>
 <h3 id="regression-png-workflow">Regression PNG workflow</h3>
-<p>Automate capture: launch demo headless or scripted camera pose, request screenshot, compare SHA256 against golden PNG in CI. Spark's capture path is deterministic enough for sun angle + exposure fixed — flaky tests usually mean missing fence wait or OUT_OF_DATE during resize. Retry capture after swapchain stable.</p>
+<p>Automate capture: launch demo headless or scripted camera pose, request screenshot, compare SHA256 against golden PNG in CI. Afire's capture path is deterministic enough for sun angle + exposure fixed — flaky tests usually mean missing fence wait or OUT_OF_DATE during resize. Retry capture after swapchain stable.</p>
 <h3 id="exr-export-note">EXR export note</h3>
 <p>For HDR archival, write half-float RGBA to OpenEXR instead of 8-bit PNG — preserves values above 1.0 for technical review in Nuke or Resolve without guessing preview exposure.</p>
 <h3 id="capture-checklist">Capture checklist</h3>
@@ -1207,62 +1207,62 @@ frameCapture.RequestScreenshotSave(path);
 <h3 id="summary-checkpoint">Summary checkpoint</h3>
 <p>Milestone: F12 saves PNG without validation errors after tonemap and UI draws complete.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="centralized-vulkanframecapture">Centralized VulkanFrameCapture</h3>
 <p><strong>Concept:</strong> Readback pipeline</p>
 <p><strong>Decision:</strong> Centralized VulkanFrameCapture</p>
 <p><strong>Why:</strong> One class owns staging buffers, layout transitions, and fence synchronization — demos request captures through renderer API.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/core/VulkanFrameCapture.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/core/VulkanFrameCapture.hpp</code>.</p>
 <h3 id="start-with-swapchain-extend-enum">Start with swapchain; extend enum</h3>
 <p><strong>Concept:</strong> Capture stages</p>
 <p><strong>Decision:</strong> Start with swapchain; extend enum</p>
 <p><strong>Why:</strong> Swapchain capture validates present path; HDR/shadow stages reuse same staging pattern with different source image.</p>
-<p><strong>In Spark:</strong> Extend <code>VulkanScreenshotCapture</code> pattern in Spark.</p>
+<p><strong>In Afire:</strong> Extend <code>VulkanScreenshotCapture</code> pattern in Afire.</p>
 <h3 id="request-flag-record-on-next-frame">Request flag, record on next frame</h3>
 <p><strong>Concept:</strong> Dev-only triggers</p>
 <p><strong>Decision:</strong> Request flag, record on next frame</p>
 <p><strong>Why:</strong> Defer copy to command buffer record after user input — avoids mid-frame synchronization from gameplay thread.</p>
-<p><strong>In Spark:</strong> <code>RequestScreenshotSave</code> sets pending path for next frame.</p>
+<p><strong>In Afire:</strong> <code>RequestScreenshotSave</code> sets pending path for next frame.</p>
 <h3 id="recordcopyfromswapchain-end-of-cb">RecordCopyFromSwapchain end of CB</h3>
 <p><strong>Concept:</strong> Swapchain capture hook</p>
 <p><strong>Decision:</strong> RecordCopyFromSwapchain end of CB</p>
 <p><strong>Why:</strong> After UI/ImGui so captures include overlays when desired.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> lines 373–378.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> lines 373–378.</p>
 <h3 id="apply-exposure-on-cpu-encode">Apply exposure on CPU encode</h3>
 <p><strong>Concept:</strong> HDR to 8-bit preview</p>
 <p><strong>Decision:</strong> Apply exposure on CPU encode</p>
 <p><strong>Why:</strong> When adding HDR stage capture, multiply by <code>resolvedLighting.exposure</code> before ACES/gamma on CPU.</p>
-<p><strong>In Spark:</strong> Document preview exposure in capture README.</p>
+<p><strong>In Afire:</strong> Document preview exposure in capture README.</p>
 <h3 id="shared-staging-with-screenshot">Shared staging with screenshot</h3>
 <p><strong>Concept:</strong> Video recording</p>
 <p><strong>Decision:</strong> Shared staging with screenshot</p>
 <p><strong>Why:</strong> <code>VulkanVideoCapture</code> sub-object under <code>VulkanFrameCapture</code> — same recreate on swapchain path.</p>
-<p><strong>In Spark:</strong> <code>frameCapture.BeginVideoRecording</code> API on renderer.</p>
+<p><strong>In Afire:</strong> <code>frameCapture.BeginVideoRecording</code> API on renderer.</p>
 <h3 id="color_space.glsl-include">color_space.glsl include</h3>
 <p><strong>Concept:</strong> Linear workflow audit</p>
 <p><strong>Decision:</strong> color_space.glsl include</p>
 <p><strong>Why:</strong> Single sRGB decode function shared across scene and UI paths that sample albedo.</p>
-<p><strong>In Spark:</strong> <code>shaders/color_space.glsl</code> sparkSrgbToLinear.</p>
+<p><strong>In Afire:</strong> <code>shaders/color_space.glsl</code> afireSrgbToLinear.</p>
 <h3 id="separate-vulkanhdrtonemappass-and-vulkanscreenspaceeffectspass">Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</h3>
 <p><strong>Concept:</strong> Post pass isolation</p>
 <p><strong>Decision:</strong> Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</p>
 <p><strong>Why:</strong> Scene module never imports swapchain present pass — only HDR handle.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/post/</code> module split.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/post/</code> module split.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanFrameCapture.hpp</code></li>
-<li><code>src/spark/render/core/VulkanFrameCapture.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>src/spark/render/capture/VulkanScreenshotCapture.cpp</code></li>
-<li><code>src/spark/render/capture/VulkanVideoCapture.cpp</code></li>
+<li><code>include/afire/render/core/VulkanFrameCapture.hpp</code></li>
+<li><code>src/afire/render/core/VulkanFrameCapture.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/render/capture/VulkanScreenshotCapture.cpp</code></li>
+<li><code>src/afire/render/capture/VulkanVideoCapture.cpp</code></li>
 </ul>
 <h3 id="step-1-read-vulkanframecapture-header">Step 1 — Read VulkanFrameCapture header</h3>
 <p>Understand public API: recreate on swapchain, request screenshot, record copy, post-submit finalize.</p>
 <p><em>Frame capture API surface</em></p>
-<pre><code class="language-cpp">// include/spark/render/core/VulkanFrameCapture.hpp (lines 14–44)
+<pre><code class="language-cpp">// include/afire/render/core/VulkanFrameCapture.hpp (lines 14–44)
 /** Swapchain-tied PNG screenshot and MP4 video readback (shared staging setup). */
 class VulkanFrameCapture {
 public:
@@ -1298,7 +1298,7 @@ public:
 <h3 id="step-2-find-swapchain-copy-record-site">Step 2 — Find swapchain copy record site</h3>
 <p>Copy records at end of scene command buffer when capture requested for that frame index.</p>
 <p><em>Swapchain capture record hook</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 373–378)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 373–378)
 if (imageIndex &lt; presentSwapchain().images.GetSize()) {
     frameCapture.RecordCopyFromSwapchain(
             commandBuffer,
@@ -1321,7 +1321,7 @@ if (imageIndex &lt; presentSwapchain().images.GetSize()) {
 <h3 id="step-9-trace-onflightfencesignaled">Step 9 — Trace OnFlightFenceSignaled</h3>
 <p>Post-submit screenshot finalize path — keeps file I/O off record thread.</p>
 <p><em>PNG save after fence signaled</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanFrameCapture.cpp (lines 62–67)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanFrameCapture.cpp (lines 62–67)
 void VulkanFrameCapture::OnFlightFenceSignaled(const std::uint32_t waitedFlightIndex) noexcept {
     (void)screenshotCapture.TrySavePendingPngForFlight(waitedFlightIndex);
     if (videoCapture.IsRecording()) {
@@ -1356,7 +1356,7 @@ void VulkanFrameCapture::OnFlightFenceSignaled(const std::uint32_t waitedFlightI
 <li>Document capture hotkeys in demo README for your team.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Capture tools copy GPU images through staging buffers after layout transitions. Spark's <code>VulkanFrameCapture</code> records swapchain copies at command buffer end; extend the same pattern to HDR float16 for linear debugging.</p>
+<p>Capture tools copy GPU images through staging buffers after layout transitions. Afire's <code>VulkanFrameCapture</code> records swapchain copies at command buffer end; extend the same pattern to HDR float16 for linear debugging.</p>
 <hr>
 <p>Continue to <a href="../part-11-2d-rendering/index.html">Part XI — 2D Rendering</a>.</p>
 </div>
@@ -1535,7 +1535,7 @@ void VulkanFrameCapture::OnFlightFenceSignaled(const std::uint32_t waitedFlightI
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

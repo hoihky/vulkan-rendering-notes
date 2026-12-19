@@ -20,7 +20,7 @@ Build along: read RecordSceneCommandBuffer and annotate pass order in your engin
 ### Particles are last inside the HDR subpass
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
+// src/afire/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
 sceneOpaquePass.Record(commandBuffer, opaqueCtx);       // sky + opaque meshes
 // optional transparent resume pass
 composite2DPass.Record(... tilemapPass, spritePass ...); // 2D layers
@@ -67,7 +67,7 @@ After vkCmdEndRenderPass, HDR color transitions to shader-read for SSAO/tonemap 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Particles after sprites
 
@@ -77,7 +77,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Additive glow should overlay alpha-blended sprites; opaque world already established depth.
 
-**In Spark:** `VulkanRenderer.cpp` Record order
+**In Afire:** `VulkanRenderer.cpp` Record order
 
 ### Same framebuffer as scene pass
 
@@ -87,7 +87,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No extra render pass setup; particles piggyback HDR fb depth attachment.
 
-**In Spark:** `hdrTonemapPass.Flight(frameIndex).framebuffer`
+**In Afire:** `hdrTonemapPass.Flight(frameIndex).framebuffer`
 
 ### EndRenderPass then tonemap
 
@@ -97,7 +97,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Particles stay in linear HDR space with scene lighting before exposure.
 
-**In Spark:** `hdrTonemapPass.RecordTonemap` after EndRenderPass
+**In Afire:** `hdrTonemapPass.RecordTonemap` after EndRenderPass
 
 ### particlePass member
 
@@ -107,24 +107,24 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** CreateGpuResources at init; CreateGraphicsPipeline after HDR render pass known; Destroy on teardown.
 
-**In Spark:** `VulkanRenderer.hpp` particlePass field
+**In Afire:** `VulkanRenderer.hpp` particlePass field
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### Step 1 — Locate particlePass in renderer
 
 *Comment listing particlePass among frame passes.*
 
 ```cpp
-// include/spark/render/core/VulkanRenderer.hpp (lines 62–62)
+// include/afire/render/core/VulkanRenderer.hpp (lines 62–62)
  * `VulkanHdrTonemapPass`, `VulkanScreenSpaceEffectsPass` (SSAO), `VulkanParticlePass`,
 ```
 
@@ -132,7 +132,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *particlePass member.*
 
 ```cpp
-// include/spark/render/core/VulkanRenderer.hpp (lines 135–135)
+// include/afire/render/core/VulkanRenderer.hpp (lines 135–135)
     VulkanParticlePass particlePass;
 ```
 
@@ -141,7 +141,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *CreateGpuResources at renderer init.*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 621–621)
+// src/afire/render/core/VulkanRenderer.cpp (lines 621–621)
     particlePass.CreateGpuResources(physicalDevice(), device(), VulkanFrameSync::kMaxFramesInFlight, shaderLoader);
 ```
 
@@ -149,7 +149,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *CreateGraphicsPipeline bound to HDR render pass.*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 125–125)
+// src/afire/render/core/VulkanRenderer.cpp (lines 125–125)
     particlePass.CreateGraphicsPipeline(device(), hdrTonemapPass.HdrRenderPass());
 ```
 
@@ -158,7 +158,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *Opaque → tilemap/sprite composite → particlePass.Record.*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 299–328)
+// src/afire/render/core/VulkanRenderer.cpp (lines 299–328)
         sceneOpaquePass.Record(commandBuffer, opaqueCtx);
         sceneOpaquePass.RecordTransparent(commandBuffer, opaqueCtx, customDrawPackedTransparent);
     }
@@ -196,7 +196,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *vkCmdEndRenderPass, HDR transition, tonemap to swapchain.*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 330–359)
+// src/afire/render/core/VulkanRenderer.cpp (lines 330–359)
     vkCmdEndRenderPass(commandBuffer);
 
     hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
@@ -251,7 +251,7 @@ Move particle Record before opaque in a test branch — observe particles occlud
 - **Particles before depth prepass** — depth buffer empty; occlusion wrong.
 - **Separate render pass for particles** — extra bandwidth unless you need different resolution.
 - **Forgot CreateGraphicsPipeline on resize** — HDR render pass handle changes; pipeline stale.
-- **UI before particles in same subpass** — rare; Spark draws UI after tonemap on swapchain pass.
+- **UI before particles in same subpass** — rare; Afire draws UI after tonemap on swapchain pass.
 
 ## 7. Exercises
 

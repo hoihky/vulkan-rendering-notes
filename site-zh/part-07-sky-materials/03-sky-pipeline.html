@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 天空管线分支 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,8 +1069,8 @@
 <p>跟着做：对比 <code>pipelineSky</code> 和 <code>pipelineLit</code> 的创建信息，确认排序把天空绘制放在最前。</p>
 <h2 id="b.spir-v">1b. 概念深挖 — 两条管线，一份 SPIR-V</h2>
 <h3 id="section-1">同一套着色器，不同的固定功能状态</h3>
-<p>Spark 把 <code>scene.vert</code> / <code>scene.frag</code> 编译一次，但创建 <strong>两个</strong> <code>VkPipeline</code>，差别只在光栅化和深度模板：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 128–160)
+<p>Afire 把 <code>scene.vert</code> / <code>scene.frag</code> 编译一次，但创建 <strong>两个</strong> <code>VkPipeline</code>，差别只在光栅化和深度模板：</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 128–160)
 VkPipelineRasterizationStateCreateInfo rasterizer{};
 rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;           // lit meshes
 
@@ -1087,7 +1087,7 @@ depthStencilSky.depthWriteEnable = VK_FALSE;
 </code></pre>
 <p><strong>天空为什么不做深度？</strong> 天空应该画在一切后面，又不必在远平面上和深度精度打架。受光几何写深度；天空填剩下的像素。</p>
 <h3 id="section-2">不透明通道里按绘制绑定管线</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
 for (each SceneDrawItem d) {
     const bool isSky = (d.skyMode != SceneSkyMode::None);
     if (isSky) {
@@ -1109,7 +1109,7 @@ for (each SceneDrawItem d) {
 <p>每条绘制的 <code>push.skyMode</code> 来自 <code>SceneDrawItem.skyMode</code>。顶点着色器用它做远平面投影；片元着色器用它提前返回辐射路径。推送块布局和受光绘制相同；用不到的 PBR 字段被忽略。</p>
 <h2 id="section-3">2. 核心概念</h2>
 <h3 id="section-4">共享着色器，管线不同</h3>
-<p>Spark 的受光网格和天空用 <strong>同一套</strong> <code>scene.vert</code> / <code>scene.frag</code> 模块，但 <code>pipelineSky</code> 的深度和光栅状态不同。录制循环在 <code>d.skyMode != None</code> 时绑定天空管线。</p>
+<p>Afire 的受光网格和天空用 <strong>同一套</strong> <code>scene.vert</code> / <code>scene.frag</code> 模块，但 <code>pipelineSky</code> 的深度和光栅状态不同。录制循环在 <code>d.skyMode != None</code> 时绑定天空管线。</p>
 <h3 id="section-5">天空关掉深度测试</h3>
 <p><code>depthStencilSky</code> 同时关掉深度测试 <strong>和</strong> 写入。再加上顶点着色器把 <code>z = w * (1 - ε)</code> 推远，天空先填颜色缓冲；后面的不透明网格总能在深度上赢。</p>
 <h3 id="section-6">绘制排序键 −100</h3>
@@ -1117,39 +1117,39 @@ for (each SceneDrawItem d) {
 <h3 id="section-7">动态剔除覆盖</h3>
 <p><code>VulkanSceneApplyRasterState</code> 对天空设置 <code>VK_CULL_MODE_NONE</code>。从球内部向外看，不能做背面剔除。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="depthstencilsky">用 depthStencilSky 复制一份创建信息</h3>
 <p><strong>概念：</strong> pipelineSky 是兄弟管线</p>
 <p><strong>决策：</strong> 用 depthStencilSky 复制一份创建信息</p>
 <p><strong>原因：</strong> 着色器几乎不重复；和 pipelineLit 的差别主要是深度和剔除默认值。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/render/scene/VulkanScenePipeline.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/render/scene/VulkanScenePipeline.cpp</code></p>
 <h3 id="skymode-0-gl_position.z-w-1-1e-4">skyMode != 0 时 gl_Position.z = w * (1 - 1e-4)</h3>
 <p><strong>概念：</strong> 顶点着色器里的裁剪空间 z 偏移</p>
 <p><strong>决策：</strong> skyMode != 0 时 gl_Position.z = w * (1 - 1e-4)</p>
-<p><strong>原因：</strong> 其他引擎开着深度测试时，能把天空留在远平面；Spark 则把测试整个关掉。</p>
-<p><strong>在 Spark 中：</strong> <code>shaders/scene.vert</code> 第 124–128 行</p>
+<p><strong>原因：</strong> 其他引擎开着深度测试时，能把天空留在远平面；Afire 则把测试整个关掉。</p>
+<p><strong>在 Afire 中：</strong> <code>shaders/scene.vert</code> 第 124–128 行</p>
 <h3 id="pipelinesky-pipelinelit">在绘制循环里切换 pipelineSky / pipelineLit</h3>
 <p><strong>概念：</strong> 运行时切换管线绑定</p>
 <p><strong>决策：</strong> 在绘制循环里切换 pipelineSky / pipelineLit</p>
 <p><strong>原因：</strong> 不必单独开渲染通道；天空和不透明共享 HDR 目标和描述符集。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass::Record</code></p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass::Record</code></p>
 <h3 id="section-9">先天空，再按网格槽分层</h3>
 <p><strong>概念：</strong> 按排序键做稳定插入排序</p>
 <p><strong>决策：</strong> 先天空，再按网格槽分层</p>
 <p><strong>原因：</strong> 各平台顺序确定；透明通道排除天空项。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmitDrawPartition.cpp</code> 的 DrawSortKey</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmitDrawPartition.cpp</code> 的 DrawSortKey</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneRaster.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneRaster.hpp</code></li>
 <li><code>shaders/scene.vert</code></li>
 </ul>
 <h3 id="section-11">步骤 1 — 看天空管线的创建信息</h3>
 <p><em>rasterizerSky 不剔除；depthStencilSky 测试和写入都关。</em></p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 127–152)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 127–152)
 VkPipelineRasterizationStateCreateInfo rasterizerSky{};
 rasterizerSky.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
 rasterizerSky.polygonMode = VK_POLYGON_MODE_FILL;
@@ -1191,7 +1191,7 @@ if (push.skyMode != 0) {
 </code></pre>
 <h3 id="section-13">步骤 3 — 追录制时的管线绑定</h3>
 <p><em>绘制是天空时绑定 pipelineSky，并应用光栅覆盖。</em></p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
 bool skyPipelineBound = false;
 ModelPushConstants push{};
 SceneMeshGeometryBinding bound = SceneMeshGeometryBinding::None;
@@ -1220,7 +1220,7 @@ for (std::size_t di = 0; di &lt; ctx.scene-&gt;draws.GetSize(); ++di) {
 </code></pre>
 <h3 id="section-14">步骤 4 — 确认提交时的排序</h3>
 <p><em>DrawSortKey：天空项排在网格层之前。</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
 int DrawSortKey(const SceneDrawItem&amp; it) {
     if (it.skyMode != SceneSkyMode::None) {
         return -100;
@@ -1231,7 +1231,7 @@ int DrawSortKey(const SceneDrawItem&amp; it) {
 <p>示例在推进 <code>params.draws</code> 之前调用 <code>StableSortDrawItems(drawList)</code>。</p>
 <h3 id="section-15">步骤 5 — 内部视角的动态剔除</h3>
 <p><em>VulkanSceneApplyRasterState：天空用 CULL_MODE_NONE。</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneRaster.hpp (lines 17–33)
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneRaster.hpp (lines 17–33)
 /** Sets dynamic cull/front-face state required by &lt;c&gt;VulkanScenePipeline&lt;/c&gt; before each indexed draw. */
 inline void VulkanSceneApplyRasterState(
         VkCommandBuffer commandBuffer,
@@ -1259,7 +1259,7 @@ inline void VulkanSceneApplyRasterState(
 <li><strong>天空画在不透明之后</strong> — 整屏先被涂错颜色，填充率白费；排序键必须最低。</li>
 <li><strong>天空写深度</strong> — 和远处地形 z-fighting；depthStencilSky 的写入保持关闭。</li>
 <li><strong>球体做背面剔除</strong> — 从内部看是看不见的；强制 CULL_MODE_NONE。</li>
-<li><strong>给天空单独开渲染通道</strong> — 也可以，但 Spark 避免多一次通道；除非性能分析要求拆开，否则保持单通道模式。</li>
+<li><strong>给天空单独开渲染通道</strong> — 也可以，但 Afire 避免多一次通道；除非性能分析要求拆开，否则保持单通道模式。</li>
 </ul>
 <h2 id="section-19">7. 练习</h2>
 <ol>
@@ -1349,7 +1349,7 @@ inline void VulkanSceneApplyRasterState(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

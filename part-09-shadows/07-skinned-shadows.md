@@ -94,20 +94,20 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Skinning parity checklist
@@ -149,14 +149,14 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
 
 ### Joint index packing
 
-Spark packs joint indices in `vec4` floats for MoltenVK compatibility — shadow and lit shaders unpack with `floatBitsToUint`. Shadow path must use **identical** unpack logic; copying only rigid shadow shader to skinned meshes collapses limbs to origin.
+Afire packs joint indices in `vec4` floats for MoltenVK compatibility — shadow and lit shaders unpack with `floatBitsToUint`. Shadow path must use **identical** unpack logic; copying only rigid shadow shader to skinned meshes collapses limbs to origin.
 
 
 ### Animation timing vs shadow record
@@ -199,12 +199,12 @@ Animation QA: run walk cycle in place, jump, and turn-in-place while watching sh
 
 ### Custom mesh pool skinning
 
-Spark custom dynamic meshes participate in shadow pass through same `VulkanShadowRecordContext` custom VB bindings as lit pass. Skinned custom draws must upload bone SSBO slice and set `useSkinning` push — procedural animated meshes follow identical rules as glTF skinned characters.
+Afire custom dynamic meshes participate in shadow pass through same `VulkanShadowRecordContext` custom VB bindings as lit pass. Skinned custom draws must upload bone SSBO slice and set `useSkinning` push — procedural animated meshes follow identical rules as glTF skinned characters.
 
 
 ### Instancing future note
 
-Current Spark path is one draw per skinned mesh with push constants — instanced skinning would require SSBO per-instance bone palettes or texture bone lookup. Shadow pass must match whatever instancing scheme lit pass adopts; diverging breaks parity silently for instance 1..N.
+Current Afire path is one draw per skinned mesh with push constants — instanced skinning would require SSBO per-instance bone palettes or texture bone lookup. Shadow pass must match whatever instancing scheme lit pass adopts; diverging breaks parity silently for instance 1..N.
 
 
 ### Shadow pass mesh LOD
@@ -232,7 +232,7 @@ Milestone: animated character shadow silhouette tracks limbs frame-by-frame in R
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Shared skinning.glsl include
 
@@ -242,7 +242,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Extract `Skin()` to an include consumed by both `scene.vert` and `shadow_depth.vert` — one implementation, two pipelines.
 
-**In Spark:** `shadow_depth.vert` lines 31–46 mirror scene skinning loop.
+**In Afire:** `shadow_depth.vert` lines 31–46 mirror scene skinning loop.
 
 ### Binding 2 bone SSBO
 
@@ -252,7 +252,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Descriptor set layout for shadow pass includes the skin buffer if not using push-only skinning.
 
-**In Spark:** `layout(set=0, binding=2)` in `shadow_depth.vert`.
+**In Afire:** `layout(set=0, binding=2)` in `shadow_depth.vert`.
 
 ### ShadowPush useSkinning
 
@@ -262,7 +262,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same push layout as lit pass `ModelPushConstants` — verify sizeof matches across C++ and GLSL.
 
-**In Spark:** `ShadowPush` block in `shadow_depth.vert`.
+**In Afire:** `ShadowPush` block in `shadow_depth.vert`.
 
 ### Shared skinSsboMapped pointer
 
@@ -272,7 +272,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shadow record context receives the same mapped SSBO pointer as opaque scene recording.
 
-**In Spark:** `ctx.skinSsboMapped` in `RecordShadowMapPass`.
+**In Afire:** `ctx.skinSsboMapped` in `RecordShadowMapPass`.
 
 ### RenderDoc-first debugging
 
@@ -282,7 +282,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -290,20 +290,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/shadow_depth.vert`
 - `shaders/scene.vert`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### Step 1 — Compare skinning branches
 
@@ -344,7 +344,7 @@ Shadow recording passes skin SSBO mapped memory and max joint count — same as 
 *Shadow context skin bindings*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 628–644)
+// src/afire/render/core/VulkanRenderer.cpp (lines 628–644)
     const VulkanCustomMeshPool::Bindings customMesh = customMeshPool.GetBindings();
     VulkanShadowRecordContext ctx{};
     ctx.scene = &pendingScene;
@@ -438,7 +438,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-Skinned shadow casters reuse the bone SSBO and skinning function from the lit vertex shader. Spark passes identical skin bindings in `VulkanShadowRecordContext`.
+Skinned shadow casters reuse the bone SSBO and skinning function from the lit vertex shader. Afire passes identical skin bindings in `VulkanShadowRecordContext`.
 
 ---
 

@@ -12,16 +12,16 @@
 
 半透明的二维绘制需要 **可预期的顺序**。单靠深度缓冲，共面四边形和透明重叠都会失败。**渲染层** 是提交时算出的整数优先级，可选地用世界 Y 打破平局，再在 `VulkanSpritePass` 录制实例之前用稳定排序应用。
 
-Spark 把解析收在 `DrawableSortResolver` 里。里程碑：不同层上两个重叠精灵始终以同一种方式合成，帧与帧之间不闪。
+Afire 把解析收在 `DrawableSortResolver` 里。里程碑：不同层上两个重叠精灵始终以同一种方式合成，帧与帧之间不闪。
 
 ## 1b. 概念深挖 — 半透明重叠靠排序键，不靠深度
 
 ### 对半透明来说，Vulkan 的提交顺序就是合成顺序
 
-单靠深度缓冲，共面四边形和透明重叠都会失败。Spark 在提交时给每个二维可绘制物一个解析后的排序键：层顺序、层内顺序、可选的世界 Y 平局打破，然后在 GPU 录制之前做稳定排序：
+单靠深度缓冲，共面四边形和透明重叠都会失败。Afire 在提交时给每个二维可绘制物一个解析后的排序键：层顺序、层内顺序、可选的世界 Y 平局打破，然后在 GPU 录制之前做稳定排序：
 
 ```cpp
-// src/spark/scene/submit/DrawableSortResolver.cpp (lines 81–94)
+// src/afire/scene/submit/DrawableSortResolver.cpp (lines 81–94)
 ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, const std::int32_t nativeOrder) noexcept {
     const SortingGroupComponent* sortingGroup = FindNearestSortingGroup(drawable);
     resolved.key.sortingLayerOrder = ResolveLayerSortingOrder(drawable, sortingGroup);
@@ -52,7 +52,7 @@ ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, c
 
 没有明确的 **绘制顺序**，半透明精灵和瓦片层会不可预期地交错：前景道具闪到玩家后面，重叠角度一变贴花就消失。通道内的 Vulkan 绘制顺序就是 **提交顺序**，除非你按深度排。单靠深度对半透明不够。
 
-Spark 在提交时给每个二维可绘制物一个 **排序键**：`sortingLayerOrder`（来自登记表的全局层）、`sortOrder`（层内顺序），以及可选的 `sortWorldY`，给横版做伪深度。键对每个实体解析一次，稳定排序，然后录制。玩法不在 GPU 工作期间排序。
+Afire 在提交时给每个二维可绘制物一个 **排序键**：`sortingLayerOrder`（来自登记表的全局层）、`sortOrder`（层内顺序），以及可选的 `sortWorldY`，给横版做伪深度。键对每个实体解析一次，稳定排序，然后录制。玩法不在 GPU 工作期间排序。
 
 顺序未定义时，XY 共面的半透明精灵会 Z 冲突。用 sortOrder 或很小的 Z 偏移分开。三维不透明网格现在也在 **`SceneDrawItem::drawableSort`** 上带排序键，并经 **`SceneRenderQueue`** 用和二维可绘制物相同的 **`DrawableSortResolver`** 规则排序。通道顺序仍然把网格绘制和精灵通道分开。
 
@@ -83,7 +83,7 @@ RenderLayerRegistry 单例在启动时加载命名层。层 id 打错字会退�
 
 ### 稳定排序的语义
 
-Spark 对精灵和瓦片数组用 **稳定插入排序**。键相等时，保留世界遍历的插入顺序。不稳定排序会让共享同一层和同一排序的两个精灵 **帧与帧闪 alpha**。
+Afire 对精灵和瓦片数组用 **稳定插入排序**。键相等时，保留世界遍历的插入顺序。不稳定排序会让共享同一层和同一排序的两个精灵 **帧与帧闪 alpha**。
 
 ```cpp
 SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
@@ -92,9 +92,9 @@ StableSortTilemapDraws(params.tilemaps);
 
 `SceneSpriteSortMode` 决定世界 Y 是否在排序之后打破平局。`TilemapShowcase2DDemo` 在提交时传入 `SortOrderThenWorldY`。把项目的模式写在提交调用里。混合三维和二维的游戏，对 UI 世界精灵常常只用排序顺序。
 
-没有稳定性的 std::sort 会闪。Spark 有意用插入排序辅助。演示的 Render 把 SceneSpriteSortMode 枚举传给 StableSortSprites。
+没有稳定性的 std::sort 会闪。Afire 有意用插入排序辅助。演示的 Render 把 SceneSpriteSortMode 枚举传给 StableSortSprites。
 
-`StableSortSprites` 在键相等时保留 **相对顺序**。两滴雨共享层和 Y、却按画家顺序生成时，这一点很关键。不稳定排序会在帧之间交换相等元素，重叠的半透明上就会闪。Spark 在全部实例收集完之后，对精灵数组用稳定排序。`SceneRenderParams` 上的排序模式枚举，为不同游戏类型选择 Y 平局打破是升序还是降序。不要在 GPU 上传之后再排。调试 RenderDoc 实例检视里的过度绘制时，SSBO 顺序必须和排好的 CPU 数组一致。
+`StableSortSprites` 在键相等时保留 **相对顺序**。两滴雨共享层和 Y、却按画家顺序生成时，这一点很关键。不稳定排序会在帧之间交换相等元素，重叠的半透明上就会闪。Afire 在全部实例收集完之后，对精灵数组用稳定排序。`SceneRenderParams` 上的排序模式枚举，为不同游戏类型选择 Y 平局打破是升序还是降序。不要在 GPU 上传之后再排。调试 RenderDoc 实例检视里的过度绘制时，SSBO 顺序必须和排好的 CPU 数组一致。
 
 稳定排序是 O(n log n)，常数比不稳定排序高。几千个精灵可以接受；没有基数排序替代时，不适合上百万粒子。场景参数上的 `spriteSortMode` 为俯视或平台跳跃选择 Y 升序或降序。每个演示设一次，不要按实体设。调试排序时，只对重叠的那一对记下键 `(sortingLayerOrder, sortOrder, sortWorldY, stableIndex)`，减少日志刷屏。
 
@@ -107,7 +107,7 @@ StableSortTilemapDraws(params.tilemaps);
 
 sortingLayerOrder 是 int16。解析器里的饱和算术，防止组合组和局部顺序时溢出。
 
-中央登记表把 **命名层** 分配成整数优先级：“Background”、“Default”、“Foreground”、“UIWorld”。登记表避免美术在五十个预制体里手打魔数。若扩展导入，TMX 自定义属性可以引用登记表名字。Spark 演示直接用组件字段。层不跨渲染通道：层 100 的精灵仍画在 HDR 合成里，不会画到不透明网格上面，除非你同时改通道顺序。登记表文档应列出哪些层接收第 2 章的光照模式，哪些为了性能保持无光照。
+中央登记表把 **命名层** 分配成整数优先级：“Background”、“Default”、“Foreground”、“UIWorld”。登记表避免美术在五十个预制体里手打魔数。若扩展导入，TMX 自定义属性可以引用登记表名字。Afire 演示直接用组件字段。层不跨渲染通道：层 100 的精灵仍画在 HDR 合成里，不会画到不透明网格上面，除非你同时改通道顺序。登记表文档应列出哪些层接收第 2 章的光照模式，哪些为了性能保持无光照。
 
 名字到整数的映射应当 **由数据驱动**，来自构建时生成的 JSON 或头文件表，设计师加层就不必重编译 C++。组件挂上时层名无效，开发期应大声失败。静默退回默认层，会把预制体配错藏到几周后半透明重叠看起来不对。
 
@@ -135,13 +135,13 @@ Tiled 层属性可以编码 `renderLayer` 字符串，导入时解析进 `Tilema
 
 导入管线把 TMX 层属性映射到排序字段。在模板说明里给关卡设计师写下属性名。
 
-Tiled 自定义属性以字符串形式导出在对象和瓦片上。Spark 导入器可以在加载时把 `sortingLayer` 属性映射到组件字段。在地图模板文件里写下必需的属性名。自动瓦片层和碰撞层常常住在不可见层上，排序优先级不同。在 Tiled 里把层可见性关掉，但保留碰撞导出。gid 里的翻转和旋转位影响邻居自动瓦片掩码。在导入时、自动瓦片求值之前应用变换，不要留到渲染。TMX 文件用对 git 友好的换行做版本管理。大地图 diff 很差。正式项目可以考虑按块拆地图文件。
+Tiled 自定义属性以字符串形式导出在对象和瓦片上。Afire 导入器可以在加载时把 `sortingLayer` 属性映射到组件字段。在地图模板文件里写下必需的属性名。自动瓦片层和碰撞层常常住在不可见层上，排序优先级不同。在 Tiled 里把层可见性关掉，但保留碰撞导出。gid 里的翻转和旋转位影响邻居自动瓦片掩码。在导入时、自动瓦片求值之前应用变换，不要留到渲染。TMX 文件用对 git 友好的换行做版本管理。大地图 diff 很差。正式项目可以考虑按块拆地图文件。
 
-Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串。地图导入器把它们读进 `SpriteComponent` 或瓦片对象生成器。加自定义属性时，在仓库文档里给 TMX 模式做版本，关卡设计师才能同步工具模板。翻转位置位、高于 0x80000000 的全局瓦片 ID，属性查找前要掩掉。放在一个共享的 ImportTiledGid 辅助里处理。
+Tiled 的导出脚本可以在对象上嵌入 **afire:sortingLayer** 字符串。地图导入器把它们读进 `SpriteComponent` 或瓦片对象生成器。加自定义属性时，在仓库文档里给 TMX 模式做版本，关卡设计师才能同步工具模板。翻转位置位、高于 0x80000000 的全局瓦片 ID，属性查找前要掩掉。放在一个共享的 ImportTiledGid 辅助里处理。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 在提交时解析，不在录制时解析
 
@@ -151,7 +151,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** CPU 每帧对普通数组排一次。GPU 看到的是确定顺序。
 
-**在 Spark 里：** `SceneSubmit.cpp` 精灵循环第 351–371 行。
+**在 Afire 里：** `SceneSubmit.cpp` 精灵循环第 351–371 行。
 
 ### 集中的静态解析器
 
@@ -161,7 +161,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** 精灵和瓦片共用一份实现，排序逻辑不复制。
 
-**在 Spark 里：** `src/spark/scene/DrawableSortResolver.cpp` 第 81–95 行。
+**在 Afire 里：** `src/afire/scene/DrawableSortResolver.cpp` 第 81–95 行。
 
 ### 插入排序辅助
 
@@ -171,7 +171,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** 键相等时的确定顺序，防止叠在一起的精灵闪 alpha。
 
-**在 Spark 里：** `SceneSubmitDetail::StableSortSprites`。
+**在 Afire 里：** `SceneSubmitDetail::StableSortSprites`。
 
 ### 带空隙的命名层
 
@@ -181,7 +181,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** 设计师可以在 250 加 ForegroundVFX，而不必挪动 100 上的 Entities。
 
-**在 Spark 里：** `include/spark/scene/RenderLayerRegistry.hpp`。
+**在 Afire 里：** `include/afire/scene/RenderLayerRegistry.hpp`。
 
 ### 帧图单独成文
 
@@ -191,7 +191,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** 层不能越过通道边界。避免误以为层 999 能盖过不透明地形。
 
-**在 Spark 里：** `VulkanRenderer.cpp` HDR 录制顺序第 299–328 行。
+**在 Afire 里：** `VulkanRenderer.cpp` HDR 录制顺序第 299–328 行。
 
 ### 导入时映射层
 
@@ -201,18 +201,18 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 
 **为什么：** 排序策略写在 Tiled 里，随地图文件走。代码默认只是后备。
 
-**在 Spark 里：** `TilemapLayerSort.cpp` 的排序模式枚举。
+**在 Afire 里：** `TilemapLayerSort.cpp` 的排序模式枚举。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/DrawableSortResolver.hpp`
-- `src/spark/scene/DrawableSortResolver.cpp`
-- `src/spark/scene/tilemap/TilemapLayerSort.cpp`
-- `include/spark/demo/RenderLayers2DDemo.hpp`
+- `include/afire/scene/DrawableSortResolver.hpp`
+- `src/afire/scene/DrawableSortResolver.cpp`
+- `src/afire/scene/tilemap/TilemapLayerSort.cpp`
+- `include/afire/demo/RenderLayers2DDemo.hpp`
 
 ### 步骤 1 — 读 DrawableSortResolver API
 
@@ -221,7 +221,7 @@ Tiled 的导出脚本可以在对象上嵌入 **spark:sortingLayer** 字符串�
 *DrawableSortResolver*
 
 ```cpp
-// include/spark/scene/DrawableSortResolver.hpp (lines 11–35)
+// include/afire/scene/DrawableSortResolver.hpp (lines 11–35)
 /**
  * Resolves effective 2D draw order for sprites and tilemaps from the ECS hierarchy.
  *
@@ -256,7 +256,7 @@ sortingLayerOrder 和 sortOrder。
 *Resolve*
 
 ```cpp
-// src/spark/scene/DrawableSortResolver.cpp (lines 81–95)
+// src/afire/scene/DrawableSortResolver.cpp (lines 81–95)
 ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, const std::int32_t nativeOrder) noexcept {
     ResolvedDrawableSort resolved{};
     const SortingGroupComponent* sortingGroup = FindNearestSortingGroup(drawable);
@@ -281,7 +281,7 @@ ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, c
 *精灵排序*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 351–371)
+// src/afire/scene/SceneSubmit.cpp (lines 351–371)
         const ResolvedDrawableSort resolved = DrawableSortResolver::Resolve(*o, sc->GetSortOrder());
         sd.sortOrder = resolved.key.sortingOrder;
         sd.sortingLayerOrder = resolved.key.sortingLayerOrder;
@@ -341,7 +341,7 @@ ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, c
 - **根上忘了 SortingGroup** — 子节点可能在层中途和无关精灵交错。
 - **正交俯视却用了世界 Y 模式** — Y 平局打破可能不符合设计意图；明确选择排序模式。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 半透明共面叠层上，稳定排序没有商量余地。若子节点又设了很高的 sortOrder，父级 SortingGroup 的覆盖会让人困惑。在 DrawableSortResolver 的测试里写下优先级。
 

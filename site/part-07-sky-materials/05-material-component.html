@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 material component · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1115,14 +1115,14 @@ A <strong>material</strong> answers: <em>what is it made of?</em> (wood, metal, 
 </tr>
 </tbody>
 </table>
-<p>Spark stores these on the <strong>CPU</strong> in <code>MaterialComponent</code>. The GPU never sees <code>MaterialComponent</code> directly — submit flattens it into <code>SceneDrawItem</code> + texture array layers + push constants.</p>
+<p>Afire stores these on the <strong>CPU</strong> in <code>MaterialComponent</code>. The GPU never sees <code>MaterialComponent</code> directly — submit flattens it into <code>SceneDrawItem</code> + texture array layers + push constants.</p>
 <h3 id="mesh-material-two-components-one-entity">Mesh + Material: two components, one entity</h3>
 <pre><code class="language-text">GameObject "BrickCube"
 ├── TransformComponent     (where in the world)
 ├── MeshComponent          (which geometry — SharedPtr&lt;Mesh&gt;)
 └── MaterialComponent      (how it looks — textures + PBR scalars)
 </code></pre>
-<p>At minimum you need <strong>Transform + Mesh</strong> to draw something. Without <code>MaterialComponent</code>, Spark uses a flat <strong>albedo color</strong> from <code>MeshComponent</code> and default metallic/roughness — fine for debug gray cubes, not for production assets.</p>
+<p>At minimum you need <strong>Transform + Mesh</strong> to draw something. Without <code>MaterialComponent</code>, Afire uses a flat <strong>albedo color</strong> from <code>MeshComponent</code> and default metallic/roughness — fine for debug gray cubes, not for production assets.</p>
 <h3 id="pbr-in-plain-language">PBR in plain language</h3>
 <p><strong>PBR</strong> (Physically Based Rendering) means the shader approximates how light behaves on real surfaces:</p>
 <ul>
@@ -1130,7 +1130,7 @@ A <strong>material</strong> answers: <em>what is it made of?</em> (wood, metal, 
 <li><strong>Specular</strong> — shiny highlights (plastic, polished wood).</li>
 <li><strong>Metallic workflow</strong> — metals have no diffuse; color comes from tinted reflections.</li>
 </ul>
-<p>Spark's <code>scene.frag</code> implements <strong>GGX</strong> specular + Lambert diffuse with metallic energy conservation. You do not write that math in gameplay code — you set <code>metallic</code>, <code>roughness</code>, and textures on <code>MaterialComponent</code>; submit copies them to the GPU.</p>
+<p>Afire's <code>scene.frag</code> implements <strong>GGX</strong> specular + Lambert diffuse with metallic energy conservation. You do not write that math in gameplay code — you set <code>metallic</code>, <code>roughness</code>, and textures on <code>MaterialComponent</code>; submit copies them to the GPU.</p>
 <h3 id="what-happens-when-you-call-setbasecolortexture">What happens when you call SetBaseColorTexture</h3>
 <pre><code class="language-text">1. You: mat-&gt;SetBaseColorTexture(brickTex);
 2. MaterialComponent stores SharedPtr&lt;Texture2D&gt; on CPU
@@ -1144,7 +1144,7 @@ A <strong>material</strong> answers: <em>what is it made of?</em> (wood, metal, 
 <p>The texture is <strong>not</strong> uploaded when you call the setter. Upload happens during command buffer record, batched with other textures that frame. This deferred pattern avoids stalling the GPU on every inspector tweak.</p>
 <h2 id="b.concept-deep-dive-materialcomponent-field-reference">1b. Concept Deep Dive — MaterialComponent Field Reference</h2>
 <h3 id="complete-private-field-layout">Complete private field layout</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MaterialComponent.hpp (private section)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MaterialComponent.hpp (private section)
 SharedPtr&lt;Texture2D&gt; baseColor, normalMap, metallicRoughness, emissiveMap, iridescenceThicknessMap;
 Vector3 tint{Vector3::One};
 float metallic = 0.0F, roughness = 0.45F;
@@ -1166,7 +1166,7 @@ MaterialLibraryBinding libraryBinding;
 </code></pre>
 <p>Every setter calls <code>NotifyMaterialChanged()</code> → <code>EmitSignal(SignalId::MeshDirty)</code> for editor refresh.</p>
 <h3 id="gltf-import-materialcomponent">glTF import → MaterialComponent</h3>
-<pre><code class="language-cpp">// src/spark/scene/material/GltfMaterial.cpp — ApplyTo (concept)
+<pre><code class="language-cpp">// src/afire/scene/material/GltfMaterial.cpp — ApplyTo (concept)
 void GltfMaterial::ApplyTo(MaterialComponent&amp; material) const {
     material.SetBaseColorTexture(baseColor);
     material.SetTint(baseColorFactor);
@@ -1186,7 +1186,7 @@ void GltfMaterial::ApplyTo(MaterialComponent&amp; material) const {
 </code></pre>
 <p>When ORM map is bound, <code>metallic=1.0</code> and <code>roughness=1.0</code> are <strong>sentinels</strong> telling <code>scene.frag</code> to read G/B channels from the texture instead of scalar push values.</p>
 <h3 id="submit-flattening-applymaterialcomponenttoscenedrawitemimpl">Submit flattening — ApplyMaterialComponentToSceneDrawItemImpl</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const MaterialComponent* mat) {
     item.metallic = mat-&gt;GetMetallic();
     item.roughness = mat-&gt;GetRoughness();
@@ -1211,7 +1211,7 @@ void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const Ma
 <p>Submit reads optional <code>MaterialComponent</code> when gathering mesh drawables — missing material → mesh albedo only with default metallic/roughness.</p>
 <h3 id="multimaterialcomponent-for-gltf-multi-primitive-meshes">MultiMaterialComponent for glTF multi-primitive meshes</h3>
 <p>When a <code>Mesh</code> has multiple <code>MeshSubmesh</code> entries (Part VI), a single <code>MaterialComponent</code> is insufficient — each submesh may reference a different glTF material index. <code>MultiMaterialComponent</code> stores one <strong>slot per material index</strong>:</p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
 // Indexed by glTF material index (MeshSubmesh::materialIndex).
 // Each slot: baseColor, normal, ORM, emissive textures + PBR scalars.
 </code></pre>
@@ -1243,39 +1243,39 @@ void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem&amp; item, const Ma
 </table>
 <p>Both components store <strong>CPU</strong> <code>SharedPtr&lt;Texture2D&gt;</code> handles. GPU layer indices are assigned during submit, not at import time.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="material-is-its-own-componentkind">Material is its own ComponentKind</h3>
 <p><strong>Concept:</strong> Separate from MeshComponent</p>
 <p><strong>Decision:</strong> Material is its own ComponentKind</p>
 <p><strong>Why:</strong> Reuse one material definition across meshes later (Part XIII serialization); swap materials without replacing geometry.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/rendering/MaterialComponent.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/rendering/MaterialComponent.hpp</code></p>
 <h3 id="cpu-side-texture-refs-on-component">CPU-side texture refs on component</h3>
 <p><strong>Concept:</strong> SharedPtr<texture2d> handles</texture2d></p>
 <p><strong>Decision:</strong> CPU-side texture refs on component</p>
 <p><strong>Why:</strong> GPU layer indices resolved later at submit via FindOrAddSceneTexture — no VkImage in ECS.</p>
-<p><strong>In Spark:</strong> MaterialComponent texture getters</p>
+<p><strong>In Afire:</strong> MaterialComponent texture getters</p>
 <h3 id="opacity-1-transparentdraws-partition">opacity &lt; 1 → transparentDraws partition</h3>
 <p><strong>Concept:</strong> Opacity routes transparent pass</p>
 <p><strong>Decision:</strong> opacity &lt; 1 → transparentDraws partition</p>
 <p><strong>Why:</strong> Single component drives both cutout and fade without a separate flag.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitDrawPartition</code> IsTransparentSceneDraw</p>
+<p><strong>In Afire:</strong> <code>SceneSubmitDrawPartition</code> IsTransparentSceneDraw</p>
 <h3 id="materialcomponenttex-tint-convenience">MaterialComponent(tex, tint) convenience</h3>
 <p><strong>Concept:</strong> Constructor with base texture</p>
 <p><strong>Decision:</strong> MaterialComponent(tex, tint) convenience</p>
 <p><strong>Why:</strong> Quick demo spawn for textured props without chaining five setters.</p>
-<p><strong>In Spark:</strong> <code>MaterialComponent.cpp</code> constructor</p>
+<p><strong>In Afire:</strong> <code>MaterialComponent.cpp</code> constructor</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/MaterialComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/rendering/MaterialComponent.cpp</code></li>
-<li><code>include/spark/render/scene/SceneShadingModel.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/MaterialComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/MaterialComponent.cpp</code></li>
+<li><code>include/afire/render/scene/SceneShadingModel.hpp</code></li>
 </ul>
 <h3 id="step-1-read-materialcomponent-api">Step 1 — Read MaterialComponent API</h3>
 <p><em>PBR fields, toon params, opacity, texture accessors.</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
 /**
  * Physically inspired material: optional base-color texture, tint, metallic/roughness, optional emissive texture,
  * and HDR emissive (color × intensity × emissive map RGB when a map is set).
@@ -1372,7 +1372,7 @@ mat-&gt;SetMetallicRoughnessTexture(ormTex);
 </code></pre>
 <h3 id="step-3-trace-meshdirty-on-edit">Step 3 — Trace MeshDirty on edit</h3>
 <p><em>NotifyMaterialChanged after texture/scalar setters.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
 void MaterialComponent::NotifyMaterialChanged() {
     GameObject* o = GetOwner();
     if (o != nullptr) {
@@ -1417,7 +1417,7 @@ void MaterialComponent::SetRoughness(float r) {
 </code></pre>
 <h3 id="step-4-inspect-sceneshadingmodel-enum">Step 4 — Inspect SceneShadingModel enum</h3>
 <p><em>LitPbr = 0, ToonCel = 1.</em></p>
-<pre><code class="language-cpp">// include/spark/render/scene/SceneShadingModel.hpp (lines 7–14)
+<pre><code class="language-cpp">// include/afire/render/scene/SceneShadingModel.hpp (lines 7–14)
 /**
  * Per-draw lit mesh shading path (see &lt;c&gt;shaders/scene.frag&lt;/c&gt; + &lt;c&gt;VulkanRenderer::ModelPushConstants&lt;/c&gt;).
  * &lt;c&gt;LitPbr&lt;/c&gt; is Cook–Torrance; &lt;c&gt;ToonCel&lt;/c&gt; uses banded diffuse, stepped specular, and rim from material fields.
@@ -1557,7 +1557,7 @@ component supplies. <strong>Material Submit</strong> calls ApplyMaterialComponen
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

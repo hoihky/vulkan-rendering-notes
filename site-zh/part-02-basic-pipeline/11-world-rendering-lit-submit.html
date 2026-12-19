@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>11 WorldRendering 与光照场景提交 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,12 +1066,12 @@
 <li>知道何时用 <code>FillLit</code>、<code>SubmitLit</code> 或 <code>SubmitLitWithCamera</code>。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>第 10 章用 <code>SceneSubmit.hpp</code> 里的自由函数讲了 ECS 到 <code>SceneRenderParams</code> 的路径。Spark 后来重构了这条路：演示现在调用 <strong><code>world.Rendering()</code></strong>，这是 <code>GameWorld</code> 上的一层薄外观，转发到 <code>LitScene::Fill</code> / <code>LitScene::Submit</code> 以及内部的 <strong><code>LitSceneSubmitter</code></strong>。</p>
+<p>第 10 章用 <code>SceneSubmit.hpp</code> 里的自由函数讲了 ECS 到 <code>SceneRenderParams</code> 的路径。Afire 后来重构了这条路：演示现在调用 <strong><code>world.Rendering()</code></strong>，这是 <code>GameWorld</code> 上的一层薄外观，转发到 <code>LitScene::Fill</code> / <code>LitScene::Submit</code> 以及内部的 <strong><code>LitSceneSubmitter</code></strong>。</p>
 <p>一长串位置参数（太阳方向、环境光、粒子基向量、精灵排序模式）很容易写错。<strong><code>LitSceneSubmitOptions</code></strong> 把每帧输入收成一组。视锥剔除通过 <code>WithSceneForCulling(&amp;scene)</code> 接入，不必在各个演示里散落临时标志。</p>
 <p>跟着做：打开任意当前的三维演示 <code>OnRender</code>，顺着 <code>world.Rendering().SubmitLit</code> 或 <code>SubmitLitWithCamera</code> 走一遍，再对照旧书摘里仍出现的旧辅助函数名。</p>
 <h2 id="b.api">1b. 概念深入——正式 API 与兼容辅助函数</h2>
 <h3 id="worldrendering">WorldRendering 外观</h3>
-<pre><code class="language-cpp">// include/spark/scene/core/world/WorldRendering.hpp
+<pre><code class="language-cpp">// include/afire/scene/core/world/WorldRendering.hpp
 class WorldRendering final : public WorldView {
 public:
     void FillLit(IEngineContext&amp; context, const Matrix4&amp; viewProjection,
@@ -1087,7 +1087,7 @@ public:
 };
 </code></pre>
 <p>调用方式：<code>gameWorld.Rendering().SubmitLit(...)</code>。和其他世界外观一样——<code>GameWorld</code> 上不额外存状态。</p>
-<h3 id="onrender-spark">典型演示 OnRender（当前 Spark）</h3>
+<h3 id="onrender-afire">典型演示 OnRender（当前 Afire）</h3>
 <pre><code class="language-cpp">LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(sunDir, sunColor, sunIntensity)
     .WithAmbient(ambientColor)
@@ -1139,9 +1139,9 @@ context.SetSceneRenderParams(params);
 </tr>
 </tbody>
 </table>
-<p>新游戏代码应引用 Spark 里的 <strong><code>docs/LIT_RENDER_API.md</code></strong>，不要再给 <code>SceneSubmit::*</code> 自由函数增加新调用点。</p>
+<p>新游戏代码应引用 Afire 里的 <strong><code>docs/LIT_RENDER_API.md</code></strong>，不要再给 <code>SceneSubmit::*</code> 自由函数增加新调用点。</p>
 <h3 id="litscenesubmitoptions">LitSceneSubmitOptions 字段</h3>
-<pre><code class="language-cpp">// include/spark/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
 struct LitSceneSubmitOptions {
     Vector3 lightDirectionWorld;
     Vector3 lightColor;
@@ -1167,12 +1167,12 @@ struct LitSceneSubmitOptions {
 <p><strong>选项结构体取代位置参数</strong>——新增一个每帧标志（例如植被风的时间）只扩展一次 <code>LitSceneSubmitOptions</code>，不必改坏每个演示的函数签名。</p>
 <p><strong>单一提交器类</strong>——网格实例化、LOD 解析和层排序（第 6 部分和第 11 部分）都加在同一个地方。</p>
 <h2 id="section-5">4. 实现走读</h2>
-<h3 id="spark">Spark 文件</h3>
+<h3 id="afire">Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/core/world/WorldRendering.hpp</code></li>
-<li><code>include/spark/scene/submit/LitSceneSubmitter.hpp</code></li>
-<li><code>src/spark/scene/submit/LitSceneSubmitter.cpp</code></li>
-<li><code>include/spark/scene/submit/LitSceneSubmitOptions.hpp</code></li>
+<li><code>include/afire/scene/core/world/WorldRendering.hpp</code></li>
+<li><code>include/afire/scene/submit/LitSceneSubmitter.hpp</code></li>
+<li><code>src/afire/scene/submit/LitSceneSubmitter.cpp</code></li>
+<li><code>include/afire/scene/submit/LitSceneSubmitOptions.hpp</code></li>
 <li><code>docs/LIT_RENDER_API.md</code></li>
 </ul>
 <h3 id="section-6">里程碑检查</h3>
@@ -1217,7 +1217,7 @@ struct LitSceneSubmitOptions {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#onrender-spark">典型演示 OnRender（当前 Spark）</a>
+                          <a href="#onrender-afire">典型演示 OnRender（当前 Afire）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1261,7 +1261,7 @@ struct LitSceneSubmitOptions {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 文件</a>
+                          <a href="#afire">Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

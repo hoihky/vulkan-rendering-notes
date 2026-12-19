@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 方向光 CSM · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>一张正交阴影贴图盖住整个开放关卡，远处阴影会糊，近处分辨率又被浪费。<strong>级联阴影贴图</strong>渲染多张光空间深度图，各自对准视锥切片，再打进一张图集。</p>
-<p>跟着 Spark 的 CPU 级联数学走，然后确认 GPU 每一帧收到对得上的 <code>worldToShadowClip</code> 和 <code>cascadeAtlas</code> 数组。</p>
+<p>跟着 Afire 的 CPU 级联数学走，然后确认 GPU 每一帧收到对得上的 <code>worldToShadowClip</code> 和 <code>cascadeAtlas</code> 数组。</p>
 <h3 id="section-1">为什么一张阴影贴图不够（入门）</h3>
 <p>想象一张太阳阴影贴图用 2048×2048 纹素盖住整个开放世界。角色脚下每个纹素可能盖住<strong>50 厘米</strong>地面，阴影像粗块。几公里外的山用同一份纹素预算，分辨率浪费了。</p>
 <p><strong>级联阴影贴图（CSM）<strong>把摄像机视野切成</strong>近、中、远</strong>几片。每一片有自己的阴影贴图（或图集里的一块区域），正交光投影紧紧套住那一片：</p>
@@ -1077,7 +1077,7 @@ mid slice   ──► medium-res map
 far slice   ──► low-res map (distant hills)
 </code></pre>
 <p>片元着色器按像素离摄像机多远，选择采样哪一级联。</p>
-<h3 id="spark">Spark 里级联的逐步流程</h3>
+<h3 id="afire">Afire 里级联的逐步流程</h3>
 <ol>
 <li><strong>CPU：</strong> 算摄像机视锥角的距离 → 用 λ 混合近/远，得到分割距离。</li>
 <li><strong>CPU：</strong> 对每一级联，建一个包住该视锥切片的正交光矩阵。</li>
@@ -1086,10 +1086,10 @@ far slice   ──► low-res map (distant hills)
 <li><strong>CPU：</strong> 把 <code>worldToShadowClip[cascade]</code> 和图集 UV 矩形上传到场景 UBO。</li>
 <li><strong>GPU：</strong> 主通道片元着色器选择级联、采样深度、做 PCF。</li>
 </ol>
-<p>初学者在调偏移之前，应先看级联<strong>伪彩色调试</strong>（Spark 演示 / RenderDoc），确认下标 0 在摄像机近处。</p>
+<p>初学者在调偏移之前，应先看级联<strong>伪彩色调试</strong>（Afire 演示 / RenderDoc），确认下标 0 在摄像机近处。</p>
 <h2 id="b.vulkandirectionalshadowcascademath">1b. 概念深挖——VulkanDirectionalShadowCascadeMath</h2>
 <h3 id="section-2">λ 混合的分割距离</h3>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
 float ComputeSplitDistance(float nearDist, float farDist, int splitIndex,
                            int splitCount, float lambda) {
     const float p = static_cast&lt;float&gt;(splitIndex) / static_cast&lt;float&gt;(splitCount);
@@ -1098,7 +1098,7 @@ float ComputeSplitDistance(float nearDist, float farDist, int splitIndex,
     return lambda * logSplit + (1.0F - lambda) * uniSplit;
 }
 </code></pre>
-<p>λ = 0.5 把对数分割（近处分辨率更多）和均匀分割混在一起。Spark 用四级联。分割距离既喂给阴影通道的视口裁剪，也喂给 <code>ubo.cascadeSplits</code>，供片元着色器选择。</p>
+<p>λ = 0.5 把对数分割（近处分辨率更多）和均匀分割混在一起。Afire 用四级联。分割距离既喂给阴影通道的视口裁剪，也喂给 <code>ubo.cascadeSplits</code>，供片元着色器选择。</p>
 <h3 id="section-3">带纹素吸附的正交光拟合</h3>
 <pre><code class="language-cpp">// ComputeWorldToShadowClip — frustum slice → light-space AABB (concept)
 const Matrix4 lightView = Matrix4::LookAt(lightPos, center, up);
@@ -1141,7 +1141,7 @@ minX = floor(minX / texelSize) * texelSize
 </code></pre>
 <p>片元着色器用场景 UBO 里每级联的缩放 / 偏移，把光 UV 映射到图集坐标。</p>
 <h3 id="z">Z 翻转约定</h3>
-<p>Vulkan 深度范围和引擎的投影约定，在阴影通道输出和场景比较之间必须一致。Spark 构建 <code>worldToShadowClip</code> 时乘一个线性 Z 翻转矩阵。CPU 和 GPU 保持同一约定。</p>
+<p>Vulkan 深度范围和引擎的投影约定，在阴影通道输出和场景比较之间必须一致。Afire 构建 <code>worldToShadowClip</code> 时乘一个线性 Z 翻转矩阵。CPU 和 GPU 保持同一约定。</p>
 <h3 id="section-8">跟着做的核对清单</h3>
 <p>每个里程碑之后、加功能之前，核对四项契约：</p>
 <table class="table">
@@ -1175,17 +1175,17 @@ minX = floor(minX / texelSize) * texelSize
 </tr>
 </tbody>
 </table>
-<p>输出和 Spark 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
+<p>输出和 Afire 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
 <h3 id="section-9">矩阵与空间约定</h3>
-<p>Spark 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
+<p>Afire 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
 <pre><code class="language-text">clip = worldToShadowClip * vec4(P_world, 1)
 </code></pre>
-<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Spark 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
-<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
+<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Afire 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
+<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
 <h3 id="section-10">实用的分割调节</h3>
 <p>室外场景通常在对数和均匀分割之间用 <strong>λ = 0.5</strong>。对数分配把级联集中在视差最大的摄像机附近；均匀分割避免最远级联用太少纹素盖住巨大的深度范围。</p>
 <pre><code class="language-text">i = cascade index (0 = nearest)
-C = cascade count (Spark: 4)
+C = cascade count (Afire: 4)
 n, f = practical near/far for split math (not always clip planes)
 split[i] = λ * n * (f/n)^(i/C) + (1-λ) * (n + (f-n)*i/C)
 </code></pre>
@@ -1198,7 +1198,7 @@ maxX = minX + texelSize * atlasTileResolution
 </code></pre>
 <p>在拟合视锥切片 AABB <strong>之后</strong>、在<strong>光空间</strong>里吸附。稳定的纹素网格用级联边界上轻微的阴影边缘抖动，换静态网格上大幅减少的游动。</p>
 <h3 id="scene.frag">scene.frag 里的级联混合</h3>
-<p>Spark 在分割距离附近用摄像机距离上的 <code>smoothstep</code>，把相邻级联柔和混在一起。见 <code>scene.frag</code> 的 <code>blendSunShadowCascades</code>。UBO 字段 <code>timeGlobal.w</code> 存混合比例；光照配置上的 <code>cascadeBlendFraction</code> 是美术控制的重叠。</p>
+<p>Afire 在分割距离附近用摄像机距离上的 <code>smoothstep</code>，把相邻级联柔和混在一起。见 <code>scene.frag</code> 的 <code>blendSunShadowCascades</code>。UBO 字段 <code>timeGlobal.w</code> 存混合比例；光照配置上的 <code>cascadeBlendFraction</code> 是美术控制的重叠。</p>
 <p>没有混合时，分割处的纹素分辨率跳变在地形上看起来像一条<strong>尖锐的质量线</strong>。混合对两次 PCF 结果加权，额外纹理抽头只发生在每条分割周围的窄带里。</p>
 <h3 id="renderdoc">RenderDoc 阴影调试流程</h3>
 <p>用打开阴影的 <strong>ThreeDDemo</strong> 抓一帧。在事件浏览器里展开方向光阴影通道，确认投射体的索引绘制。选一次阴影绘制，核对 <code>lightViewProj</code> 的推送常量字节是否和同一级联下标上传到 UBO 的矩阵一致。</p>
@@ -1208,58 +1208,58 @@ maxX = minX + texelSize * atlasTileResolution
 <p>2048² D32 的方向光 CSM 图集，每个飞行目标大约 16 MB。四块 512² 的聚光瓦片再加上两张点光立方体面，点状光内存叠在上面。预算：</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
+<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
 <p>降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。</p>
 <h3 id="computeworldtoshadowclip">ComputeWorldToShadowClip 走读</h3>
-<p>Spark 用<strong>逆视图投影</strong>把 NDC 视锥角反投影，插值近/远切片边界，把世界点变到光空间，累积轴对齐的最小/最大，做纹素吸附，建正交投影，再乘 <code>ShadowClipLinearZFlip()</code> 和光视图矩阵。输出的 <code>worldToShadowClip</code> 是阴影通道推送常量和场景 UBO <strong>两边</strong>对级联下标 <em>i</em> 都必须共用的那份。</p>
+<p>Afire 用<strong>逆视图投影</strong>把 NDC 视锥角反投影，插值近/远切片边界，把世界点变到光空间，累积轴对齐的最小/最大，做纹素吸附，建正交投影，再乘 <code>ShadowClipLinearZFlip()</code> 和光视图矩阵。输出的 <code>worldToShadowClip</code> 是阴影通道推送常量和场景 UBO <strong>两边</strong>对级联下标 <em>i</em> 都必须共用的那份。</p>
 <p>地面范围挂钩可以选择用场景地面 AABB 扩大包围。地形场景里，视锥边缘附近的阴影投射体就不会被正交盒裁掉。调试缺失的地形阴影时，看你这一关的地面范围扩展是否开着。</p>
 <h3 id="section-13">图集视口录制循环</h3>
-<p>每一级联用原点偏移进图集图像的 <code>vkCmdSetViewport</code>。瓦片大小通常是 2048 图集里的 1024。按实现，可以每级联子矩形清一次深度，也可以整张图集清一次。Spark 在每级联渲染通道开始时清除。裁剪必须和视口一致，避免绘制渗进相邻瓦片。</p>
+<p>每一级联用原点偏移进图集图像的 <code>vkCmdSetViewport</code>。瓦片大小通常是 2048 图集里的 1024。按实现，可以每级联子矩形清一次深度，也可以整张图集清一次。Afire 在每级联渲染通道开始时清除。裁剪必须和视口一致，避免绘制渗进相邻瓦片。</p>
 <p>在 RenderDoc 里，四级联打开时，确认四个视口区域填满深度纹理的四个不同象限。</p>
 <h2 id="section-14">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="cpu">CPU 级联数学模块</h3>
 <p><strong>概念：</strong> 级联分割</p>
 <p><strong>决定：</strong> CPU 级联数学模块</p>
 <p><strong>原因：</strong> 分割、光视图、正交投影和图集矩形都是纯函数，不靠 Vulkan 就能单测。</p>
-<p><strong>Spark 中：</strong> <code>src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code> 里的 <code>VulkanDirectionalShadowCascadeMath</code>。</p>
+<p><strong>Afire 中：</strong> <code>src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code> 里的 <code>VulkanDirectionalShadowCascadeMath</code>。</p>
 <h3 id="section-15">视锥角反投影</h3>
 <p><strong>概念：</strong> 正交光拟合</p>
 <p><strong>决定：</strong> 视锥角反投影</p>
 <p><strong>原因：</strong> 求逆摄像机视图投影，反投影 NDC 视锥角，变到光空间，再绕切片拟合正交盒。</p>
-<p><strong>Spark 中：</strong> <code>ComputeWorldToShadowClip</code> 从八个 NDC 角累积光空间包围。</p>
+<p><strong>Afire 中：</strong> <code>ComputeWorldToShadowClip</code> 从八个 NDC 角累积光空间包围。</p>
 <h3 id="section-16">一张深度图像，多个视口</h3>
 <p><strong>概念：</strong> 图集打包</p>
 <p><strong>决定：</strong> 一张深度图像，多个视口</p>
 <p><strong>原因：</strong> 在很多驱动上比分开的图像更便宜。每级联用 <code>vkCmdSetViewport</code> 画进子矩形。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowPass::Record</code> 按图集视口偏移循环级联。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowPass::Record</code> 按图集视口偏移循环级联。</p>
 <h3 id="z-1">共用的 Z 翻转矩阵</h3>
 <p><strong>概念：</strong> Z 翻转约定</p>
 <p><strong>决定：</strong> 共用的 Z 翻转矩阵</p>
 <p><strong>原因：</strong> 写阴影通道矩阵和把 <code>worldToShadowClip</code> 上传到场景 UBO 时，用同一次翻转。</p>
-<p><strong>Spark 中：</strong> <code>ShadowClipLinearZFlip()</code> 返回级联数学里用的静态矩阵。</p>
+<p><strong>Afire 中：</strong> <code>ShadowClipLinearZFlip()</code> 返回级联数学里用的静态矩阵。</p>
 <h3 id="renderdoc-1">调试先上 RenderDoc</h3>
 <p><strong>概念：</strong> 跟着做的核对清单</p>
 <p><strong>决定：</strong> 调试先上 RenderDoc</p>
 <p><strong>原因：</strong> 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。</p>
-<p><strong>Spark 中：</strong> 演示 README 的抓帧说明；对照 Spark 的参考抓帧。</p>
+<p><strong>Afire 中：</strong> 演示 README 的抓帧说明；对照 Afire 的参考抓帧。</p>
 <h3 id="section-17">级联数学里的跟踪注释</h3>
 <p><strong>概念：</strong> 矩阵与空间约定</p>
 <p><strong>决定：</strong> 级联数学里的跟踪注释</p>
-<p><strong>原因：</strong> Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
+<p><strong>原因：</strong> Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
 <h2 id="section-18">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark-1">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire-1">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 </ul>
 <h3 id="section-19">步骤 1——读级联数学的跟踪注释</h3>
-<p>Spark 记录了从光方向 → CPU 矩阵 → 阴影推送常量 → 场景片元比较的整条管线。改分割之前先读这条注释。</p>
+<p>Afire 记录了从光方向 → CPU 矩阵 → 阴影推送常量 → 场景片元比较的整条管线。改分割之前先读这条注释。</p>
 <p><em>阴影管线跟踪和 Z 翻转</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–29)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–29)
 /*
  * Shadow pipeline trace (single directional cascade):
  * 1) VulkanSceneUniformWriter: lightDir = normalize(scene.lightDirectionWorld) — toward sun.
@@ -1281,7 +1281,7 @@ const Matrix4&amp; VulkanDirectionalShadowCascadeMath::ShadowClipLinearZFlip() n
 <h3 id="section-20">步骤 2——研究分割距离公式</h3>
 <p>对数和均匀分割之间的 lambda 混合，是室外场景的默认起点。</p>
 <p><em>ComputeSplitDistance</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
 float VulkanDirectionalShadowCascadeMath::ComputeSplitDistance(
         const float nearDist,
         const float farDist,
@@ -1297,7 +1297,7 @@ float VulkanDirectionalShadowCascadeMath::ComputeSplitDistance(
 <h3 id="section-21">步骤 3——跟着正交盒拟合</h3>
 <p><code>ComputeWorldToShadowClip</code> 反投影视锥角，建光视图矩阵，在正交投影之前于光空间累积最小/最大。</p>
 <p><em>从视锥中心得到的光视图</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 43–86)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 43–86)
 bool VulkanDirectionalShadowCascadeMath::ComputeWorldToShadowClip(
         const Matrix4&amp; viewProj,
         const Vector3&amp; lightDirectionWorldTowardLight,
@@ -1346,7 +1346,7 @@ bool VulkanDirectionalShadowCascadeMath::ComputeWorldToShadowClip(
 <h3 id="ubo">步骤 4——确认 UBO 上传路径</h3>
 <p><code>directionalShadow</code> 准备好每帧状态之后，级联矩阵经 <code>sceneUniformWriter.Write</code> 流过去。调分割时在这里下断点，不要在片元着色器里下。</p>
 <p><em>统一缓冲写入包含阴影状态</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 649–668)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 649–668)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -1372,7 +1372,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
 <p>在场景片元着色器里临时加一种按级联下标着色的调试模式。摄像机向前走，视空间深度跨过分割阈值时下标应增大。</p>
 <p>先在 1024² 图集里用<strong>两级联</strong>，再打开四级。</p>
 <h3 id="terraindemo">步骤 6——在 TerrainDemo 上验证</h3>
-<p>室外地形很快就会露出级联接缝和纹素密度问题。跑 Spark 的 <strong>TerrainDemo</strong>，抓 RenderDoc，量离摄像机 10 米和 200 米处的世界空间纹素尺寸。</p>
+<p>室外地形很快就会露出级联接缝和纹素密度问题。跑 Afire 的 <strong>TerrainDemo</strong>，抓 RenderDoc，量离摄像机 10 米和 200 米处的世界空间纹素尺寸。</p>
 <h2 id="section-23">5. 与引擎其余部分如何衔接</h2>
 <p>CSM 矩阵住在第三部分的帧 UBO 里。<strong>第十二部分</strong>的地形特别受益于玩家脚下近级联的细节。<strong>第十部分</strong>的 HDR 色调映射不改变级联选择。阴影在色调映射之前调制辐射亮度。</p>
 <p><strong>第三部分</strong>的 std140 UBO 规则管着级联数组。<strong>第八部分</strong>的粒子通常不接收阴影。阴影和 HDR 通道稳定之前，校验层应保持打开。</p>
@@ -1393,7 +1393,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
 <li>关掉纹素吸附，观察地面上的阴影游动。</li>
 </ol>
 <h2 id="section-26">小结</h2>
-<p>CSM 为视锥切片渲染多张光空间深度图，打进一张图集。Spark 在 CPU 的 <code>VulkanDirectionalShadowCascadeMath</code> 里计算分割和正交盒，并在场景通道之前上传矩阵。</p>
+<p>CSM 为视锥切片渲染多张光空间深度图，打进一张图集。Afire 在 CPU 的 <code>VulkanDirectionalShadowCascadeMath</code> 里计算分割和正交盒，并在场景通道之前上传矩阵。</p>
 <hr>
 <p>下一章：<a href="03-shadow-depth-shader.html">阴影深度着色器</a>。</p>
 </div>
@@ -1416,7 +1416,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 里级联的逐步流程</a>
+                          <a href="#afire">Afire 里级联的逐步流程</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1524,7 +1524,7 @@ void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

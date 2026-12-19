@@ -19,7 +19,7 @@
 | **推送常量** | 不占描述符槽，小数据很快 | 大小有上限（常见约 128–256 B） |
 | SSBO 下标 | 非常灵活 | 对模型矩阵 + 材质来说过重 |
 
-Spark 每次绘制推送 **192 字节**：模型矩阵、反照率色调、纹理层、PBR 因子、着色标志、阴影标志。这舒适地落在 Vulkan 最小推送常量范围之内（保证至少 128 字节，Spark 目标是 256）。
+Afire 每次绘制推送 **192 字节**：模型矩阵、反照率色调、纹理层、PBR 因子、着色标志、阴影标志。这舒适地落在 Vulkan 最小推送常量范围之内（保证至少 128 字节，Afire 目标是 256）。
 
 本章讲的是**契约**：C++ 和两个着色器阶段的结构布局相同，管线布局声明区间，命令缓冲更新。
 
@@ -32,7 +32,7 @@ vkCmdPushConstants(cmd, layout, stages, offset, size, &push);
 vkCmdDrawIndexed(cmd, ...);
 ```
 
-Spark 的 `ModelPushConstants` 装着每次绘制都会变的每个物体数据：
+Afire 的 `ModelPushConstants` 装着每次绘制都会变的每个物体数据：
 
 | 字段组 | 例子 |
 |-------------|----------|
@@ -67,7 +67,7 @@ layout(push_constant) uniform Push {
 } push;
 ```
 
-顺序相同、大小相同、填充规则相同。Spark 对 sizeof 做 `static_assert`。只在一边加字段，颜色和变换会静默搅乱。
+顺序相同、大小相同、填充规则相同。Afire 对 sizeof 做 `static_assert`。只在一边加字段，颜色和变换会静默搅乱。
 
 ## 1b. 概念深入——scene_push.glsl 与 ModelPushConstants
 
@@ -103,7 +103,7 @@ layout(push_constant) uniform Push {
 ### 带偏移证明的 C++ 结构
 
 ```cpp
-// include/spark/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
+// include/afire/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
 struct ModelPushConstants {
     float model[16]{};
     float albedo[4]{1, 1, 1, 1};
@@ -119,7 +119,7 @@ struct ModelPushConstants {
 };
 ```
 
-Spark 在 `VulkanSceneOpaquePass.cpp` 里证明布局：
+Afire 在 `VulkanSceneOpaquePass.cpp` 里证明布局：
 
 ```cpp
 static_assert(sizeof(ModelPushConstants) == 348);
@@ -138,7 +138,7 @@ static_assert(offsetof(ModelPushConstants, clearcoatFactor) == 296);
 | `skyMode` | 天空绘制标志 | 顶点裁剪 Z 技巧；片元提前退出 |
 | `shadingModel` | 材质枚举 | PBR / 卡通 / 无光照分发 |
 | `shadowFlags` | 材质标志 | `(push.shadowFlags & 2)` 接收阴影 |
-| `mapUvScale`、`mapTexCoordSet` | glTF 扩展 | 片元里的 `sparkMapUv()` |
+| `mapUvScale`、`mapTexCoordSet` | glTF 扩展 | 片元里的 `afireMapUv()` |
 
 不透明通道的录制顺序：需要时 memcpy 蒙皮 SSBO → 用完整 348 字节 `vkCmdPushConstants` → `vkCmdDrawIndexed`。加字段之后，RenderDoc 的推送常量查看器是核对 C++ 和 GLSL 是否一致的最快办法。
 
@@ -155,7 +155,7 @@ vkCmdPushConstants(cmd, layout, stages, offset, size, pData)
 
 和描述符集不同，推送常量不需要绑定调用——每次推送都会覆盖。`vkCmdDraw` 之前的最后一次推送生效。
 
-### Spark 的 ModelPushConstants 布局（C++）
+### Afire 的 ModelPushConstants 布局（C++）
 
 ```cpp
 struct ModelPushConstants {
@@ -218,7 +218,7 @@ pushConstantRange.offset = 0;
 pushConstantRange.size = sizeof(VulkanSceneOpaquePass::ModelPushConstants);
 ```
 
-两个阶段读同一块——顶点用 `model` 和蒙皮标志；片元用材质和 `shadingModel`。另一种做法：超出限制时用不同偏移拆成多个区间（Spark 不需要）。
+两个阶段读同一块——顶点用 `model` 和蒙皮标志；片元用材质和 `shadingModel`。另一种做法：超出限制时用不同偏移拆成多个区间（Afire 不需要）。
 
 ### 在绘制循环里录制
 
@@ -248,7 +248,7 @@ vkCmdDrawIndexed(commandBuffer, indexCount, 1, firstIndex, vertexOffset, 0);
 | 大小 | 小 | 32 位整数，数量有限 |
 | 用途 | 模型、材质 | 工作组大小、静态标志 |
 
-Spark 用推送传递每次绘制的材质；管线变体（不透明/透明/天空）处理混合和深度——不用特化。
+Afire 用推送传递每次绘制的材质；管线变体（不透明/透明/天空）处理混合和深度——不用特化。
 
 ### 设备限制
 
@@ -262,17 +262,17 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 192 字节的统一推送块
 
-**概念：** Spark 的 ModelPushConstants 布局
+**概念：** Afire 的 ModelPushConstants 布局
 
 **决策：** 顶点和片元的材质/变换数据用一个结构
 
 **原因：** 每次绘制一次 `vkCmdPushConstants`；RenderDoc 显示一整块；避免跨区间做偏移算术。
 
-**在 Spark 中：** `VulkanSceneOpaquePass.hpp`，GLSL 里重复的 `Push` 块。
+**在 Afire 中：** `VulkanSceneOpaquePass.hpp`，GLSL 里重复的 `Push` 块。
 
 ### 顶点与片元里重复 GLSL
 
@@ -280,9 +280,9 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 **决策：** 把 `layout(push_constant)` 复制粘贴进两个着色器文件
 
-**原因：** glslang 分开编译各阶段；推送块用包含文件也可以，但 Spark 内联在使用处旁边，更清楚。
+**原因：** glslang 分开编译各阶段；推送块用包含文件也可以，但 Afire 内联在使用处旁边，更清楚。
 
-**在 Spark 中：** `scene.vert` 和 `scene.frag` 里相同的 `Push` 声明——必须手工保持同步。
+**在 Afire 中：** `scene.vert` 和 `scene.frag` 里相同的 `Push` 声明——必须手工保持同步。
 
 ### 区间上两个阶段标志都开
 
@@ -292,7 +292,7 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 **原因：** 片元需要 `shadingModel`、`textureLayer`；顶点需要 `model`、`useSkinning`。
 
-**在 Spark 中：** `VulkanScenePipeline.cpp` 第 189–192 行。
+**在 Afire 中：** `VulkanScenePipeline.cpp` 第 189–192 行。
 
 ### skyMode 在推送里，不在 UBO 里
 
@@ -302,7 +302,7 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 **原因：** 天空和网格绘制在同一通道里交错；帧 UBO 分不出每个物体。
 
-**在 Spark 中：** `VulkanSceneOpaquePass` 在 `pipelineSky` 和 `pipelineLit` 之间切换。
+**在 Afire 中：** `VulkanSceneOpaquePass` 在 `pipelineSky` 和 `pipelineLit` 之间切换。
 
 ### 为对齐准备的填充字段
 
@@ -312,15 +312,15 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 **原因：** 以后加字段不必重排整个着色器布局；混合 int/float 时符合类似 std140 的 GPU 规则。
 
-**在 Spark 中：** `VulkanSceneOpaquePass.cpp` 顶部的 offsetof 断言。
+**在 Afire 中：** `VulkanSceneOpaquePass.cpp` 顶部的 offsetof 断言。
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/render/scene/VulkanSceneOpaquePass.hpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
+- `include/afire/render/scene/VulkanSceneOpaquePass.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
 - `shaders/scene.vert`、`shaders/scene.frag`（`Push` 块）
 
 ### 步骤 1——最小推送：只有模型矩阵
@@ -371,7 +371,7 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 ## 小结
 
-Spark 通过顶点和片元着色器共享的 192 字节推送常量块，交付每次绘制的变换和材质数据。为两个阶段声明 `VkPushConstantRange`，从每个 `SceneDrawItem` 填写 `ModelPushConstants`，并在每次绘制之前立刻调用 `vkCmdPushConstants`。用 `static_assert` 让 C++ 和 GLSL 布局保持一致——GPU 不会原谅漂移。
+Afire 通过顶点和片元着色器共享的 192 字节推送常量块，交付每次绘制的变换和材质数据。为两个阶段声明 `VkPushConstantRange`，从每个 `SceneDrawItem` 填写 `ModelPushConstants`，并在每次绘制之前立刻调用 `vkCmdPushConstants`。用 `static_assert` 让 C++ 和 GLSL 布局保持一致——GPU 不会原谅漂移。
 
 ---
 

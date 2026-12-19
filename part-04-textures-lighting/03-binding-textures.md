@@ -18,13 +18,13 @@ A `VkImage` on the GPU is invisible to shaders until you bind:
 3. **VkDescriptorSet** — ties (image, sampler, layout) to binding index
 4. **vkCmdBindDescriptorSets** — attaches set to pipeline layout at draw time
 
-Spark's scene pass uses **set 0** with ten bindings — binding 1 is the material texture array. This chapter focuses on that binding and how it fits the wider layout shaders in Part III already declared.
+Afire's scene pass uses **set 0** with ten bindings — binding 1 is the material texture array. This chapter focuses on that binding and how it fits the wider layout shaders in Part III already declared.
 
 ### What is a texture? (beginner)
 
 A **texture** is a 2D image stored on the GPU. Instead of painting every pixel of a brick wall by hand in code, you:
 
-1. Load a photo of bricks into memory (`Texture2D` on CPU in Spark).
+1. Load a photo of bricks into memory (`Texture2D` on CPU in Afire).
 2. Assign **UV coordinates** to each mesh vertex (Part IV Chapter 4).
 3. In the fragment shader, look up the photo at the interpolated UV: `texture(sampler, uv)`.
 
@@ -48,14 +48,14 @@ A **descriptor set** packages these handles. `vkCmdBindDescriptorSets` attaches 
 
 **Beginner analogy:** The shader is a function signature. The descriptor set is the argument you pass when calling the function.
 
-### Why Spark uses a texture *array* instead of one texture per material
+### Why Afire uses a texture *array* instead of one texture per material
 
 Naive approach: bind a different texture before every draw call. Problems:
 
 - Descriptor binding is expensive when done thousands of times per frame.
 - Vulkan has limits on descriptor updates per frame.
 
-Spark's approach:
+Afire's approach:
 
 1. Upload **all** scene textures into layers of one `sampler2DArray` (up to `MaxSceneTextures` layers).
 2. Bind the array **once** per frame (descriptor set 0, binding 1).
@@ -67,7 +67,7 @@ Draw chair legs:  push.textureLayer = 3, push.metallicRoughnessMapLayer = 6
 Same bound descriptor set for both draws — only push constants change.
 ```
 
-This is the core of Spark's **material pipeline**: CPU assigns layers during submit; GPU samples by index during shade.
+This is the core of Afire's **material pipeline**: CPU assigns layers during submit; GPU samples by index during shade.
 
 ## 1b. Concept Deep Dive — Descriptor Binding and Layer Indices
 
@@ -100,14 +100,14 @@ item.metallicRoughnessMapLayer = FindOrAddSceneTexture(params, mat->GetMetallicR
 ```glsl
 layout(set = 0, binding = 1) uniform sampler2DArray sceneTextures;
 // push.textureLayer selects the array slice:
-vec4 albedo = texture(sceneTextures, vec3(sparkMapUv(0), float(push.textureLayer)));
+vec4 albedo = texture(sceneTextures, vec3(afireMapUv(0), float(push.textureLayer)));
 ```
 
-`sparkMapUv` applies atlas UV scale/offset from the draw item — the same layer index works for differently tiled materials when submit stored per-draw UV transforms.
+`afireMapUv` applies atlas UV scale/offset from the draw item — the same layer index works for differently tiled materials when submit stored per-draw UV transforms.
 
 ### Why push constants instead of per-material descriptors
 
-Vulkan limits descriptor updates per frame. Spark binds set 0 once, then changes only push constants (`textureLayer`, `normalMapLayer`, `metallicRoughnessMapLayer`, …) between draws — thousands of meshes, one texture array binding.
+Vulkan limits descriptor updates per frame. Afire binds set 0 once, then changes only push constants (`textureLayer`, `normalMapLayer`, `metallicRoughnessMapLayer`, …) between draws — thousands of meshes, one texture array binding.
 
 ## 2. Core Concepts
 
@@ -176,13 +176,13 @@ texWrite.pImageInfo = &imageInfo;
 vkUpdateDescriptorSets(device, 1, &texWrite, 0, nullptr);
 ```
 
-Image view and sampler handles are **stable** across frames — only pixel content changes via upload. Descriptor write can happen once at init if the view never recreates; Spark refreshes each frame or on resize for consistency with other bindings.
+Image view and sampler handles are **stable** across frames — only pixel content changes via upload. Descriptor write can happen once at init if the view never recreates; Afire refreshes each frame or on resize for consistency with other bindings.
 
 ### Sampler state
 
 `CreateTextureSampler` typically sets:
 
-| Parameter | Typical Spark value | Effect |
+| Parameter | Typical Afire value | Effect |
 |-----------|---------------------|--------|
 | `magFilter` | LINEAR | Smooth magnification |
 | `minFilter` | LINEAR | Smooth minification (single mip) |
@@ -235,7 +235,7 @@ Must occur after pipeline bind, before draws using `scene.frag`. Wrong set → v
 
 ### How binding 1 connects to the material pipeline
 
-Texture binding is not an isolated Vulkan exercise — it is the **GPU side** of Spark's material pipeline. The CPU path looks like this:
+Texture binding is not an isolated Vulkan exercise — it is the **GPU side** of Afire's material pipeline. The CPU path looks like this:
 
 ```text
 MaterialComponent / MultiMaterialComponent
@@ -251,13 +251,13 @@ MaterialComponent / MultiMaterialComponent
 
 glTF import decodes PNG/JPEG into CPU `Texture2D` pixels in `GltfMaterialLoader::TryLoadTexturesFromMaterial`. GPU upload happens later at frame record via `deferredUploadBatch.Record` — the ECS never holds `VkImage` handles.
 
-For HDR emissive maps (`RGBA32F`), `ApplyAlbedoTexture` sets `item.textureIsHdrLinear` and the uploader routes pixels to `sceneHdrTextures` (binding 11). The fragment shader branches: LDR albedo uses `sparkSrgbToLinear` on `sceneTextures`; HDR layers skip sRGB decode.
+For HDR emissive maps (`RGBA32F`), `ApplyAlbedoTexture` sets `item.textureIsHdrLinear` and the uploader routes pixels to `sceneHdrTextures` (binding 11). The fragment shader branches: LDR albedo uses `afireSrgbToLinear` on `sceneTextures`; HDR layers skip sRGB decode.
 
 When building your engine, implement **layer assignment on the CPU** during scene gather, not descriptor rebinding per draw. Vulkan rewards one array + push constant layers over hundreds of descriptor sets.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### One array, many material maps
 
@@ -267,7 +267,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Minimize descriptor updates; layer index in push constants scales to hundreds of draws.
 
-**In Spark:** `scene.frag` binding 1; multiple push layer fields.
+**In Afire:** `scene.frag` binding 1; multiple push layer fields.
 
 ### Layer in push, not dynamic descriptors
 
@@ -277,7 +277,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Push constants cheaper than `vkUpdateDescriptorSets` per material.
 
-**In Spark:** `ModelPushConstants::textureLayer`.
+**In Afire:** `ModelPushConstants::textureLayer`.
 
 ### SHADER_READ_ONLY layout in descriptor
 
@@ -287,7 +287,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Validation VUID if layout is TRANSFER_DST during draw.
 
-**In Spark:** Uploader ends in `SHADER_READ_ONLY_OPTIMAL`.
+**In Afire:** Uploader ends in `SHADER_READ_ONLY_OPTIMAL`.
 
 ### Ten-binding unified scene layout
 
@@ -297,7 +297,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One `vkCmdBindDescriptorSets` per mesh pass batch; forward renderer simplicity.
 
-**In Spark:** `VulkanSceneDescriptors::CreateSetLayout`.
+**In Afire:** `VulkanSceneDescriptors::CreateSetLayout`.
 
 ### Stable image view across frames
 
@@ -307,16 +307,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Descriptor writes reference long-lived handles; upload mutates image memory in place.
 
-**In Spark:** `ArrayView()` accessor on uploader.
+**In Afire:** `ArrayView()` accessor on uploader.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
-- `src/spark/render/scene/VulkanSceneDescriptors.cpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
+- `src/afire/render/scene/VulkanSceneDescriptors.cpp`
 - `shaders/scene.frag` (binding 1)
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp` (bind + push)
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp` (bind + push)
 
 ### Step 1 — Verify layout creation
 
@@ -372,7 +372,7 @@ Descriptor design is **API contract** between C++ and every scene-stage shader.
 
 ## Summary
 
-Scene textures bind to descriptor set 0 binding 1 as a combined `sampler2DArray` image sampler. The uploader provides stable `VkImageView` and `VkSampler` after upload completes in `SHADER_READ_ONLY_OPTIMAL` layout. Per-draw material layers come from push constants, not per-material descriptor sets — efficient for forward rendering at Spark's draw counts.
+Scene textures bind to descriptor set 0 binding 1 as a combined `sampler2DArray` image sampler. The uploader provides stable `VkImageView` and `VkSampler` after upload completes in `SHADER_READ_ONLY_OPTIMAL` layout. Per-draw material layers come from push constants, not per-material descriptor sets — efficient for forward rendering at Afire's draw counts.
 
 ---
 

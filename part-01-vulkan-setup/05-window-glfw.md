@@ -1,6 +1,6 @@
 # Window Creation with GLFW
 
-> **Build-Along Milestone:** You understand why Spark uses `GLFW_NO_API`, how surface extensions are queried, and how resize callbacks reach the renderer.
+> **Build-Along Milestone:** You understand why Afire uses `GLFW_NO_API`, how surface extensions are queried, and how resize callbacks reach the renderer.
 
 **You will learn:**
 
@@ -10,7 +10,7 @@
 
 ## 1. The Problem We Are Solving
 
-Vulkan does not create windows — it renders **to surfaces** provided by the OS. GLFW is Spark's cross-platform bridge: it opens a native window, forwards input, and exposes `glfwCreateWindowSurface` after you create a `VkInstance`.
+Vulkan does not create windows — it renders **to surfaces** provided by the OS. GLFW is Afire's cross-platform bridge: it opens a native window, forwards input, and exposes `glfwCreateWindowSurface` after you create a `VkInstance`.
 
 This chapter covers the **platform layer** only. No `VkDevice` yet. The milestone is a window that can later host a swapchain, with correct hints and extension queries so Chapter 6's instance creation succeeds.
 
@@ -55,11 +55,11 @@ tells GLFW: "give me a native window only; I will attach Vulkan myself."
 
 Vulkan is OS-agnostic at the API level but not at the window level — each platform exposes surfaces through different extensions (`VK_KHR_win32_surface`, `VK_MVK_macos_surface`, `VK_KHR_wayland_surface`, etc.). GLFW hides that matrix: it creates a native window, returns the required instance extension list via `glfwGetRequiredInstanceExtensions`, and builds `VkSurfaceKHR` with `glfwCreateWindowSurface` once you have a `VkInstance`.
 
-Spark's `Window` class owns GLFW lifetime (`glfwInit` in constructor, `glfwTerminate` in destructor) and enforces `GLFW_NO_API` so GLFW does not allocate an OpenGL context you never use. On macOS, `GLFW_COCOA_RETINA_FRAMEBUFFER` ensures framebuffer size matches physical pixels — swapchain extent must use `glfwGetFramebufferSize`, not logical window size, or rendering looks soft on Retina displays.
+Afire's `Window` class owns GLFW lifetime (`glfwInit` in constructor, `glfwTerminate` in destructor) and enforces `GLFW_NO_API` so GLFW does not allocate an OpenGL context you never use. On macOS, `GLFW_COCOA_RETINA_FRAMEBUFFER` ensures framebuffer size matches physical pixels — swapchain extent must use `glfwGetFramebufferSize`, not logical window size, or rendering looks soft on Retina displays.
 
 The user-pointer pattern stores `this` on the GLFW window handle so static C callbacks dispatch to member functions (`HandleFramebufferResize`, cursor forwarding). `Engine` registers a `std::function` resize callback that calls `NotifySwapchainResize` without pulling GLFW types into `Engine.hpp`.
 
-### Platform chain Spark uses
+### Platform chain Afire uses
 
 ```text
 glfwInit + GLFW_NO_API
@@ -75,7 +75,7 @@ glfwCreateWindow ──► native handle (HWND / NSView / wl_surface)
          vkCreateSwapchainKHR (Chapter 8)
 ```
 
-| Responsibility | Spark API | GLFW call |
+| Responsibility | Afire API | GLFW call |
 |----------------|-----------|-----------|
 | No GL context | constructor hint | `GLFW_CLIENT_API, GLFW_NO_API` |
 | Pixel size | `GetFramebufferSize` | `glfwGetFramebufferSize` |
@@ -85,7 +85,7 @@ glfwCreateWindow ──► native handle (HWND / NSView / wl_surface)
 ### Constructor — hints, window, resize trampoline
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 11–34)
+// src/afire/render/platform/Window.cpp (lines 11–34)
 Window::Window() {
     if (!glfwInit()) {
         throw std::runtime_error("glfwInit failed");
@@ -96,7 +96,7 @@ Window::Window() {
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE);
 #endif
 
-    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Spark", nullptr, nullptr);
+    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Afire", nullptr, nullptr);
     // ...
     glfwSetWindowUserPointer(glfwWindow, this);
     glfwSetFramebufferSizeCallback(
@@ -113,7 +113,7 @@ Window::Window() {
 ### Extension query — fed into instance creation (Chapter 6)
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 95–107)
+// src/afire/render/platform/Window.cpp (lines 95–107)
 Array<const char*> Window::RequiredVulkanInstanceExtensions() const {
     std::uint32_t count = 0;
     const char** names = glfwGetRequiredInstanceExtensions(&count);
@@ -132,7 +132,7 @@ Array<const char*> Window::RequiredVulkanInstanceExtensions() const {
 ### Surface creation after instance exists
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 109–115)
+// src/afire/render/platform/Window.cpp (lines 109–115)
 void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
     const auto vkInstance = static_cast<VkInstance>(instancePtr);
     auto* surfaceOut = static_cast<VkSurfaceKHR*>(outSurface);
@@ -164,7 +164,7 @@ On Retina displays, **window size** (logical points) differs from **framebuffer 
 glfwGetFramebufferSize(window, &width, &height);
 ```
 
-Spark's `Window::GetFramebufferSize` wraps this. UI hit-testing and projection matrices must use the same pixel dimensions as the swapchain.
+Afire's `Window::GetFramebufferSize` wraps this. UI hit-testing and projection matrices must use the same pixel dimensions as the swapchain.
 
 ### Required instance extensions
 
@@ -175,11 +175,11 @@ uint32_t count;
 const char** ext = glfwGetRequiredInstanceExtensions(&count);
 ```
 
-Spark merges these with optional debug extensions in `VulkanGpuInstance::GetRequiredInstanceExtensions`.
+Afire merges these with optional debug extensions in `VulkanGpuInstance::GetRequiredInstanceExtensions`.
 
 ### User pointer pattern
 
-GLFW callbacks are C function pointers. Spark stores `this` on the window:
+GLFW callbacks are C function pointers. Afire stores `this` on the window:
 
 ```cpp
 glfwSetWindowUserPointer(glfwWindow, this);
@@ -200,7 +200,7 @@ The surface ties the Vulkan instance to the drawable region. It must be destroye
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Window class owns GLFW lifetime
 
@@ -210,7 +210,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single owner prevents double-init and use-after-terminate when multiple subsystems might otherwise call GLFW.
 
-**In Spark:** `src/spark/render/platform/Window.cpp` — constructor/destructor.
+**In Afire:** `src/afire/render/platform/Window.cpp` — constructor/destructor.
 
 ### Default 1280×720 resizable window
 
@@ -220,7 +220,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Large enough for demos; resize exercises swapchain recreation path from Chapter 4.
 
-**In Spark:** `include/spark/render/platform/Window.hpp` — `DefaultWidth = 1280`.
+**In Afire:** `include/afire/render/platform/Window.hpp` — `DefaultWidth = 1280`.
 
 ### RequiredVulkanInstanceExtensions on Window
 
@@ -230,7 +230,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Instance creation needs the window's platform extensions; colocating the query on `Window` keeps platform knowledge in the platform module.
 
-**In Spark:** `Window::RequiredVulkanInstanceExtensions()` in `Window.cpp`.
+**In Afire:** `Window::RequiredVulkanInstanceExtensions()` in `Window.cpp`.
 
 ### Resize callback indirection
 
@@ -240,22 +240,22 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `Engine` registers `NotifySwapchainResize` without GLFW types in `Engine.hpp`.
 
-**In Spark:** `Window::SetFramebufferResizeCallback` + `Engine::Impl` constructor.
+**In Afire:** `Window::SetFramebufferResizeCallback` + `Engine::Impl` constructor.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/platform/Window.hpp`
-- `src/spark/render/platform/Window.cpp`
-- `src/spark/render/gpu/VulkanGpuInstance.cpp`
+- `include/afire/render/platform/Window.hpp`
+- `src/afire/render/platform/Window.cpp`
+- `src/afire/render/gpu/VulkanGpuInstance.cpp`
 
 ### Step 1 — Constructor hints and window creation
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 11–34)
+// src/afire/render/platform/Window.cpp (lines 11–34)
 Window::Window() {
     if (!glfwInit()) {
         throw std::runtime_error("glfwInit failed");
@@ -266,7 +266,7 @@ Window::Window() {
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE);
 #endif
 
-    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Spark", nullptr, nullptr);
+    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Afire", nullptr, nullptr);
     if (glfwWindow == nullptr) {
         glfwTerminate();
         throw std::runtime_error("glfwCreateWindow failed");
@@ -298,7 +298,7 @@ The main loop from Chapter 4 calls these every iteration.
 ### Step 3 — Extension query
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 95–107)
+// src/afire/render/platform/Window.cpp (lines 95–107)
 Array<const char*> Window::RequiredVulkanInstanceExtensions() const {
     std::uint32_t count = 0;
     const char** names = glfwGetRequiredInstanceExtensions(&count);
@@ -319,7 +319,7 @@ Log `count` and extension names once during development — saves hours when ins
 ### Step 4 — Surface creation
 
 ```cpp
-// src/spark/render/platform/Window.cpp (lines 109–115)
+// src/afire/render/platform/Window.cpp (lines 109–115)
 void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
     const auto vkInstance = static_cast<VkInstance>(instancePtr);
     auto* surfaceOut = static_cast<VkSurfaceKHR*>(outSurface);
@@ -333,7 +333,7 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
 
 ### Step 5 — Verify on your machine
 
-Run SparkDemo, resize the window, minimize and restore. No crash means callbacks and `PollEvents` cooperate with the deferred recreate path.
+Run AfireDemo, resize the window, minimize and restore. No crash means callbacks and `PollEvents` cooperate with the deferred recreate path.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -351,13 +351,13 @@ The window is the root of the initialization graph from Chapter 2.
 ## 7. Exercises
 
 1. Print required extensions on your OS — how many, and which platform surface extension?
-2. Maximize SparkDemo — log framebuffer size before and after.
+2. Maximize AfireDemo — log framebuffer size before and after.
 3. Sketch the destroy order: window, surface, instance, GLFW terminate.
 4. Read `VulkanGpuInstance::GetRequiredInstanceExtensions` — what does it add beyond GLFW's list?
 
 ## Summary
 
-Spark's `Window` wraps GLFW with Vulkan-friendly hints, extension queries, surface creation, and resize callbacks. Master this file before instance creation — every Vulkan object downstream assumes a valid surface tied to a live native window.
+Afire's `Window` wraps GLFW with Vulkan-friendly hints, extension queries, surface creation, and resize callbacks. Master this file before instance creation — every Vulkan object downstream assumes a valid surface tied to a live native window.
 
 ---
 

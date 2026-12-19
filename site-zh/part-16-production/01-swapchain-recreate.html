@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 重建交换链 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1061,12 +1061,12 @@
 <p><strong>本节你会学到：</strong></p>
 <ul>
 <li>处理获取和呈现返回的 <code>OUT_OF_DATE</code>，并且不泄漏。</li>
-<li>按 Spark 的确定顺序重建依赖范围的资源。</li>
+<li>按 Afire 的确定顺序重建依赖范围的资源。</li>
 <li>用 <code>framebufferResized</code> 标志给缩放回调防抖。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>正式应用要和<strong>窗口缩放</strong>相处很多年，不是启动时只遇一次。把交换链图像当成永生的，用户一拖角落就会刷校验信息，画面也会变黑。</p>
-<p><strong>重建交换链</strong>是一套规程：让 GPU 空闲，拆掉按旧范围分配的依赖，重建交换链，再重建管线和帧缓冲。Spark 在 <code>VulkanRenderer::RecreateSwapchain</code> 里把整条链做完。你会照着那份清单做，并接上同样的获取 / 呈现错误处理。</p>
+<p><strong>重建交换链</strong>是一套规程：让 GPU 空闲，拆掉按旧范围分配的依赖，重建交换链，再重建管线和帧缓冲。Afire 在 <code>VulkanRenderer::RecreateSwapchain</code> 里把整条链做完。你会照着那份清单做，并接上同样的获取 / 呈现错误处理。</p>
 <p>里程碑：校验层开着，拖动 ThreeDDemo 缩放 30 秒。零错误，松手后图像铺满客户区。</p>
 <h3 id="section-1">为什么缩放会把东西弄坏（入门）</h3>
 <p>交换链图像按<strong>固定的宽和高</strong>分配。拖动窗口一角时：</p>
@@ -1082,7 +1082,7 @@ Old images are wrong size → VK_ERROR_OUT_OF_DATE_KHR
 <li>依赖视口的管线（有时）</li>
 <li>命令缓冲录制时的假设</li>
 </ul>
-<p>Spark 把这些集中在 <code>VulkanRenderer::RecreateSwapchain</code>。缩放时<strong>不要</strong>重建 <code>VkInstance</code> 或 <code>VkDevice</code>，只动依赖交换链的资源。</p>
+<p>Afire 把这些集中在 <code>VulkanRenderer::RecreateSwapchain</code>。缩放时<strong>不要</strong>重建 <code>VkInstance</code> 或 <code>VkDevice</code>，只动依赖交换链的资源。</p>
 <h3 id="section-2">安全重建清单</h3>
 <pre><code class="language-text">1. vkDeviceWaitIdle (or wait fences) — GPU finished using old images
 2. Destroy framebuffers, HDR targets, depth images tied to old extent
@@ -1097,7 +1097,7 @@ Old images are wrong size → VK_ERROR_OUT_OF_DATE_KHR
 <h2 id="b.recreateswapchain">1b. 概念深挖 — RecreateSwapchain 链</h2>
 <h3 id="section-3">防抖后的缩放标志，再做完整重建</h3>
 <p>窗口回调设置 <code>framebufferResized</code>；<code>DrawFrame</code> 在获取之前把它消费掉：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1134,7 +1134,7 @@ void VulkanRenderer::DrawFrame() {
 </code></pre>
 <p>缩放时<strong>不要</strong>销毁 <code>VkDevice</code> 或 <code>VkInstance</code>，只动依赖范围的资源。跳过 <code>WaitDeviceIdle</code> 会在写入已销毁图像时触发校验错误。</p>
 <h3 id="out_of_date">OUT_OF_DATE 是正常情况，不是致命错误</h3>
-<p>获取和呈现都可能返回 <code>VK_ERROR_OUT_OF_DATE_KHR</code>。Spark 重建并跳过这一帧剩下的工作。下一帧会按新范围获取新图像。</p>
+<p>获取和呈现都可能返回 <code>VK_ERROR_OUT_OF_DATE_KHR</code>。Afire 重建并跳过这一帧剩下的工作。下一帧会按新范围获取新图像。</p>
 <h2 id="section-4">2. 核心概念</h2>
 <h3 id="section-5">交换链什么时候会过期</h3>
 <p><strong>交换链</strong>是 <code>VkSurfaceKHR</code> 和显示合成器之间的契约：图像数量、格式、范围、呈现模式。下列情况会把它弄坏：</p>
@@ -1166,7 +1166,7 @@ void VulkanRenderer::DrawFrame() {
 </table>
 <p>图像不再和表面匹配时，<code>vkAcquireNextImageKHR</code> 和 <code>vkQueuePresentKHR</code> 返回 <code>VK_ERROR_OUT_OF_DATE_KHR</code>。置之不理会带来校验错误、黑帧，或者在某些驱动上出现 <code>VK_ERROR_DEVICE_LOST</code>。</p>
 <h3 id="recreateswapchain-1">RecreateSwapchain 规程</h3>
-<p>Spark 把重建集中在 <code>VulkanRenderer::RecreateSwapchain</code>：</p>
+<p>Afire 把重建集中在 <code>VulkanRenderer::RecreateSwapchain</code>：</p>
 <pre><code class="language-text">WaitDeviceIdle
 → free command buffers tied to old swapchain
 → CleanupSwapchain (framebuffers, depth, HDR flights, passes...)
@@ -1174,17 +1174,17 @@ void VulkanRenderer::DrawFrame() {
 → rebuild depth, render passes, HDR targets, pipelines, framebuffers
 → reallocate command buffers + swapchain sync + ImGui backend
 </code></pre>
-<p>重建之后<strong>绝不要</strong>按上一次的范围录制绘制。这一帧要跳过或重试。获取报告 <code>OUT_OF_DATE</code> 时，Spark 从 <code>DrawFrame</code> 提前返回。</p>
+<p>重建之后<strong>绝不要</strong>按上一次的范围录制绘制。这一帧要跳过或重试。获取报告 <code>OUT_OF_DATE</code> 时，Afire 从 <code>DrawFrame</code> 提前返回。</p>
 <h3 id="section-6">零范围保护</h3>
 <p>最小化或隐藏的窗口常常报告 <strong>0×0</strong> 的帧缓冲尺寸。用零尺寸创建交换链图像既违反校验，也是白做功。</p>
 <p>范围是零时，<code>VulkanDeviceContext::TryGetDrawableSize</code> 返回 <code>false</code>。推迟重建，并保持 <code>framebufferResized</code>，直到出现非零尺寸。0×0 期间跳过呈现，不要在紧循环里空转获取。</p>
 <h3 id="section-7">给缩放风暴防抖</h3>
 <p>拖窗口边缘时，每秒可能触发<strong>几十次</strong>缩放回调。每次回调都重建完整的 HDR、SSAO 和精灵管线，界面线程会卡住。</p>
-<p>Spark 在 <code>NotifySwapchainResize</code>（GLFW 回调）里设置 <code>framebufferResized</code>，标志为真时<strong>每个 DrawFrame 重建一次</strong>，不在操作系统回调里直接重建。回调线程不能调用 <code>vkDeviceWaitIdle</code>。</p>
+<p>Afire 在 <code>NotifySwapchainResize</code>（GLFW 回调）里设置 <code>framebufferResized</code>，标志为真时<strong>每个 DrawFrame 重建一次</strong>，不在操作系统回调里直接重建。回调线程不能调用 <code>vkDeviceWaitIdle</code>。</p>
 <p>第十三部分编辑器的停靠分割走的是同一条路径。视口缩放不是特例。</p>
 <h3 id="suboptimal-out_of_date">SUBOPTIMAL 和 OUT_OF_DATE</h3>
-<p><code>VK_SUBOPTIMAL_KHR</code> 表示图像仍可呈现，但并不理想（常常是合成器缩放变了）。Spark 把呈现时的 <code>SUBOPTIMAL</code> 当成待处理的缩放，安排到下一帧重建。</p>
-<p>这和获取时硬性的 <code>OUT_OF_DATE</code> 不同。Spark 立刻调用 <code>RecreateSwapchain()</code> 并<strong>返回</strong>，不提交，避免按过期索引录制。</p>
+<p><code>VK_SUBOPTIMAL_KHR</code> 表示图像仍可呈现，但并不理想（常常是合成器缩放变了）。Afire 把呈现时的 <code>SUBOPTIMAL</code> 当成待处理的缩放，安排到下一帧重建。</p>
+<p>这和获取时硬性的 <code>OUT_OF_DATE</code> 不同。Afire 立刻调用 <code>RecreateSwapchain()</code> 并<strong>返回</strong>，不提交，避免按过期索引录制。</p>
 <h3 id="section-8">依赖资源清单</h3>
 <p>凡是尺寸跟 <code>swapchain.extent</code> 或交换链图像视图走的，都必须重建：</p>
 <table class="table">
@@ -1256,49 +1256,49 @@ void VulkanRenderer::DrawFrame() {
 </table>
 <p>每次运行记下 <code>RecreateSwapchain</code> 的耗时。比基线高过 2 倍，说明不小心把整条管线都重建了。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="recreateswapchain-2">RecreateSwapchain 单一入口</h3>
 <p><strong>概念：</strong> 交换链什么时候会过期</p>
 <p><strong>决策：</strong> 一个函数列出完整的依赖链。</p>
 <p><strong>原因：</strong> 散落的半截重建造成过演示 bug。以后加新的按范围分配的遍，只有这一处要审计。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer.cpp</code> 里的 <code>VulkanRenderer::RecreateSwapchain</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer.cpp</code> 里的 <code>VulkanRenderer::RecreateSwapchain</code>。</p>
 <h3 id="waitdeviceidle">销毁之前先 WaitDeviceIdle</h3>
 <p><strong>概念：</strong> RecreateSwapchain 规程</p>
 <p><strong>决策：</strong> 第一行就是 <code>deviceContext.WaitDeviceIdle()</code>。</p>
 <p><strong>原因：</strong> 尚未结束的命令缓冲可能还引用交换链图像视图，先空闲再拆。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer::RecreateSwapchain</code> 第 97 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer::RecreateSwapchain</code> 第 97 行。</p>
 <h3 id="framebufferresized-notifyswapchainresize">framebufferResized 标志加 NotifySwapchainResize</h3>
 <p><strong>概念：</strong> 给缩放风暴防抖</p>
 <p><strong>决策：</strong> 操作系统回调只设一个布尔值；GPU 工作留在渲染线程。</p>
 <p><strong>原因：</strong> 从 GLFW 回调里调用 <code>vkDeviceWaitIdle</code>，在某些驱动上会死锁。</p>
-<p><strong>在 Spark 中：</strong> <code>Engine.cpp</code> 的帧缓冲回调 → <code>renderer-&gt;NotifySwapchainResize()</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>Engine.cpp</code> 的帧缓冲回调 → <code>renderer-&gt;NotifySwapchainResize()</code>。</p>
 <h3 id="hdr">交换链之后重建 HDR、后期和二维管线</h3>
 <p><strong>概念：</strong> 依赖资源清单</p>
 <p><strong>决策：</strong> 在 <code>RecreateHdrFlightTargets</code> 之后重建管线。</p>
 <p><strong>原因：</strong> 渲染遍兼容性取决于范围和格式。管线不能随意跟着缩放。</p>
-<p><strong>在 Spark 中：</strong> <code>RecreateSwapchain</code> 第 118–133 行。</p>
+<p><strong>在 Afire 中：</strong> <code>RecreateSwapchain</code> 第 118–133 行。</p>
 <h3 id="trygetdrawablesize">重建之前先 TryGetDrawableSize</h3>
 <p><strong>概念：</strong> 零范围保护</p>
 <p><strong>决策：</strong> 查询可绘制尺寸；为零就推迟。</p>
 <p><strong>原因：</strong> 窗口最小化时不再刷校验信息。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanDeviceContext::TryGetDrawableSize</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanDeviceContext::TryGetDrawableSize</code>。</p>
 <h3 id="out_of_date-1">获取 OUT_OF_DATE 时提前返回</h3>
 <p><strong>概念：</strong> SUBOPTIMAL 和 OUT_OF_DATE</p>
 <p><strong>决策：</strong> 获取硬失败时重建并返回，不提交。</p>
 <p><strong>原因：</strong> 避免对着过期的图像索引录制命令缓冲。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer::DrawFrame</code> 第 417–419 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer::DrawFrame</code> 第 417–419 行。</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/core/VulkanDeviceContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanDeviceContext.hpp</code></li>
 <li><code>src/Engine.cpp</code></li>
 </ul>
 <h3 id="recreateswapchain-3">第 1 步 — 读完整的 RecreateSwapchain</h3>
 <p>沿着销毁 → 重建 → 管线清单走一遍。和你自己的引擎清单对比。超出第十部分之后，缺的遍补上。</p>
 <p><em>交换链重建链</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 96–133)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 96–133)
 void VulkanRenderer::RecreateSwapchain() {
     deviceContext.WaitDeviceIdle();
 
@@ -1340,9 +1340,9 @@ void VulkanRenderer::RecreateSwapchain() {
 </code></pre>
 <p>注意函数后面还有描述符更新、命令缓冲重新分配、<code>frameSync.RecreateSwapchainSync</code> 和 <code>InitImGuiBackend</code>。</p>
 <h3 id="glfw">第 2 步 — 接上 GLFW 缩放回调</h3>
-<p>Spark 在 Engine 构造函数里设置回调。回调只设标志；GPU 工作发生在 DrawFrame。</p>
+<p>Afire 在 Engine 构造函数里设置回调。回调只设标志；GPU 工作发生在 DrawFrame。</p>
 <p><em>NotifySwapchainResize 和 DrawFrame 的缩放分支</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 394–402)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 394–402)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1362,7 +1362,7 @@ window.SetFramebufferResizeCallback([this](int /*width*/, int /*height*/) {
 <h3 id="out_of_date-2">第 3 步 — 处理获取时的 OUT_OF_DATE</h3>
 <p>看 DrawFrame 在等栅栏、回收队列之后如何提前退出：</p>
 <p><em>获取 OUT_OF_DATE → RecreateSwapchain</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 413–420)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 413–420)
 std::uint32_t imageIndex = 0;
 const VkResult acquireResult =
         frameSync.AcquireNextImage(device(), presentSwapchain().khr, imageIndex);
@@ -1373,9 +1373,9 @@ if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
 }
 </code></pre>
 <h3 id="suboptimal-out_of_date-1">第 4 步 — 处理呈现时的 SUBOPTIMAL / OUT_OF_DATE</h3>
-<p>呈现之后，Spark 把 <code>presentResult</code> 和 <code>framebufferResized</code> 放在一起检查：</p>
+<p>呈现之后，Afire 把 <code>presentResult</code> 和 <code>framebufferResized</code> 放在一起检查：</p>
 <p><em>呈现结果处理</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 462–469)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 462–469)
 const VkResult presentResult =
         frameSync.PresentFrame(presentQueue(), presentSwapchain().khr, imageIndex);
 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR || framebufferResized) {
@@ -1407,7 +1407,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
 <li><strong>在 GLFW 回调里重建</strong> — 某些平台上有和驱动死锁的风险。</li>
 <li><strong>忘了 ImGui 的显示尺寸</strong> — 缩放之后命中框会漂，直到 <code>DisplaySize</code> 更新。</li>
 <li><strong>缩放矩阵里漏了编辑器停靠</strong> — 第十三部分分支里一类只出在视口上的 bug。</li>
-<li><strong>每一帧都因为 SUBOPTIMAL 循环重建</strong> — 要防抖；Spark 在每帧开始时只安排一次。</li>
+<li><strong>每一帧都因为 SUBOPTIMAL 循环重建</strong> — 要防抖；Afire 在每帧开始时只安排一次。</li>
 </ul>
 <h2 id="section-18">7. 练习</h2>
 <ol>
@@ -1418,7 +1418,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
 <li>列出你的分支里每一个依赖 <code>swapchain.extent</code> 的资源，确认它们都出现在 <code>RecreateSwapchain</code> 里。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>重建交换链会让 GPU 空闲，重建交换链的依赖，并重建 HDR、后期和二维管线。Spark 用 <code>framebufferResized</code> 给缩放防抖，并在获取和呈现时处理 <code>OUT_OF_DATE</code>。</p>
+<p>重建交换链会让 GPU 空闲，重建交换链的依赖，并重建 HDR、后期和二维管线。Afire 用 <code>framebufferResized</code> 给缩放防抖，并在获取和呈现时处理 <code>OUT_OF_DATE</code>。</p>
 <hr>
 <p>下一章：<a href="02-memory.html">GPU 显存策略</a>。</p>
 </div>
@@ -1525,7 +1525,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

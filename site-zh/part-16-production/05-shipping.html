@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 游戏模板 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1060,18 +1060,18 @@
 </blockquote>
 <p><strong>本节你会学到：</strong></p>
 <ul>
-<li>把一个 Spark 演示分叉成单入口的发行游戏模板。</li>
+<li>把一个 Afire 演示分叉成单入口的发行游戏模板。</li>
 <li>运行时套用画质预设，不必重编。</li>
 <li>为发行构建剥掉校验、ImGui 和脚本。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>这本书搭的是一套<strong>能力栈</strong>。上线需要的是<strong>发行形态</strong>的工程：一个游戏入口、画质预设、开发工具可选，并且对缩放、加载和关闭做过冒烟测试。</p>
-<p>Spark 的演示外壳证明子系统能工作。本章把它压成 <strong>MyGame.exe</strong>：同一套渲染器，菜单更少，资源已打包，CMake 标志按发行来。</p>
+<p>Afire 的演示外壳证明子系统能工作。本章把它压成 <strong>MyGame.exe</strong>：同一套渲染器，菜单更少，资源已打包，CMake 标志按发行来。</p>
 <p>里程碑：构建 <code>MyGame</code> 目标，从安装目录启动（不是源码树），校验关掉，玩 60 秒。</p>
 <h2 id="b.mygame">1b. 概念深挖 — 演示外壳和 MyGame</h2>
-<h3 id="sparkdemo">SparkDemo 外壳和单入口发行</h3>
+<h3 id="afiredemo">AfireDemo 外壳和单入口发行</h3>
 <p>这本书用 <strong>20 个演示模式</strong>把能力做出来，每个模式验证一个部分。发行把这些压成一个 <code>IGame</code> 入口：</p>
-<pre><code class="language-text">SparkDemo shell:
+<pre><code class="language-text">AfireDemo shell:
   menu → ThreeDDemo | Platformer2DDemo | SceneEditor3DDemo | ...
 
 MyGame (shipping):
@@ -1101,11 +1101,11 @@ MyGame (shipping):
 </tr>
 <tr>
 <td>相对源码的资源</td>
-<td><code>SPARK_BUILD_ASSETS_DIR</code> 的安装拷贝</td>
+<td><code>AFIRE_BUILD_ASSETS_DIR</code> 的安装拷贝</td>
 </tr>
 <tr>
 <td>脚本宿主启用</td>
-<td>可选的 <code>spark_script_host_run</code></td>
+<td>可选的 <code>afire_script_host_run</code></td>
 </tr>
 </tbody>
 </table>
@@ -1114,8 +1114,8 @@ MyGame (shipping):
 <p>校验关掉，玩 60 秒：窗口缩放两次，异步加载一个场景，干净退出。开发构建里打开对象跟踪，泄漏的 <code>VkDeviceMemory</code> 为零，才能证明关闭顺序是对的，然后再为发行剥掉校验。</p>
 <h2 id="section-2">2. 核心概念</h2>
 <h3 id="section-3">演示形态和发行形态</h3>
-<p>SparkDemo 外壳启动 <strong>20 个模式</strong>，每个验证书里的一个部分。发行游戏用<strong>一个</strong> <code>IGame</code> 入口换掉选择器，默认场景固定，资源已打包。</p>
-<pre><code class="language-text">SparkShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
+<p>AfireDemo 外壳启动 <strong>20 个模式</strong>，每个验证书里的一个部分。发行游戏用<strong>一个</strong> <code>IGame</code> 入口换掉选择器，默认场景固定，资源已打包。</p>
+<pre><code class="language-text">AfireShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
 MyGame.exe      →  MyGame : IGame only
 </code></pre>
 <p>分叉离你的类型最近的那个演示。这比一份漏了 Init 顺序的空 <code>main.cpp</code> 更快。</p>
@@ -1170,12 +1170,12 @@ MyGame.exe      →  MyGame : IGame only
     static constexpr bool kEnableValidationLayers = false;
 #endif
 </code></pre>
-<p>用 CMake 编译定义。<code>#ifdef SPARK_DEVELOPER_TOOLS</code> 包住叠层和啰嗦的日志。链接期去掉比运行时 <code>if</code> 更有利于攻击面和二进制体积。</p>
+<p>用 CMake 编译定义。<code>#ifdef AFIRE_DEVELOPER_TOOLS</code> 包住叠层和啰嗦的日志。链接期去掉比运行时 <code>if</code> 更有利于攻击面和二进制体积。</p>
 <h3 id="section-6">资源打包</h3>
 <p>把 <code>assets/</code> 放在可执行文件旁边，或者嵌进包。场景文件用第十三部分的路径（<code>assets/scenes/...</code>）。网格路径缺失时，开发树里能跑，用户机器上会失败。要从<strong>安装目录</strong>测，不能只从源码目录测。</p>
 <pre><code class="language-cmake">add_custom_command(TARGET MyGame POST_BUILD
 COMMAND ${CMAKE_COMMAND} -E copy_directory
-  "${SPARK_ASSETS_DIR}/assets" "$&lt;TARGET_FILE_DIR:MyGame&gt;/assets")
+  "${AFIRE_ASSETS_DIR}/assets" "$&lt;TARGET_FILE_DIR:MyGame&gt;/assets")
 </code></pre>
 <h3 id="section-7">冒烟测试清单</h3>
 <p>打里程碑标签之前：</p>
@@ -1193,7 +1193,7 @@ COMMAND ${CMAKE_COMMAND} -E copy_directory
 <thead>
 <tr>
 <th>项目</th>
-<th>开发（SparkDemo）</th>
+<th>开发（AfireDemo）</th>
 <th>发行（MyGame）</th>
 </tr>
 </thead>
@@ -1227,51 +1227,51 @@ COMMAND ${CMAKE_COMMAND} -E copy_directory
 </table>
 <p>对发行二进制跑 <code>nm</code> 或 <code>dumpbin</code>。<code>ImGui::</code> 符号应该不在。文件体积通常下降 20% 到 40%。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="threeddemo">从横版或 ThreeDDemo 分叉</h3>
 <p><strong>概念：</strong> 演示形态和发行形态</p>
 <p><strong>决策：</strong> 复制最接近的类型演示，从 CMake 里删掉用不到的模式。</p>
 <p><strong>原因：</strong> Init 顺序和子系统清单已经验证过，比从零写 <code>main</code> 快。</p>
-<p><strong>在 Spark 中：</strong> 附录里的演示目录。</p>
+<p><strong>在 Afire 中：</strong> 附录里的演示目录。</p>
 <h3 id="section-9">运行时结构在渲染器初始化时套用</h3>
 <p><strong>概念：</strong> 画质预设</p>
 <p><strong>决策：</strong> 创建阴影资源之前调用 <code>ApplyQualityPreset</code>。</p>
 <p><strong>原因：</strong> 美术可以改阴影尺寸，不必等程序员重编。预设驱动 <code>CreateImage</code> 的尺寸。</p>
-<p><strong>在 Spark 中：</strong> 渲染器初始化，或单独的预设函数。</p>
+<p><strong>在 Afire 中：</strong> 渲染器初始化，或单独的预设函数。</p>
 <h3 id="ndebug">NDEBUG 控制校验层</h3>
 <p><strong>概念：</strong> 剥掉开发工具</p>
 <p><strong>决策：</strong> 发布构建里 <code>kEnableValidationLayers</code> 为假。</p>
 <p><strong>原因：</strong> 校验让 CPU 成本翻倍，还会把驱动特有的错误亮给玩家。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanGpuInstance.hpp</code> 第 19–23 行。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanGpuInstance.hpp</code> 第 19–23 行。</p>
 <h3 id="mygame-cmake">单独的 MyGame CMake 目标</h3>
 <p><strong>概念：</strong> 发行和开发的 CMake 差异</p>
 <p><strong>决策：</strong> 第二个可执行文件，而不是在二十个演示文件里写 <code>#ifdef</code>。</p>
 <p><strong>原因：</strong> 一个目标塞进所有演示，会把发行二进制和链接时间都胀大。</p>
-<p><strong>在 Spark 中：</strong> <code>CMakeLists.txt</code> 里游戏目标的模式。</p>
+<p><strong>在 Afire 中：</strong> <code>CMakeLists.txt</code> 里游戏目标的模式。</p>
 <h3 id="post_build">POST_BUILD 拷贝资源</h3>
 <p><strong>概念：</strong> 资源打包</p>
 <p><strong>决策：</strong> 构建时把 <code>assets/</code> 拷到可执行文件旁边。</p>
 <p><strong>原因：</strong> 和运行时 <code>SoundFileLoader</code>、场景路径解析一致。</p>
-<p><strong>在 Spark 中：</strong> 游戏目标上的 CMake POST_BUILD。</p>
+<p><strong>在 Afire 中：</strong> 游戏目标上的 CMake POST_BUILD。</p>
 <h3 id="section-10">冒烟测试的命令行标志</h3>
 <p><strong>概念：</strong> 冒烟测试清单</p>
 <p><strong>决策：</strong> <code>--smoke-test</code> 跑 120 帧，方便无头。</p>
 <p><strong>原因：</strong> 没有完整 GPU CI 机群时，也能自动做最低限度的回归。</p>
-<p><strong>在 Spark 中：</strong> 做在你分叉出来的游戏入口里。</p>
+<p><strong>在 Afire 中：</strong> 做在你分叉出来的游戏入口里。</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/demo/SparkShellDemo.cpp</code></li>
+<li><code>src/afire/demo/AfireShellDemo.cpp</code></li>
 <li><code>CMakeLists.txt</code></li>
-<li><code>include/spark/render/gpu/VulkanGpuInstance.hpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuInstance.hpp</code></li>
 </ul>
 <h3 id="section-12">第 1 步 — 选定模板演示</h3>
 <p>三维动作用 ThreeDDemo，二维用 Platformer2DDemo。把 Game 子类文件拷到 <code>games/MyGame/</code>。</p>
 <h3 id="section-13">第 2 步 — 看你不会发行的外壳选择器</h3>
 <p>发行版的 <code>main</code> 直接构造 <code>Engine(MakeUnique&lt;MyGame&gt;())</code>：</p>
 <p><em>启动菜单，只作为发行分叉的参照</em></p>
-<pre><code class="language-cpp">// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+<pre><code class="language-cpp">// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -1285,13 +1285,13 @@ static constexpr const char* kLauncherDemoLabels[] = {
 <p>在 <code>OnAttach</code> 里解析，在创建阴影资源之前传给渲染器门面的设置函数。</p>
 <h3 id="cmake-2">第 4 步 — 在 CMake 里剥掉开发工具</h3>
 <pre><code class="language-cmake">add_executable(MyGame src/MyGame.cpp ...)
-target_link_libraries(MyGame PRIVATE spark_engine ...)
-target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
+target_link_libraries(MyGame PRIVATE afire_engine ...)
+target_compile_definitions(MyGame PRIVATE AFIRE_DEVELOPER_TOOLS=0 NDEBUG)
 </code></pre>
 <p>确认 ImGui 和校验被编译掉。二进制体积应有看得见的下降。</p>
 <h3 id="section-14">第 5 步 — 确认校验层的门控</h3>
 <p><em>发布构建关掉校验</em></p>
-<pre><code class="language-cpp">// include/spark/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
+<pre><code class="language-cpp">// include/afire/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
 #ifndef NDEBUG
     static constexpr bool kEnableValidationLayers = true;
 #else
@@ -1325,7 +1325,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
 <li>把 ThreeDDemo 分叉成 <code>MyGame</code>，去掉外壳菜单前后各量一次二进制体积。</li>
 </ol>
 <h2 id="section-20">小结</h2>
-<p>游戏模板从一个 Spark 演示分叉而来，带上画质预设、打包资源和被剥掉的开发工具。CMake 标志控制校验、ImGui、截取热键和可选脚本。发行需要 POST_BUILD 的资源打包和冒烟自动化。开发用的 SparkDemo 仍然是 CI 回归套件。</p>
+<p>游戏模板从一个 Afire 演示分叉而来，带上画质预设、打包资源和被剥掉的开发工具。CMake 标志控制校验、ImGui、截取热键和可选脚本。发行需要 POST_BUILD 的资源打包和冒烟自动化。开发用的 AfireDemo 仍然是 CI 回归套件。</p>
 <hr>
 <p>下一篇：<a href="../appendix/index.html">附录</a>。</p>
 </div>
@@ -1348,7 +1348,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkdemo">SparkDemo 外壳和单入口发行</a>
+                          <a href="#afiredemo">AfireDemo 外壳和单入口发行</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1420,7 +1420,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 同一帧里角色精灵和调试碰撞体对齐，看不出物理滞后。
 
-**Spark API 说明：** 场景收集必须在物理 **`Simulate`** **之后**。正式代码在 **`OnRender`** 里调用 **`world.Rendering().SubmitLit`**。**`FillStandardLitSceneFromWorld`** 是同一次 **`LitSceneSubmitter`** 步骤的旧名字。
+**Afire API 说明：** 场景收集必须在物理 **`Simulate`** **之后**。正式代码在 **`OnRender`** 里调用 **`world.Rendering().SubmitLit`**。**`FillStandardLitSceneFromWorld`** 是同一次 **`LitSceneSubmitter`** 步骤的旧名字。
 
 **本节你会学到：**
 
@@ -13,7 +13,7 @@
 
 ## 1. 我们要解决的问题
 
-物理和渲染共用 **TransformComponent** 这座桥。Simulate 若跑在快照构建之后，玩家会看到落后一帧。玩法和物理若没有规则地一起写变换，实体就会抖。Spark 在 Simulate 的积分器里写变换。你要负责的是 **Update 顺序**，以及二维、三维和编辑器模式下的运动学 / 动力学策略。
+物理和渲染共用 **TransformComponent** 这座桥。Simulate 若跑在快照构建之后，玩家会看到落后一帧。玩法和物理若没有规则地一起写变换，实体就会抖。Afire 在 Simulate 的积分器里写变换。你要负责的是 **Update 顺序**，以及二维、三维和编辑器模式下的运动学 / 动力学策略。
 
 里程碑：Simulate2D 刚结束时和进入 SceneSubmit 时各记一次变换 Y。同一帧里这两个值必须相同。
 
@@ -21,7 +21,7 @@
 
 ### 同步藏在 Simulate 里面
 
-Spark 不单独暴露 SyncToPhysics / SyncFromPhysics。积分器更新刚体状态之后，直接写 `TransformComponent`：
+Afire 不单独暴露 SyncToPhysics / SyncFromPhysics。积分器更新刚体状态之后，直接写 `TransformComponent`：
 
 ```text
 RigidbodyIntegrator2D::Integrate
@@ -68,9 +68,9 @@ PhysicsBallThrow3DDemo：相机输入 → 投掷速度 → `Simulate3D` → 用�
 | 物理 | Simulate2D | Simulate3D | 跳过 |
 | 提交 | 精灵收集 | FillStandardLit | FillStandardLit |
 
-### Spark 的隐式同步
+### Afire 的隐式同步
 
-有的引擎单独暴露 SyncToPhysics / SyncFromPhysics。Spark 把同步做在 Simulate **内部**：积分器和求解器更新刚体状态之后，直接写 `TransformComponent`。只要 Update 顺序对，就不需要单独的同步遍。Simulate 返回之后，这一帧的渲染以 Transform 为准。
+有的引擎单独暴露 SyncToPhysics / SyncFromPhysics。Afire 把同步做在 Simulate **内部**：积分器和求解器更新刚体状态之后，直接写 `TransformComponent`。只要 Update 顺序对，就不需要单独的同步遍。Simulate 返回之后，这一帧的渲染以 Transform 为准。
 
 Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给渲染用的姿态。玩法从刚体读速度做动画；渲染从 Transform 读矩阵。
 
@@ -88,7 +88,7 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 ### 渲染插值（进阶）
 
-固定物理步长配可变渲染帧率时，如果没有**插值**，画面会顿。做法是保存上一份和当前的物理变换，按渲染 alpha 在两步之间混合。Spark 的基线直接用最新变换。60 帧、可变 dt 时这样够用；如果你采用很激进的固定子步，再加插值。
+固定物理步长配可变渲染帧率时，如果没有**插值**，画面会顿。做法是保存上一份和当前的物理变换，按渲染 alpha 在两步之间混合。Afire 的基线直接用最新变换。60 帧、可变 dt 时这样够用；如果你采用很激进的固定子步，再加插值。
 
 ### 编辑器和暂停的模拟
 
@@ -96,7 +96,7 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 引擎节拍拥有顺序约定
 
@@ -106,17 +106,17 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 **原因：** 演示在 OnUpdate 里写明顺序；自研游戏照抄 Platformer2DDemo 的模式。
 
-**在 Spark 中：** `Platformer2DDemo` 在提交之前的 Update
+**在 Afire 中：** `Platformer2DDemo` 在提交之前的 Update
 
 ### 变换写在积分器 / 求解器内部
 
-**概念：** Spark 的隐式同步
+**概念：** Afire 的隐式同步
 
 **决策：** 变换写在积分器 / 求解器内部
 
 **原因：** 没有单独的同步 API，重复状态的 bug 更少。
 
-**在 Spark 中：** `RigidbodyIntegrator2D` 的 SetTranslation
+**在 Afire 中：** `RigidbodyIntegrator2D` 的 SetTranslation
 
 ### 组件上的 RigidbodyBodyType 枚举
 
@@ -126,7 +126,7 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 **原因：** 移动平台用运动学；角色用动力学。
 
-**在 Spark 中：** `Rigidbody2DComponent` 的刚体类型
+**在 Afire 中：** `Rigidbody2DComponent` 的刚体类型
 
 ### Simulate 排在 world.Rendering().SubmitLit 之前
 
@@ -136,7 +136,7 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 **原因：** 开启模拟时，EditorApplication 和各个演示都在物理之后收集场景。
 
-**在 Spark 中：** 对比 Platformer2DDemo 和顺序写反的桩代码
+**在 Afire 中：** 对比 Platformer2DDemo 和顺序写反的桩代码
 
 ### 可选的上一份 / 当前变换缓冲
 
@@ -144,9 +144,9 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 **决策：** 可选的上一份 / 当前变换缓冲
 
-**原因：** Spark 基线只用最新变换；这里标出扩展点。
+**原因：** Afire 基线只用最新变换；这里标出扩展点。
 
-**在 Spark 中：** 将来的 PhysicsInterpolationComponent 模式
+**在 Afire 中：** 将来的 PhysicsInterpolationComponent 模式
 
 ### 在 !editorSimulate 时关掉 Simulate
 
@@ -156,18 +156,18 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 
 **原因：** 制作变换时，物理不要和检查器打架。
 
-**在 Spark 中：** SceneEditor3DDemo 的模拟开关
+**在 Afire 中：** SceneEditor3DDemo 的模拟开关
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/physics/PhysicsSubsystem.cpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
-- `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `src/afire/physics/PhysicsSubsystem.cpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
+- `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### 第 1 步 — 审计 Platformer2DDemo 的 Update 顺序
 
@@ -176,8 +176,8 @@ Rigidbody2DComponent 保存速度和着地状态；TransformComponent 保存给�
 *输入速度之后再 Simulate2D*
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-        Spark::Vector2 v = playerRb->GetVelocity();
+// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+        Afire::Vector2 v = playerRb->GetVelocity();
         v.x = run * 10.0F;
         const bool jumpPressed = playerRb->IsGrounded() && in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
         if (jumpPressed) {
@@ -195,7 +195,7 @@ Simulate2D 转发给 world2D。调用点必须在你的引擎循环里、场景�
 *Simulate2D 入口*
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp (lines 12–15)
+// src/afire/physics/PhysicsSubsystem.cpp (lines 12–15)
 void PhysicsSubsystem::Simulate2D(GameWorld& world, const FrameTiming& timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -217,7 +217,7 @@ PhysicsBallThrow3DDemo::Simulate 在演示节拍里排在渲染之前，约定�
 *演示 Simulate 钩子里的 Simulate3D*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 222–230)
         PhysicsWorld3DSettings& phys = physics.GetWorld3D().GetSettings();
         phys.gravityY = guiGravityY;
         phys.substeps = 3;
@@ -268,7 +268,7 @@ PhysicsBallThrow3DDemo::Simulate 在演示节拍里排在渲染之前，约定�
 
 ## 小结
 
-每一帧都必须先跑完物理，再做 SceneSubmit。Spark 在 Simulate 期间更新 TransformComponent。在引擎循环里守住顺序，并分清运动学和动力学各自的职责。
+每一帧都必须先跑完物理，再做 SceneSubmit。Afire 在 Simulate 期间更新 TransformComponent。在引擎循环里守住顺序，并分清运动学和动力学各自的职责。
 
 ---
 

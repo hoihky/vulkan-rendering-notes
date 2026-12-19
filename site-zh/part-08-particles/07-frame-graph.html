@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 帧图顺序 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <p>跟着做：读 <code>RecordSceneCommandBuffer</code>，在你的引擎图上标出通道顺序。</p>
 <h2 id="b.recordscenecommandbuffer">1b. 概念深挖——RecordSceneCommandBuffer 的顺序</h2>
 <h3 id="hdr">粒子是 HDR 子通道里的最后一项</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
 sceneOpaquePass.Record(commandBuffer, opaqueCtx);       // sky + opaque meshes
 // optional transparent resume pass
 composite2DPass.Record(... tilemapPass, spritePass ...); // 2D layers
@@ -1095,55 +1095,55 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 <h3 id="section-6">渲染器所有权</h3>
 <p><code>VulkanRenderer</code> 拥有 <code>particlePass</code>，和 <code>sceneOpaquePass</code>、<code>spritePass</code>、<code>hdrTonemapPass</code> 并列。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="section-8">粒子在精灵之后</h3>
 <p><strong>概念：</strong> HDR 子通道顺序</p>
 <p><strong>决定：</strong> 粒子在精灵之后</p>
 <p><strong>原因：</strong> 加法辉光应叠在 alpha 混合的精灵上面；不透明世界已经写好深度。</p>
-<p><strong>Spark 中：</strong> <code>VulkanRenderer.cpp</code> 的 Record 顺序</p>
+<p><strong>Afire 中：</strong> <code>VulkanRenderer.cpp</code> 的 Record 顺序</p>
 <h3 id="section-9">与场景通道同一帧缓冲</h3>
 <p><strong>概念：</strong> 共用深度缓冲</p>
 <p><strong>决定：</strong> 与场景通道同一帧缓冲</p>
 <p><strong>原因：</strong> 不必再搭一条渲染通道；粒子搭 HDR 帧缓冲的深度附件。</p>
-<p><strong>Spark 中：</strong> <code>hdrTonemapPass.Flight(frameIndex).framebuffer</code></p>
+<p><strong>Afire 中：</strong> <code>hdrTonemapPass.Flight(frameIndex).framebuffer</code></p>
 <h3 id="endrenderpass">先 EndRenderPass 再色调映射</h3>
 <p><strong>概念：</strong> 子通道之后的色调映射</p>
 <p><strong>决定：</strong> 先 EndRenderPass 再色调映射</p>
 <p><strong>原因：</strong> 粒子和场景光照一起留在线性 HDR 空间，曝光之前。</p>
-<p><strong>Spark 中：</strong> <code>EndRenderPass</code> 之后的 <code>hdrTonemapPass.RecordTonemap</code></p>
+<p><strong>Afire 中：</strong> <code>EndRenderPass</code> 之后的 <code>hdrTonemapPass.RecordTonemap</code></p>
 <h3 id="particlepass">particlePass 成员</h3>
 <p><strong>概念：</strong> 渲染器所有权</p>
 <p><strong>决定：</strong> particlePass 成员</p>
 <p><strong>原因：</strong> 初始化时 <code>CreateGpuResources</code>；HDR 渲染通道已知后再 <code>CreateGraphicsPipeline</code>；拆卸时销毁。</p>
-<p><strong>Spark 中：</strong> <code>VulkanRenderer.hpp</code> 的 <code>particlePass</code> 字段</p>
+<p><strong>Afire 中：</strong> <code>VulkanRenderer.hpp</code> 的 <code>particlePass</code> 字段</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="particlepass-1">步骤 1——在渲染器里找到 particlePass</h3>
 <p><em>注释里把 particlePass 列在帧通道之中。</em></p>
-<pre><code class="language-cpp">// include/spark/render/core/VulkanRenderer.hpp (lines 62–62)
+<pre><code class="language-cpp">// include/afire/render/core/VulkanRenderer.hpp (lines 62–62)
 * `VulkanHdrTonemapPass`, `VulkanScreenSpaceEffectsPass` (SSAO), `VulkanParticlePass`,
 </code></pre>
 <p><em>particlePass 成员。</em></p>
-<pre><code class="language-cpp">// include/spark/render/core/VulkanRenderer.hpp (lines 135–135)
+<pre><code class="language-cpp">// include/afire/render/core/VulkanRenderer.hpp (lines 135–135)
 VulkanParticlePass particlePass;
 </code></pre>
 <h3 id="section-11">步骤 2——初始化并创建管线</h3>
 <p><em>渲染器初始化时 CreateGpuResources。</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 621–621)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 621–621)
 particlePass.CreateGpuResources(physicalDevice(), device(), VulkanFrameSync::kMaxFramesInFlight, shaderLoader);
 </code></pre>
 <p><em>CreateGraphicsPipeline 绑到 HDR 渲染通道。</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 125–125)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 125–125)
 particlePass.CreateGraphicsPipeline(device(), hdrTonemapPass.HdrRenderPass());
 </code></pre>
 <h3 id="hdr-2">步骤 3——HDR 子通道内部的录制顺序</h3>
 <p><em>不透明 → 瓦片图 / 精灵合成 → particlePass.Record。</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 299–328)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 299–328)
     sceneOpaquePass.Record(commandBuffer, opaqueCtx);
     sceneOpaquePass.RecordTransparent(commandBuffer, opaqueCtx, customDrawPackedTransparent);
 }
@@ -1177,7 +1177,7 @@ particlePass.Record(commandBuffer, frameIndex, presentSwapchain().extent, pendin
 </code></pre>
 <h3 id="section-12">步骤 4——结束渲染通道并做色调映射</h3>
 <p><em>vkCmdEndRenderPass，HDR 转移，色调映射到交换链。</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 330–359)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 330–359)
 vkCmdEndRenderPass(commandBuffer);
 
 hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
@@ -1223,7 +1223,7 @@ End HDR RP → SSAO? → tonemap → UI → present
 <li><strong>粒子在深度预通道之前</strong>——深度缓冲是空的；遮挡错误。</li>
 <li><strong>粒子单独一条渲染通道</strong>——除非你需要不同分辨率，否则多一笔带宽。</li>
 <li><strong>缩放后忘了 CreateGraphicsPipeline</strong>——HDR 渲染通道句柄变了；管线过期。</li>
-<li><strong>同一子通道里 UI 在粒子之前</strong>——少见；Spark 在交换链通道上、色调映射之后画 UI。</li>
+<li><strong>同一子通道里 UI 在粒子之前</strong>——少见；Afire 在交换链通道上、色调映射之后画 UI。</li>
 </ul>
 <h2 id="section-17">7. 练习</h2>
 <ol>
@@ -1313,7 +1313,7 @@ End HDR RP → SSAO? → tonemap → UI → present
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

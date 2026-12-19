@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 camera math · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1061,7 +1061,7 @@
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Use Spark's column-major <code>Matrix4</code> aligned with GLSL.</li>
+<li>Use Afire's column-major <code>Matrix4</code> aligned with GLSL.</li>
 <li>Build perspective and orthographic projections for Vulkan depth [0,1].</li>
 <li>Construct view matrices with <code>LookAt</code>.</li>
 <li>Compose view and projection without transposing errors.</li>
@@ -1073,7 +1073,7 @@
 <li><strong>Projection</strong> — camera space → clip space (perspective or orthographic)</li>
 </ul>
 <p>Shaders multiply <code>viewProj * vec4(worldPos, 1)</code>. One transposed multiply spins the scene. One wrong clip Y flip inverts the image vertically. One OpenGL-style depth range breaks depth testing.</p>
-<p>Spark centralizes math in <code>Matrix4</code> with <strong>Vulkan-specific</strong> <code>*Vulkan</code> helpers. This chapter is the numeric foundation for every camera rig in Part V.</p>
+<p>Afire centralizes math in <code>Matrix4</code> with <strong>Vulkan-specific</strong> <code>*Vulkan</code> helpers. This chapter is the numeric foundation for every camera rig in Part V.</p>
 <h3 id="what-is-a-camera-in-3d-graphics">What is a camera in 3D graphics?</h3>
 <p>A <strong>camera</strong> is not a special engine object on the GPU. It is two matrices that transform 3D world points into 2D screen positions:</p>
 <pre><code class="language-text">world position  →  [VIEW]  →  camera-relative  →  [PROJECTION]  →  clip space
@@ -1108,7 +1108,7 @@
 </tr>
 </tbody>
 </table>
-<p>Spark's <code>Matrix4::PerspectiveVulkan(fovY, aspect, near, far)</code> uses <strong>Vulkan depth range [0, 1]</strong> — not OpenGL's [-1, 1]. Using the wrong helper inverts or clips depth.</p>
+<p>Afire's <code>Matrix4::PerspectiveVulkan(fovY, aspect, near, far)</code> uses <strong>Vulkan depth range [0, 1]</strong> — not OpenGL's [-1, 1]. Using the wrong helper inverts or clips depth.</p>
 <h3 id="lookat-intuition">LookAt intuition</h3>
 <p><code>Matrix4::LookAt(eye, target, up)</code> builds a view matrix:</p>
 <ul>
@@ -1123,7 +1123,7 @@ Follow cam:  eye behind player offset, target = player position
 <p>Part V implements each pattern on top of the same <code>viewProj</code> upload to the scene UBO.</p>
 <h2 id="b.concept-deep-dive-matrix4-vulkan-helpers">1b. Concept Deep Dive — Matrix4 Vulkan Helpers</h2>
 <h3 id="column-major-storage-matches-glsl">Column-major storage matches GLSL</h3>
-<p>Spark stores <code>Matrix4::m[16]</code> in <strong>column-major</strong> order — the same layout GLSL <code>mat4</code> expects. Vertex shaders multiply:</p>
+<p>Afire stores <code>Matrix4::m[16]</code> in <strong>column-major</strong> order — the same layout GLSL <code>mat4</code> expects. Vertex shaders multiply:</p>
 <pre><code class="language-glsl">gl_Position = ubo.viewProj * push.model * vec4(inPosition, 1.0);
 </code></pre>
 <p>Transposing on CPU (common when importing GLM with row-major habits) spins or mirrors the scene.</p>
@@ -1158,7 +1158,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
 | m[3]  m[7]  m[11] m[15] |
 </code></pre>
 <h3 id="right-handed-coordinate-system">Right-handed coordinate system</h3>
-<p>Spark uses <strong>Y-up, right-handed</strong> world:</p>
+<p>Afire uses <strong>Y-up, right-handed</strong> world:</p>
 <ul>
 <li><strong>Forward</strong> for cameras: typically <strong>−Z</strong> (OpenGL/Vulkan convention)</li>
 <li><strong>Right</strong>: +X</li>
@@ -1177,7 +1177,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
     return r;
 }
 </code></pre>
-<p>Degenerate case: <code>f</code> parallel to <code>up</code> — Spark falls back to alternate up vector in <code>FlyCamera::ViewMatrix</code>.</p>
+<p>Degenerate case: <code>f</code> parallel to <code>up</code> — Afire falls back to alternate up vector in <code>FlyCamera::ViewMatrix</code>.</p>
 <h3 id="perspective-projection-vulkan-z">Perspective projection (Vulkan Z)</h3>
 <pre><code class="language-cpp">static Matrix4 Perspective(float fovYRad, float aspect, float nearZ, float farZ) {
     const float tanHalf = tan(fovYRad * 0.5f);
@@ -1198,7 +1198,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
     return r;
 }
 </code></pre>
-<p>Vulkan framebuffer Y grows <strong>down</strong>; without negating Y scale, world +Y appears inverted when viewport height is positive. <strong>Always</strong> use <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code> with Spark's renderer — do not negate viewport height instead unless you know the full pipeline.</p>
+<p>Vulkan framebuffer Y grows <strong>down</strong>; without negating Y scale, world +Y appears inverted when viewport height is positive. <strong>Always</strong> use <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code> with Afire's renderer — do not negate viewport height instead unless you know the full pipeline.</p>
 <h3 id="orthographic-projection">Orthographic projection</h3>
 <pre><code class="language-cpp">static Matrix4 OrthographicVulkan(float left, float right, float bottom, float top,
 float nearZ, float farZ);
@@ -1255,39 +1255,39 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
 </code></pre>
 <p>Resize swapchain → aspect changes → projection must update every frame.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="column-major-native">Column-major native</h3>
 <p><strong>Concept:</strong> Storage layout</p>
 <p><strong>Decision:</strong> <code>m[c*4+r]</code> documented in header</p>
 <p><strong>Why:</strong> Zero transpose at GPU upload; matches GLSL spec.</p>
-<p><strong>In Spark:</strong> <code>Matrix4.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>Matrix4.hpp</code>.</p>
 <h3 id="vulkan-z-01">Vulkan Z [0,1]</h3>
 <p><strong>Concept:</strong> Perspective projection</p>
 <p><strong>Decision:</strong> <code>m[10]</code>, <code>m[14]</code> formulas for Vulkan depth</p>
 <p><strong>Why:</strong> Matches depth buffer clear 1.0 far plane in render pass.</p>
-<p><strong>In Spark:</strong> <code>Perspective</code> comment and implementation.</p>
+<p><strong>In Afire:</strong> <code>Perspective</code> comment and implementation.</p>
 <h3 id="vulkan-y-negation-in-matrix">*Vulkan Y negation in matrix</h3>
 <p><strong>Concept:</strong> PerspectiveVulkan</p>
 <p><strong>Decision:</strong> Flip <code>m[5]</code> not viewport height</p>
 <p><strong>Why:</strong> Positive viewport height in <code>vkCmdSetViewport</code>; matrix absorbs NDC Y convention.</p>
-<p><strong>In Spark:</strong> All 3D demos use <code>PerspectiveVulkan</code>.</p>
+<p><strong>In Afire:</strong> All 3D demos use <code>PerspectiveVulkan</code>.</p>
 <h3 id="viewproj-proj-view">viewProj = proj * view</h3>
 <p><strong>Concept:</strong> Composition</p>
 <p><strong>Decision:</strong> Same as <code>CameraComponent::ViewProjection</code></p>
 <p><strong>Why:</strong> Consistent across manual rigs and ECS.</p>
-<p><strong>In Spark:</strong> <code>ThreeDDemo</code>, <code>CameraComponent.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>ThreeDDemo</code>, <code>CameraComponent.cpp</code>.</p>
 <h3 id="separate-camerapositionworld">Separate cameraPositionWorld</h3>
 <p><strong>Concept:</strong> Beyond view matrix</p>
 <p><strong>Decision:</strong> Store eye position explicitly in <code>SceneRenderParams</code></p>
 <p><strong>Why:</strong> Shaders need world position for specular, fog, sky — not trivially extracted from view matrix alone after projection multiply.</p>
-<p><strong>In Spark:</strong> Chapter 10.</p>
+<p><strong>In Afire:</strong> Chapter 10.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/math/Matrix4.hpp</code></li>
-<li><code>include/spark/math/Constants.hpp</code> (<code>DegreesToRadians</code>)</li>
-<li><code>include/spark/ecs/components/camera/CameraComponent.cpp</code></li>
-<li><code>src/spark/scene/Camera2D.cpp</code> (ortho)</li>
+<li><code>include/afire/math/Matrix4.hpp</code></li>
+<li><code>include/afire/math/Constants.hpp</code> (<code>DegreesToRadians</code>)</li>
+<li><code>include/afire/ecs/components/camera/CameraComponent.cpp</code></li>
+<li><code>src/afire/scene/Camera2D.cpp</code> (ortho)</li>
 </ul>
 <h3 id="step-1-identity-chain">Step 1 — Identity chain</h3>
 <p>Set <code>view = Identity</code>, <code>proj = PerspectiveVulkan(60°, 16/9, 0.1, 100)</code>. Object at (0,0,-5) should appear centered.</p>
@@ -1318,10 +1318,10 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
 <li>Implement <code>Matrix4::operator*</code> unit test with known translation × rotation.</li>
 <li>Plot effect of FOV 45° vs 90° on same scene screenshot.</li>
 <li>When is <code>OrthographicVulkan</code> ill-conditioned (near ≈ far)?</li>
-<li>Extract camera forward from view matrix columns — which column sign for Spark −Z forward?</li>
+<li>Extract camera forward from view matrix columns — which column sign for Afire −Z forward?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark cameras use column-major <code>Matrix4</code> with <code>LookAt</code> view and <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code> projection for Vulkan depth and Y conventions. Compose <code>viewProj = projection * view</code> using framebuffer aspect ratio. Match this math in C++, UBO upload, and <code>scene.vert</code> — transpose or wrong Vulkan variant breaks the entire 3D pipeline.</p>
+<p>Afire cameras use column-major <code>Matrix4</code> with <code>LookAt</code> view and <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code> projection for Vulkan depth and Y conventions. Compose <code>viewProj = projection * view</code> using framebuffer aspect ratio. Match this math in C++, UBO upload, and <code>scene.vert</code> — transpose or wrong Vulkan variant breaks the entire 3D pipeline.</p>
 <hr>
 <p>Next: <a href="05-fly-camera.html">Fly Camera</a>.</p>
 </div>
@@ -1448,7 +1448,7 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

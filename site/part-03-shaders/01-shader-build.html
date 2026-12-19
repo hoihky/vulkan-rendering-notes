@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 shader build · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="shader-build-pipeline">Shader Build Pipeline</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can trace a GLSL edit from <code>shaders/scene.vert</code> through CMake <code>SparkShaders</code> to <code>vkCreateShaderModule</code> at runtime.</p>
+<p><strong>Build-Along Milestone:</strong> You can trace a GLSL edit from <code>shaders/scene.vert</code> through CMake <code>AfireShaders</code> to <code>vkCreateShaderModule</code> at runtime.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1067,12 +1067,12 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Part II loaded SPIR-V bytes and created pipelines. Part III is where you <strong>author</strong> those programs. If the compile loop is painful — wrong paths, forgotten rebuilds, silent stale headers — you will avoid shader work and the renderer stalls visually.</p>
-<p>Spark's workflow is the industry-standard pattern:</p>
+<p>Afire's workflow is the industry-standard pattern:</p>
 <pre><code class="language-text">Edit GLSL → glslangValidator (-V) → .spv in build tree → VkShaderModule → VkPipeline
 </code></pre>
 <p>This chapter makes every step explicit. Open <code>CMakeLists.txt</code> near line 294 and <code>shaders/scene.vert</code> side by side. Your goal is a reliable <strong>edit-compile-run</strong> cycle measured in seconds, not minutes.</p>
 <h3 id="what-is-a-shader-complete-beginner">What is a shader? (complete beginner)</h3>
-<p>A <strong>shader</strong> is a small program that runs on the <strong>GPU</strong>, not the CPU. Spark uses two kinds for 3D meshes:</p>
+<p>A <strong>shader</strong> is a small program that runs on the <strong>GPU</strong>, not the CPU. Afire uses two kinds for 3D meshes:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1108,18 +1108,18 @@
 <li><strong>Deterministic errors</strong> — compile fails at build time, not when player launches.</li>
 <li><strong>Cross-vendor consistency</strong> — SPIR-V is the contract; drivers optimize from there.</li>
 </ol>
-<p>If <code>scene.vert.spv</code> is missing, Spark throws at pipeline creation — check your CMake build ran <code>SparkShaders</code> target.</p>
+<p>If <code>scene.vert.spv</code> is missing, Afire throws at pipeline creation — check your CMake build ran <code>AfireShaders</code> target.</p>
 <h3 id="your-first-shader-edit-workflow">Your first shader edit workflow</h3>
 <ol>
 <li>Open <code>shaders/triangle.frag</code> (or <code>scene.frag</code>).</li>
 <li>Change <code>outColor = vec4(1, 0, 0, 1)</code> to green.</li>
 <li>Rebuild project (<code>cmake --build</code> — triggers SPIR-V regen).</li>
-<li>Run SparkDemo — confirm color change.</li>
+<li>Run AfireDemo — confirm color change.</li>
 <li>If unchanged, you are loading stale <code>.spv</code> from wrong build directory.</li>
 </ol>
-<h2 id="b.concept-deep-dive-sparkshaders-cmake-graph-and-entry-points">1b. Concept Deep Dive — SparkShaders CMake Graph and Entry Points</h2>
+<h2 id="b.concept-deep-dive-afireshaders-cmake-graph-and-entry-points">1b. Concept Deep Dive — AfireShaders CMake Graph and Entry Points</h2>
 <h3 id="the-compile-loop-in-production">The compile loop in production</h3>
-<p>Spark's root <code>CMakeLists.txt</code> locates <code>glslangValidator</code>, emits <code>.spv</code> files into <code>${CMAKE_BINARY_DIR}/shaders/</code>, and wires the aggregate target <code>SparkShaders</code> so <code>SparkEngine</code> always builds shaders first:</p>
+<p>Afire's root <code>CMakeLists.txt</code> locates <code>glslangValidator</code>, emits <code>.spv</code> files into <code>${CMAKE_BINARY_DIR}/shaders/</code>, and wires the aggregate target <code>AfireShaders</code> so <code>AfireEngine</code> always builds shaders first:</p>
 <pre><code class="language-cmake"># CMakeLists.txt (lines 404–443)
 set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 set(SPV_DIR ${CMAKE_CURRENT_BINARY_DIR}/shaders)
@@ -1139,7 +1139,7 @@ foreach (SHADER ${SHADER_SOURCES})
             DEPENDS ${SHADER} ${SHADER_DIR}/scene_ubo.glsl ${SHADER_DIR}/scene_push.glsl ...
     )
 endforeach ()
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
 </code></pre>
 <p>The <code>-I${SHADER_DIR}</code> flag is what makes <code>#include "scene_ubo.glsl"</code> resolve — without it, even a valid <code>scene.vert</code> fails offline compile.</p>
 <h3 id="scene.vert-and-scene.frag-the-primary-spir-v-pair">scene.vert and scene.frag — the primary SPIR-V pair</h3>
@@ -1155,7 +1155,7 @@ add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
 <p>Editing <code>scene_ubo.glsl</code> or <code>scene_push.glsl</code> without listing them in the custom command <code>DEPENDS</code> line leaves stale SPIR-V on disk. Ninja only rebuilds outputs whose listed dependencies changed. When a visual change does not appear after a GLSL edit, check whether the modified file is in the DEPENDS list before suspecting runtime logic.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="glsl-450-and-vulkan-semantics">GLSL 450 and Vulkan semantics</h3>
-<p>Spark shaders start with:</p>
+<p>Afire shaders start with:</p>
 <pre><code class="language-glsl">#version 450
 #extension GL_GOOGLE_include_directive : require
 </code></pre>
@@ -1195,7 +1195,7 @@ add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
 <li><strong>Cross-vendor</strong> — same SPIR-V blob on NVIDIA, AMD, Apple (via MoltenVK)</li>
 </ul>
 <p>Tradeoff: you must re-run <code>glslangValidator</code> after every GLSL change.</p>
-<h3 id="glslangvalidator-flags-spark-uses">glslangValidator flags Spark uses</h3>
+<h3 id="glslangvalidator-flags-afire-uses">glslangValidator flags Afire uses</h3>
 <pre><code class="language-bash">glslangValidator -V --target-env vulkan1.0 -Ishaders scene.vert -o scene.vert.spv
 </code></pre>
 <table class="table">
@@ -1225,52 +1225,52 @@ add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
 </tbody>
 </table>
 <p>Wrong <code>--target-env</code> can change <code>gl_Position</code> conventions or disable extensions.</p>
-<h3 id="cmake-custom-commands-and-sparkshaders-target">CMake custom commands and SparkShaders target</h3>
-<p>Each shader source gets one <code>add_custom_command</code> producing a <code>.spv</code> in <code>${CMAKE_BINARY_DIR}/shaders/</code>. The aggregate target <code>SparkShaders</code> depends on all outputs. <code>SparkEngine</code> depends on <code>SparkShaders</code> — linking the engine <strong>forces</strong> shaders to build first.</p>
+<h3 id="cmake-custom-commands-and-afireshaders-target">CMake custom commands and AfireShaders target</h3>
+<p>Each shader source gets one <code>add_custom_command</code> producing a <code>.spv</code> in <code>${CMAKE_BINARY_DIR}/shaders/</code>. The aggregate target <code>AfireShaders</code> depends on all outputs. <code>AfireEngine</code> depends on <code>AfireShaders</code> — linking the engine <strong>forces</strong> shaders to build first.</p>
 <p>Critical: <code>DEPENDS</code> must list <strong>included</strong> <code>.glsl</code> files. Editing <code>scene_ubo.glsl</code> without listing it in DEPENDS means Ninja does not recompile <code>scene.vert.spv</code> — one of the most frustrating stale-build bugs.</p>
-<h3 id="runtime-path-spark_shader_spv_dir">Runtime path SPARK_SHADER_SPV_DIR</h3>
-<p>At compile time Spark defines <code>SPARK_SHADER_SPV_DIR</code> to the build output shaders folder. <code>VulkanSpvShaderLoader::ReadSpvFile("scene.vert.spv")</code> opens:</p>
+<h3 id="runtime-path-afire_shader_spv_dir">Runtime path AFIRE_SHADER_SPV_DIR</h3>
+<p>At compile time Afire defines <code>AFIRE_SHADER_SPV_DIR</code> to the build output shaders folder. <code>VulkanSpvShaderLoader::ReadSpvFile("scene.vert.spv")</code> opens:</p>
 <pre><code class="language-text">&lt;build-dir&gt;/shaders/scene.vert.spv
 </code></pre>
 <p>Running the executable from the wrong working directory does not matter — the path is baked in at CMake configure time (for the preset you used).</p>
 <h3 id="module-vs-pipeline-lifetime">Module vs pipeline lifetime</h3>
-<p><code>VkShaderModule</code> can be destroyed after <code>vkCreateGraphicsPipelines</code> <strong>if</strong> you keep the pipeline alive — the driver has copied the relevant bits. Spark keeps modules until <code>DestroyGraphicsPipeline</code> for simpler reload debugging. Both patterns are valid; know which your engine uses.</p>
+<p><code>VkShaderModule</code> can be destroyed after <code>vkCreateGraphicsPipelines</code> <strong>if</strong> you keep the pipeline alive — the driver has copied the relevant bits. Afire keeps modules until <code>DestroyGraphicsPipeline</code> for simpler reload debugging. Both patterns are valid; know which your engine uses.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="offline-compile-in-cmake-never-at-runtime">Offline compile in CMake, never at runtime</h3>
 <p><strong>Concept:</strong> SPIR-V as ISA front-end</p>
 <p><strong>Decision:</strong> No runtime GLSL compiler in shipping or dev builds</p>
 <p><strong>Why:</strong> Predictable errors, faster iteration once CMake is correct, smaller executable.</p>
-<p><strong>In Spark:</strong> Root <code>CMakeLists.txt</code> — <code>find_program(GLSLANG_VALIDATOR)</code> fails configure if missing.</p>
+<p><strong>In Afire:</strong> Root <code>CMakeLists.txt</code> — <code>find_program(GLSLANG_VALIDATOR)</code> fails configure if missing.</p>
 <h3 id="explicit-include-depends-on-shared-headers">Explicit include DEPENDS on shared headers</h3>
 <p><strong>Concept:</strong> CMake custom commands</p>
 <p><strong>Decision:</strong> <code>DEPENDS</code> lists <code>scene_ubo.glsl</code>, <code>clustered_lights.glsl</code>, <code>ibl.glsl</code>, etc.</p>
 <p><strong>Why:</strong> Header-only edits must invalidate all including stages.</p>
-<p><strong>In Spark:</strong> <code>foreach (SHADER ...)</code> custom command DEPENDS line 334.</p>
+<p><strong>In Afire:</strong> <code>foreach (SHADER ...)</code> custom command DEPENDS line 334.</p>
 <h3 id="vulkanspvshaderloader-abstraction">VulkanSpvShaderLoader abstraction</h3>
-<p><strong>Concept:</strong> Runtime SPARK_SHADER_SPV_DIR</p>
+<p><strong>Concept:</strong> Runtime AFIRE_SHADER_SPV_DIR</p>
 <p><strong>Decision:</strong> Single class reads bytes + creates modules for all passes</p>
 <p><strong>Why:</strong> Path logic and error messages live once; scene, sprite, and UI passes share it.</p>
-<p><strong>In Spark:</strong> <code>src/spark/render/gpu/VulkanSpvShaderLoader.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/render/gpu/VulkanSpvShaderLoader.cpp</code>.</p>
 <h3 id="separate.vert-and.frag-spir-v-files">Separate .vert and .frag SPIR-V files</h3>
 <p><strong>Concept:</strong> Module vs pipeline</p>
 <p><strong>Decision:</strong> Two modules per graphics pipeline, not one combined blob</p>
 <p><strong>Why:</strong> Vulkan pipeline creation expects per-stage modules; reuse vertex across fragment variants is rare.</p>
-<p><strong>In Spark:</strong> <code>VulkanScenePipeline</code> loads <code>scene.vert.spv</code> and <code>scene.frag.spv</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanScenePipeline</code> loads <code>scene.vert.spv</code> and <code>scene.frag.spv</code>.</p>
 <h3 id="target-env-vulkan1.0-pinned">target-env vulkan1.0 pinned</h3>
 <p><strong>Concept:</strong> glslangValidator flags</p>
-<p><strong>Decision:</strong> Match <code>VkApplicationInfo::apiVersion</code> policy (Spark targets 1.3 instance but shaders use vulkan1.0 env)</p>
+<p><strong>Decision:</strong> Match <code>VkApplicationInfo::apiVersion</code> policy (Afire targets 1.3 instance but shaders use vulkan1.0 env)</p>
 <p><strong>Why:</strong> glslang feature set stays conservative; avoids surprises on older validation.</p>
-<p><strong>In Spark:</strong> CMake <code>-V --target-env vulkan1.0</code>.</p>
+<p><strong>In Afire:</strong> CMake <code>-V --target-env vulkan1.0</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>CMakeLists.txt</code> (lines 294–341)</li>
-<li><code>src/spark/render/gpu/VulkanSpvShaderLoader.cpp</code></li>
+<li><code>src/afire/render/gpu/VulkanSpvShaderLoader.cpp</code></li>
 <li><code>shaders/scene.vert</code>, <code>shaders/scene.frag</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
 </ul>
 <h3 id="step-1-verify-toolchain">Step 1 — Verify toolchain</h3>
 <pre><code class="language-bash">which glslangValidator
@@ -1292,20 +1292,20 @@ foreach (SHADER ${SHADER_SOURCES})
             DEPENDS ${SHADER} ${SHADER_DIR}/scene_ubo.glsl ...
     )
 endforeach ()
-add_custom_target(SparkShaders DEPENDS ${SPV_FILES})
-add_dependencies(SparkEngine SparkShaders)
+add_custom_target(AfireShaders DEPENDS ${SPV_FILES})
+add_dependencies(AfireEngine AfireShaders)
 </code></pre>
-<p><strong>Build-along:</strong> Add a comment inside <code>scene.frag</code> and run <code>cmake --build cmake-build-debug --target SparkShaders</code>. Confirm only affected <code>.spv</code> rebuilds.</p>
+<p><strong>Build-along:</strong> Add a comment inside <code>scene.frag</code> and run <code>cmake --build cmake-build-debug --target AfireShaders</code>. Confirm only affected <code>.spv</code> rebuilds.</p>
 <h3 id="step-3-manual-compile-debugging">Step 3 — Manual compile (debugging)</h3>
 <p>When CMake paths confuse you, compile one file by hand:</p>
-<pre><code class="language-bash">cd /path/to/spark
+<pre><code class="language-bash">cd /path/to/afire
 glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/scene.vert.spv
 </code></pre>
 <p>Syntax errors print with line numbers — faster than running the full engine.</p>
 <h3 id="step-4-runtime-load">Step 4 — Runtime load</h3>
 <pre><code class="language-cpp">// VulkanSpvShaderLoader.cpp (lines 12–53)
 Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     // fopen, fread entire file ...
@@ -1332,7 +1332,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 <ol>
 <li>Edit <code>shaders/scene.frag</code></li>
 <li><code>cmake --build cmake-build-debug -j</code></li>
-<li>Run SparkDemo (no reconfigure unless you added new shader files to <code>SHADER_SOURCES</code>)</li>
+<li>Run AfireDemo (no reconfigure unless you added new shader files to <code>SHADER_SOURCES</code>)</li>
 <li>RenderDoc capture if change not visible — confirm pipeline timestamp</li>
 </ol>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
@@ -1340,7 +1340,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 <p>The build pipeline is infrastructure — invest once, use for every pass (shadow, particles, UI, tonemap).</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
-<li><strong><code>failed to open shader</code></strong> — SPIR-V never built or wrong <code>SPARK_SHADER_SPV_DIR</code>; rebuild <code>SparkShaders</code>.</li>
+<li><strong><code>failed to open shader</code></strong> — SPIR-V never built or wrong <code>AFIRE_SHADER_SPV_DIR</code>; rebuild <code>AfireShaders</code>.</li>
 <li><strong>Edited .glsl, no visual change</strong> — missing DEPENDS; touch <code>.vert</code> or clean build.</li>
 <li><strong><code>vkCreateShaderModule</code> fail</strong> — corrupt file; recompile; check git did not commit broken SPIR-V.</li>
 <li><strong>Added new.shader not in SHADER_SOURCES</strong> — CMake never compiles it.</li>
@@ -1355,7 +1355,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
 <li>Measure wall time: full rebuild vs single shader rebuild with Ninja.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark authors GLSL 450, compiles to SPIR-V via CMake <code>SparkShaders</code>, loads bytes with <code>VulkanSpvShaderLoader</code>, and attaches modules when creating graphics pipelines. Master DEPENDS on includes and <code>SPARK_SHADER_SPV_DIR</code> — the rest of Part III assumes this loop works reliably.</p>
+<p>Afire authors GLSL 450, compiles to SPIR-V via CMake <code>AfireShaders</code>, loads bytes with <code>VulkanSpvShaderLoader</code>, and attaches modules when creating graphics pipelines. Master DEPENDS on includes and <code>AFIRE_SHADER_SPV_DIR</code> — the rest of Part III assumes this loop works reliably.</p>
 <hr>
 <p>Next: <a href="02-vertex-shader.html">Vertex Shader Fundamentals</a>.</p>
 </div>
@@ -1390,7 +1390,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparkshaders-cmake-graph-and-entry-points">1b. Concept Deep Dive — SparkShaders CMake Graph and Entry Points</a>
+                          <a href="#1b-concept-deep-dive-afireshaders-cmake-graph-and-entry-points">1b. Concept Deep Dive — AfireShaders CMake Graph and Entry Points</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1418,15 +1418,15 @@ fragModule = shaders.CreateShaderModule(fragCode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#glslangvalidator-flags-spark-uses">glslangValidator flags Spark uses</a>
+                          <a href="#glslangvalidator-flags-afire-uses">glslangValidator flags Afire uses</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#cmake-custom-commands-and-sparkshaders-target">CMake custom commands and SparkShaders target</a>
+                          <a href="#cmake-custom-commands-and-afireshaders-target">CMake custom commands and AfireShaders target</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#runtime-path-sparkshaderspvdir">Runtime path SPARK_SHADER_SPV_DIR</a>
+                          <a href="#runtime-path-afireshaderspvdir">Runtime path AFIRE_SHADER_SPV_DIR</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1462,7 +1462,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

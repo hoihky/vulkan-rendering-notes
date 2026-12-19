@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 性能分析 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,7 +1058,7 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> ImGui 叠层显示帧率和各段耗时；RenderDoc 按调试标签把遍分组。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 给场景收集计时时，包住 <strong><code>world.Rendering().SubmitLit</code></strong> 或 <strong><code>FillLit</code></strong>。不要只包旧符号 <strong><code>FillStandardLitSceneFromWorld</code></strong>，它反正会转到 <strong><code>LitSceneSubmitter</code></strong>。</p>
+<p><strong>Afire API 说明：</strong> 给场景收集计时时，包住 <strong><code>world.Rendering().SubmitLit</code></strong> 或 <strong><code>FillLit</code></strong>。不要只包旧符号 <strong><code>FillStandardLitSceneFromWorld</code></strong>，它反正会转到 <strong><code>LitSceneSubmitter</code></strong>。</p>
 <p><strong>本节你会学到：</strong></p>
 <ul>
 <li>用带范围的计时器给提交和录制周围的 CPU 子系统打点。</li>
@@ -1067,11 +1067,11 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>不测量就优化，只是口口相传。<strong>性能分析</strong>把 CPU 时间（物理、SceneSubmit、命令录制）和 GPU 时间（阴影、场景、SSAO、色调映射）拆开，你才修得到真正的瓶颈。</p>
-<p>Spark 把 <code>FrameTiming</code> 传到各处，并在演示里接了 ImGui 叠层。你会按第九到第十部分的帧图加上标签和计时器，然后在改渲染器之前把基线存下来。</p>
+<p>Afire 把 <code>FrameTiming</code> 传到各处，并在演示里接了 ImGui 叠层。你会按第九到第十部分的帧图加上标签和计时器，然后在改渲染器之前把基线存下来。</p>
 <p>里程碑：F3 叠层显示帧率；一次 RenderDoc 抓帧的遍标签和第十部分的帧图对得上。</p>
 <h2 id="b.frametiming">1b. 概念深挖 — FrameTiming 打点</h2>
 <h3 id="frametiming">FrameTiming 跟着每一次子系统节拍走</h3>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1080,7 +1080,7 @@ struct FrameTiming {
 </code></pre>
 <p>引擎每帧只算一次计时。<code>OnUpdate</code>、物理、编辑器面板和演示拿到的是同一份结构。带范围的计时器和帧率叠层才有一致的分母。</p>
 <h3 id="demofoundation">DemoFoundation 的帧率叠层模式</h3>
-<p>Spark 演示用 F3 切换 ImGui 帧率叠层（<code>ToggleDemoFpsOverlayVisible</code>）。用带范围的计时器包住贵的段落，再记到叠层上：</p>
+<p>Afire 演示用 F3 切换 ImGui 帧率叠层（<code>ToggleDemoFpsOverlayVisible</code>）。用带范围的计时器包住贵的段落，再记到叠层上：</p>
 <pre><code class="language-text">Frame N:
 physics.Simulate2D     0.4 ms
 FillSceneFromWorld     1.2 ms
@@ -1095,7 +1095,7 @@ VulkanRenderer::DrawFrame  8.1 ms
 <p>猜瓶颈会浪费几周。把一帧的成本拆开：</p>
 <pre><code class="language-text">T_frame ≈ T_physics + T_submit + T_record + T_gpu + T_present
 </code></pre>
-<p>先优化<strong>最大</strong>的那一项。CPU 提交占主导时关掉 SSAO；GPU 场景遍占主导时降低阴影分辨率。Spark 把物理（第十四部分）、<code>FillSceneFromWorld</code>、<code>RecordSceneCommandBuffer</code> 和 GPU 遍分开。</p>
+<p>先优化<strong>最大</strong>的那一项。CPU 提交占主导时关掉 SSAO；GPU 场景遍占主导时降低阴影分辨率。Afire 把物理（第十四部分）、<code>FillSceneFromWorld</code>、<code>RecordSceneCommandBuffer</code> 和 GPU 遍分开。</p>
 <h3 id="frametiming-1">FrameTiming 是共用的时钟</h3>
 <pre><code class="language-cpp">struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
@@ -1139,49 +1139,49 @@ else → present or driver overhead
 </code></pre>
 <p>渲染器重构之后拿来比。功能没变却退步 20%，说明不小心插了同步，或者描述符在抖动。每份基线都要带上 <code>quality</code> 和 <code>resolution</code>。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="frametiming-2">FrameTiming 传给所有子系统</h3>
 <p><strong>概念：</strong> 先测量，再优化</p>
 <p><strong>决策：</strong> 引擎循环只出一份计时结构。</p>
 <p><strong>原因：</strong> 模拟、音频和性能分析的 dt 一致，没有第二套时钟。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/engine/FrameTiming.hpp</code> 和 <code>Engine.cpp</code> 第 188 行。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/engine/FrameTiming.hpp</code> 和 <code>Engine.cpp</code> 第 188 行。</p>
 <h3 id="scopedtimer">ScopedTimer 写入统计字段</h3>
 <p><strong>概念：</strong> CPU 范围计时器</p>
 <p><strong>决策：</strong> RAII 范围计时器写入 <code>FrameStats</code>。</p>
 <p><strong>原因：</strong> 开销低，鼓励大面积打点，又不必堆一堆宏。</p>
-<p><strong>在 Spark 中：</strong> 加到你分支里游戏的 <code>Update</code> 和 <code>VulkanRenderer</code> 的录制路径上。</p>
+<p><strong>在 Afire 中：</strong> 加到你分支里游戏的 <code>Update</code> 和 <code>VulkanRenderer</code> 的录制路径上。</p>
 <h3 id="section-6">渲染器可选的查询池</h3>
 <p><strong>概念：</strong> GPU 时间戳查询</p>
 <p><strong>决策：</strong> 发行构建里默认关闭。</p>
 <p><strong>原因：</strong> 移动 TBDR 驱动对时间戳的支持不一；发行版的查询成本应为零。</p>
-<p><strong>在 Spark 中：</strong> 把 <code>Record*Pass</code> 的时间戳写入挡在开发工具后面。</p>
+<p><strong>在 Afire 中：</strong> 把 <code>Record*Pass</code> 的时间戳写入挡在开发工具后面。</p>
 <h3 id="section-7">标签等于遍的名字</h3>
 <p><strong>概念：</strong> 调试工具标签</p>
 <p><strong>决策：</strong> RenderDoc 树和第九到第十部分的帧图名字一致。</p>
 <p><strong>原因：</strong> 学生调试更快，遍的边界看得见，不用猜。</p>
-<p><strong>在 Spark 中：</strong> 插在 <code>VulkanRenderer</code> 的 <code>Record*</code> 函数里。</p>
+<p><strong>在 Afire 中：</strong> 插在 <code>VulkanRenderer</code> 的 <code>Record*</code> 函数里。</p>
 <h3 id="json">每个演示里程碑一份 JSON</h3>
 <p><strong>概念：</strong> 回归基线</p>
 <p><strong>决策：</strong> 基线 JSON 标上 git 提交。</p>
 <p><strong>原因：</strong> 可选的 CI 步骤。参考机上 GPU 退步超过 15% 就让构建失败。</p>
-<p><strong>在 Spark 中：</strong> 时间演示的默认相机。</p>
+<p><strong>在 Afire 中：</strong> 时间演示的默认相机。</p>
 <h3 id="engine-f3">Engine 里的 F3 叠层开关</h3>
 <p><strong>概念：</strong> ImGui 统计叠层</p>
 <p><strong>决策：</strong> 热键切换叠层，不必重编。</p>
 <p><strong>原因：</strong> 演示保持可测量；发行版把这条代码路径整个剥掉。</p>
-<p><strong>在 Spark 中：</strong> <code>Engine.cpp</code> 第 160–162 行。</p>
+<p><strong>在 Afire 中：</strong> <code>Engine.cpp</code> 第 160–162 行。</p>
 <h2 id="section-8">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/FrameTiming.hpp</code></li>
+<li><code>include/afire/engine/FrameTiming.hpp</code></li>
 <li><code>src/Engine.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="frametiming-3">第 1 步 — 读 FrameTiming 结构</h3>
 <p>今天它还很小。在你的分支里用一份统计侧车把它扩出去。</p>
 <p><em>传给子系统的每帧计时</em></p>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp (lines 7–11)
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1216,7 +1216,7 @@ vkCmdBeginDebugLabelEXT(cmd, &amp;label);
 vkCmdEndDebugLabelEXT(cmd);
 </code></pre>
 <h3 id="f3">第 5 步 — 接上 F3 叠层开关</h3>
-<p>Spark 已经会切换演示帧率叠层：</p>
+<p>Afire 已经会切换演示帧率叠层：</p>
 <pre><code class="language-cpp">// src/Engine.cpp (lines 160–162)
 if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F4)) {
     ToggleDemoFpsOverlayVisible();
@@ -1251,7 +1251,7 @@ if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFr
 <li>给物理模拟加范围计时，和提交毫秒数比较。在你的演示里谁占主导？</li>
 </ol>
 <h2 id="section-15">小结</h2>
-<p>性能分析把 CPU 范围计时、可选的 GPU 时间戳、调试标签和 ImGui 叠层合在一起。Spark 用 <code>FrameTiming</code> 作为模拟和打点的共用时钟。JSON 基线避免你去优化错误的子系统。</p>
+<p>性能分析把 CPU 范围计时、可选的 GPU 时间戳、调试标签和 ImGui 叠层合在一起。Afire 用 <code>FrameTiming</code> 作为模拟和打点的共用时钟。JSON 基线避免你去优化错误的子系统。</p>
 <hr>
 <p>下一章：<a href="05-shipping.html">游戏模板</a>。</p>
 </div>
@@ -1354,7 +1354,7 @@ if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFr
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

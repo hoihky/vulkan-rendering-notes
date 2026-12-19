@@ -13,7 +13,7 @@
 
 玩法、编辑器和资源加载器都不该直接调用 `vkCreateImage`。美术资源以磁盘文件、程序化生成器，或 glTF 里的内嵌字节到来——在渲染帧提交快照之前，它们全都停在 **CPU 侧**。
 
-Spark 用 `Texture2D` 隔开资源与 Vulkan：
+Afire 用 `Texture2D` 隔开资源与 Vulkan：
 
 ```text
 Disk / glTF bytes  →  Texture2D (RGBA8)  →  SceneRenderParams::sceneTextures  →  GPU uploader
@@ -32,7 +32,7 @@ brick.png on disk
   → (later) vkCmdCopyBufferToImage → GPU sampler2DArray layer
 ```
 
-Spark 里的 `Texture2D` **只存在于 CPU**。它没有 `VkImage`。这样分开意味着：
+Afire 里的 `Texture2D` **只存在于 CPU**。它没有 `VkImage`。这样分开意味着：
 
 - 玩法代码加载纹理时不必包含 Vulkan 头文件。
 - 同一张纹理可以在任何 GPU 上传之前被许多材质引用。
@@ -40,7 +40,7 @@ Spark 里的 `Texture2D` **只存在于 CPU**。它没有 `VkImage`。这样分�
 
 ### RGBA8 约定
 
-Spark 统一成 **每像素 4 字节：R、G、B、A**，顺序固定，每通道 0–255：
+Afire 统一成 **每像素 4 字节：R、G、B、A**，顺序固定，每通道 0–255：
 
 | 通道 | 含义 |
 |---------|---------|
@@ -49,16 +49,16 @@ Spark 统一成 **每像素 4 字节：R、G、B、A**，顺序固定，每通�
 
 灰度 PNG 会展开成三个相等的 RGB 通道。缺 alpha 时默认 255。
 
-**垂直翻转：** 图像文件往往把第 0 行放在顶部；Vulkan 上传有时期望底行在前。Spark 在加载时写明翻转——这里不一致，纹理就会倒过来（在导入时修一次，不要在每个着色器里修）。
+**垂直翻转：** 图像文件往往把第 0 行放在顶部；Vulkan 上传有时期望底行在前。Afire 在加载时写明翻转——这里不一致，纹理就会倒过来（在导入时修一次，不要在每个着色器里修）。
 
 ## 1b. 概念深入 — Texture2D API 与场景层分配
 
 ### CPU 容器：不带 Vulkan 头文件
 
-`Texture2D` 完全住在 `spark/scene/`——玩法和导入器依赖它，而不是 `vulkan.h`：
+`Texture2D` 完全住在 `afire/scene/`——玩法和导入器依赖它，而不是 `vulkan.h`：
 
 ```cpp
-// include/spark/scene/texture/Texture2D.hpp (selected API)
+// include/afire/scene/texture/Texture2D.hpp (selected API)
 class Texture2D {
 public:
     [[nodiscard]] std::uint32_t GetWidth() const noexcept;
@@ -89,7 +89,7 @@ GPU 拷贝之前，提交会调用 `PrepareSceneLayerUpload(layerSize, outRgba)`
 
 ### Texture2D：CPU 像素容器
 
-`Texture2D` 位于 `spark/scene/`，**不包含任何 Vulkan 头文件**：
+`Texture2D` 位于 `afire/scene/`，**不包含任何 Vulkan 头文件**：
 
 ```cpp
 class Texture2D {
@@ -110,7 +110,7 @@ GPU 上传可能会把每层 **重采样** 到 512×512——CPU 尺寸不必等
 
 ### RGBA8 作为统一内部格式
 
-Spark 把所有解码路径都归一成 **四个 8 位通道**：
+Afire 把所有解码路径都归一成 **四个 8 位通道**：
 
 | 来源 | 解码器 | 输出 |
 |--------|---------|--------|
@@ -125,7 +125,7 @@ Spark 把所有解码路径都归一成 **四个 8 位通道**：
 实现放在一个翻译单元里，避免符号重复：
 
 ```cpp
-// src/spark/scene/stb_image_impl.cpp
+// src/afire/scene/stb_image_impl.cpp
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 ```
@@ -203,7 +203,7 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### Texture2D 放在 scene/，不放 render/
 
@@ -213,7 +213,7 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 **原因：** 玩法和 ECS 可以加载美术资源而不链接 GPU 代码；快照保持与平台无关。
 
-**Spark 中：** `include/spark/scene/Texture2D.hpp`。
+**Afire 中：** `include/afire/scene/Texture2D.hpp`。
 
 ### 内部格式永远是 RGBA8
 
@@ -223,7 +223,7 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 **原因：** 一种上传格式（`R8G8B8A8_UNORM`）、一条着色器采样路径、内存大小可预测。
 
-**Spark 中：** `Texture2D.cpp` 的全部解码路径。
+**Afire 中：** `Texture2D.cpp` 的全部解码路径。
 
 ### 用指纹让 GPU 缓存失效
 
@@ -233,7 +233,7 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 **原因：** 程序化编辑、运行时绘制、glTF 内存加载都没有文件时间戳。
 
-**Spark 中：** `VulkanSceneTextureUploader::NeedsUpload`。
+**Afire 中：** `VulkanSceneTextureUploader::NeedsUpload`。
 
 ### 按指针去重的 sceneTextures 数组
 
@@ -243,7 +243,7 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 **原因：** 同一张图用在 50 次绘制上 → 一个 GPU 层、一个索引。
 
-**Spark 中：** `SceneSubmitMaterial.cpp`。
+**Afire 中：** `SceneSubmitMaterial.cpp`。
 
 ### 不同加载路径用不同的翻转默认值
 
@@ -253,19 +253,19 @@ return static_cast<std::int32_t>(params.sceneTextures.GetSize() - 1);
 
 **原因：** glTF 和 Vulkan 都约定第 0 行 = 顶部；旧的文件美术可能期望 stb 的默认行为。按路径写文档，不要猜。
 
-**Spark 中：** `Texture2D.cpp` 里 `TryLoadFromFile` 与 `TryLoadFromMemory` 的注释。
+**Afire 中：** `Texture2D.cpp` 里 `TryLoadFromFile` 与 `TryLoadFromMemory` 的注释。
 
 ## 4. 实现走读
 
 按顺序做。你在搭纹理管线的资源侧；GPU 上传是第 2 章。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/Texture2D.hpp`
-- `src/spark/scene/Texture2D.cpp`
-- `src/spark/scene/stb_image_impl.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
+- `include/afire/scene/Texture2D.hpp`
+- `src/afire/scene/Texture2D.cpp`
+- `src/afire/scene/stb_image_impl.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### 步骤 1 — 加载一张 PNG
 
@@ -323,8 +323,8 @@ params.sceneTextures.PushBack(shared);
 1. 加载同一图像的 JPEG 和 PNG——解码后比较指纹（像素一致则指纹应一致）。
 2. 实现 `CreateGradientTexture(width, height, topColor, bottomColor)`。
 3. 在一个有 20 次绘制的演示场景里数 `sceneTextures` 的唯一项——去重后有几层？
-4. 在 `ResampleNearest` 到 512² 前后打印指纹——重采样该不该进指纹？（Spark 哈希的是重采样前的 CPU 源。）
-5. 列一张表：哪些 Spark 演示每帧调用 `sceneTextures.Clear()`，为什么。
+4. 在 `ResampleNearest` 到 512² 前后打印指纹——重采样该不该进指纹？（Afire 哈希的是重采样前的 CPU 源。）
+5. 列一张表：哪些 Afire 演示每帧调用 `sceneTextures.Clear()`，为什么。
 
 ## 小结
 

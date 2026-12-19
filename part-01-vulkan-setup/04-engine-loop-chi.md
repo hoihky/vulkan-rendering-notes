@@ -1,6 +1,6 @@
 # 引擎主循环
 
-> **同步动手里程碑：** 你能逐行讲清 Spark 的 `Engine::Run`，并说明为什么 `PresentFrame` 在 `OnRender` 之后。
+> **同步动手里程碑：** 你能逐行讲清 Afire 的 `Engine::Run`，并说明为什么 `PresentFrame` 在 `OnRender` 之后。
 
 **你将学会：**
 
@@ -12,7 +12,7 @@
 
 **引擎循环**是每个实时应用的心跳。游戏不像网页那样靠回调驱动——它们跑一个 `while` 循环，推进模拟时间并提交帧，直到用户关掉窗口。
 
-顺序错了，就会出现很细的 bug：输入晚一帧、GPU 在场景数据写完之前就去读，或者交换链图像在录制中途被重建。Spark 的 `Engine::Run` 是权威参照。这一章把它走一遍，让你的迷你引擎在第 I 部分继续加 Vulkan 对象之前，先和它同形。
+顺序错了，就会出现很细的 bug：输入晚一帧、GPU 在场景数据写完之前就去读，或者交换链图像在录制中途被重建。Afire 的 `Engine::Run` 是权威参照。这一章把它走一遍，让你的迷你引擎在第 I 部分继续加 Vulkan 对象之前，先和它同形。
 
 打开 `src/Engine.cpp`，阅读时一直留着它。
 
@@ -31,9 +31,9 @@ while (window is open) {
 }
 ```
 
-在应用层，实时渲染**就是**这些。Vulkan 代码活在“告诉 GPU 去画”里面。Spark 把职责拆开：
+在应用层，实时渲染**就是**这些。Vulkan 代码活在“告诉 GPU 去画”里面。Afire 把职责拆开：
 
-| 循环阶段 | Spark 函数 | 层 |
+| 循环阶段 | Afire 函数 | 层 |
 |------------|----------------|-------|
 | 轮询事件 | `glfwPollEvents` | 平台 |
 | 更新 | `game->OnUpdate(dt)` | 玩法 / ECS |
@@ -52,7 +52,7 @@ while (window is open) {
 position += velocity * dt;   // meters per second, not per frame
 ```
 
-Spark 把 `FrameTiming` 传给 `OnUpdate`，这样示例和玩法系统共用同一只钟。
+Afire 把 `FrameTiming` 传给 `OnUpdate`，这样示例和玩法系统共用同一只钟。
 
 ## 1b. 概念深挖 —— `Engine::Run` 内部的阶段顺序
 
@@ -60,11 +60,11 @@ Spark 把 `FrameTiming` 传给 `OnUpdate`，这样示例和玩法系统共用同
 
 引擎循环看起来简单得骗人：一个 `while` 里半打调用。每个调用的位置都承重。`PollEvents` 必须最先跑，这样 `BeginFrame` 计算边沿触发按键之前，输入已经反映操作系统状态。`OnUpdate` 必须在 `OnRender` 之前，因为快照描述的是第 *N* 帧，而第 *N* 帧的模拟已经用过这一帧的输入。`PresentFrame` 必须最后，因为命令录制读的是 `OnRender` 期间写下的 `SceneRenderParams`——先呈现的话，显示的会是过期几何。
 
-Spark 用 `std::chrono::steady_clock` 算增量时间，因为 NTP 调整墙钟时 `system_clock` 会跳，物理积分器会被撑爆。`FrameTiming` 把 `deltaTimeSeconds`、`totalTimeSeconds` 和 `frameIndex` 捆在一起，每个子系统共用这一只钟，而不是各自临时去调 `glfwGetTime()`。
+Afire 用 `std::chrono::steady_clock` 算增量时间，因为 NTP 调整墙钟时 `system_clock` 会跳，物理积分器会被撑爆。`FrameTiming` 把 `deltaTimeSeconds`、`totalTimeSeconds` 和 `frameIndex` 捆在一起，每个子系统共用这一只钟，而不是各自临时去调 `glfwGetTime()`。
 
-尺寸变化是个微妙的例外：在某些平台上，GLFW 可能不在主线程上触发帧缓冲回调，所以 Spark 只把 `framebufferResized = true` 设上，并在下一次 `DrawFrame` 的**开头**、栅栏等待之后重建交换链——绝不在回调自己里面重建。
+尺寸变化是个微妙的例外：在某些平台上，GLFW 可能不在主线程上触发帧缓冲回调，所以 Afire 只把 `framebufferResized = true` 设上，并在下一次 `DrawFrame` 的**开头**、栅栏等待之后重建交换链——绝不在回调自己里面重建。
 
-### 单帧时间线（Spark）
+### 单帧时间线（Afire）
 
 ```text
 time ─────────────────────────────────────────────────────────────►
@@ -85,7 +85,7 @@ PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
 ### `FrameTiming` —— 整帧共用一只钟
 
 ```cpp
-// include/spark/engine/FrameTiming.hpp (lines 7–11)
+// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -127,7 +127,7 @@ struct FrameTiming {
 ### 延迟重建 —— 回调里只设标志，在 `DrawFrame` 里重建
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 429–437)
+// src/afire/render/core/VulkanRenderer.cpp (lines 429–437)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -169,11 +169,11 @@ while (!window.ShouldClose()) {
 | `OnRender` | 每一帧，更新之后 | 跑与画面无关的重物理 |
 | `OnDetach` | 一次，循环之后 | — |
 
-Spark 在 `EngineContext` 和渲染器都存在之后才调用 `OnAttach`，所以示例可以查询可绘制尺寸并注册输入。
+Afire 在 `EngineContext` 和渲染器都存在之后才调用 `OnAttach`，所以示例可以查询可绘制尺寸并注册输入。
 
 ### 尺寸变化的处理
 
-在某些平台上，GLFW 会在另一条线程上触发 `framebuffer size` 回调。Spark 设一个**标志**，而不是在回调里重建交换链：
+在某些平台上，GLFW 会在另一条线程上触发 `framebuffer size` 回调。Afire 设一个**标志**，而不是在回调里重建交换链：
 
 ```text
 GLFW resize callback → NotifySwapchainResize() → framebufferResized = true
@@ -184,7 +184,7 @@ Next DrawFrame()     → RecreateSwapchain() if flag set
 
 ### 循环里的子系统挂钩
 
-Spark 为音频和 UI 插入固定点，而不把游戏代码弄脏：
+Afire 为音频和 UI 插入固定点，而不把游戏代码弄脏：
 
 | 调用 | 用途 |
 |------|---------|
@@ -210,7 +210,7 @@ struct FrameTiming {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### Engine::Run 里只有一个 while 循环
 
@@ -218,9 +218,9 @@ struct FrameTiming {
 
 **决策：** 一个循环拥有轮询、更新、渲染、呈现
 
-**原因：** 多个循环（例如内层固定步长、外层渲染）会让输入采样和呈现失步，除非设计得非常小心。Spark 在示例里用可变步长，求的是简单。
+**原因：** 多个循环（例如内层固定步长、外层渲染）会让输入采样和呈现失步，除非设计得非常小心。Afire 在示例里用可变步长，求的是简单。
 
-**在 Spark 里：** `src/Engine.cpp` —— `Impl::Run` 的 while 循环。
+**在 Afire 里：** `src/Engine.cpp` —— `Impl::Run` 的 while 循环。
 
 ### IGame 上的虚函数挂钩
 
@@ -230,7 +230,7 @@ struct FrameTiming {
 
 **原因：** `Engine` 保持封闭；新游戏作为单独的翻译单元交付。测试可以注入一个模拟的 `IGame`。
 
-**在 Spark 里：** `include/spark/engine/IGame.hpp`。
+**在 Afire 里：** `include/afire/engine/IGame.hpp`。
 
 ### 回调 → NotifySwapchainResize
 
@@ -240,7 +240,7 @@ struct FrameTiming {
 
 **原因：** Vulkan 要求在销毁交换链之前 `vkDeviceWaitIdle`；安全点是栅栏等待之后、帧的开头。
 
-**在 Spark 里：** `src/Engine.cpp` 第 110–112 行 —— 尺寸回调；`VulkanRenderer::DrawFrame` 检查 `framebufferResized`。
+**在 Afire 里：** `src/Engine.cpp` 第 110–112 行 —— 尺寸回调；`VulkanRenderer::DrawFrame` 检查 `framebufferResized`。
 
 ### 在 OnRender 之后呈现
 
@@ -250,7 +250,7 @@ struct FrameTiming {
 
 **原因：** GPU 录制去读 `SceneRenderParams` 之前，`OnRender` 必须先把它们写完。
 
-**在 Spark 里：** `src/Engine.cpp` —— 先 `OnRender`，再 `PresentFrame`。
+**在 Afire 里：** `src/Engine.cpp` —— 先 `OnRender`，再 `PresentFrame`。
 
 ### 用稳定时钟算 dt
 
@@ -260,22 +260,22 @@ struct FrameTiming {
 
 **原因：** 它单调——NTP 调整不会把 `dt` 缩没或撑爆。
 
-**在 Spark 里：** `src/Engine.cpp` —— `using Clock = std::chrono::steady_clock`。
+**在 Afire 里：** `src/Engine.cpp` —— `using Clock = std::chrono::steady_clock`。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `src/Engine.cpp`
-- `include/spark/engine/IGame.hpp`
-- `include/spark/engine/FrameTiming.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
+- `include/afire/engine/IGame.hpp`
+- `include/afire/engine/FrameTiming.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
 
 ### 第 1 步 —— 读循环开头
 
-进入 `while` 之前，Spark 挂上游戏并初始化计时状态：
+进入 `while` 之前，Afire 挂上游戏并初始化计时状态：
 
 ```cpp
 // src/Engine.cpp (lines 115–130)
@@ -368,7 +368,7 @@ while (!window.ShouldClose()) {
 }
 ```
 
-先和 Spark 的顺序对齐，再加复杂度。
+先和 Afire 的顺序对齐，再加复杂度。
 
 ### 第 5 步 —— 测量帧时间
 
@@ -384,12 +384,12 @@ while (!window.ShouldClose()) {
 
 - **在 GLFW 回调里写玩法** —— 顺序就破了；把事件排队，在 `OnUpdate` 里处理。
 - **`PresentFrame` 调两次** —— 撕裂或验证错误；每一轮循环恰好一次。
-- **第一帧增量为零** —— 物理里如果要做除法，自己守住；Spark 在第 1 帧仍然会传入一个很小的 dt。
-- **在回调里重建交换链** —— 用 Spark 这种延迟标志的做法。
+- **第一帧增量为零** —— 物理里如果要做除法，自己守住；Afire 在第 1 帧仍然会传入一个很小的 dt。
+- **在回调里重建交换链** —— 用 Afire 这种延迟标志的做法。
 
 ## 7. 练习
 
-1. 在 SparkDemo 运行时改变窗口大小——确认不崩溃；解释这两步标志路径。
+1. 在 AfireDemo 运行时改变窗口大小——确认不崩溃；解释这两步标志路径。
 2. 打印 `frameIndex`，确认它每帧加 1。
 3. 在本地构建里临时对调 `OnUpdate` 和 `OnRender`——描述画面上什么坏了。
 4. 找到 `ISceneProvider` 用在哪里——哪些示例继承了它？

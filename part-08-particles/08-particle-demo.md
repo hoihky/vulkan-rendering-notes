@@ -2,11 +2,11 @@
 
 > **Build-Along Milestone:** ParticleDemo running with four distinct effects and live slider tuning.
 
-**Spark API note:** Production lit demos merge particles through **`world.Rendering().SubmitLit`**; ParticleDemo may hand-build `params` for teaching. **`FillStandardLitSceneFromWorld`** names the same merge logic inside **`LitSceneSubmitter`**.
+**Afire API note:** Production lit demos merge particles through **`world.Rendering().SubmitLit`**; ParticleDemo may hand-build `params` for teaching. **`FillStandardLitSceneFromWorld`** names the same merge logic inside **`LitSceneSubmitter`**.
 
 **You will learn:**
 
-- Run Spark ParticleDemo with four preset emitter archetypes.
+- Run Afire ParticleDemo with four preset emitter archetypes.
 - Build SceneRenderParams with manual particle collection and mesh draws.
 - Tune emitter parameters live via demo UI.
 
@@ -22,7 +22,7 @@ Build along: run ParticleDemo, inspect Load/OnRender, and verify all four preset
 ### Four preset archetypes in ApplyParticlePreset
 
 ```cpp
-// include/spark/demo/ParticleDemoDetail.hpp
+// include/afire/demo/ParticleDemoDetail.hpp
 inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent& pe) {
     switch (presetIndex) {
     case 0: // Fire — rate 110, upward cone, warm→red fade, low gravity
@@ -36,7 +36,7 @@ inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&
     case 2: // Smoke — slow rise, gray expand (sizeEnd > sizeStart)
         pe.SetMaxParticles(500);
         break;
-    default: // Magic — purple spark trail
+    default: // Magic — purple afire trail
         pe.SetMaxParticles(900);
         break;
     }
@@ -48,7 +48,7 @@ Each preset tunes rate, lifetime, size curve, color fade, gravity, spread, and s
 ### Manual params build mirrors SceneSubmit
 
 ```cpp
-// src/spark/demo/ParticleDemo.cpp (OnRender, concept)
+// src/afire/demo/ParticleDemo.cpp (OnRender, concept)
 params.particles.Clear();
 for (each emitter entity) {
     pe.CollectInstances(chunk);
@@ -85,7 +85,7 @@ Ground plane and unit cube provide depth occlusion and lighting context for judg
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### ApplyParticlePreset table
 
@@ -95,7 +95,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Teaching comparison in one scene — rate/gravity/spread differ per effect archetype.
 
-**In Spark:** `ParticleDemoDetail.hpp` switch cases
+**In Afire:** `ParticleDemoDetail.hpp` switch cases
 
 ### Not using SubmitStandardLitScene for particles section
 
@@ -105,7 +105,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Explicit collection teaches submit internals; draws still filled via ForEachDrawable.
 
-**In Spark:** `ParticleDemo.cpp` OnRender params block
+**In Afire:** `ParticleDemo.cpp` OnRender params block
 
 ### ImGui-style sliders on emitter fields
 
@@ -115,7 +115,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Live tweak validates parameter chapter without recompile.
 
-**In Spark:** `ParticleDemo::BuildRetainedUi`
+**In Afire:** `ParticleDemo::BuildRetainedUi`
 
 ### GroundPlane + UnitCube meshes
 
@@ -125,48 +125,48 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Occlusion and scale reference — particles pass depth test against cube.
 
-**In Spark:** `ParticleDemo::Load`
+**In Afire:** `ParticleDemo::Load`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/demo/ParticleDemo.cpp`
-- `include/spark/demo/ParticleDemoDetail.hpp`
-- `include/spark/demo/ParticleDemo.hpp`
+- `src/afire/demo/ParticleDemo.cpp`
+- `include/afire/demo/ParticleDemoDetail.hpp`
+- `include/afire/demo/ParticleDemo.hpp`
 
 ### Step 1 — Load demo scene
 
 *Ground, ref cube, four emitters with presets and transforms.*
 
 ```cpp
-// src/spark/demo/ParticleDemo.cpp (lines 96–146)
-void ParticleDemo::Load(Spark::GameWorld& w, Spark::IEngineContext& context)
+// src/afire/demo/ParticleDemo.cpp (lines 96–146)
+void ParticleDemo::Load(Afire::GameWorld& w, Afire::IEngineContext& context)
 {
         roots.Clear();
-        groundAsset = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("ParticleDemoGround"));
-        *groundAsset = Spark::Mesh::CreateGroundPlane(Spark::kSceneGroundHalfExtent);
+        groundAsset = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("ParticleDemoGround"));
+        *groundAsset = Afire::Mesh::CreateGroundPlane(Afire::kSceneGroundHalfExtent);
         groundObject = w.CreateGameObject();
-        groundObject->GetName() = Spark::Utf8String("Ground");
-        groundObject->AddComponent<Spark::TransformComponent>();
-        groundObject->AddComponent<Spark::MeshComponent>(
-                groundAsset, Spark::SceneMeshSlot::GroundPlane, Spark::Vector3{0.35F, 0.4F, 0.36F});
+        groundObject->GetName() = Afire::Utf8String("Ground");
+        groundObject->AddComponent<Afire::TransformComponent>();
+        groundObject->AddComponent<Afire::MeshComponent>(
+                groundAsset, Afire::SceneMeshSlot::GroundPlane, Afire::Vector3{0.35F, 0.4F, 0.36F});
         roots.PushBack(groundObject);
 
-        unitCubeAsset = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("ParticleDemoCube"));
-        *unitCubeAsset = Spark::Mesh::CreateUnitCube();
+        unitCubeAsset = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("ParticleDemoCube"));
+        *unitCubeAsset = Afire::Mesh::CreateUnitCube();
         cubeObject = w.CreateGameObject();
-        cubeObject->GetName() = Spark::Utf8String("RefCube");
+        cubeObject->GetName() = Afire::Utf8String("RefCube");
         {
-            Spark::TransformComponent* tr = cubeObject->AddComponent<Spark::TransformComponent>();
+            Afire::TransformComponent* tr = cubeObject->AddComponent<Afire::TransformComponent>();
             tr->SetTranslation({1.8F, 0.85F, -1.2F});
             tr->SetUniformScale(0.9F);
         }
-        cubeObject->AddComponent<Spark::MeshComponent>(
-                unitCubeAsset, Spark::SceneMeshSlot::UnitCube, Spark::Vector3{0.75F, 0.5F, 0.22F});
+        cubeObject->AddComponent<Afire::MeshComponent>(
+                unitCubeAsset, Afire::SceneMeshSlot::UnitCube, Afire::Vector3{0.75F, 0.5F, 0.22F});
         roots.PushBack(cubeObject);
 
         static constexpr float kFxPos[Detail::kParticleDemoEffectCount][3] = {
@@ -182,14 +182,14 @@ void ParticleDemo::Load(Spark::GameWorld& w, Spark::IEngineContext& context)
                 "MagicEmitter",
         };
         for (int i = 0; i < Detail::kParticleDemoEffectCount; ++i) {
-            Spark::GameObject* go = w.CreateGameObject();
-            go->GetName() = Spark::Utf8String(kFxNames[static_cast<std::size_t>(i)]);
-            Spark::TransformComponent* tr = go->AddComponent<Spark::TransformComponent>();
+            Afire::GameObject* go = w.CreateGameObject();
+            go->GetName() = Afire::Utf8String(kFxNames[static_cast<std::size_t>(i)]);
+            Afire::TransformComponent* tr = go->AddComponent<Afire::TransformComponent>();
             tr->SetTranslation(
                     {kFxPos[static_cast<std::size_t>(i)][0],
                      kFxPos[static_cast<std::size_t>(i)][1],
                      kFxPos[static_cast<std::size_t>(i)][2]});
-            Spark::ParticleEmitterComponent* pe = go->AddComponent<Spark::ParticleEmitterComponent>();
+            Afire::ParticleEmitterComponent* pe = go->AddComponent<Afire::ParticleEmitterComponent>();
             Detail::ApplyParticlePreset(i, *pe);
             effectObjects[static_cast<std::size_t>(i)] = go;
             effectEmitters[static_cast<std::size_t>(i)] = pe;
@@ -202,33 +202,33 @@ void ParticleDemo::Load(Spark::GameWorld& w, Spark::IEngineContext& context)
 *viewProj, lighting, camera basis, particle collection.*
 
 ```cpp
-// src/spark/demo/ParticleDemo.cpp (lines 232–262)
-        Spark::SceneRenderParams params{};
+// src/afire/demo/ParticleDemo.cpp (lines 232–262)
+        Afire::SceneRenderParams params{};
         params.viewProjection = viewProj;
         params.cameraPositionWorld = camera.position;
-        params.lightDirectionWorld = Spark::Vector3{0.4F, 0.85F, 0.2F}.Normalized();
+        params.lightDirectionWorld = Afire::Vector3{0.4F, 0.85F, 0.2F}.Normalized();
         params.lightColor = {1.0F, 0.98F, 0.92F};
         params.lightIntensity = 0.92F;
         params.ambientColor = {0.10F, 0.11F, 0.14F};
 
-        const Spark::Vector3 f = camera.Forward();
-        Spark::Vector3 r = Spark::Vector3::Cross(Spark::Vector3::UnitY, f);
+        const Afire::Vector3 f = camera.Forward();
+        Afire::Vector3 r = Afire::Vector3::Cross(Afire::Vector3::UnitY, f);
         if (r.LengthSquared() < 1.0e-10F) {
-            r = Spark::Vector3::UnitX;
+            r = Afire::Vector3::UnitX;
         } else {
             r = r.Normalized();
         }
-        const Spark::Vector3 u = Spark::Vector3::Cross(f, r).Normalized();
+        const Afire::Vector3 u = Afire::Vector3::Cross(f, r).Normalized();
         params.particleCameraRight = r;
         params.particleCameraUp = u;
 
         params.particles.Clear();
-        scene.ForEachParticleEmitter([&params](const Spark::ParticleEmitterComponent& pe,
-                                                    const Spark::Matrix4& /*world*/) {
-            Spark::Array<Spark::SceneParticleInstance> chunk;
+        scene.ForEachParticleEmitter([&params](const Afire::ParticleEmitterComponent& pe,
+                                                    const Afire::Matrix4& /*world*/) {
+            Afire::Array<Afire::SceneParticleInstance> chunk;
             pe.CollectInstances(chunk);
             for (std::size_t ci = 0; ci < chunk.GetSize(); ++ci) {
-                if (params.particles.GetSize() >= Spark::SceneRenderParams::MaxParticles) {
+                if (params.particles.GetSize() >= Afire::SceneRenderParams::MaxParticles) {
                     return;
                 }
                 params.particles.PushBack(chunk[ci]);
@@ -241,19 +241,19 @@ void ParticleDemo::Load(Spark::GameWorld& w, Spark::IEngineContext& context)
 *ForEachDrawable → SceneDrawItem for ground and cube.*
 
 ```cpp
-// src/spark/demo/ParticleDemo.cpp (lines 278–296)
-        scene.ForEachDrawable([&](Spark::GameObject* obj, const Spark::MeshComponent& mc,
-                                     const Spark::MaterialComponent* mat, const Spark::Matrix4& world) {
-            if (obj != nullptr && obj->GetComponent<Spark::SkyComponent>() != nullptr) {
+// src/afire/demo/ParticleDemo.cpp (lines 278–296)
+        scene.ForEachDrawable([&](Afire::GameObject* obj, const Afire::MeshComponent& mc,
+                                     const Afire::MaterialComponent* mat, const Afire::Matrix4& world) {
+            if (obj != nullptr && obj->GetComponent<Afire::SkyComponent>() != nullptr) {
                 return;
             }
-            Spark::SceneDrawItem item{};
+            Afire::SceneDrawItem item{};
             item.model = world;
             item.mesh = mc.GetSlot();
-            if (mc.GetSlot() == Spark::SceneMeshSlot::Custom) {
+            if (mc.GetSlot() == Afire::SceneMeshSlot::Custom) {
                 item.customMesh = mc.GetMesh();
             }
-            Spark::Vector3 alb = mc.GetAlbedo();
+            Afire::Vector3 alb = mc.GetAlbedo();
             item.textureLayer = -1;
             if (mat != nullptr) {
                 ApplyMaterialComponentToSceneDrawItem(item, mat, &params);
@@ -263,11 +263,11 @@ void ParticleDemo::Load(Spark::GameWorld& w, Spark::IEngineContext& context)
         });
 ```
 
-### Step 4 — Run Spark ParticleDemo
+### Step 4 — Run Afire ParticleDemo
 
 ```bash
-# From Spark build directory
-./spark_particle_demo   # or launch ParticleDemo from engine menu
+# From Afire build directory
+./afire_particle_demo   # or launch ParticleDemo from engine menu
 ```
 
 Fly camera — compare four effect styles side by side.

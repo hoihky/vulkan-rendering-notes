@@ -12,7 +12,7 @@
 
 滑过去的敌人看起来像机器。**转向行为**用简单规则算出方向：寻向玩家、受威胁时逃离、抵达时不要冲过头，再把它们加成加速度。
 
-Spark 把行为放在 `ISteeringBehavior` 后面，共用挂在 `AiAgentComponent` 上的 `AiBlackboard`。你会在 SceneSubmit **之前**，用合成出的加速度去驱动 Transform 或刚体速度，并可以按需把速度接到第十一部分的精灵状态机上。
+Afire 把行为放在 `ISteeringBehavior` 后面，共用挂在 `AiAgentComponent` 上的 `AiBlackboard`。你会在 SceneSubmit **之前**，用合成出的加速度去驱动 Transform 或刚体速度，并可以按需把速度接到第十一部分的精灵状态机上。
 
 里程碑：SteeringShowcase3DDemo 里的敌人用 Arrive 减速追向玩家，在 0.5 米内停住，不再来回振荡。
 
@@ -23,7 +23,7 @@ Spark 把行为放在 `ISteeringBehavior` 后面，共用挂在 `AiAgentComponen
 每个 `ISteeringBehavior` 把代理状态加上黑板目标，映射成期望的**加速度**。`SteeringComposer` 把加权输出加起来：
 
 ```cpp
-// include/spark/ai/steering/SteeringBehaviors.hpp
+// include/afire/ai/steering/SteeringBehaviors.hpp
 class SteeringComposer final {
     void AddBehavior(const ISteeringBehavior& behavior, const float weight);
     [[nodiscard]] Vector2 Compose(
@@ -58,7 +58,7 @@ Seek 拉向目标；Arrive 在减速半径内把力缩小；Flee 往外推。权
 | Arrive | 在减速半径内按比例缩放速度的 Seek |
 | Wander | 扰动朝向，做出闲逛 |
 
-Spark 的二维行为实现 `ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)`。**SteeringComposer** 把加权输出加起来。加新行为时不必改 Seek 的代码。
+Afire 的二维行为实现 `ISteeringBehavior::ComputeAcceleration(positionXZ, velocityXZ, board)`。**SteeringComposer** 把加权输出加起来。加新行为时不必改 Seek 的代码。
 
 ### AiBlackboard 的槽位约定
 
@@ -93,7 +93,7 @@ desired = normalize(offset) * speed
 accel = (desired - velocity) * weight
 ```
 
-`slowRadius` 要相对代理最大速度来调。Spark 在 `SteeringArrive` 里用 `br > 0.05` 做保护。
+`slowRadius` 要相对代理最大速度来调。Afire 在 `SteeringArrive` 里用 `br > 0.05` 做保护。
 
 ### AiAgentComponent 是 AI 的枢纽
 
@@ -118,7 +118,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### ISteeringBehavior 加 SteeringComposer
 
@@ -128,7 +128,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 加权求和可以扩展。加 Flee 时不必改 Seek 的源码。
 
-**在 Spark 中：** `include/spark/ai/steering/SteeringBehaviors.hpp`。
+**在 Afire 中：** `include/afire/ai/steering/SteeringBehaviors.hpp`。
 
 ### 浮点槽 0–2 给二维 Seek / Arrive
 
@@ -138,7 +138,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 行为实现保持无状态，各个演示都能复用。
 
-**在 Spark 中：** `src/spark/ai/steering/SteeringBehaviors.cpp`。
+**在 Afire 中：** `src/afire/ai/steering/SteeringBehaviors.cpp`。
 
 ### AiAgentComponent 上的枚举
 
@@ -148,7 +148,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 一条代理代码路径同时服务二维物理和三维 XZ 行走。
 
-**在 Spark 中：** `include/spark/ecs/components/ai/AiAgentComponent.hpp`。
+**在 Afire 中：** `include/afire/ecs/components/ai/AiAgentComponent.hpp`。
 
 ### SteeringArrive 使用减速半径槽
 
@@ -158,7 +158,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 教的是稳定追击，玩法里不必手调速度钳制。
 
-**在 Spark 中：** SteeringBehaviors.cpp 第 34–51 行。
+**在 Afire 中：** SteeringBehaviors.cpp 第 34–51 行。
 
 ### kAiBlackboardIntSprite2DCombatCommand
 
@@ -168,7 +168,7 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 给状态机写明跨系统槽位，AI 和动画模块之间不必硬包含。
 
-**在 Spark 中：** `include/spark/ai/AiBlackboardSprite2DAnim.hpp`。
+**在 Afire 中：** `include/afire/ai/AiBlackboardSprite2DAnim.hpp`。
 
 ### GameAiSubsystem::SimulateGameAi
 
@@ -178,25 +178,25 @@ AI 子系统写速度；动画读状态。不要用动画计时器去驱动转�
 
 **原因：** 导航、感知和代理子系统的集中节拍，C++ 和互操作共用这个入口。
 
-**在 Spark 中：** `src/spark/ai/GameAiSubsystem.cpp`。
+**在 Afire 中：** `src/afire/ai/GameAiSubsystem.cpp`。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/ai/steering/SteeringBehaviors.cpp`
-- `include/spark/ai/steering/SteeringBehaviors.hpp`
-- `include/spark/ecs/components/ai/AiAgentComponent.hpp`
-- `src/spark/ai/GameAiSubsystem.cpp`
+- `src/afire/ai/steering/SteeringBehaviors.cpp`
+- `include/afire/ai/steering/SteeringBehaviors.hpp`
+- `include/afire/ecs/components/ai/AiAgentComponent.hpp`
+- `src/afire/ai/GameAiSubsystem.cpp`
 
 ### 第 1 步 — 浏览转向头文件
 
 *Seek、Arrive、SteeringComposer*
 
 ```cpp
-// include/spark/ai/steering/SteeringBehaviors.hpp (lines 8–80)
+// include/afire/ai/steering/SteeringBehaviors.hpp (lines 8–80)
 class SteeringSeek final : public ISteeringBehavior {
 public:
     Vector2 ComputeAcceleration(
@@ -222,7 +222,7 @@ public:
 *Seek 和 Arrive 的加速度*
 
 ```cpp
-// src/spark/ai/steering/SteeringBehaviors.cpp (lines 9–51)
+// src/afire/ai/steering/SteeringBehaviors.cpp (lines 9–51)
 Vector2 SteeringSeek::ComputeAcceleration(
         const Vector2& positionXZ, const Vector2& /*velocityXZ*/, AiBlackboard& board) const {
     const Vector2 target{board.GetFloat(0), board.GetFloat(1)};
@@ -286,7 +286,7 @@ velocity += accel * dt;
 
 ## 5. 和引擎其余部分的关系
 
-**第十一部分**的精灵状态机读速度和黑板里的战斗整数。**第十四部分**的物理可以把代理速度放在 `Rigidbody2DComponent` 上。第 4 章暴露 `spark_world_simulate_game_ai`，让托管端和原生端对齐。
+**第十一部分**的精灵状态机读速度和黑板里的战斗整数。**第十四部分**的物理可以把代理速度放在 `Rigidbody2DComponent` 上。第 4 章暴露 `afire_world_simulate_game_ai`，让托管端和原生端对齐。
 
 演示 **14** 验证三维转向。横版敌人可以用更简单的追逐，不必上完整代理栈。复杂度按游戏类型来缩。
 
@@ -308,7 +308,7 @@ velocity += accel * dt;
 
 ## 小结
 
-AI 转向在 AiBlackboard 的数据上合成 ISteeringBehavior 的加速度，再用 AiSteeringPlane 选择二维还是 XZ 世界。Spark 把行为数学、ECS 运动积分和动画状态机拆开。
+AI 转向在 AiBlackboard 的数据上合成 ISteeringBehavior 的加速度，再用 AiSteeringPlane 选择二维还是 XZ 世界。Afire 把行为数学、ECS 运动积分和动画状态机拆开。
 
 ---
 

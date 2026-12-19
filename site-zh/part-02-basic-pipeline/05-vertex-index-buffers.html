@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 顶点缓冲与索引缓冲 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1071,10 +1071,10 @@
 <li>以 <code>TRANSFER_DST</code> 用途拷到 GPU 内存</li>
 <li>绘制时用正确的<strong>索引区间</strong>引用</li>
 </ol>
-<p>Spark 在 <code>CreateSceneGeometry</code> 里把立方体、地面和精灵四边形打进<strong>一对</strong>静态 VB/IB——小块内置几何这样很省，第 6 部分导入网格时也会复用这个模式。</p>
+<p>Afire 在 <code>CreateSceneGeometry</code> 里把立方体、地面和精灵四边形打进<strong>一对</strong>静态 VB/IB——小块内置几何这样很省，第 6 部分导入网格时也会复用这个模式。</p>
 <h2 id="b.createscenegeometry">1b. 概念深入——CreateSceneGeometry 的打包缓冲</h2>
 <h3 id="vbib">一块 VB/IB，三个子网格——按子区间绘制</h3>
-<p>Spark 把立方体、地面和精灵四边形上传到<strong>同一块</strong>设备本地顶点缓冲和索引缓冲。绘制项用索引区间选几何，而不是重新绑定缓冲：</p>
+<p>Afire 把立方体、地面和精灵四边形上传到<strong>同一块</strong>设备本地顶点缓冲和索引缓冲。绘制项用索引区间选几何，而不是重新绑定缓冲：</p>
 <pre><code class="language-text">Interleaved vertex buffer (device-local):
   [cube verts 0..7][plane verts 8..11][sprite verts 12..15]
 
@@ -1114,7 +1114,7 @@ Index buffer:
 </table>
 <h3 id="meshvertex-cpu">从 Mesh::Vertex 组装交错的 CPU 数据</h3>
 <p><code>CreateSceneGeometry</code> 把好用的 CPU 顶点转成 <code>VulkanSceneVertexLayout</code> 期望的浮点布局，再追加平面和精灵的角点：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 742–762)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 742–762)
 void VulkanRenderer::CreateSceneGeometry() {
     Mesh cubeMesh = Mesh::CreateUnitCube();
     Array&lt;float&gt; interleaved;
@@ -1130,8 +1130,8 @@ void VulkanRenderer::CreateSceneGeometry() {
 </code></pre>
 <p>第 6 部分上传 glTF 网格时复用同一条辅助路径——到处都是同一种交错格式。</p>
 <h3 id="y">索引打包——+Y 地面法线用逆时针绕序</h3>
-<p>平面三角形使用<strong>绝对</strong>顶点索引（<code>planeVertexBase + corner</code>）。Spark 明确把 <code>planeVertexOffset = 0</code>，因为再加一次基址会双重偏移，读到缓冲外面：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 780–802)
+<p>平面三角形使用<strong>绝对</strong>顶点索引（<code>planeVertexBase + corner</code>）。Afire 明确把 <code>planeVertexOffset = 0</code>，因为再加一次基址会双重偏移，读到缓冲外面：</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 780–802)
 planeFirstIndex = static_cast&lt;std::uint32_t&gt;(indices.GetSize());
 planeIndexCount = 6;
 indices.PushBack(planeVertexBase);
@@ -1147,8 +1147,8 @@ planeVertexOffset = 0;
 </code></pre>
 <p>这里绕序错了，背面剔除会把整块地面藏起来。</p>
 <h3 id="section-1">暂存上传——主机可见 → 设备本地</h3>
-<p>最终缓冲使用 <code>TRANSFER_DST | VERTEX_BUFFER_BIT</code>（或 <code>INDEX_BUFFER_BIT</code>）和 <code>DEVICE_LOCAL</code> 内存。Spark 映射暂存缓冲、memcpy、录一条拷贝命令，然后销毁暂存缓冲：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 807–848)
+<p>最终缓冲使用 <code>TRANSFER_DST | VERTEX_BUFFER_BIT</code>（或 <code>INDEX_BUFFER_BIT</code>）和 <code>DEVICE_LOCAL</code> 内存。Afire 映射暂存缓冲、memcpy、录一条拷贝命令，然后销毁暂存缓冲：</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 807–848)
 VulkanRendererGpu::CreateBuffer(
         physicalDevice(), device(), vbSize,
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -1193,7 +1193,7 @@ VulkanRendererGpu::CreateBuffer(
 </table>
 <p>暂存缓冲加上 <code>HOST_VISIBLE | HOST_COHERENT</code>，方便 CPU <code>memcpy</code>，再拷到设备本地。</p>
 <h3 id="section-4">交错与分开的缓冲</h3>
-<p><strong>交错</strong>（Spark 默认）：每个顶点的位置、法线、UV 等放在同一个结构里——一次绑定、一个步长。</p>
+<p><strong>交错</strong>（Afire 默认）：每个顶点的位置、法线、UV 等放在同一个结构里——一次绑定、一个步长。</p>
 <pre><code class="language-text">[V0: pos|n|uv|...][V1: pos|n|uv|...][V2: ...]
 </code></pre>
 <p>分开的缓冲（结构数组）有利于 SIMD 上传，但顶点输入要多个绑定，更麻烦。</p>
@@ -1204,7 +1204,7 @@ vkCmdDrawIndexed(count, instanceCount, firstIndex, vertexOffset, firstInstance)
 </code></pre>
 <p>立方体的角可以复用（8 个顶点、36 个索引），不必存 36 份完整顶点。</p>
 <h3 id="section-6">一块缓冲里的子网格区间</h3>
-<p>Spark 保存：</p>
+<p>Afire 保存：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1237,37 +1237,37 @@ vkCmdDrawIndexed(count, instanceCount, firstIndex, vertexOffset, firstInstance)
 4. Barrier: transfer write → vertex attribute read
 5. Destroy or reuse staging
 </code></pre>
-<p>Spark 对静态几何在初始化时做一次；动态网格每帧用 <code>VulkanCustomMeshPool</code>（第 6 部分）。</p>
+<p>Afire 对静态几何在初始化时做一次；动态网格每帧用 <code>VulkanCustomMeshPool</code>（第 6 部分）。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="vbib-1">内置几何共用一对静态 VB/IB</h3>
 <p><strong>概念：</strong> 子网格区间</p>
 <p><strong>决策：</strong> <code>CreateSceneGeometry</code> 把立方体、平面、精灵四边形追加进共享缓冲</p>
 <p><strong>原因：</strong> 一次通道里所有内置绘制只绑定一次；变的只有推送常量和索引区间。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer::CreateSceneGeometry</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer::CreateSceneGeometry</code>。</p>
 <h3 id="appendrigidmeshvertextointerleaved">AppendRigidMeshVertexToInterleaved 辅助函数</h3>
 <p><strong>概念：</strong> 交错布局</p>
 <p><strong>决策：</strong> <code>VulkanRendererGpu::AppendRigidMeshVertexToInterleaved</code> 把 <code>Mesh::Vertex</code> 转成浮点</p>
 <p><strong>原因：</strong> CPU 上的 <code>Mesh</code> 类型保持好用；GPU 布局对管线和导入器保持一致。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanGpuMeshInterleaved.hpp</code> / <code>.cpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanGpuMeshInterleaved.hpp</code> / <code>.cpp</code>。</p>
 <h3 id="device_local">顶点/索引缓冲用 DEVICE_LOCAL</h3>
 <p><strong>概念：</strong> 暂存上传</p>
 <p><strong>决策：</strong> 暂存拷贝之后，最终缓冲使用设备本地内存</p>
 <p><strong>原因：</strong> 每帧取顶点应该打到显存，而不是主机可见内存。</p>
-<p><strong>在 Spark 中：</strong> <code>CreateSceneGeometry</code>——<code>CreateBuffer</code> 使用 <code>DEVICE_LOCAL</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>CreateSceneGeometry</code>——<code>CreateBuffer</code> 使用 <code>DEVICE_LOCAL</code>。</p>
 <h3 id="uint32">索引类型用 UINT32</h3>
 <p><strong>概念：</strong> 索引绘制</p>
 <p><strong>决策：</strong> 场景索引缓冲使用 <code>VK_INDEX_TYPE_UINT32</code></p>
 <p><strong>原因：</strong> glTF 和大网格会超过 6.5 万顶点；类型统一可以避免 ushort 溢出。</p>
-<p><strong>在 Spark 中：</strong> <code>vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>vkCmdBindIndexBuffer(..., VK_INDEX_TYPE_UINT32)</code>。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>CreateSceneGeometry</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
-<li><code>include/spark/scene/mesh/Mesh.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuBufferImage.cpp</code> — 缓冲创建辅助函数</li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>CreateSceneGeometry</code></li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>include/afire/scene/mesh/Mesh.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuBufferImage.cpp</code> — 缓冲创建辅助函数</li>
 </ul>
 <h3 id="cpu">步骤 1——组装交错的 CPU 数组</h3>
 <pre><code class="language-cpp">// VulkanRenderer.cpp (lines 670–690, abbreviated)
@@ -1293,7 +1293,7 @@ indices.PushBack(planeVertexBase);
 indices.PushBack(planeVertexBase + 1);
 // ... two CCW triangles for +Y normal ground plane
 </code></pre>
-<p>注意 Spark 里的注释：索引用的是<strong>绝对</strong>顶点索引；采用这套方案时，绘制里的 <code>vertexOffset</code> 必须为 0。</p>
+<p>注意 Afire 里的注释：索引用的是<strong>绝对</strong>顶点索引；采用这套方案时，绘制里的 <code>vertexOffset</code> 必须为 0。</p>
 <h3 id="section-11">步骤 3——经暂存拷贝到设备缓冲</h3>
 <pre><code class="language-cpp">    const VkDeviceSize vbSize = sizeof(float) * interleaved.GetSize();
 const VkDeviceSize ibSize = sizeof(std::uint32_t) * indices.GetSize();
@@ -1318,7 +1318,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 <ul>
 <li><strong>步长不对</strong>——顶点看起来乱了；核对 <code>kStrideBytes</code>。</li>
 <li><strong>索引绕序不对</strong>——背面剔除把网格藏起来；翻转三角形顺序或剔除模式。</li>
-<li><strong>vertexOffset 加了两次</strong>——Spark 的注释警告平面索引已经是绝对的。</li>
+<li><strong>vertexOffset 加了两次</strong>——Afire 的注释警告平面索引已经是绝对的。</li>
 <li><strong>忘了传输屏障</strong>——GPU 读到暂存里的垃圾；校验有时能抓住布局问题。</li>
 </ul>
 <h2 id="section-16">7. 练习</h2>
@@ -1329,7 +1329,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 <li>追踪 <code>Mesh::CreateUnitCube</code>——法线从哪来？</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>顶点缓冲和索引缓冲把网格几何放在设备本地内存里。Spark 一次上传交错的立方体和平面数据，共用一对 VB/IB，再按 <code>SceneMeshSlot</code> 选子区间。暂存拷贝和正确的用途标志，是以后所有网格加载的模式。</p>
+<p>顶点缓冲和索引缓冲把网格几何放在设备本地内存里。Afire 一次上传交错的立方体和平面数据，共用一对 VB/IB，再按 <code>SceneMeshSlot</code> 选子区间。暂存拷贝和正确的用途标志，是以后所有网格加载的模式。</p>
 <hr>
 <p>下一章：<a href="06-descriptors-uniforms.html">描述符集与统一缓冲</a>。</p>
 </div>
@@ -1416,7 +1416,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 引擎主循环 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>04 引擎主循环</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你能逐行讲清 Spark 的 <code>Engine::Run</code>，并说明为什么 <code>PresentFrame</code> 在 <code>OnRender</code> 之后。</p>
+<p><strong>同步动手里程碑：</strong> 你能逐行讲清 Afire 的 <code>Engine::Run</code>，并说明为什么 <code>PresentFrame</code> 在 <code>OnRender</code> 之后。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p><strong>引擎循环</strong>是每个实时应用的心跳。游戏不像网页那样靠回调驱动——它们跑一个 <code>while</code> 循环，推进模拟时间并提交帧，直到用户关掉窗口。</p>
-<p>顺序错了，就会出现很细的 bug：输入晚一帧、GPU 在场景数据写完之前就去读，或者交换链图像在录制中途被重建。Spark 的 <code>Engine::Run</code> 是权威参照。这一章把它走一遍，让你的迷你引擎在第 I 部分继续加 Vulkan 对象之前，先和它同形。</p>
+<p>顺序错了，就会出现很细的 bug：输入晚一帧、GPU 在场景数据写完之前就去读，或者交换链图像在录制中途被重建。Afire 的 <code>Engine::Run</code> 是权威参照。这一章把它走一遍，让你的迷你引擎在第 I 部分继续加 Vulkan 对象之前，先和它同形。</p>
 <p>打开 <code>src/Engine.cpp</code>，阅读时一直留着它。</p>
 <h3 id="section-1">用大白话说游戏循环</h3>
 <p>每款电子游戏都是一个 <code>while</code> 循环：</p>
@@ -1079,12 +1079,12 @@
     show result on screen;
 }
 </code></pre>
-<p>在应用层，实时渲染<strong>就是</strong>这些。Vulkan 代码活在“告诉 GPU 去画”里面。Spark 把职责拆开：</p>
+<p>在应用层，实时渲染<strong>就是</strong>这些。Vulkan 代码活在“告诉 GPU 去画”里面。Afire 把职责拆开：</p>
 <table class="table">
 <thead>
 <tr>
 <th>循环阶段</th>
-<th>Spark 函数</th>
+<th>Afire 函数</th>
 <th>层</th>
 </tr>
 </thead>
@@ -1117,13 +1117,13 @@
 <p><code>dt</code> 是自上一帧以来经过的秒数。60 FPS 时，<code>dt ≈ 0.0167</code>。用它移动物体，速度才不随帧率变：</p>
 <pre><code class="language-text">position += velocity * dt;   // meters per second, not per frame
 </code></pre>
-<p>Spark 把 <code>FrameTiming</code> 传给 <code>OnUpdate</code>，这样示例和玩法系统共用同一只钟。</p>
+<p>Afire 把 <code>FrameTiming</code> 传给 <code>OnUpdate</code>，这样示例和玩法系统共用同一只钟。</p>
 <h2 id="b.enginerun">1b. 概念深挖 —— <code>Engine::Run</code> 内部的阶段顺序</h2>
 <h3 id="section-2">为什么循环顺序是契约，不是建议</h3>
 <p>引擎循环看起来简单得骗人：一个 <code>while</code> 里半打调用。每个调用的位置都承重。<code>PollEvents</code> 必须最先跑，这样 <code>BeginFrame</code> 计算边沿触发按键之前，输入已经反映操作系统状态。<code>OnUpdate</code> 必须在 <code>OnRender</code> 之前，因为快照描述的是第 <em>N</em> 帧，而第 <em>N</em> 帧的模拟已经用过这一帧的输入。<code>PresentFrame</code> 必须最后，因为命令录制读的是 <code>OnRender</code> 期间写下的 <code>SceneRenderParams</code>——先呈现的话，显示的会是过期几何。</p>
-<p>Spark 用 <code>std::chrono::steady_clock</code> 算增量时间，因为 NTP 调整墙钟时 <code>system_clock</code> 会跳，物理积分器会被撑爆。<code>FrameTiming</code> 把 <code>deltaTimeSeconds</code>、<code>totalTimeSeconds</code> 和 <code>frameIndex</code> 捆在一起，每个子系统共用这一只钟，而不是各自临时去调 <code>glfwGetTime()</code>。</p>
-<p>尺寸变化是个微妙的例外：在某些平台上，GLFW 可能不在主线程上触发帧缓冲回调，所以 Spark 只把 <code>framebufferResized = true</code> 设上，并在下一次 <code>DrawFrame</code> 的<strong>开头</strong>、栅栏等待之后重建交换链——绝不在回调自己里面重建。</p>
-<h3 id="spark">单帧时间线（Spark）</h3>
+<p>Afire 用 <code>std::chrono::steady_clock</code> 算增量时间，因为 NTP 调整墙钟时 <code>system_clock</code> 会跳，物理积分器会被撑爆。<code>FrameTiming</code> 把 <code>deltaTimeSeconds</code>、<code>totalTimeSeconds</code> 和 <code>frameIndex</code> 捆在一起，每个子系统共用这一只钟，而不是各自临时去调 <code>glfwGetTime()</code>。</p>
+<p>尺寸变化是个微妙的例外：在某些平台上，GLFW 可能不在主线程上触发帧缓冲回调，所以 Afire 只把 <code>framebufferResized = true</code> 设上，并在下一次 <code>DrawFrame</code> 的<strong>开头</strong>、栅栏等待之后重建交换链——绝不在回调自己里面重建。</p>
+<h3 id="afire">单帧时间线（Afire）</h3>
 <pre><code class="language-text">time ─────────────────────────────────────────────────────────────►
 
 PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
@@ -1159,7 +1159,7 @@ PollEvents   BeginFrame   OnUpdate      OnRender       PresentFrame
 </tbody>
 </table>
 <h3 id="frametiming"><code>FrameTiming</code> —— 整帧共用一只钟</h3>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp (lines 7–11)
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1194,7 +1194,7 @@ while (!window.ShouldClose()) {
 }
 </code></pre>
 <h3 id="drawframe">延迟重建 —— 回调里只设标志，在 <code>DrawFrame</code> 里重建</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 429–437)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 429–437)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1251,15 +1251,15 @@ void VulkanRenderer::DrawFrame() {
 </tr>
 </tbody>
 </table>
-<p>Spark 在 <code>EngineContext</code> 和渲染器都存在之后才调用 <code>OnAttach</code>，所以示例可以查询可绘制尺寸并注册输入。</p>
+<p>Afire 在 <code>EngineContext</code> 和渲染器都存在之后才调用 <code>OnAttach</code>，所以示例可以查询可绘制尺寸并注册输入。</p>
 <h3 id="section-6">尺寸变化的处理</h3>
-<p>在某些平台上，GLFW 会在另一条线程上触发 <code>framebuffer size</code> 回调。Spark 设一个<strong>标志</strong>，而不是在回调里重建交换链：</p>
+<p>在某些平台上，GLFW 会在另一条线程上触发 <code>framebuffer size</code> 回调。Afire 设一个<strong>标志</strong>，而不是在回调里重建交换链：</p>
 <pre><code class="language-text">GLFW resize callback → NotifySwapchainResize() → framebufferResized = true
 Next DrawFrame()     → RecreateSwapchain() if flag set
 </code></pre>
 <p>在回调里重建，有可能和帧中途的主线程死锁。</p>
 <h3 id="section-7">循环里的子系统挂钩</h3>
-<p>Spark 为音频和 UI 插入固定点，而不把游戏代码弄脏：</p>
+<p>Afire 为音频和 UI 插入固定点，而不把游戏代码弄脏：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1293,43 +1293,43 @@ Next DrawFrame()     → RecreateSwapchain() if flag set
 </code></pre>
 <p>用 <code>deltaTimeSeconds</code> 做移动（<code>position += velocity * dt</code>）。用 <code>totalTimeSeconds</code> 做周期性效果。<strong>不要</strong>在随便哪个组件里调 <code>glfwGetTime()</code>——时间集中在循环里。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="enginerun-while">Engine::Run 里只有一个 while 循环</h3>
 <p><strong>对应概念：</strong> 标准循环形状</p>
 <p><strong>决策：</strong> 一个循环拥有轮询、更新、渲染、呈现</p>
-<p><strong>原因：</strong> 多个循环（例如内层固定步长、外层渲染）会让输入采样和呈现失步，除非设计得非常小心。Spark 在示例里用可变步长，求的是简单。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> —— <code>Impl::Run</code> 的 while 循环。</p>
+<p><strong>原因：</strong> 多个循环（例如内层固定步长、外层渲染）会让输入采样和呈现失步，除非设计得非常小心。Afire 在示例里用可变步长，求的是简单。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> —— <code>Impl::Run</code> 的 while 循环。</p>
 <h3 id="igame-1">IGame 上的虚函数挂钩</h3>
 <p><strong>对应概念：</strong> IGame 生命周期</p>
 <p><strong>决策：</strong> 示例重写 <code>IGame</code>，不重写 <code>Engine</code></p>
 <p><strong>原因：</strong> <code>Engine</code> 保持封闭；新游戏作为单独的翻译单元交付。测试可以注入一个模拟的 <code>IGame</code>。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/engine/IGame.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/engine/IGame.hpp</code>。</p>
 <h3 id="notifyswapchainresize">回调 → NotifySwapchainResize</h3>
 <p><strong>对应概念：</strong> 尺寸变化处理</p>
 <p><strong>决策：</strong> 把重建推迟到下一次 <code>DrawFrame</code></p>
 <p><strong>原因：</strong> Vulkan 要求在销毁交换链之前 <code>vkDeviceWaitIdle</code>；安全点是栅栏等待之后、帧的开头。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> 第 110–112 行 —— 尺寸回调；<code>VulkanRenderer::DrawFrame</code> 检查 <code>framebufferResized</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> 第 110–112 行 —— 尺寸回调；<code>VulkanRenderer::DrawFrame</code> 检查 <code>framebufferResized</code>。</p>
 <h3 id="onrender">在 OnRender 之后呈现</h3>
 <p><strong>对应概念：</strong> 帧阶段</p>
 <p><strong>决策：</strong> <code>renderer-&gt;PresentFrame()</code> 是这一轮的最后一步</p>
 <p><strong>原因：</strong> GPU 录制去读 <code>SceneRenderParams</code> 之前，<code>OnRender</code> 必须先把它们写完。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> —— 先 <code>OnRender</code>，再 <code>PresentFrame</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> —— 先 <code>OnRender</code>，再 <code>PresentFrame</code>。</p>
 <h3 id="dt-1">用稳定时钟算 dt</h3>
 <p><strong>对应概念：</strong> FrameTiming</p>
 <p><strong>决策：</strong> 增量时间用 <code>std::chrono::steady_clock</code></p>
 <p><strong>原因：</strong> 它单调——NTP 调整不会把 <code>dt</code> 缩没或撑爆。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> —— <code>using Clock = std::chrono::steady_clock</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> —— <code>using Clock = std::chrono::steady_clock</code>。</p>
 <h2 id="section-9">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>src/Engine.cpp</code></li>
-<li><code>include/spark/engine/IGame.hpp</code></li>
-<li><code>include/spark/engine/FrameTiming.hpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/engine/IGame.hpp</code></li>
+<li><code>include/afire/engine/FrameTiming.hpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
 </ul>
 <h3 id="section-10">第 1 步 —— 读循环开头</h3>
-<p>进入 <code>while</code> 之前，Spark 挂上游戏并初始化计时状态：</p>
+<p>进入 <code>while</code> 之前，Afire 挂上游戏并初始化计时状态：</p>
 <pre><code class="language-cpp">// src/Engine.cpp (lines 115–130)
 void Run() {
     if (!game) {
@@ -1401,7 +1401,7 @@ while (!window.ShouldClose()) {
     renderer.PresentFrame(); // no-op until Part I complete
 }
 </code></pre>
-<p>先和 Spark 的顺序对齐，再加复杂度。</p>
+<p>先和 Afire 的顺序对齐，再加复杂度。</p>
 <h3 id="section-14">第 5 步 —— 测量帧时间</h3>
 <p>每 60 帧打一次 <code>timing.deltaTimeSeconds</code>。60 FPS 时期望大约 0.0167。尖峰超过 0.033 意味着你错过了一个垂直同步周期——早点开始分别分析 <code>OnUpdate</code> 和 <code>PresentFrame</code>。</p>
 <h2 id="section-15">5. 它和引擎其余部分如何衔接</h2>
@@ -1411,12 +1411,12 @@ while (!window.ShouldClose()) {
 <ul>
 <li><strong>在 GLFW 回调里写玩法</strong> —— 顺序就破了；把事件排队，在 <code>OnUpdate</code> 里处理。</li>
 <li><strong><code>PresentFrame</code> 调两次</strong> —— 撕裂或验证错误；每一轮循环恰好一次。</li>
-<li><strong>第一帧增量为零</strong> —— 物理里如果要做除法，自己守住；Spark 在第 1 帧仍然会传入一个很小的 dt。</li>
-<li><strong>在回调里重建交换链</strong> —— 用 Spark 这种延迟标志的做法。</li>
+<li><strong>第一帧增量为零</strong> —— 物理里如果要做除法，自己守住；Afire 在第 1 帧仍然会传入一个很小的 dt。</li>
+<li><strong>在回调里重建交换链</strong> —— 用 Afire 这种延迟标志的做法。</li>
 </ul>
 <h2 id="section-17">7. 练习</h2>
 <ol>
-<li>在 SparkDemo 运行时改变窗口大小——确认不崩溃；解释这两步标志路径。</li>
+<li>在 AfireDemo 运行时改变窗口大小——确认不崩溃；解释这两步标志路径。</li>
 <li>打印 <code>frameIndex</code>，确认它每帧加 1。</li>
 <li>在本地构建里临时对调 <code>OnUpdate</code> 和 <code>OnRender</code>——描述画面上什么坏了。</li>
 <li>找到 <code>ISceneProvider</code> 用在哪里——哪些示例继承了它？</li>
@@ -1457,7 +1457,7 @@ while (!window.ShouldClose()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">单帧时间线（Spark）</a>
+                          <a href="#afire">单帧时间线（Afire）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1525,7 +1525,7 @@ while (!window.ShouldClose()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

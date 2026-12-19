@@ -81,11 +81,11 @@ ParticleUBO: mat4 viewProj, vec4 cameraPos, vec4 cameraRight, vec4 cameraUp — 
 
 ### No texture sampling
 
-Spark particles are procedural colored discs — color comes from interpolated per-vertex inColor.
+Afire particles are procedural colored discs — color comes from interpolated per-vertex inColor.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Expand in VS not geometry shader
 
@@ -95,7 +95,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Geometry shaders are absent on some mobile paths; explicit triangles are portable.
 
-**In Spark:** `shaders/particle.vert` main
+**In Afire:** `shaders/particle.vert` main
 
 ### smoothstep + discard
 
@@ -105,7 +105,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Square quads become round glow without alpha texture — one less sampler in the pass.
 
-**In Spark:** `shaders/particle.frag` edge fade
+**In Afire:** `shaders/particle.frag` edge fade
 
 ### Single uniform buffer binding
 
@@ -115,7 +115,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** viewProj and camera basis updated once per frame for all particles.
 
-**In Spark:** `ParticleUniformGpu` matches GLSL block
+**In Afire:** `ParticleUniformGpu` matches GLSL block
 
 ### Vertex color only
 
@@ -125,18 +125,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Presets tune start/end Vector4; GPU multiplies alpha by radial edge.
 
-**In Spark:** `SceneParticleInstance::color`
+**In Afire:** `SceneParticleInstance::color`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/particle.vert`
 - `shaders/particle.frag`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### Step 1 — Read vertex shader inputs and UBO
 
@@ -199,7 +199,7 @@ void main() {
 *Memcpy viewProj and camera basis into ParticleUniformGpu.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
     ParticleUniformGpu ubo{};
     std::memcpy(ubo.viewProj, scene.viewProjection.m, sizeof(ubo.viewProj));
     ubo.cameraPos[0] = scene.cameraPositionWorld.x;
@@ -222,7 +222,7 @@ void main() {
 *VkVertexInputAttributeDescription — pos, color, size, corner.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
     constexpr std::uint32_t kStride = sizeof(float) * kParticleFloatsPerVertex;
     VkVertexInputBindingDescription bind{};
     bind.binding = 0;

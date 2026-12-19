@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 发射器参数 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1070,7 +1070,7 @@
 <h2 id="b.simparticle-spawndebt">1b. 概念深挖——SimParticle 字段与 spawnDebt</h2>
 <h3 id="section-1">槽位状态与导出的实例</h3>
 <p>每个活着的槽位存着渲染器永远看不到的、只用于模拟的字段：</p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
 struct SimParticle {
     bool alive = false;
     Vector3 position{};
@@ -1085,7 +1085,7 @@ struct SimParticle {
 </code></pre>
 <p>生成时，<code>size0</code> / <code>size1</code> 和 <code>color0</code> / <code>color1</code> 从发射器参数复制（<code>sizeStart</code>、<code>colorStart</code> 等）。<code>CollectInstances</code> 按 <code>age / maxAge</code> 插值后再导出。GPU 收到的是最终尺寸和颜色，不是两端点。</p>
 <h3 id="spawndebt">spawnDebt：任意帧率下的分数发射</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
 spawnDebt += emissionRate * dt;
 while (spawnDebt &gt;= 1.0F) {
     spawnDebt -= 1.0F;
@@ -1111,38 +1111,38 @@ Vector3 dir = basis + jitter;
 <h3 id="section-6">寿命插值</h3>
 <p>每个 SimParticle 存起始和结束的尺寸与颜色。构建 SceneParticleInstance 时，CollectInstances 按 <code>age / maxAge</code> 插值。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="simparticle">固定的 SimParticle 槽位</h3>
 <p><strong>概念：</strong> 槽位池模拟</p>
 <p><strong>决定：</strong> 固定的 SimParticle 槽位</p>
 <p><strong>原因：</strong> 更新是 O(maxParticles)，与存活数无关；移动端和编辑器调节时内存可预测。</p>
-<p><strong>Spark 中：</strong> <code>ParticleEmitterComponent::slots</code> 私有数组</p>
+<p><strong>Afire 中：</strong> <code>ParticleEmitterComponent::slots</code> 私有数组</p>
 <h3 id="section-8">分数生成累加器</h3>
 <p><strong>概念：</strong> 发射速率欠账</p>
 <p><strong>决定：</strong> 分数生成累加器</p>
 <p><strong>原因：</strong> 144 Hz 下每秒 48 个粒子会均匀生成，不会在帧边界上成团爆出。</p>
-<p><strong>Spark 中：</strong> OnUpdate 里的 <code>spawnDebt</code></p>
+<p><strong>Afire 中：</strong> OnUpdate 里的 <code>spawnDebt</code></p>
 <h3 id="section-9">方向加散布角</h3>
 <p><strong>概念：</strong> 锥形发射</p>
 <p><strong>决定：</strong> 方向加散布角</p>
 <p><strong>原因：</strong> 火向上（+Y），雪向下（-Y），魔法向四周爆开。一套 API 覆盖全部预设。</p>
-<p><strong>Spark 中：</strong> <code>SetEmissionDirection</code>、<code>SetSpreadAngleRadians</code></p>
+<p><strong>Afire 中：</strong> <code>SetEmissionDirection</code>、<code>SetSpreadAngleRadians</code></p>
 <h3 id="cpu">CPU 侧的颜色 / 尺寸插值</h3>
 <p><strong>概念：</strong> 寿命插值</p>
 <p><strong>决定：</strong> CPU 侧的颜色 / 尺寸插值</p>
 <p><strong>原因：</strong> GPU 收到的是这一帧的最终值；着色器保持简单的圆盘加 alpha。</p>
-<p><strong>Spark 中：</strong> <code>CollectInstances</code> 里 t = age / maxAge</p>
+<p><strong>Afire 中：</strong> <code>CollectInstances</code> 里 t = age / maxAge</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
-<li><code>include/spark/demo/ParticleDemoDetail.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp</code></li>
+<li><code>include/afire/demo/ParticleDemoDetail.hpp</code></li>
 </ul>
 <h3 id="api">步骤 1——读公开调节 API</h3>
 <p><em>速率、寿命、尺寸、颜色、重力、方向、散布、速度的 setter。</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
 [[nodiscard]] bool IsEmitterEnabled() const noexcept { return enabled; }
 void SetEmitterEnabled(bool e) noexcept { enabled = e; }
 
@@ -1166,7 +1166,7 @@ void SetSpeedRange(float minS, float maxS) noexcept;
 </code></pre>
 <h3 id="spawnone">步骤 2——研究 SpawnOne</h3>
 <p><em>找死亡槽，随机寿命，锥方向，赋速度。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
 void ParticleEmitterComponent::SpawnOne(const Vector3&amp; origin) {
     EnsureSlotCapacity();
     const std::uint32_t cap = static_cast&lt;std::uint32_t&gt;(slots.GetSize());
@@ -1197,7 +1197,7 @@ void ParticleEmitterComponent::SpawnOne(const Vector3&amp; origin) {
 </code></pre>
 <h3 id="onupdate">步骤 3——顺着 OnUpdate 积分</h3>
 <p><em>发射欠账循环，重力积分，按年龄杀死。</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
 void ParticleEmitterComponent::OnUpdate(const FrameTiming&amp; timing, GameObject&amp; owner, IEngineContext&amp;) {
     if (!enabled) {
         return;
@@ -1242,7 +1242,7 @@ pe-&gt;SetStartEndColor({1, 0.6F, 0.1F, 1}, {0.8F, 0.05F, 0, 0});
 </code></pre>
 <h3 id="section-12">步骤 5——套用演示预设</h3>
 <p><em>火焰预设：速率、重力、散布调成向上爆发。</em></p>
-<pre><code class="language-cpp">// include/spark/demo/ParticleDemoDetail.hpp (lines 12–25)
+<pre><code class="language-cpp">// include/afire/demo/ParticleDemoDetail.hpp (lines 12–25)
 inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&amp; pe) {
     pe.SetEmitterEnabled(true);
     switch (presetIndex) {
@@ -1357,7 +1357,7 @@ inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent&
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

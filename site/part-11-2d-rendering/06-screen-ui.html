@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 screen ui · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 <li>Apply scissor clipping for scroll regions via VulkanScreenUiClip.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>HUD and menus are <strong>not</strong> world geometry. They must stay fixed on screen while the camera moves, use <strong>display-referred</strong> colors after tonemap, and batch efficiently. Spark's <code>VulkanScreenUiPass</code> records orthographic quads and text into the swapchain render pass — separate from HDR world sprites.</p>
+<p>HUD and menus are <strong>not</strong> world geometry. They must stay fixed on screen while the camera moves, use <strong>display-referred</strong> colors after tonemap, and batch efficiently. Afire's <code>VulkanScreenUiPass</code> records orthographic quads and text into the swapchain render pass — separate from HDR world sprites.</p>
 <p>Milestone: full-screen dim overlay at 50% alpha after tonemap, plus corner-anchored health bar surviving window resize on Retina displays.</p>
 <h2 id="b.concept-deep-dive-display-referred-ui-after-tonemap">1b. Concept Deep Dive — Display-Referred UI After Tonemap</h2>
 <h3 id="screen-space-uses-framebuffer-pixels-not-viewproj">Screen space uses framebuffer pixels, not viewProj</h3>
@@ -1079,21 +1079,21 @@ Screen UI:     pixel rect → ortho NDC → swapchain present pass (camera moves
 <p>UI colors are authored 0–1 for the monitor, not linear HDR radiance. Drawing before tonemap makes widgets respond to exposure sliders — wrong for shipping HUD:</p>
 <pre><code class="language-text">HDR scene → SSAO (optional) → RecordTonemap → screenUi.Record → RecordImGuiDrawData
 </code></pre>
-<p>Spark records both UI paths inside the <strong>present render pass</strong> targeting swapchain UNORM — not <code>hdrRenderPass</code>.</p>
+<p>Afire records both UI paths inside the <strong>present render pass</strong> targeting swapchain UNORM — not <code>hdrRenderPass</code>.</p>
 <h3 id="paintorder-and-scissor-for-stacking">paintOrder and scissor for stacking</h3>
 <p>Multiple rects sort by <code>paintOrder</code> before record. <code>VulkanScreenUiClip</code> applies scissor regions for scroll panels — same command buffer as rects/text, no separate render pass per widget. Use <code>GetFramebufferSize</code> on Retina, not window client size, for corner anchors.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="screen-space-vs-world-space">Screen space vs world space</h3>
-<p><strong>Screen UI</strong> — HUD, menus, health bars, dialogue — lives in <strong>framebuffer pixel coordinates</strong> with Y increasing downward, independent of world camera FOV or orthographic world scale. Spark stores draws in <code>ScreenRectDraw</code>, <code>ScreenSpriteDraw</code>, and <code>ScreenTextDraw</code> on <code>SceneRenderParams</code>, all emitted during gameplay/render prep — never from Vulkan code.</p>
+<p><strong>Screen UI</strong> — HUD, menus, health bars, dialogue — lives in <strong>framebuffer pixel coordinates</strong> with Y increasing downward, independent of world camera FOV or orthographic world scale. Afire stores draws in <code>ScreenRectDraw</code>, <code>ScreenSpriteDraw</code>, and <code>ScreenTextDraw</code> on <code>SceneRenderParams</code>, all emitted during gameplay/render prep — never from Vulkan code.</p>
 <p>World sprites (Chapter 1) multiply by <code>viewProj</code> and respect scene depth. Screen rects multiply by an <strong>orthographic UI projection</strong> built from swapchain pixel width/height inside <code>VulkanScreenUiPass::Record</code>. Mixing the two spaces in one shader is a common beginner bug: HUD quads drawn in the HDR pass scale when the camera zooms.</p>
 <p>ScreenRectDraw uses top-left origin Y down — opposite of some UI frameworks; convert when porting Dear ImGui layout math. World sprites use viewProj — never assign screen pixel coords to model matrix.</p>
 <p>Screen UI uses <strong>pixel coordinates</strong> anchored to framebuffer corners, not world transforms. A health bar at (16, 16) stays fixed when the camera orbits terrain in hybrid demos. World sprites move with viewProj; screen rects multiply by inverse framebuffer size for NDC placement in the screen UI vertex shader. Mixing the two by parenting HUD entities to the player transform breaks in 3D scenes — attach HUD to screen space submit instead. DPI scaling on Retina displays requires <code>GetFramebufferSize</code> for layout, not window client size alone.</p>
-<p>Safe-area insets on mobile notches apply as <strong>padding offsets</strong> when converting anchor rects — Spark desktop demos skip this but your port should extend layout helpers. Coordinate handedness for Y-down screen space vs Y-up world space is a common bug when copying rects from UI design tools — flip Y once at import to engine conventions. Debug-draw a one-pixel border around HUD rects in development to catch off-by-one Retina scaling errors early.</p>
+<p>Safe-area insets on mobile notches apply as <strong>padding offsets</strong> when converting anchor rects — Afire desktop demos skip this but your port should extend layout helpers. Coordinate handedness for Y-down screen space vs Y-up world space is a common bug when copying rects from UI design tools — flip Y once at import to engine conventions. Debug-draw a one-pixel border around HUD rects in development to catch off-by-one Retina scaling errors early.</p>
 <h3 id="post-tonemap-present-pass">Post-tonemap present pass</h3>
 <p>Display-referred UI draws <strong>after tonemap</strong> into the swapchain render pass:</p>
 <pre><code class="language-text">HDR scene → SSAO/bloom (optional) → tonemap → screenUi → ImGui
 </code></pre>
-<p>UI colors are authored in 0–1 sRGB-ish values meant for the monitor, not linear HDR radiance. A white HUD rectangle <code>{1,1,1}</code> after tonemap reads correctly; the same value in HDR scene pass would barely survive exposure changes. Spark records `screenUi.</p>
+<p>UI colors are authored in 0–1 sRGB-ish values meant for the monitor, not linear HDR radiance. A white HUD rectangle <code>{1,1,1}</code> after tonemap reads correctly; the same value in HDR scene pass would barely survive exposure changes. Afire records `screenUi.</p>
 <p>Record<code>then</code>RecordImGuiDrawData<code>before</code>vkCmdEndRenderPass<code>on the present target (lines 355–371 in</code>VulkanRenderer.cpp`).</p>
 <p>Tonemap writes swapchain image — screenUi reads same image as render target. UI colors authored 0-1 display referred — not HDR linear. Exposure slider does not affect UI drawn after tonemap.</p>
 <p>Display-referred UI draws <strong>after tonemap</strong> so <code>#FFFFFF</code> text reads as white on screen regardless of HDR exposure. Drawing UI before tonemap makes widgets respond to exposure sliders — sometimes desirable for debug overlays, wrong for shipping HUD. <code>VulkanScreenUiPass</code> targets swapchain format directly with sRGB-aware blend if configured. Alpha premultiplication policy must match sprite pipelines or edges look dark on video capture. Record order: tonemap → screenUi → ImGui ensures debug panels paint atop HUD.</p>
@@ -1133,65 +1133,65 @@ Screen UI:     pixel rect → ortho NDC → swapchain present pass (camera moves
 <p>Scroll lists and nested panels set <code>clipEnabled</code> with pixel rect on <code>ScreenRectDraw</code>. <code>VulkanScreenUiClip</code> intersects clip rects with framebuffer bounds and emits <code>vkCmdSetScissor</code> for affected draw batches — consecutive draws sharing the same clip region batch together to minimize scissor churn.</p>
 <p>Depth test is <strong>off</strong> for UI — z-order is purely paint order and bucket sequence. Forgetting to disable depth causes HUD triangles to fail against a cleared depth buffer or leftover scene depth if sharing attachments incorrectly.</p>
 <p>clipEnabled intersects clip rect with framebuffer — zero area clip skips draw. Consecutive draws share scissor state when clip rect unchanged — batch optimization in RecordSolidRects.</p>
-<p>Scissor rects clip <strong>fragment output</strong> in framebuffer space, not NDC — convert layout rects using current viewport dimensions. Nested clips intersect; Spark applies inner clip during child layout in immediate-mode UI helpers. For scroll lists, update scissor offset each frame without rebuilding vertex data if using retained rect pools. Validation layers warn if scissor exceeds framebuffer — clamp on window resize events. Capture tools should note scissor state when HUD elements appear truncated after resolution change.</p>
-<p>Scroll views update scissor each frame from layout — stale scissor after dynamic resize clips entire panel. Intersect parent and child scissors for nested menus; empty intersection should skip draw entirely rather than setting invalid scissor. Vulkan scissor Y origin is top-left in framebuffer coordinates matching Spark screen UI convention — verify against your window library docs when porting from D3D.</p>
+<p>Scissor rects clip <strong>fragment output</strong> in framebuffer space, not NDC — convert layout rects using current viewport dimensions. Nested clips intersect; Afire applies inner clip during child layout in immediate-mode UI helpers. For scroll lists, update scissor offset each frame without rebuilding vertex data if using retained rect pools. Validation layers warn if scissor exceeds framebuffer — clamp on window resize events. Capture tools should note scissor state when HUD elements appear truncated after resolution change.</p>
+<p>Scroll views update scissor each frame from layout — stale scissor after dynamic resize clips entire panel. Intersect parent and child scissors for nested menus; empty intersection should skip draw entirely rather than setting invalid scissor. Vulkan scissor Y origin is top-left in framebuffer coordinates matching Afire screen UI convention — verify against your window library docs when porting from D3D.</p>
 <h3 id="font-atlas-and-text-batching">Font atlas and text batching</h3>
 <p>Text draws reference <code>SceneRenderParams::uiFont</code> — a baked glyph atlas uploaded once (or when font changes). <code>VulkanScreenUiPass</code> records font upload commands when atlas dirty, then batches glyph quads into instanced draws similar to world sprites but in pixel space.</p>
 <p>Platformer demos push health HUD via <code>Platformer2D::HealthHud</code> writing rects/text into snapshot arrays. Retina displays require <strong>framebuffer size</strong> from <code>GetFramebufferSize</code>, not window logical pixels — mismatch shifts click targets and anchor corners.</p>
 <p>uiFont nullptr skips text draws silently — mount font in demo Load like TilemapShowcase TextOverlayComponent. Glyph quads batch into instanced draws in pixel ortho.</p>
-<p>Text rendering uploads a <strong>glyph atlas</strong> once, then instances quads per string run during submit. Kerning tables live on CPU; GPU sees final positioned rects. Dynamic strings (score counters) rebuild rect arrays each frame — cache width for static labels. Font SDF extensions are outside Spark baseline but would reuse the same screen UI pass hooks. Ensure atlas sampling uses alpha channel for glyph coverage; RGB may be white-only for single-color fonts with tint multiplier on draw.</p>
+<p>Text rendering uploads a <strong>glyph atlas</strong> once, then instances quads per string run during submit. Kerning tables live on CPU; GPU sees final positioned rects. Dynamic strings (score counters) rebuild rect arrays each frame — cache width for static labels. Font SDF extensions are outside Afire baseline but would reuse the same screen UI pass hooks. Ensure atlas sampling uses alpha channel for glyph coverage; RGB may be white-only for single-color fonts with tint multiplier on draw.</p>
 <p>Dynamic score text changing every frame rebuilds glyph quads — cache string width for static labels like level titles. Font atlas regeneration on DPI change requires invalidating both GPU texture and CPU glyph metrics — hook framebuffer scale callback from window system. Missing glyph fallback to tofu square indicates codepoint not in atlas range — extend atlas build step in tooling pipeline.</p>
 <h3 id="retained-layout-vs-immediate-mode">Retained layout vs immediate mode</h3>
-<p>Spark uses <strong>retained</strong> screen draws rebuilt each frame from components like <code>TextOverlayComponent</code> and demo HUD helpers — not Dear ImGui (Chapter 7). Game UI survives shipping builds; ImGui is developer overlay. Your engine may add a <code>UiCanvas</code> tree later; Spark's flat arrays prove the renderer boundary: gameplay pushes structs, pass sorts and records.</p>
+<p>Afire uses <strong>retained</strong> screen draws rebuilt each frame from components like <code>TextOverlayComponent</code> and demo HUD helpers — not Dear ImGui (Chapter 7). Game UI survives shipping builds; ImGui is developer overlay. Your engine may add a <code>UiCanvas</code> tree later; Afire's flat arrays prove the renderer boundary: gameplay pushes structs, pass sorts and records.</p>
 <p>HealthHud mirrors HealthComponent each frame — presentation separate from simulation. Game shipping uses screenUi; ImGui stripped via macro.</p>
-<p>Spark gameplay demos push <strong>ScreenRectDraw</strong> arrays each frame from simple layout functions — retained widget trees are optional sugar. Immediate layout computes positions at submit time from anchor enums (TopLeft, BottomRight). Retained mode helps complex menus; immediate mode suits debug overlays. Pick one style per project layer to avoid double layout bugs. Platformer2DHealthHud demonstrates minimal immediate anchors without Dear ImGui — compare with Chapter 7 for tooling UI.</p>
-<p>Platformer2DHealthHud recalculates anchor rects from framebuffer size each submit — pattern works for simple HUD without retaining widget tree nodes. Complex RPG inventories may warrant retained layout with dirty flags — Spark teaching path stays immediate for transparency. Mixing ImGui debug panels with screen UI HUD in same pass requires paintOrder above gameplay HUD if debug should overlay everything.</p>
+<p>Afire gameplay demos push <strong>ScreenRectDraw</strong> arrays each frame from simple layout functions — retained widget trees are optional sugar. Immediate layout computes positions at submit time from anchor enums (TopLeft, BottomRight). Retained mode helps complex menus; immediate mode suits debug overlays. Pick one style per project layer to avoid double layout bugs. Platformer2DHealthHud demonstrates minimal immediate anchors without Dear ImGui — compare with Chapter 7 for tooling UI.</p>
+<p>Platformer2DHealthHud recalculates anchor rects from framebuffer size each submit — pattern works for simple HUD without retaining widget tree nodes. Complex RPG inventories may warrant retained layout with dirty flags — Afire teaching path stays immediate for transparency. Mixing ImGui debug panels with screen UI HUD in same pass requires paintOrder above gameplay HUD if debug should overlay everything.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="separate-screendraw-structs">Separate Screen*Draw structs</h3>
 <p><strong>Concept:</strong> Screen space vs world space</p>
 <p><strong>Decision:</strong> Separate Screen*Draw structs</p>
 <p><strong>Why:</strong> Type system prevents accidentally assigning pixel coords to world sprite model matrices.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams.hpp</code> lines 230–275.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams.hpp</code> lines 230–275.</p>
 <h3 id="vulkanscreenuipass-after-tonemap">VulkanScreenUiPass after tonemap</h3>
 <p><strong>Concept:</strong> Post-tonemap present pass</p>
 <p><strong>Decision:</strong> VulkanScreenUiPass after tonemap</p>
 <p><strong>Why:</strong> Correct display color space and avoids HDR exposure blowing out HUD alpha.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> lines 355–368.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> lines 355–368.</p>
 <h3 id="paintorder-merge-key">paintOrder merge key</h3>
 <p><strong>Concept:</strong> Draw types and paint order</p>
 <p><strong>Decision:</strong> paintOrder merge key</p>
 <p><strong>Why:</strong> Rects and text interleave without requiring one mega-vertex buffer layout.</p>
-<p><strong>In Spark:</strong> <code>StableSortRectDrawIndices</code> in <code>VulkanScreenUiPass.cpp</code> lines 19–49.</p>
+<p><strong>In Afire:</strong> <code>StableSortRectDrawIndices</code> in <code>VulkanScreenUiPass.cpp</code> lines 19–49.</p>
 <h3 id="vulkanscreenuiclip-helper">VulkanScreenUiClip helper</h3>
 <p><strong>Concept:</strong> Scissor clipping</p>
 <p><strong>Decision:</strong> VulkanScreenUiClip helper</p>
 <p><strong>Why:</strong> Shared between solid, sprite, and text record paths — one clip policy.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/ui/VulkanScreenUiClip.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/ui/VulkanScreenUiClip.hpp</code>.</p>
 <h3 id="deferred-font-upload-in-record">Deferred font upload in Record</h3>
 <p><strong>Concept:</strong> Font atlas and text batching</p>
 <p><strong>Decision:</strong> Deferred font upload in Record</p>
 <p><strong>Why:</strong> Atlas rebuild on same command buffer as draw — no mid-frame device loss on font change.</p>
-<p><strong>In Spark:</strong> <code>VulkanScreenUiPass::RecordFontUpload</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanScreenUiPass::RecordFontUpload</code>.</p>
 <h3 id="flat-arrays-on-snapshot">Flat arrays on snapshot</h3>
 <p><strong>Concept:</strong> Retained layout vs immediate mode</p>
 <p><strong>Decision:</strong> Flat arrays on snapshot</p>
 <p><strong>Why:</strong> Simplest contract for Part XI; ImGui layered separately for debug.</p>
-<p><strong>In Spark:</strong> <code>Platformer2D::HealthHud</code> demo reference.</p>
+<p><strong>In Afire:</strong> <code>Platformer2D::HealthHud</code> demo reference.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/ui/VulkanScreenUiPass.cpp</code></li>
-<li><code>include/spark/render/ui/VulkanScreenUiClip.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>src/spark/demo/platformer2d/Platformer2DHealthHud.cpp</code></li>
+<li><code>src/afire/render/ui/VulkanScreenUiPass.cpp</code></li>
+<li><code>include/afire/render/ui/VulkanScreenUiClip.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/demo/platformer2d/Platformer2DHealthHud.cpp</code></li>
 </ul>
 <h3 id="step-1-read-screenrectdraw-layout">Step 1 — Read ScreenRectDraw layout</h3>
 <p>Pixel rect, clip, paintOrder.</p>
 <p><em>ScreenRectDraw</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 229–252)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 229–252)
 /** Filled axis-aligned rectangle in framebuffer pixels (Y downward). */
 struct ScreenRectDraw {
     float x = 0.0F;
@@ -1220,7 +1220,7 @@ struct ScreenRectDraw {
 <h3 id="step-2-trace-tonemap-to-screen-ui-order">Step 2 — Trace tonemap to screen UI order</h3>
 <p>Present pass after tonemap.</p>
 <p><em>screenUi ImGui</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 355–371)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 355–371)
 hdrTonemapPass.RecordTonemap(
         commandBuffer,
         imageIndex,
@@ -1242,7 +1242,7 @@ vkCmdEndRenderPass(commandBuffer);
 <h3 id="step-3-study-rect-stable-sort">Step 3 — Study rect stable sort</h3>
 <p>Blend mode and paintOrder.</p>
 <p><em>StableSortRectDrawIndices</em></p>
-<pre><code class="language-cpp">// src/spark/render/ui/VulkanScreenUiPass.cpp (lines 19–49)
+<pre><code class="language-cpp">// src/afire/render/ui/VulkanScreenUiPass.cpp (lines 19–49)
 void StableSortRectDrawIndices(const Array&lt;ScreenRectDraw&gt;&amp; rects, Array&lt;std::size_t&gt;&amp; indices) noexcept {
     indices.Clear();
     for (std::size_t i = 0; i &lt; rects.GetSize(); ++i) {
@@ -1282,46 +1282,46 @@ void StableSortRectDrawIndices(const Array&lt;ScreenRectDraw&gt;&amp; rects, Arr
 <h3 id="step-6-inspect-platformer2d-healthhud">Step 6 — Inspect Platformer2D HealthHud</h3>
 <p>Demo HUD without Vulkan in gameplay.</p>
 <p><em>HealthHud</em></p>
-<pre><code class="language-cpp">// src/spark/demo/platformer2d/Platformer2DHealthHud.cpp (lines 1–40)
-#include "spark/demo/platformer2d/Platformer2DHealthHud.hpp"
+<pre><code class="language-cpp">// src/afire/demo/platformer2d/Platformer2DHealthHud.cpp (lines 1–40)
+#include "afire/demo/platformer2d/Platformer2DHealthHud.hpp"
 
 #include &lt;algorithm&gt;
 #include &lt;cmath&gt;
 #include &lt;cstdio&gt;
 
-namespace Spark::Platformer2D {
+namespace Afire::Platformer2D {
 
 namespace {
 
-Spark::SharedPtr&lt;Spark::Texture2D&gt; MakeWhitePixelTexture()
+Afire::SharedPtr&lt;Afire::Texture2D&gt; MakeWhitePixelTexture()
 {
-    Spark::Texture2D tex(Spark::Utf8String("PlatHudWhitePixel"));
-    Spark::Array&lt;std::uint8_t&gt; px;
+    Afire::Texture2D tex(Afire::Utf8String("PlatHudWhitePixel"));
+    Afire::Array&lt;std::uint8_t&gt; px;
     px.Resize(4U);
     px[0] = 255;
     px[1] = 255;
     px[2] = 255;
     px[3] = 255;
-    tex.SetPixels(1U, 1U, Spark::MoveTemp(px));
-    return Spark::MakeShared&lt;Spark::Texture2D&gt;(Spark::MoveTemp(tex));
+    tex.SetPixels(1U, 1U, Afire::MoveTemp(px));
+    return Afire::MakeShared&lt;Afire::Texture2D&gt;(Afire::MoveTemp(tex));
 }
 
 }  // namespace
 
 void HealthHud::Initialize(
-        Spark::GameWorld&amp; world,
-        const Spark::SharedPtr&lt;Spark::Texture2D&gt;&amp; whitePixelTex,
-        Spark::DemoRootCollection&amp; roots)
+        Afire::GameWorld&amp; world,
+        const Afire::SharedPtr&lt;Afire::Texture2D&gt;&amp; whitePixelTex,
+        Afire::DemoRootCollection&amp; roots)
 {
     Shutdown(world);
-    Spark::SharedPtr&lt;Spark::Texture2D&gt; tex = whitePixelTex;
+    Afire::SharedPtr&lt;Afire::Texture2D&gt; tex = whitePixelTex;
     if (tex.Get() == nullptr) {
         tex = MakeWhitePixelTexture();
     }
 
     root = world.CreateGameObject();
-    root-&gt;GetName() = Spark::Utf8String("PlatHealthHud");
-    rootTr = root-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
+    root-&gt;GetName() = Afire::Utf8String("PlatHealthHud");
+    rootTr = root-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
     roots.Track(root);
 </code></pre>
 <h3 id="step-7-resize-stress-test">Step 7 — Resize stress test</h3>
@@ -1340,7 +1340,7 @@ void HealthHud::Initialize(
 <li><strong>Forgetting paintOrder</strong> — text renders under panels drawn later in separate buckets incorrectly.</li>
 <li><strong>World sprite for HUD</strong> — scales with camera zoom; use ScreenRectDraw instead.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <p>Retina resize without relayout leaves HUD off-screen — listen to framebuffer resize callback every frame. Premultiplied alpha mismatch shows dark fringes on recorded video exports.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1450,7 +1450,7 @@ void HealthHud::Initialize(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

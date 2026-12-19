@@ -19,7 +19,7 @@ Drawing a scene with hundreds of meshes, each with its own transform and materia
 | **Push constants** | No descriptor slot, fast for small data | Size limit (~128–256 B typical) |
 | SSBO indexing | Huge flexibility | Overkill for model matrix + material |
 
-Spark pushes **192 bytes** per draw: model matrix, albedo tint, texture layer, PBR factors, shading flags, shadow flags. That fits comfortably within Vulkan minimum push constant range (128 bytes minimum guaranteed, Spark targets 256).
+Afire pushes **192 bytes** per draw: model matrix, albedo tint, texture layer, PBR factors, shading flags, shadow flags. That fits comfortably within Vulkan minimum push constant range (128 bytes minimum guaranteed, Afire targets 256).
 
 This chapter is about the **contract**: identical struct layout in C++ and both shader stages, pipeline layout range declaration, and command buffer updates.
 
@@ -32,7 +32,7 @@ vkCmdPushConstants(cmd, layout, stages, offset, size, &push);
 vkCmdDrawIndexed(cmd, ...);
 ```
 
-Spark's `ModelPushConstants` holds per-object data that changes every draw:
+Afire's `ModelPushConstants` holds per-object data that changes every draw:
 
 | Field group | Examples |
 |-------------|----------|
@@ -67,7 +67,7 @@ layout(push_constant) uniform Push {
 } push;
 ```
 
-Same order, same sizes, same padding rules. Spark uses `static_assert` on sizeof. If you add a field on one side only, colors and transforms scramble silently.
+Same order, same sizes, same padding rules. Afire uses `static_assert` on sizeof. If you add a field on one side only, colors and transforms scramble silently.
 
 ## 1b. Concept Deep Dive — scene_push.glsl and ModelPushConstants
 
@@ -103,7 +103,7 @@ Vertex code reads `push.model`, `push.useSkinning`, `push.jointCount`, and mater
 ### C++ struct with offset proofs
 
 ```cpp
-// include/spark/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
+// include/afire/render/scene/VulkanSceneOpaquePass.hpp (excerpt)
 struct ModelPushConstants {
     float model[16]{};
     float albedo[4]{1, 1, 1, 1};
@@ -119,7 +119,7 @@ struct ModelPushConstants {
 };
 ```
 
-Spark proves layout in `VulkanSceneOpaquePass.cpp`:
+Afire proves layout in `VulkanSceneOpaquePass.cpp`:
 
 ```cpp
 static_assert(sizeof(ModelPushConstants) == 348);
@@ -138,7 +138,7 @@ The 4-byte `padMapUvAlign` before `mapUvScale` mirrors GLSL `vec2[]` 8-byte alig
 | `skyMode` | Sky draw flag | Vertex clip Z hack; fragment early-out |
 | `shadingModel` | Material enum | PBR / toon / unlit dispatch |
 | `shadowFlags` | Material flags | `(push.shadowFlags & 2)` receive shadows |
-| `mapUvScale`, `mapTexCoordSet` | glTF extensions | `sparkMapUv()` in fragment |
+| `mapUvScale`, `mapTexCoordSet` | glTF extensions | `afireMapUv()` in fragment |
 
 Recording order in the opaque pass: memcpy skin SSBO (if needed) → `vkCmdPushConstants` with full 348 bytes → `vkCmdDrawIndexed`. RenderDoc's push constant viewer is the fastest way to verify C++ and GLSL agree after adding a field.
 
@@ -155,7 +155,7 @@ vkCmdPushConstants(cmd, layout, stages, offset, size, pData)
 
 Unlike descriptor sets, push constants do not require a bind call — they are overwritten each push. Last push before `vkCmdDraw` wins.
 
-### Spark ModelPushConstants layout (C++)
+### Afire ModelPushConstants layout (C++)
 
 ```cpp
 struct ModelPushConstants {
@@ -218,7 +218,7 @@ pushConstantRange.offset = 0;
 pushConstantRange.size = sizeof(VulkanSceneOpaquePass::ModelPushConstants);
 ```
 
-Both stages read the same block — vertex uses `model` and skinning flags; fragment uses material and `shadingModel`. Alternative: split ranges with different offsets if you exceed limits (not needed in Spark).
+Both stages read the same block — vertex uses `model` and skinning flags; fragment uses material and `shadingModel`. Alternative: split ranges with different offsets if you exceed limits (not needed in Afire).
 
 ### Recording in the draw loop
 
@@ -248,7 +248,7 @@ Order matters: push **after** bind pipeline/layout, **before** draw. Changing pu
 | Size | Small | 32-bit ints, limited count |
 | Use | Model, material | Workgroup size, static flags |
 
-Spark uses push for per-draw material; pipeline variants (opaque/transparent/sky) handle blend and depth — not specialization.
+Afire uses push for per-draw material; pipeline variants (opaque/transparent/sky) handle blend and depth — not specialization.
 
 ### Device limits
 
@@ -262,17 +262,17 @@ props.limits.maxPushConstantsSize  // often 128 or 256
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### 192-byte unified push block
 
-**Concept:** Spark ModelPushConstants layout
+**Concept:** Afire ModelPushConstants layout
 
 **Decision:** One struct for vertex + fragment material/transform data
 
 **Why:** Single `vkCmdPushConstants` per draw; RenderDoc shows one blob; avoids offset math across ranges.
 
-**In Spark:** `VulkanSceneOpaquePass.hpp`, duplicated GLSL `Push` block.
+**In Afire:** `VulkanSceneOpaquePass.hpp`, duplicated GLSL `Push` block.
 
 ### Duplicate GLSL in vert and frag
 
@@ -280,9 +280,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Copy-paste `layout(push_constant)` into both shader files
 
-**Why:** glslang compiles stages separately; include file for push block would work but Spark inlines for clarity next to usage.
+**Why:** glslang compiles stages separately; include file for push block would work but Afire inlines for clarity next to usage.
 
-**In Spark:** `scene.vert` and `scene.frag` identical `Push` declarations — must stay in sync manually.
+**In Afire:** `scene.vert` and `scene.frag` identical `Push` declarations — must stay in sync manually.
 
 ### Both stage flags in range
 
@@ -292,7 +292,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fragment needs `shadingModel`, `textureLayer`; vertex needs `model`, `useSkinning`.
 
-**In Spark:** `VulkanScenePipeline.cpp` lines 189–192.
+**In Afire:** `VulkanScenePipeline.cpp` lines 189–192.
 
 ### skyMode in push not UBO
 
@@ -302,7 +302,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sky and mesh draws interleave in same pass; frame UBO cannot distinguish per object.
 
-**In Spark:** `VulkanSceneOpaquePass` switches `pipelineSky` vs `pipelineLit`.
+**In Afire:** `VulkanSceneOpaquePass` switches `pipelineSky` vs `pipelineLit`.
 
 ### Padding fields for alignment
 
@@ -312,15 +312,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Future fields without reshuffling entire shader layout; matches GPU std140-like rules for mixed int/float.
 
-**In Spark:** offsetof asserts at top of `VulkanSceneOpaquePass.cpp`.
+**In Afire:** offsetof asserts at top of `VulkanSceneOpaquePass.cpp`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanSceneOpaquePass.hpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
+- `include/afire/render/scene/VulkanSceneOpaquePass.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
 - `shaders/scene.vert`, `shaders/scene.frag` (`Push` block)
 
 ### Step 1 — Minimum push: model matrix only
@@ -371,7 +371,7 @@ Push constants are the right tool for **draw frequency** data under ~200 bytes.
 
 ## Summary
 
-Spark delivers per-draw transform and material data through a 192-byte push constant block shared by vertex and fragment shaders. Declare `VkPushConstantRange` for both stages, fill `ModelPushConstants` from each `SceneDrawItem`, and call `vkCmdPushConstants` immediately before each draw. Keep C++ and GLSL layouts identical with `static_assert` — the GPU will not forgive drift.
+Afire delivers per-draw transform and material data through a 192-byte push constant block shared by vertex and fragment shaders. Declare `VkPushConstantRange` for both stages, fill `ModelPushConstants` from each `SceneDrawItem`, and call `vkCmdPushConstants` immediately before each draw. Keep C++ and GLSL layouts identical with `static_assert` — the GPU will not forgive drift.
 
 ---
 

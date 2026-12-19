@@ -12,7 +12,7 @@
 
 Real shaders outgrow single files quickly. Shadow passes need the same UBO layout as the scene pass. Fragment lighting shares BRDF helpers with post-processing color transforms. Copy-pasting `struct Light` into five files guarantees drift within a week.
 
-Spark uses **GLSL includes** with a flat `shaders/` directory and CMake dependency tracking. This chapter covers the include mechanism, Spark's file roles, and build hygiene — the glue that keeps a multi-pass renderer maintainable.
+Afire uses **GLSL includes** with a flat `shaders/` directory and CMake dependency tracking. This chapter covers the include mechanism, Afire's file roles, and build hygiene — the glue that keeps a multi-pass renderer maintainable.
 
 ### Why split shaders into multiple files? (beginner)
 
@@ -48,7 +48,7 @@ scene.vert
   └── scene_push.glsl     → layout(push_constant) Push push
 ```
 
-Both files use include guards (`SPARK_SCENE_UBO_GLSL`, `SPARK_SCENE_PUSH_GLSL`) so double-inclusion from nested headers cannot redefine bindings.
+Both files use include guards (`AFIRE_SCENE_UBO_GLSL`, `AFIRE_SCENE_PUSH_GLSL`) so double-inclusion from nested headers cannot redefine bindings.
 
 ### scene.frag — layered include stack
 
@@ -68,7 +68,7 @@ Nested includes expand further — `clustered_lights.glsl` expects `ubo.clusterG
 
 ### CMake DEPENDS mirrors the transitive graph
 
-Spark lists shared headers on every custom command so any edit invalidates dependent SPIR-V:
+Afire lists shared headers on every custom command so any edit invalidates dependent SPIR-V:
 
 ```cmake
 # CMakeLists.txt (line 436)
@@ -103,7 +103,7 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/
 #include "scene_ubo.glsl"
 ```
 
-`glslangValidator` resolves paths relative to `-I` directories. Spark passes `-Ishaders` in CMake:
+`glslangValidator` resolves paths relative to `-I` directories. Afire passes `-Ishaders` in CMake:
 
 ```cmake
 ${GLSLANG_VALIDATOR} -V --target-env vulkan1.0 -I${SHADER_DIR} ${SHADER} -o ${SPV}
@@ -116,15 +116,15 @@ Without the extension and `-I`, `#include` fails at compile time with "cannot op
 Shared headers use ifndef guards:
 
 ```glsl
-#ifndef SPARK_SCENE_UBO_GLSL
-#define SPARK_SCENE_UBO_GLSL
+#ifndef AFIRE_SCENE_UBO_GLSL
+#define AFIRE_SCENE_UBO_GLSL
 layout(std140, set = 0, binding = 0) uniform SceneUBO { ... } ubo;
 #endif
 ```
 
 Double-including the same UBO in one translation unit would be a redefinition error. Guards make include order forgiving.
 
-### Spark include graph (scene pass)
+### Afire include graph (scene pass)
 
 ```text
 scene.vert
@@ -162,11 +162,11 @@ Mismatch symptom: shadow map depth wrong while color pass looks fine — `viewPr
 
 ### Functions vs inline code in includes
 
-Spark puts **reusable functions** in includes:
+Afire puts **reusable functions** in includes:
 
 ```glsl
 // color_space.glsl (conceptual)
-vec3 sparkSrgbToLinear(vec3 c) { ... }
+vec3 afireSrgbToLinear(vec3 c) { ... }
 ```
 
 Main shader files keep **orchestration** — `main()` calls `evaluateClusteredLights()`, `sampleIbl()`, etc. Rule of thumb: if two `.frag` files need it, move to `.glsl` include.
@@ -190,11 +190,11 @@ a.glsl includes b.glsl
 b.glsl includes a.glsl  // error
 ```
 
-Spark keeps a **DAG**: leaf headers (`scene_ubo.glsl`) have no includes; mid-tier (`clustered_lights.glsl`) may include UBO; top-level `.frag` includes mid-tier.
+Afire keeps a **DAG**: leaf headers (`scene_ubo.glsl`) have no includes; mid-tier (`clustered_lights.glsl`) may include UBO; top-level `.frag` includes mid-tier.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Flat shaders/ directory
 
@@ -204,7 +204,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simple CMake DEPENDS globs; short include paths `"scene_ubo.glsl"`.
 
-**In Spark:** Repository `shaders/` root.
+**In Afire:** Repository `shaders/` root.
 
 ### scene_ubo.glsl as single UBO source
 
@@ -214,7 +214,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One place to update 656-byte layout; all passes stay aligned.
 
-**In Spark:** Included by scene, shadow, and related stages.
+**In Afire:** Included by scene, shadow, and related stages.
 
 ### Split lighting into clustered + ibl + shadows
 
@@ -224,7 +224,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** IBL changes do not require editing cluster iteration; reviewers find code faster.
 
-**In Spark:** `clustered_lights.glsl`, `ibl.glsl`, `punctual_shadows.glsl`.
+**In Afire:** `clustered_lights.glsl`, `ibl.glsl`, `punctual_shadows.glsl`.
 
 ### Explicit DEPENDS list over glob
 
@@ -234,7 +234,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** `file(GLOB)` misses new files until reconfigure; explicit list fails review when adding includes.
 
-**In Spark:** `CMakeLists.txt` shader custom command block.
+**In Afire:** `CMakeLists.txt` shader custom command block.
 
 ### sprite_instance.glsl for 2D passes
 
@@ -244,11 +244,11 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Different pipeline layout — mixing layouts in one mega-header creates binding confusion.
 
-**In Spark:** `sprite_instance.glsl` used by sprite vert/frag only.
+**In Afire:** `sprite_instance.glsl` used by sprite vert/frag only.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/*.glsl` (all include headers)
 - `shaders/scene.frag` (top of include chain)
@@ -260,8 +260,8 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 Move a function from `scene.frag` to new `my_debug.glsl`:
 
 ```glsl
-#ifndef SPARK_MY_DEBUG_GLSL
-#define SPARK_MY_DEBUG_GLSL
+#ifndef AFIRE_MY_DEBUG_GLSL
+#define AFIRE_MY_DEBUG_GLSL
 vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
 #endif
 ```
@@ -295,12 +295,12 @@ Good includes are how a 500-line `scene.frag` stays comprehensible without 500-l
 - **Include not found** — wrong `-I` path; run glslang manually with `-Ishaders`.
 - **Stale SPIR-V** — missing CMake DEPENDS; `touch scene.frag` forces rebuild workaround.
 - **Different UBO in two headers** — never fork `scene_ubo.glsl`; extend the original.
-- **Macro leakage** — define `#define` in include without guard namespace; prefer prefixed names `SPARK_*`.
+- **Macro leakage** — define `#define` in include without guard namespace; prefer prefixed names `AFIRE_*`.
 - **MoltenVK include paths** — spaces in path break some toolchains; keep shader dir simple.
 
 ## 7. Exercises
 
-1. List all files that include `scene_ubo.glsl` (grep Spark repo).
+1. List all files that include `scene_ubo.glsl` (grep Afire repo).
 2. Add a shared `constants.glsl` with `const float PI` — remove duplicate from `scene.frag`.
 3. Remove one DEPENDS entry, change header, confirm stale behavior, then fix.
 4. Create minimal `debug_flat.frag` that includes only `color_space.glsl` and outputs linear gray.
@@ -308,7 +308,7 @@ Good includes are how a 500-line `scene.frag` stays comprehensible without 500-l
 
 ## Summary
 
-Spark shares UBO layouts, lighting, color space, and IBL through guarded `.glsl` headers included from stage files. Enable `GL_GOOGLE_include_directive`, pass `-Ishaders` to glslang, and list every header in CMake DEPENDS. Treat the include graph as part of your API contract — same discipline as C++ headers.
+Afire shares UBO layouts, lighting, color space, and IBL through guarded `.glsl` headers included from stage files. Enable `GL_GOOGLE_include_directive`, pass `-Ishaders` to glslang, and list every header in CMake DEPENDS. Treat the include graph as part of your API contract — same discipline as C++ headers.
 
 ---
 

@@ -13,7 +13,7 @@
 
 调试 HDR、阴影和 SSAO，需要 **看见中间缓冲**，不能只看最终色调映射后的图。**抓帧工具** 在安全的布局转换、栅栏等待和正确的行间距对齐之后，把 GPU 图像拷到 CPU 文件。
 
-Spark 在渲染器上带了 `VulkanFrameCapture`，已有交换链 PNG 和视频路径。你要顺着录制挂钩走一遍，再用同一套暂存模式扩展到 HDR 附件，做线性诊断。
+Afire 在渲染器上带了 `VulkanFrameCapture`，已有交换链 PNG 和视频路径。你要顺着录制挂钩走一遍，再用同一套暂存模式扩展到 HDR 附件，做线性诊断。
 
 ## 1b. 概念深挖 — GPU 回读，又不必每帧停住
 
@@ -22,7 +22,7 @@ Spark 在渲染器上带了 `VulkanFrameCapture`，已有交换链 PNG 和视频
 抓帧由开发触发，不是每帧都做。`RequestScreenshotSave` 设下待写路径；下一次 `RecordSceneCommandBuffer` 在色调映射、屏幕 UI 和 ImGui 之后插入拷贝，这样需要时截图里会带上叠层：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 409–412)
+// src/afire/render/core/VulkanRenderer.cpp (lines 409–412)
     frameCapture.RecordCopyFromSwapchain(
             commandBuffer,
             presentSwapchain().images[imageIndex],
@@ -93,7 +93,7 @@ if (input.IsKeyPressed(Key::F12))
 
 ### 交换链抓取挂钩
 
-请求了截图或视频时，Spark 在场景命令缓冲末尾录下交换链拷贝：
+请求了截图或视频时，Afire 在场景命令缓冲末尾录下交换链拷贝：
 
 ```text
 RecordSceneCommandBuffer
@@ -125,7 +125,7 @@ pngRgb = TonemapCpu(hdrRgb * previewExposure)
 从反照率文件追一个纹素到显示器：
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 ```
 
 多做一次 `pow(..., 2.2)`，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 **超过 1.0** 时才有用。用 RenderDoc 的纹理检视确认。
@@ -140,13 +140,13 @@ sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → g
 
 ### 实操深度
 
-Spark 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
+Afire 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
 
-**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
+**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
 
 **在飞帧索引**必须前后一致：CPU 写 UBO 槽 *i* 时，GPU 可能还在读上一帧提交留下的槽 *i*。`WriteUniformBuffer(frameIndex)` 上传的阴影矩阵，必须和传给 `RecordShadowMapPass`、以及场景通道描述符绑定的 `frameIndex` 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。
 
-扩展 Spark 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
+扩展 Afire 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
 
 
 ### 暂存缓冲对齐
@@ -207,12 +207,12 @@ HDR 阶段抓取把同一模式复制一份，格式改成 `R16G16B16A16_SFLOAT`
 
 ### RecordCopyFromSwapchain 的顺序
 
-Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝。录像时又按下截图热键，两者可能在同一帧请求同一张交换链图像。暂存缓冲要按最大尺寸准备，并且每帧对每张目标图像只做一次布局转换，避免多余屏障。
+Afire 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝。录像时又按下截图热键，两者可能在同一帧请求同一张交换链图像。暂存缓冲要按最大尺寸准备，并且每帧对每张目标图像只做一次布局转换，避免多余屏障。
 
 
 ### 回归 PNG 流程
 
-把抓取自动化：无头或脚本摄像机姿态启动演示，请求截图，在 CI 里和黄金 PNG 比 SHA256。太阳角度和曝光固定时，Spark 的抓取路径足够确定。测试不稳，通常是漏了栅栏等待，或缩放期间碰上 `OUT_OF_DATE`。等交换链稳定后再重试抓取。
+把抓取自动化：无头或脚本摄像机姿态启动演示，请求截图，在 CI 里和黄金 PNG 比 SHA256。太阳角度和曝光固定时，Afire 的抓取路径足够确定。测试不稳，通常是漏了栅栏等待，或缩放期间碰上 `OUT_OF_DATE`。等交换链稳定后再重试抓取。
 
 
 ### 关于导出 EXR
@@ -236,7 +236,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 集中的 VulkanFrameCapture
 
@@ -246,7 +246,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 一个类拥有暂存缓冲、布局转换和栅栏同步。演示通过渲染器 API 请求抓取。
 
-**在 Spark 里：** `include/spark/render/core/VulkanFrameCapture.hpp`。
+**在 Afire 里：** `include/afire/render/core/VulkanFrameCapture.hpp`。
 
 ### 先做交换链，再用枚举扩展
 
@@ -256,7 +256,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 交换链抓取先验证呈现路径；HDR 和阴影阶段复用同一套暂存模式，只换源图像。
 
-**在 Spark 里：** 在 Spark 里扩展 `VulkanScreenshotCapture` 的模式。
+**在 Afire 里：** 在 Afire 里扩展 `VulkanScreenshotCapture` 的模式。
 
 ### 请求标志，下一帧再录
 
@@ -266,7 +266,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 把拷贝推迟到用户输入之后的命令缓冲录制，避免玩法线程在帧中途同步。
 
-**在 Spark 里：** `RequestScreenshotSave` 为下一帧设下待写路径。
+**在 Afire 里：** `RequestScreenshotSave` 为下一帧设下待写路径。
 
 ### 在命令缓冲末尾 RecordCopyFromSwapchain
 
@@ -276,7 +276,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 排在 UI 和 ImGui 之后，需要时截图里会带上叠层。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 373–378 行。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 373–378 行。
 
 ### 编码时在 CPU 上应用曝光
 
@@ -286,7 +286,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 加上 HDR 阶段抓取时，在 CPU 上做 ACES 和 gamma 之前，先乘 `resolvedLighting.exposure`。
 
-**在 Spark 里：** 在抓取说明里写下预览曝光。
+**在 Afire 里：** 在抓取说明里写下预览曝光。
 
 ### 和截图共享暂存
 
@@ -296,7 +296,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** `VulkanVideoCapture` 是 `VulkanFrameCapture` 下的子对象，随交换链路径一起重建。
 
-**在 Spark 里：** 渲染器上的 `frameCapture.BeginVideoRecording` API。
+**在 Afire 里：** 渲染器上的 `frameCapture.BeginVideoRecording` API。
 
 ### 包含 color_space.glsl
 
@@ -306,7 +306,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 场景和 UI 里采样反照率的路径共用一个 sRGB 解码函数。
 
-**在 Spark 里：** `shaders/color_space.glsl` 的 sparkSrgbToLinear。
+**在 Afire 里：** `shaders/color_space.glsl` 的 afireSrgbToLinear。
 
 ### VulkanHdrTonemapPass 与 VulkanScreenSpaceEffectsPass 分开
 
@@ -316,19 +316,19 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 
 **为什么：** 场景模块从不引入交换链呈现通道，只拿 HDR 句柄。
 
-**在 Spark 里：** `include/spark/render/post/` 的模块拆分。
+**在 Afire 里：** `include/afire/render/post/` 的模块拆分。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/core/VulkanFrameCapture.hpp`
-- `src/spark/render/core/VulkanFrameCapture.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `src/spark/render/capture/VulkanScreenshotCapture.cpp`
-- `src/spark/render/capture/VulkanVideoCapture.cpp`
+- `include/afire/render/core/VulkanFrameCapture.hpp`
+- `src/afire/render/core/VulkanFrameCapture.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `src/afire/render/capture/VulkanScreenshotCapture.cpp`
+- `src/afire/render/capture/VulkanVideoCapture.cpp`
 
 ### 步骤 1 — 读 VulkanFrameCapture 头文件
 
@@ -337,7 +337,7 @@ Spark 在 `RecordCopyFromSwapchain` 里先录视频拷贝，再录截图拷贝�
 *帧抓取 API 表面*
 
 ```cpp
-// include/spark/render/core/VulkanFrameCapture.hpp (lines 14–44)
+// include/afire/render/core/VulkanFrameCapture.hpp (lines 14–44)
 /** Swapchain-tied PNG screenshot and MP4 video readback (shared staging setup). */
 class VulkanFrameCapture {
 public:
@@ -378,7 +378,7 @@ public:
 *交换链抓取录制挂钩*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 373–378)
+// src/afire/render/core/VulkanRenderer.cpp (lines 373–378)
     if (imageIndex < presentSwapchain().images.GetSize()) {
         frameCapture.RecordCopyFromSwapchain(
                 commandBuffer,
@@ -418,7 +418,7 @@ public:
 *栅栏发出信号之后保存 PNG*
 
 ```cpp
-// src/spark/render/core/VulkanFrameCapture.cpp (lines 62–67)
+// src/afire/render/core/VulkanFrameCapture.cpp (lines 62–67)
 void VulkanFrameCapture::OnFlightFenceSignaled(const std::uint32_t waitedFlightIndex) noexcept {
     (void)screenshotCapture.TrySavePendingPngForFlight(waitedFlightIndex);
     if (videoCapture.IsRecording()) {
@@ -454,7 +454,7 @@ void VulkanFrameCapture::OnFlightFenceSignaled(const std::uint32_t waitedFlightI
 
 ## 小结
 
-抓帧工具在布局转换之后，经暂存缓冲拷贝 GPU 图像。Spark 的 `VulkanFrameCapture` 在命令缓冲末尾录下交换链拷贝；把同一模式扩展到 HDR float16，就能做线性调试。
+抓帧工具在布局转换之后，经暂存缓冲拷贝 GPU 图像。Afire 的 `VulkanFrameCapture` 在命令缓冲末尾录下交换链拷贝；把同一模式扩展到 HDR float16，就能做线性调试。
 
 ---
 

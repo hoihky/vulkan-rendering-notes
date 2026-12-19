@@ -10,7 +10,7 @@
 
 ## 1. 要解决的问题
 
-HUD 和菜单 **不是** 世界几何。摄像机移动时它们必须钉在屏幕上，使用色调映射之后的 **显示参考** 颜色，并且要能高效成批。Spark 的 `VulkanScreenUiPass` 把正交四边形和文字录进交换链渲染通道，和 HDR 世界精灵分开。
+HUD 和菜单 **不是** 世界几何。摄像机移动时它们必须钉在屏幕上，使用色调映射之后的 **显示参考** 颜色，并且要能高效成批。Afire 的 `VulkanScreenUiPass` 把正交四边形和文字录进交换链渲染通道，和 HDR 世界精灵分开。
 
 里程碑：色调映射之后一块 50% alpha 的全屏变暗叠层，加上锚在角落的血条。Retina 显示器上窗口缩放之后，血条仍然在角落。
 
@@ -35,7 +35,7 @@ UI 颜色按显示器的 0–1 来做，不是线性 HDR 辐射亮度。画在�
 HDR 场景 → SSAO（可选）→ RecordTonemap → screenUi.Record → RecordImGuiDrawData
 ```
 
-Spark 把两条 UI 路径都录在对准交换链 UNORM 的 **呈现渲染通道** 里，不是 `hdrRenderPass`。
+Afire 把两条 UI 路径都录在对准交换链 UNORM 的 **呈现渲染通道** 里，不是 `hdrRenderPass`。
 
 ### 用 paintOrder 和剪裁做叠放
 
@@ -45,7 +45,7 @@ Spark 把两条 UI 路径都录在对准交换链 UNORM 的 **呈现渲染通道
 
 ### 屏幕空间与世界空间
 
-**屏幕 UI**（HUD、菜单、血条、对话）住在 **帧缓冲像素坐标** 里，Y 向下增大，与世界摄像机视场或正交世界缩放无关。Spark 把绘制存在 `SceneRenderParams` 上的 `ScreenRectDraw`、`ScreenSpriteDraw` 和 `ScreenTextDraw` 里，都在玩法或渲染准备阶段发出，绝不来自 Vulkan 代码。
+**屏幕 UI**（HUD、菜单、血条、对话）住在 **帧缓冲像素坐标** 里，Y 向下增大，与世界摄像机视场或正交世界缩放无关。Afire 把绘制存在 `SceneRenderParams` 上的 `ScreenRectDraw`、`ScreenSpriteDraw` 和 `ScreenTextDraw` 里，都在玩法或渲染准备阶段发出，绝不来自 Vulkan 代码。
 
 世界精灵（第 1 章）乘 `viewProj`，并尊重场景深度。屏幕矩形乘 `VulkanScreenUiPass::Record` 内部用交换链像素宽高建的 **正交 UI 投影**。把两种空间混在一个着色器里，是常见的入门错误：画在 HDR 通道里的 HUD 四边形会在摄像机缩放时跟着变大。
 
@@ -53,7 +53,7 @@ ScreenRectDraw 用左上原点、Y 向下，和有些 UI 框架相反。移植 D
 
 屏幕 UI 用 **像素坐标**，锚在帧缓冲角落，不是世界变换。血条在 (16, 16) 时，混合演示里摄像机绕地形转，它仍然不动。世界精灵随 viewProj 移动；屏幕矩形在屏幕 UI 顶点着色器里乘帧缓冲尺寸的倒数，放到 NDC。把 HUD 实体挂到玩家变换上，两种空间就混了，三维场景里会坏。HUD 应接到屏幕空间提交。Retina 上的 DPI 缩放，布局要用 `GetFramebufferSize`，不能只用窗口客户区尺寸。
 
-手机刘海的安全区，在把锚点矩形换算时作为 **内边距偏移**。Spark 的桌面演示跳过了这一点，你的移植应扩展布局辅助。屏幕空间 Y 向下、世界空间 Y 向上，从 UI 设计工具抄矩形时经常把朝向搞反。导入到引擎约定时翻转一次 Y。开发期给 HUD 矩形画一像素边框，早点抓住 Retina 缩放差一像素的错误。
+手机刘海的安全区，在把锚点矩形换算时作为 **内边距偏移**。Afire 的桌面演示跳过了这一点，你的移植应扩展布局辅助。屏幕空间 Y 向下、世界空间 Y 向上，从 UI 设计工具抄矩形时经常把朝向搞反。导入到引擎约定时翻转一次 Y。开发期给 HUD 矩形画一像素边框，早点抓住 Retina 缩放差一像素的错误。
 
 
 ### 色调映射之后的呈现通道
@@ -64,7 +64,7 @@ ScreenRectDraw 用左上原点、Y 向下，和有些 UI 框架相反。移植 D
 HDR 场景 → SSAO 或泛光（可选）→ 色调映射 → screenUi → ImGui
 ```
 
-UI 颜色按给显示器看的 0–1、接近 sRGB 的值来做，不是线性 HDR 辐射亮度。色调映射之后一块白色 HUD 矩形 `{1,1,1}` 看起来是对的；同样的值放进 HDR 场景通道，曝光一变就几乎保不住。Spark 在呈现目标上、`vkCmdEndRenderPass` 之前，先录 `screenUi.Record`，再录 `RecordImGuiDrawData`（`VulkanRenderer.cpp` 第 355–371 行）。
+UI 颜色按给显示器看的 0–1、接近 sRGB 的值来做，不是线性 HDR 辐射亮度。色调映射之后一块白色 HUD 矩形 `{1,1,1}` 看起来是对的；同样的值放进 HDR 场景通道，曝光一变就几乎保不住。Afire 在呈现目标上、`vkCmdEndRenderPass` 之前，先录 `screenUi.Record`，再录 `RecordImGuiDrawData`（`VulkanRenderer.cpp` 第 355–371 行）。
 
 色调映射写入交换链图像，screenUi 把同一张图像当渲染目标。UI 颜色按 0–1 的显示参考来做，不是 HDR 线性。曝光滑条不影响色调映射之后画的 UI。
 
@@ -100,9 +100,9 @@ UI 的深度测试是 **关的**。Z 顺序完全靠绘制顺序和桶的先后�
 
 clipEnabled 把剪裁矩形和帧缓冲求交。面积为零的剪裁跳过绘制。剪裁矩形不变时，连续绘制共享剪裁状态。这是 RecordSolidRects 里的成批优化。
 
-剪裁矩形在帧缓冲空间裁 **片元输出**，不是在 NDC。用当前视口尺寸把布局矩形换算过去。嵌套剪裁求交；Spark 在立即模式 UI 辅助的子布局期间应用内层剪裁。滚动列表若用保留的矩形池，每帧更新剪裁偏移，不必重建顶点数据。剪裁超出帧缓冲时校验层会警告。窗口缩放事件上要钳制。分辨率变化后 HUD 元素看起来被截断时，抓帧工具应记下剪裁状态。
+剪裁矩形在帧缓冲空间裁 **片元输出**，不是在 NDC。用当前视口尺寸把布局矩形换算过去。嵌套剪裁求交；Afire 在立即模式 UI 辅助的子布局期间应用内层剪裁。滚动列表若用保留的矩形池，每帧更新剪裁偏移，不必重建顶点数据。剪裁超出帧缓冲时校验层会警告。窗口缩放事件上要钳制。分辨率变化后 HUD 元素看起来被截断时，抓帧工具应记下剪裁状态。
 
-滚动视图每帧按布局更新剪裁。动态缩放之后剪裁是旧的，会把整块面板裁掉。嵌套菜单把父剪裁和子剪裁求交。交集为空时应整段跳过绘制，而不是设置无效剪裁。Vulkan 剪裁的 Y 原点在帧缓冲坐标的左上，和 Spark 屏幕 UI 的约定一致。从 D3D 移植时，对照你的窗口库文档核对。
+滚动视图每帧按布局更新剪裁。动态缩放之后剪裁是旧的，会把整块面板裁掉。嵌套菜单把父剪裁和子剪裁求交。交集为空时应整段跳过绘制，而不是设置无效剪裁。Vulkan 剪裁的 Y 原点在帧缓冲坐标的左上，和 Afire 屏幕 UI 的约定一致。从 D3D 移植时，对照你的窗口库文档核对。
 
 
 ### 字体图集与文字成批
@@ -113,24 +113,24 @@ clipEnabled 把剪裁矩形和帧缓冲求交。面积为零的剪裁跳过绘�
 
 uiFont 为空时会静默跳过文字绘制。像 TilemapShowcase 的 TextOverlayComponent 那样，在演示 Load 里挂上字体。字形四边形在像素正交里批成实例化绘制。
 
-文字渲染上传一次 **字形图集**，再在提交期间按每次字符串运行实例化四边形。字距表在 CPU 上；GPU 看到的是最终摆好的矩形。动态字符串（分数计数）每帧重建矩形数组。静态标签把宽度缓存起来。字体 SDF 扩展不在 Spark 基线里，但会复用同一套屏幕 UI 通道挂钩。图集采样用 alpha 通道当字形覆盖；单色字体的 RGB 可以是纯白，再用绘制上的色调乘数。
+文字渲染上传一次 **字形图集**，再在提交期间按每次字符串运行实例化四边形。字距表在 CPU 上；GPU 看到的是最终摆好的矩形。动态字符串（分数计数）每帧重建矩形数组。静态标签把宽度缓存起来。字体 SDF 扩展不在 Afire 基线里，但会复用同一套屏幕 UI 通道挂钩。图集采样用 alpha 通道当字形覆盖；单色字体的 RGB 可以是纯白，再用绘制上的色调乘数。
 
 每帧变化的动态分数文字会重建字形四边形。关卡标题这类静态标签把字符串宽度缓存起来。DPI 变化时重建字体图集，必须同时让 GPU 纹理和 CPU 字形度量失效。挂上窗口系统的帧缓冲缩放回调。缺字形时退成豆腐方块，表示码点不在图集范围内。在工具管线的图集构建步骤里扩展。
 
 
 ### 保留布局与立即模式
 
-Spark 用 **保留的** 屏幕绘制，每帧由 `TextOverlayComponent` 和演示 HUD 辅助这类组件重建，不是 Dear ImGui（第 7 章）。游戏 UI 活到发行构建；ImGui 是开发者叠层。你的引擎以后可以加 `UiCanvas` 树。Spark 的扁平数组证明了渲染器边界：玩法推结构体，通道排序并录制。
+Afire 用 **保留的** 屏幕绘制，每帧由 `TextOverlayComponent` 和演示 HUD 辅助这类组件重建，不是 Dear ImGui（第 7 章）。游戏 UI 活到发行构建；ImGui 是开发者叠层。你的引擎以后可以加 `UiCanvas` 树。Afire 的扁平数组证明了渲染器边界：玩法推结构体，通道排序并录制。
 
 HealthHud 每帧镜像 HealthComponent。表现和模拟分开。游戏发行用 screenUi；ImGui 用宏剥掉。
 
-Spark 的玩法演示每帧用简单布局函数推 **ScreenRectDraw** 数组。保留的控件树是可选的糖。立即布局在提交时按锚点枚举（左上、右下）算位置。复杂菜单适合保留模式；调试叠层适合立即模式。每个项目层选一种风格，避免双重布局的 bug。Platformer2DHealthHud 演示了不用 Dear ImGui 的最小立即锚点。工具 UI 和第 7 章对照。
+Afire 的玩法演示每帧用简单布局函数推 **ScreenRectDraw** 数组。保留的控件树是可选的糖。立即布局在提交时按锚点枚举（左上、右下）算位置。复杂菜单适合保留模式；调试叠层适合立即模式。每个项目层选一种风格，避免双重布局的 bug。Platformer2DHealthHud 演示了不用 Dear ImGui 的最小立即锚点。工具 UI 和第 7 章对照。
 
-Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 HUD 不必保留控件树节点，这个模式就够。复杂的 RPG 背包可能值得带脏标志的保留布局。Spark 的教学路径保持立即模式，便于看清。若调试面板要盖住一切，同一通道里把 ImGui 调试面板和屏幕 UI HUD 混在一起时，paintOrder 要高于玩法 HUD。
+Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 HUD 不必保留控件树节点，这个模式就够。复杂的 RPG 背包可能值得带脏标志的保留布局。Afire 的教学路径保持立即模式，便于看清。若调试面板要盖住一切，同一通道里把 ImGui 调试面板和屏幕 UI HUD 混在一起时，paintOrder 要高于玩法 HUD。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 单独的 Screen*Draw 结构体
 
@@ -140,7 +140,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 类型系统防止把像素坐标误赋给世界精灵的模型矩阵。
 
-**在 Spark 里：** `SceneRenderParams.hpp` 第 230–275 行。
+**在 Afire 里：** `SceneRenderParams.hpp` 第 230–275 行。
 
 ### 色调映射之后的 VulkanScreenUiPass
 
@@ -150,7 +150,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 显示色彩空间正确，也避免 HDR 曝光把 HUD 的 alpha 吹掉。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 355–368 行。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 355–368 行。
 
 ### paintOrder 合并键
 
@@ -160,7 +160,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 矩形和文字可以交错，不必做成一种巨大的顶点缓冲布局。
 
-**在 Spark 里：** `VulkanScreenUiPass.cpp` 第 19–49 行的 `StableSortRectDrawIndices`。
+**在 Afire 里：** `VulkanScreenUiPass.cpp` 第 19–49 行的 `StableSortRectDrawIndices`。
 
 ### VulkanScreenUiClip 辅助
 
@@ -170,7 +170,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 纯色、精灵和文字的录制路径共用，剪裁策略只有一套。
 
-**在 Spark 里：** `include/spark/render/ui/VulkanScreenUiClip.hpp`。
+**在 Afire 里：** `include/afire/render/ui/VulkanScreenUiClip.hpp`。
 
 ### 在 Record 里推迟字体上传
 
@@ -180,7 +180,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 图集重建和绘制在同一条命令缓冲上，字体变化时不会在帧中途丢设备。
 
-**在 Spark 里：** `VulkanScreenUiPass::RecordFontUpload`。
+**在 Afire 里：** `VulkanScreenUiPass::RecordFontUpload`。
 
 ### 快照上的扁平数组
 
@@ -190,18 +190,18 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 
 **为什么：** 第十一部分最简单的契约；ImGui 为调试单独叠一层。
 
-**在 Spark 里：** `Platformer2D::HealthHud` 演示参考。
+**在 Afire 里：** `Platformer2D::HealthHud` 演示参考。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/render/ui/VulkanScreenUiPass.cpp`
-- `include/spark/render/ui/VulkanScreenUiClip.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `src/spark/demo/platformer2d/Platformer2DHealthHud.cpp`
+- `src/afire/render/ui/VulkanScreenUiPass.cpp`
+- `include/afire/render/ui/VulkanScreenUiClip.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `src/afire/demo/platformer2d/Platformer2DHealthHud.cpp`
 
 ### 步骤 1 — 读 ScreenRectDraw 布局
 
@@ -210,7 +210,7 @@ Platformer2DHealthHud 每次提交按帧缓冲尺寸重算锚点矩形。简单 
 *ScreenRectDraw*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 229–252)
+// include/afire/engine/SceneRenderParams.hpp (lines 229–252)
 /** Filled axis-aligned rectangle in framebuffer pixels (Y downward). */
 struct ScreenRectDraw {
     float x = 0.0F;
@@ -244,7 +244,7 @@ struct ScreenRectDraw {
 *screenUi 与 ImGui*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 355–371)
+// src/afire/render/core/VulkanRenderer.cpp (lines 355–371)
     hdrTonemapPass.RecordTonemap(
             commandBuffer,
             imageIndex,
@@ -271,7 +271,7 @@ struct ScreenRectDraw {
 *StableSortRectDrawIndices*
 
 ```cpp
-// src/spark/render/ui/VulkanScreenUiPass.cpp (lines 19–49)
+// src/afire/render/ui/VulkanScreenUiPass.cpp (lines 19–49)
 void StableSortRectDrawIndices(const Array<ScreenRectDraw>& rects, Array<std::size_t>& indices) noexcept {
     indices.Clear();
     for (std::size_t i = 0; i < rects.GetSize(); ++i) {
@@ -320,46 +320,46 @@ Retina 上用 GetFramebufferSize。
 *HealthHud*
 
 ```cpp
-// src/spark/demo/platformer2d/Platformer2DHealthHud.cpp (lines 1–40)
-#include "spark/demo/platformer2d/Platformer2DHealthHud.hpp"
+// src/afire/demo/platformer2d/Platformer2DHealthHud.cpp (lines 1–40)
+#include "afire/demo/platformer2d/Platformer2DHealthHud.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
-namespace Spark::Platformer2D {
+namespace Afire::Platformer2D {
 
 namespace {
 
-Spark::SharedPtr<Spark::Texture2D> MakeWhitePixelTexture()
+Afire::SharedPtr<Afire::Texture2D> MakeWhitePixelTexture()
 {
-    Spark::Texture2D tex(Spark::Utf8String("PlatHudWhitePixel"));
-    Spark::Array<std::uint8_t> px;
+    Afire::Texture2D tex(Afire::Utf8String("PlatHudWhitePixel"));
+    Afire::Array<std::uint8_t> px;
     px.Resize(4U);
     px[0] = 255;
     px[1] = 255;
     px[2] = 255;
     px[3] = 255;
-    tex.SetPixels(1U, 1U, Spark::MoveTemp(px));
-    return Spark::MakeShared<Spark::Texture2D>(Spark::MoveTemp(tex));
+    tex.SetPixels(1U, 1U, Afire::MoveTemp(px));
+    return Afire::MakeShared<Afire::Texture2D>(Afire::MoveTemp(tex));
 }
 
 }  // namespace
 
 void HealthHud::Initialize(
-        Spark::GameWorld& world,
-        const Spark::SharedPtr<Spark::Texture2D>& whitePixelTex,
-        Spark::DemoRootCollection& roots)
+        Afire::GameWorld& world,
+        const Afire::SharedPtr<Afire::Texture2D>& whitePixelTex,
+        Afire::DemoRootCollection& roots)
 {
     Shutdown(world);
-    Spark::SharedPtr<Spark::Texture2D> tex = whitePixelTex;
+    Afire::SharedPtr<Afire::Texture2D> tex = whitePixelTex;
     if (tex.Get() == nullptr) {
         tex = MakeWhitePixelTexture();
     }
 
     root = world.CreateGameObject();
-    root->GetName() = Spark::Utf8String("PlatHealthHud");
-    rootTr = root->AddComponent<Spark::TransformComponent>();
+    root->GetName() = Afire::Utf8String("PlatHealthHud");
+    rootTr = root->AddComponent<Afire::TransformComponent>();
     roots.Track(root);
 ```
 
@@ -387,7 +387,7 @@ RenderDoc：UI 在色调映射通道之后。
 - **忘了 paintOrder** — 文字会错误地画到稍后在另一个桶里画的面板下面。
 - **用世界精灵做 HUD** — 会随摄像机缩放；改用 ScreenRectDraw。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 Retina 缩放后不重新布局，HUD 会跑出屏幕。每帧听帧缓冲缩放回调。预乘 alpha 对不上时，录下来的视频导出边缘会发暗。
 

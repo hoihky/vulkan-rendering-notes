@@ -1,6 +1,6 @@
 # Part 4: Textures and Lighting
 
-Load RGBA textures on the CPU, upload them into a Vulkan `sampler2DArray`, sample materials in the fragment shader, and shade meshes with directional sun light plus clustered point and spot lights — the full forward lighting path Spark uses before shadows and IBL deepen in Part V.
+Load RGBA textures on the CPU, upload them into a Vulkan `sampler2DArray`, sample materials in the fragment shader, and shade meshes with directional sun light plus clustered point and spot lights — the full forward lighting path Afire uses before shadows and IBL deepen in Part V.
 
 | # | Chapter |
 |---|---------|

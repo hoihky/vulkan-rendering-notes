@@ -13,7 +13,7 @@
 
 A skinned mesh has thousands of vertices, each influenced by up to four bones. Updating every vertex on the CPU each frame — multiplying bind-space positions by blended bone matrices — does not scale to hero characters at 60 FPS.
 
-**GPU skinning** moves that work to the vertex shader: upload one matrix per joint once per draw, let the GPU blend per vertex in parallel. Spark uses **linear blend skinning** (LBS) in `scene.vert` with:
+**GPU skinning** moves that work to the vertex shader: upload one matrix per joint once per draw, let the GPU blend per vertex in parallel. Afire uses **linear blend skinning** (LBS) in `scene.vert` with:
 
 - Joint indices and weights in the vertex buffer (from `VulkanCustomMeshPool`)
 - Joint matrices in SSBO binding 2 (`SkinSSBO`)
@@ -25,7 +25,7 @@ This chapter connects Part VI animation (`jointPalette`) to Part III shader code
 
 **CPU skinning** (slow): for each vertex, blend 4 bone matrices, write new position — millions of ops per character per frame.
 
-**GPU skinning** (Spark): upload up to **128** joint matrices once per draw; **vertex shader** blends per vertex in parallel:
+**GPU skinning** (Afire): upload up to **128** joint matrices once per draw; **vertex shader** blends per vertex in parallel:
 
 ```glsl
 // Simplified LBS in scene.vert
@@ -55,14 +55,14 @@ AnimatorComponent.jointPalette (CPU)
 
 **Shadows:** skinned characters use same palette in `shadow_depth.vert` so shadow matches deformed mesh.
 
-## 1b. Concept Deep Dive — Full GPU Skinning Path in Spark
+## 1b. Concept Deep Dive — Full GPU Skinning Path in Afire
 
 ### Why joints are packed as floats in the vertex buffer
 
-Vulkan vertex formats on some platforms (notably MoltenVK) are picky about integer attribute formats. Spark stores joint indices as `uint32` in `SkinnedMesh::Vertex` but **bitcasts to float** when interleaving for the GPU pool:
+Vulkan vertex formats on some platforms (notably MoltenVK) are picky about integer attribute formats. Afire stores joint indices as `uint32` in `SkinnedMesh::Vertex` but **bitcasts to float** when interleaving for the GPU pool:
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp
+// src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp
 interleaved.PushBack(std::bit_cast<float>(v.joints[0]));
 // ...
 interleaved.PushBack(v.weights[0]);
@@ -81,7 +81,7 @@ uvec4 inJoints = uvec4(
 
 ### Complete skinning branch in scene.vert
 
-Spark uses one vertex shader for rigid and skinned draws — `push.useSkinning` selects the path:
+Afire uses one vertex shader for rigid and skinned draws — `push.useSkinning` selects the path:
 
 ```glsl
 // shaders/scene.vert (lines 44–78)
@@ -116,7 +116,7 @@ Spark uses one vertex shader for rigid and skinned draws — `push.useSkinning` 
 The skin SSBO is **per frame slot**, overwritten each skinned draw (sequential draws, not instanced palettes):
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (concept)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (concept)
 if (!d.jointPalette.IsEmpty() && d.skinnedMesh) {
     const std::uint32_t jc = static_cast<std::uint32_t>(d.jointPalette.GetSize());
     push.useSkinning = 1;
@@ -129,7 +129,7 @@ if (!d.jointPalette.IsEmpty() && d.skinnedMesh) {
 ### SSBO sizing
 
 ```cpp
-// include/spark/render/scene/VulkanSceneDescriptors.hpp
+// include/afire/render/scene/VulkanSceneDescriptors.hpp
 static constexpr std::uint32_t kMaxSkinJoints = 128;
 static constexpr VkDeviceSize kSkinSsboBytes = 8192;  // 128 × 64 bytes per mat4
 ```
@@ -176,7 +176,7 @@ Rigid draws: `useSkinning = 0`, SSBO unused, positions use `push.model` only.
 
 ### Single shader branch
 
-Spark does **not** compile a separate skinned pipeline. One `scene.vert` / `scene.frag` pair serves rigid props and characters:
+Afire does **not** compile a separate skinned pipeline. One `scene.vert` / `scene.frag` pair serves rigid props and characters:
 
 ```glsl
 if (push.useSkinning != 0) {
@@ -213,7 +213,7 @@ uvec4 inJoints = uvec4(
     floatBitsToUint(inJointsPacked.x), ...);
 ```
 
-Integer vertex attributes caused fetch issues on some Apple/MoltenVK paths — Spark stores indices as float bit patterns in the interleaved buffer.
+Integer vertex attributes caused fetch issues on some Apple/MoltenVK paths — Afire stores indices as float bit patterns in the interleaved buffer.
 
 ### Shadow pass parity
 
@@ -225,7 +225,7 @@ Shader skips influences where `ji >= push.jointCount`. CPU must set `jointCount`
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Four influences per vertex
 
@@ -235,7 +235,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches glTF `JOINTS_0` / `WEIGHTS_0` vec4; industry standard for real-time.
 
-**In Spark:** `scene.vert` skinning loop.
+**In Afire:** `scene.vert` skinning loop.
 
 ### Per-draw SSBO memcpy
 
@@ -245,7 +245,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Multiple skinned characters may share a frame slot sequentially; last draw wins without per-draw offset (simple, sufficient for demo scale).
 
-**In Spark:** `VulkanSceneOpaquePass.cpp` lines 127–138.
+**In Afire:** `VulkanSceneOpaquePass.cpp` lines 127–138.
 
 ### No dual quaternion skinning
 
@@ -255,7 +255,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simpler shader; candy-wrapper artifacts at extreme weights acceptable in teaching scope.
 
-**In Spark:** Comment in design — future quality upgrade path.
+**In Afire:** Comment in design — future quality upgrade path.
 
 ### Shared 20-float vertex layout
 
@@ -265,7 +265,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One custom pool, one pipeline vertex input state.
 
-**In Spark:** `VulkanSceneVertexLayout.hpp` — 20 floats stride.
+**In Afire:** `VulkanSceneVertexLayout.hpp` — 20 floats stride.
 
 ### useSkinning in push constants
 
@@ -275,17 +275,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Per-draw toggle without extra pipeline variants.
 
-**In Spark:** `ModelPushConstants::useSkinning` — 192-byte push block.
+**In Afire:** `ModelPushConstants::useSkinning` — 192-byte push block.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/scene.vert`, `shaders/shadow_depth.vert`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
-- `src/spark/scene/SceneSubmit.cpp` (joint palette fill)
-- `include/spark/scene/SkinnedMesh.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
+- `src/afire/scene/SceneSubmit.cpp` (joint palette fill)
+- `include/afire/scene/SkinnedMesh.hpp`
 
 ### Step 1 — Verify vertex inputs
 
@@ -335,11 +335,11 @@ GPU skinning is the **last mile** of the animation pipeline before rasterization
 2. Output `jointCount` as debug color in fragment shader for one draw.
 3. Compare `sizeof(Matrix4)` to std430 `mat4` stride in SSBO — confirm 64 bytes.
 4. Animate only root joint in palette — entire mesh should rigidly follow.
-5. List maximum skinned draws per frame before SSBO overwrite becomes a bug in Spark's current per-draw upload model.
+5. List maximum skinned draws per frame before SSBO overwrite becomes a bug in Afire's current per-draw upload model.
 
 ## Summary
 
-GPU skinning in Spark blends up to four bone influences per vertex in `scene.vert`, reading joint matrices from SSBO binding 2 uploaded per draw from `SceneDrawItem.jointPalette`. Push constants select the skinning branch and guard joint indices. Shadow passes use the same path for correct silhouettes. Master the CPU palette formula before debugging shader deformation.
+GPU skinning in Afire blends up to four bone influences per vertex in `scene.vert`, reading joint matrices from SSBO binding 2 uploaded per draw from `SceneDrawItem.jointPalette`. Push constants select the skinning branch and guard joint indices. Shadow passes use the same path for correct silhouettes. Master the CPU palette formula before debugging shader deformation.
 
 ---
 

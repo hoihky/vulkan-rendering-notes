@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 渲染数据契约 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,12 +1066,12 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>第 1 部分给你一个能清屏、同步也跑通的窗口。第 2 部分要回答：<strong>GPU 到底画什么？</strong></p>
-<p>玩法层知道实体、网格和灯光。Vulkan 知道缓冲、管线和描述符集。你需要一份<strong>契约</strong>——普通的 C++ 结构体——游戏填进去，渲染器读出来。Spark 把这份契约叫做 <code>SceneRenderParams</code>。</p>
+<p>玩法层知道实体、网格和灯光。Vulkan 知道缓冲、管线和描述符集。你需要一份<strong>契约</strong>——普通的 C++ 结构体——游戏填进去，渲染器读出来。Afire 把这份契约叫做 <code>SceneRenderParams</code>。</p>
 <p>没有这条边界，每个新功能都会把 <code>VkBuffer</code> 漏进演示程序的头文件。有了它，你可以单测快照的构建、更换渲染后端，并把一帧数据看成交给 GPU 的一份文档。</p>
-<p>阅读时请打开 <code>include/spark/engine/SceneRenderParams.hpp</code>。</p>
+<p>阅读时请打开 <code>include/afire/engine/SceneRenderParams.hpp</code>。</p>
 <h2 id="b.scenerenderparams">1b. 概念深入——SceneRenderParams 契约</h2>
 <h3 id="section-1">三层，每帧一次交接</h3>
-<p>Spark 把模拟、快照和 GPU 后端严格分开。游戏代码看不到 <code>VkBuffer</code>；渲染器也不会直接读 <code>TransformComponent</code>：</p>
+<p>Afire 把模拟、快照和 GPU 后端严格分开。游戏代码看不到 <code>VkBuffer</code>；渲染器也不会直接读 <code>TransformComponent</code>：</p>
 <pre><code class="language-text">Simulation (mutable ECS)     Snapshot (immutable copy)      GPU backend
 ────────────────────────     ─────────────────────────      ───────────
 TransformComponent           SceneDrawItem.model            VkBuffer + pipeline
@@ -1081,8 +1081,8 @@ Camera                       viewProjection                 SceneUBO write
 </code></pre>
 <p>快照是一份<strong>值文档</strong>：<code>SetSceneRenderParams</code> 把它拷进 <code>VulkanRenderer::pendingScene</code>，这样 GPU 还可以读上一帧，游戏同时在组装下一帧。</p>
 <h3 id="scenedrawitem-vulkan">SceneDrawItem——扁平结构，没有 Vulkan 句柄</h3>
-<p>每一次网格绘制都是 <code>draws</code> 或 <code>transparentDraws</code> 里的一行。Spark 保存指向<strong>资源</strong>的指针（<code>SharedPtr&lt;Mesh&gt;</code>），从不保存指向 GPU 对象的指针：</p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 174–180)
+<p>每一次网格绘制都是 <code>draws</code> 或 <code>transparentDraws</code> 里的一行。Afire 保存指向<strong>资源</strong>的指针（<code>SharedPtr&lt;Mesh&gt;</code>），从不保存指向 GPU 对象的指针：</p>
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 174–180)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -1124,7 +1124,7 @@ struct SceneDrawItem {
 </table>
 <h3 id="setscenerenderparams">SetSceneRenderParams——拷贝、合并纹理、解析光照</h3>
 <p>渲染器不只是盲赋值：它会合并纹理数组（让快照里的指针保持稳定），在没有自定义绘制时清空自定义网格池，并预先解析光照以便写入统一缓冲：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 579–591)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 579–591)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -1231,7 +1231,7 @@ DrawFrame       → WriteUniformBuffer(pendingScene)
 }
 </code></pre>
 <h3 id="section-4">内置网格槽位</h3>
-<p>Spark 在启动时把单位立方体和地面放进同一份共享顶点/索引缓冲（<code>CreateSceneGeometry</code>）。绘制项用槽位引用它们：</p>
+<p>Afire 在启动时把单位立方体和地面放进同一份共享顶点/索引缓冲（<code>CreateSceneGeometry</code>）。绘制项用槽位引用它们：</p>
 <pre><code class="language-cpp">enum class SceneMeshSlot : std::uint8_t {
     UnitCube = 0,
     GroundPlane = 1,
@@ -1242,38 +1242,38 @@ DrawFrame       → WriteUniformBuffer(pendingScene)
 <h3 id="section-5">纹理数组下标</h3>
 <p><code>sceneTextures</code> 是 CPU 上的 <code>Texture2D</code> 资源数组。每次绘制保存的是<strong>下标</strong>（<code>textureLayer</code>），不是 <code>VkImageView</code>。渲染器上传纹理，并在描述符集里把它们绑成二维数组（第 4 部分）。快照里只留下标，就把资源解析和绘制录制拆开了。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="section-7">引擎头文件里用普通结构体</h3>
 <p><strong>概念：</strong> 快照与模拟</p>
-<p><strong>决策：</strong> <code>SceneRenderParams</code> 放在 <code>include/spark/engine/</code>，不包含 Vulkan 头文件</p>
+<p><strong>决策：</strong> <code>SceneRenderParams</code> 放在 <code>include/afire/engine/</code>，不包含 Vulkan 头文件</p>
 <p><strong>原因：</strong> 游戏代码和测试不必链接 Vulkan 加载器就能编译。这个结构本身就是一帧的可序列化说明。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneRenderParams.hpp</code>——只有数学、数组和场景资源类型。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneRenderParams.hpp</code>——只有数学、数组和场景资源类型。</p>
 <h3 id="pendingscene">拷进 pendingScene，不持有指针</h3>
 <p><strong>概念：</strong> GPU 工作期间的不可变性</p>
 <p><strong>决策：</strong> <code>SetSceneRenderParams</code> 按值赋给 <code>VulkanRenderer::pendingScene</code></p>
 <p><strong>原因：</strong> 如果渲染器拿着游戏拥有的内存指针，GPU 执行期间一次 <code>draws.Clear()</code> 就会变成释放后使用。拷贝用内存换安全——一帧几百次绘制可以接受。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer.cpp</code> 里的 <code>SetSceneRenderParams</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer.cpp</code> 里的 <code>SetSceneRenderParams</code>。</p>
 <h3 id="section-8">不透明与透明分成两个数组</h3>
 <p><strong>概念：</strong> SceneDrawItem 路由</p>
 <p><strong>决策：</strong> <code>draws</code> 放不透明；需要时把 <code>transparentDraws</code> 从远到近排序</p>
 <p><strong>原因：</strong> 不透明通道写深度；透明通道改混合状态和排序。拆开数组让第 2 部分的不透明循环保持简单。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmit.hpp</code> 里的 <code>PartitionSortedDrawItemsIntoSceneParams</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmit.hpp</code> 里的 <code>PartitionSortedDrawItemsIntoSceneParams</code>。</p>
 <h3 id="section-9">用网格槽位枚举，不用原始缓冲句柄</h3>
 <p><strong>概念：</strong> 内置网格槽位</p>
 <p><strong>决策：</strong> <code>SceneMeshSlot</code> 索引渲染器拥有的静态几何</p>
 <p><strong>原因：</strong> 演示画立方体时不必知道顶点缓冲偏移。只有 <code>mesh == Custom</code> 时，绘制项才带 <code>SharedPtr&lt;Mesh&gt;</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass</code>——<code>cubeIndexCount</code>、<code>planeFirstIndex</code> 绑定。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass</code>——<code>cubeIndexCount</code>、<code>planeFirstIndex</code> 绑定。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
 </ul>
 <h3 id="scenedrawitem-1">步骤 1——阅读 SceneDrawItem</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -1286,7 +1286,7 @@ struct SceneDrawItem {
 </code></pre>
 <p><strong>跟着做：</strong> 在你的引擎里加一段注释，列出第 2 部分至少需要的字段：网格标识、模型矩阵、颜色。</p>
 <h3 id="scenerenderparams-1">步骤 2——阅读 SceneRenderParams 核心字段</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 299–315)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 299–315)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
 
@@ -1312,7 +1312,7 @@ context.SetSceneRenderParams(params);
 </code></pre>
 <p><code>IEngineContext::SetSceneRenderParams</code> 转发到 <code>IFramePresenter</code>——游戏从不包含 <code>VulkanRenderer.hpp</code>。</p>
 <h3 id="section-11">步骤 4——看渲染器如何存放</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     pendingScene = params;
     sceneParamsValid = true;
@@ -1356,7 +1356,7 @@ context.SetSceneRenderParams(params);
 <li>估算拷贝 200 个 <code>SceneDrawItem</code> 的 <code>sizeof</code> 开销——这份拷贝还合理吗？</li>
 </ol>
 <h2 id="section-16">小结</h2>
-<p><code>SceneRenderParams</code> 就是渲染快照：视图/投影、绘制列表、灯光和纹理下标，全是普通数据。Spark 每帧把它拷进渲染器，让 Vulkan 留在游戏头文件之外。第 2 部分后面每一章，都是把这份快照变成像素的一步。</p>
+<p><code>SceneRenderParams</code> 就是渲染快照：视图/投影、绘制列表、灯光和纹理下标，全是普通数据。Afire 每帧把它拷进渲染器，让 Vulkan 留在游戏头文件之外。第 2 部分后面每一章，都是把这份快照变成像素的一步。</p>
 <hr>
 <p>下一章：<a href="02-render-passes.html">渲染通道与帧缓冲</a>。</p>
 </div>
@@ -1443,7 +1443,7 @@ context.SetSceneRenderParams(params);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

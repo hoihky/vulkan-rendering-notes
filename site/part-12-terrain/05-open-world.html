@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 open world · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1070,7 +1070,7 @@
 <p>Milestone: written chunk/LOD plan plus baseline vertex count and RegenerateMesh timing from TerrainDemo.</p>
 <h2 id="b.concept-deep-dive-from-single-patch-to-streaming-design">1b. Concept Deep Dive — From Single Patch to Streaming Design</h2>
 <h3 id="terraindemo-is-the-non-streaming-regression-baseline">TerrainDemo is the non-streaming regression baseline</h3>
-<p>Spark ships one <code>TerrainMeshGenerator</code> patch — sufficient for Parts IX–XII integration. Memory and vertex cost grow with subdiv²; a 2048² grid is millions of triangles in one draw. Open worlds partition XZ into <strong>fixed-size chunks</strong>, each with independent height arrays and draw items:</p>
+<p>Afire ships one <code>TerrainMeshGenerator</code> patch — sufficient for Parts IX–XII integration. Memory and vertex cost grow with subdiv²; a 2048² grid is millions of triangles in one draw. Open worlds partition XZ into <strong>fixed-size chunks</strong>, each with independent height arrays and draw items:</p>
 <pre><code class="language-text">Per chunk (production extension):
 heightSamples[] for cell resolution
 MeshHandle / Custom slot registration
@@ -1084,7 +1084,7 @@ lastUsed frame for LRU eviction
 <p>Height tile decode on a worker thread → main thread registers mesh into Custom pool → GPU sees new draw item next frame. Physics colliders must align with streamed height — rebasing world origin when the camera roams far from spawn avoids floating-point jitter at large coordinates.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="single-patch-vs-open-world">Single-patch vs open world</h3>
-<p>Spark <strong>TerrainDemo</strong> is one <strong>TerrainMeshGenerator</strong> patch — sufficient for learning Parts IX–XII integration. Shipping open worlds cannot hold full-resolution heightfields for entire continents in memory. <strong>Streaming</strong> loads height <strong>tiles</strong> near the player and unloads distant tiles under a memory budget.</p>
+<p>Afire <strong>TerrainDemo</strong> is one <strong>TerrainMeshGenerator</strong> patch — sufficient for learning Parts IX–XII integration. Shipping open worlds cannot hold full-resolution heightfields for entire continents in memory. <strong>Streaming</strong> loads height <strong>tiles</strong> near the player and unloads distant tiles under a memory budget.</p>
 <p>Single-patch memory and vertex cost grow with subdiv squared — a 2048² grid is millions of triangles in one draw. Open worlds partition XZ into <strong>fixed-size chunks</strong>, each with independent height arrays and draw items. Generator code from Chapter 1 runs per chunk with shared settings but different world-origin offsets.</p>
 <p>This chapter is a <strong>roadmap</strong> — design on paper and measure baseline perf from TerrainDemo before implementing clipmaps or chunk IO. Master single-patch brush/regenerate/cull first; streaming doubles debug surface area.</p>
 <h3 id="chunk-grid-world-partition">Chunk grid world partition</h3>
@@ -1101,7 +1101,7 @@ lastUsed frame for LRU eviction
 <p><strong>LOD stitching</strong> requires <strong>skirt geometry</strong> or vertical strips between mismatched edge vertex counts — without skirts, <strong>T-junction cracks</strong> show sunlight leaks at ring boundaries. Budget skirt indices in the mesh builder when adjacent cells differ LOD.</p>
 <p>Transition pops if LOD switches without geomorph — advanced implementations blend heights over time. Clipmap toroidal buffer shifts each frame are powerful for flight sims; chunk LOD rings are simpler for RPG-scale worlds.</p>
 <h3 id="async-io-and-main-thread">Async IO and main thread</h3>
-<p>Decode height tiles on <strong>worker threads</strong> (Part XVI async patterns); the main thread registers mesh when ready — <strong>no stall in PresentFrame</strong>. <code>SceneManager::BeginLoadSceneAsync</code> demonstrates async scene load Spark may extend for terrain tiles.</p>
+<p>Decode height tiles on <strong>worker threads</strong> (Part XVI async patterns); the main thread registers mesh when ready — <strong>no stall in PresentFrame</strong>. <code>SceneManager::BeginLoadSceneAsync</code> demonstrates async scene load Afire may extend for terrain tiles.</p>
 <p>Worker threads return byte buffers; main thread parses and calls <code>RegenerateMesh</code> to keep Vulkan submission thread-safe. Limit in-flight loads to queue depth 2–3 to avoid memory spikes when the camera teleports. Failed loads should leave collision blocking or a flat placeholder chunk — never a walkable hole without gameplay handling.</p>
 <p>The main thread must not read half-written height buffers — use a ready flag or immutable swap after decode completes.</p>
 <h3 id="physics-alignment">Physics alignment</h3>
@@ -1117,50 +1117,50 @@ Opaque draw GPU ms with SSAO/shadows
 </code></pre>
 <p>Use <strong>TerrainMeshGenerator::HeightSampleCount</strong> and grid helpers for budgeting. If a single patch already exceeds frame budget, streaming LOD is mandatory, not optional. Record baseline opaque-pass ms, shadow-pass ms, and visible drawable ratio before the streaming design review — numbers anchor scope conversations.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="keep-terraindemo-as-teaching-baseline">Keep TerrainDemo as teaching baseline</h3>
 <p><strong>Concept:</strong> Single-patch vs open world</p>
 <p><strong>Decision:</strong> Keep TerrainDemo as teaching baseline</p>
 <p><strong>Why:</strong> Non-streaming path remains regression target while streaming develops behind flag.</p>
-<p><strong>In Spark:</strong> <code>include/spark/demo/TerrainDemo.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/demo/TerrainDemo.hpp</code>.</p>
 <h3 id="fixed-world-cell-size">Fixed world cell size</h3>
 <p><strong>Concept:</strong> Chunk grid world partition</p>
 <p><strong>Decision:</strong> Fixed world cell size</p>
 <p><strong>Why:</strong> Predictable memory: peak loaded = (2×loadRadius+1)² cells × bytes per height.</p>
-<p><strong>In Spark:</strong> Roadmap extension — not required in baseline Spark.</p>
+<p><strong>In Afire:</strong> Roadmap extension — not required in baseline Afire.</p>
 <h3 id="industry-clipmap-reference">Industry clipmap reference</h3>
 <p><strong>Concept:</strong> LOD rings and clipmaps</p>
 <p><strong>Decision:</strong> Industry clipmap reference</p>
 <p><strong>Why:</strong> Concentric grids centered on camera XZ — proven outdoor engine pattern.</p>
-<p><strong>In Spark:</strong> GPU Gems terrain clipmaps chapter (reference reading).</p>
+<p><strong>In Afire:</strong> GPU Gems terrain clipmaps chapter (reference reading).</p>
 <h3 id="part-xvi-worker-decode">Part XVI worker decode</h3>
 <p><strong>Concept:</strong> Async IO and main thread</p>
 <p><strong>Decision:</strong> Part XVI worker decode</p>
 <p><strong>Why:</strong> Pair terrain tile load with existing async asset infrastructure.</p>
-<p><strong>In Spark:</strong> <code>SceneManager</code> async load patterns.</p>
+<p><strong>In Afire:</strong> <code>SceneManager</code> async load patterns.</p>
 <h3 id="near-field-full-res-collider">Near-field full-res collider</h3>
 <p><strong>Concept:</strong> Physics alignment</p>
 <p><strong>Decision:</strong> Near-field full-res collider</p>
 <p><strong>Why:</strong> Gameplay truth matches highest LOD ring only — far simplified acceptable.</p>
-<p><strong>In Spark:</strong> Part XIV PhysicsWorld3D heightfield when added.</p>
+<p><strong>In Afire:</strong> Part XIV PhysicsWorld3D heightfield when added.</p>
 <h3 id="gridvertexcount-helpers-for-budgeting">GridVertexCount helpers for budgeting</h3>
 <p><strong>Concept:</strong> Baseline perf from TerrainDemo</p>
 <p><strong>Decision:</strong> GridVertexCount helpers for budgeting</p>
 <p><strong>Why:</strong> Quantify vertex/triangle counts before designing chunk sizes.</p>
-<p><strong>In Spark:</strong> <code>TerrainMeshGenerator.cpp</code> lines 58–70.</p>
+<p><strong>In Afire:</strong> <code>TerrainMeshGenerator.cpp</code> lines 58–70.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
-<li><code>src/spark/scene/TerrainMeshGenerator.cpp</code></li>
-<li><code>include/spark/scene/TerrainGeneratorSettings.hpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/TerrainMeshGenerator.cpp</code></li>
+<li><code>include/afire/scene/TerrainGeneratorSettings.hpp</code></li>
 </ul>
 <h3 id="step-1-measure-current-terrain-cost">Step 1 — Measure current terrain cost</h3>
 <p>Grid vertex count helpers.</p>
 <p><em>budget helpers</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings&amp; settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -1201,7 +1201,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <li><strong>Loading on main thread</strong> — hitches PresentFrame; decode off-thread.</li>
 <li><strong>Unload radius == load radius</strong> — thrashing at boundary; hysteresis gap required.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Sketch chunk grid for 4×4 km world with 256 m cells.</li>
@@ -1211,7 +1211,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <li>Document skirt geometry purpose at LOD boundaries.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark's single-patch TerrainDemo is the teaching baseline; production open worlds add chunk streaming, LOD rings, async IO, and physics alignment — plan on paper before implementing.</p>
+<p>Afire's single-patch TerrainDemo is the teaching baseline; production open worlds add chunk streaming, LOD rings, async IO, and physics alignment — plan on paper before implementing.</p>
 <hr>
 <p>Continue to <a href="../part-13-scene-editor/index.html">Part XIII — Scene and Editor</a>.</p>
 </div>
@@ -1310,7 +1310,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

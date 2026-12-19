@@ -4,13 +4,13 @@
 
 **本节你会学到：**
 
-- 把 Spark 的 SoundEngine 和 VulkanRenderer 分开初始化。
+- 把 Afire 的 SoundEngine 和 VulkanRenderer 分开初始化。
 - 在关卡加载时载入 SoundClip，播放一次性音效时不挡住 PresentFrame。
 - 在 Engine.cpp 里跟上 Startup → PumpFrame → Shutdown。
 
 ## 1. 我们要解决的问题
 
-第一到第十四部分搭好了 Vulkan 渲染器和模拟栈，但没有声音的游戏会显得坏掉。**音频**走的是操作系统驱动和 PCM 缓冲，不是命令缓冲。Spark 用 **SoundEngine** 把解码、混音和输出包起来，它是和 `IFramePresenter` 平行的门面。
+第一到第十四部分搭好了 Vulkan 渲染器和模拟栈，但没有声音的游戏会显得坏掉。**音频**走的是操作系统驱动和 PCM 缓冲，不是命令缓冲。Afire 用 **SoundEngine** 把解码、混音和输出包起来，它是和 `IFramePresenter` 平行的门面。
 
 你会接上主循环里已经熟悉的生命周期：挂上之后初始化，更新之后泵一帧，退出之前关闭。音频**不是**渲染遍。它既不读也不写 `SceneRenderParams`。
 
@@ -23,7 +23,7 @@
 音频是子系统门面。游戏跟 `SoundEngine` 说话，不直接碰平台驱动：
 
 ```cpp
-// include/spark/audio/SoundEngine.hpp
+// include/afire/audio/SoundEngine.hpp
 class SoundEngine {
     [[nodiscard]] bool Startup();
     void Shutdown() noexcept;
@@ -77,7 +77,7 @@ TryLoadSoundClipFromBundledAsset("assets/sfx/footstep.wav")
 PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 ```
 
-Spark 在启动时预先留出 **48 个声部**。池满时，`PlayOneShot` 抢走最老的活动声部。丢掉一步脚步声，也好过永远没声音。
+Afire 在启动时预先留出 **48 个声部**。池满时，`PlayOneShot` 抢走最老的活动声部。丢掉一步脚步声，也好过永远没声音。
 
 ### PumpFrame 的时间模型
 
@@ -89,7 +89,7 @@ OnUpdate(gameplay) → PumpFrame(dt) → OnRender → PresentFrame
 
 ### 平台输出抽象
 
-`CreatePlatformSoundOutput()` 返回 Win32、CoreAudio，或者一个桩。工厂返回空，或者 `Start(48000, 2)` 失败时，Spark 退回到 **NullSoundOutput**。无头 CI 和坏掉的驱动都能继续跑，演示里不必到处写 `#ifdef`。
+`CreatePlatformSoundOutput()` 返回 Win32、CoreAudio，或者一个桩。工厂返回空，或者 `Start(48000, 2)` 失败时，Afire 退回到 **NullSoundOutput**。无头 CI 和坏掉的驱动都能继续跑，演示里不必到处写 `#ifdef`。
 
 ### 背景音乐和一次性音效
 
@@ -102,13 +102,13 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 ### 加载路径和打包资源
 
-`TryLoadSoundClipFromBundledAsset` 先相对 `SPARK_ASSETS_DIR` 解析 `assets/...`，再试 `SPARK_BUILD_ASSETS_DIR`，和第十三部分的纹理、场景路径规则一致。在**关卡切换**时加载，不要等第一次按键。主线程上同步解码会让 `PresentFrame` 卡一下。
+`TryLoadSoundClipFromBundledAsset` 先相对 `AFIRE_ASSETS_DIR` 解析 `assets/...`，再试 `AFIRE_BUILD_ASSETS_DIR`，和第十三部分的纹理、场景路径规则一致。在**关卡切换**时加载，不要等第一次按键。主线程上同步解码会让 `PresentFrame` 卡一下。
 
 文件缺失时，优先用 `SoundClip::CreateToneBlip` 做界面反馈，不要直接崩溃。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 引擎拥有 SoundEngine
 
@@ -118,7 +118,7 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **原因：** 音频集中在 `Engine::Impl` 里，启动顺序才有保证：窗口已在，游戏已挂上，然后 `audio.Startup()`。
 
-**在 Spark 中：** `src/Engine.cpp` 里的 `SoundEngine audio{}` 成员。
+**在 Afire 中：** `src/Engine.cpp` 里的 `SoundEngine audio{}` 成员。
 
 ### CreatePlatformSoundOutput 加 NullSoundOutput 回退
 
@@ -126,9 +126,9 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **决策：** CreatePlatformSoundOutput 加 NullSoundOutput 回退
 
-**原因：** 硬件初始化失败不能把引擎掐掉。学生会在各种环境里跑 Spark。
+**原因：** 硬件初始化失败不能把引擎掐掉。学生会在各种环境里跑 Afire。
 
-**在 Spark 中：** `src/spark/audio/SoundEngine.cpp` 第 43–52 行。
+**在 Afire 中：** `src/afire/audio/SoundEngine.cpp` 第 43–52 行。
 
 ### SharedPtr<SoundClip> 加固定声部池
 
@@ -138,7 +138,7 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **原因：** 共享所有权让背景音乐和音效能引用同一次解码。池的上限把每次 PumpFrame 最坏的混音 CPU 框住。
 
-**在 Spark 中：** `include/spark/audio/SoundMixer.hpp`。
+**在 Afire 中：** `include/afire/audio/SoundMixer.hpp`。
 
 ### 跟引擎 deltaTime 绑定的拉取模型
 
@@ -148,7 +148,7 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **原因：** 音频和模拟锁在同一相位，又不必为 ECS 再开一条带互斥锁的线程。
 
-**在 Spark 中：** SoundEngine.cpp 里的 `SoundEngine::PumpFrame`。
+**在 Afire 中：** SoundEngine.cpp 里的 `SoundEngine::PumpFrame`。
 
 ### TryLoadSoundClipFromBundledAsset
 
@@ -158,7 +158,7 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **原因：** 和 `assets/textures/...` 是同一套心智模型。相对路径在打包之后仍然成立。
 
-**在 Spark 中：** `src/spark/audio/SoundFileLoader.cpp`。
+**在 Afire 中：** `src/afire/audio/SoundFileLoader.cpp`。
 
 ### 专用音乐声部，不进抢占池
 
@@ -168,17 +168,17 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 
 **原因：** 音效池满时，背景音乐不能被挤掉。
 
-**在 Spark 中：** SoundEngine.cpp 里的 `SoundEngine::SetBackgroundMusic`。
+**在 Afire 中：** SoundEngine.cpp 里的 `SoundEngine::SetBackgroundMusic`。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/audio/SoundEngine.cpp`
-- `include/spark/audio/SoundEngine.hpp`
-- `src/spark/audio/SoundFileLoader.cpp`
+- `src/afire/audio/SoundEngine.cpp`
+- `include/afire/audio/SoundEngine.hpp`
+- `src/afire/audio/SoundFileLoader.cpp`
 - `src/Engine.cpp`
 
 ### 第 1 步 — 读 SoundEngine::Startup 和回退
@@ -188,7 +188,7 @@ Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。`Clear
 *启动：平台输出、空回退、配置混音器*
 
 ```cpp
-// src/spark/audio/SoundEngine.cpp (lines 39–58)
+// src/afire/audio/SoundEngine.cpp (lines 39–58)
 bool SoundEngine::Startup() {
     if (running) {
         return true;
@@ -236,7 +236,7 @@ dt → 帧数 → 暂存缓冲 → MixAdd → Submit。
 *PumpFrame：dt 换成采样、混音、输出*
 
 ```cpp
-// src/spark/audio/SoundEngine.cpp (lines 74–96)
+// src/afire/audio/SoundEngine.cpp (lines 74–96)
 void SoundEngine::PumpFrame(const float deltaTimeSeconds) noexcept {
     if (!running || !output) {
         return;
@@ -278,7 +278,7 @@ if (SharedPtr<SoundClip> bgm = LoadPlatformerBgm()) {
 *按扩展名分发：wav、ogg、mp3*
 
 ```cpp
-// src/spark/audio/SoundFileLoader.cpp (lines 105–123)
+// src/afire/audio/SoundFileLoader.cpp (lines 105–123)
 SharedPtr<SoundClip> TryLoadSoundClipFromFile(const char* utf8Path) {
     const char* ext = FileExtensionDot(utf8Path);
     if (ExtEqualsIgnoreCase(ext, ".wav") || ExtEqualsIgnoreCase(ext, ".wave")) {
@@ -326,7 +326,7 @@ SharedPtr<SoundClip> TryLoadSoundClipFromFile(const char* utf8Path) {
 
 ## 小结
 
-SoundEngine 拥有混音器和平台输出，经 SoundFileLoader 解码片段，并在 Update 之后每帧泵出交错立体声。硬件初始化失败时，Spark 退回到 NullSoundOutput。
+SoundEngine 拥有混音器和平台输出，经 SoundFileLoader 解码片段，并在 Update 之后每帧泵出交错立体声。硬件初始化失败时，Afire 退回到 NullSoundOutput。
 
 ---
 

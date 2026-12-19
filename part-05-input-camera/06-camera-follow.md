@@ -1,6 +1,6 @@
 # Camera Follow
 
-> **Build-Along Milestone:** You understand three Spark follow patterns: editor orbit on `FlyCamera`, ECS `SpringArm3DComponent`, and smooth `CameraFollow3DComponent`.
+> **Build-Along Milestone:** You understand three Afire follow patterns: editor orbit on `FlyCamera`, ECS `SpringArm3DComponent`, and smooth `CameraFollow3DComponent`.
 
 **You will learn:**
 
@@ -11,9 +11,9 @@
 
 ## 1. The Problem We Are Solving
 
-A free fly camera (Chapter 5) does not follow the player. Games need cameras that **track targets** — smoothly, with offset, sometimes with collision-shortened arms. Spark implements follow at three levels:
+A free fly camera (Chapter 5) does not follow the player. Games need cameras that **track targets** — smoothly, with offset, sometimes with collision-shortened arms. Afire implements follow at three levels:
 
-| Pattern | Use case | Spark type |
+| Pattern | Use case | Afire type |
 |---------|----------|------------|
 | Orbit pivot | Scene editor, inspect mesh | `OrbitFlyCameraAroundPivot` |
 | Spring arm | Third-person behind character ECS | `SpringArm3DComponent` |
@@ -50,7 +50,7 @@ camera.position = lerp(camera.position, target.position + offset, smoothness * d
 camera looks at target
 ```
 
-| Pattern | Who moves? | Spark |
+| Pattern | Who moves? | Afire |
 |---------|------------|-------|
 | Orbit | Camera on sphere | `OrbitFlyCameraAroundPivot` |
 | Spring arm | Camera behind ECS character | `SpringArm3DComponent` |
@@ -80,7 +80,7 @@ For simpler chase cameras, `CameraFollow3DComponent` lerps owner transform towar
 
 ### When to pick which pattern
 
-| Need | Spark type |
+| Need | Afire type |
 |------|------------|
 | Inspect static mesh in editor | Orbit on `FlyCamera` |
 | Action third-person with wall collision | `SpringArm3DComponent` |
@@ -187,7 +187,7 @@ Player moves → Spring arm computes camera position → CameraComponent builds 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Orbit as FlyCamera helper
 
@@ -197,7 +197,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Reuses `AddLook` / `Forward`; no duplicate yaw/pitch state.
 
-**In Spark:** Inline helper header.
+**In Afire:** Inline helper header.
 
 ### Spring arm as ECS component
 
@@ -207,7 +207,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Designer places arm + camera objects in hierarchy; yaw from input system.
 
-**In Spark:** `SpringArm3DComponent.cpp`.
+**In Afire:** `SpringArm3DComponent.cpp`.
 
 ### Exponential smooth follow
 
@@ -217,7 +217,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Frame-rate independent first-order lag; simple tuning.
 
-**In Spark:** `CameraFollow3DComponent::Tick`.
+**In Afire:** `CameraFollow3DComponent::Tick`.
 
 ### LookAt via quaternion shortest arc
 
@@ -227,7 +227,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches `CameraComponent` forward convention.
 
-**In Spark:** `FromShortestArc({0,0,-1}, toTarget)`.
+**In Afire:** `FromShortestArc({0,0,-1}, toTarget)`.
 
 ### Ground probe on arm
 
@@ -237,17 +237,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Reduce camera clipping through terrain without full collision solver.
 
-**In Spark:** `SpringArm3DComponent` probe logic.
+**In Afire:** `SpringArm3DComponent` probe logic.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/demo/SceneEditor3DDemo_detail.hpp`
-- `include/spark/ecs/components/camera/SpringArm3DComponent.hpp`
-- `src/spark/ecs/components/camera/SpringArm3DComponent.cpp`
-- `include/spark/ecs/components/camera/CameraFollow3DComponent.hpp`
-- `src/spark/ecs/components/camera/CameraFollow3DComponent.cpp`
+- `include/afire/demo/SceneEditor3DDemo_detail.hpp`
+- `include/afire/ecs/components/camera/SpringArm3DComponent.hpp`
+- `src/afire/ecs/components/camera/SpringArm3DComponent.cpp`
+- `include/afire/ecs/components/camera/CameraFollow3DComponent.hpp`
+- `src/afire/ecs/components/camera/CameraFollow3DComponent.cpp`
 
 ### Step 1 — Editor orbit
 
@@ -293,7 +293,7 @@ Pick **one follow stack** per game mode — do not stack orbit helper on ECS arm
 
 ## Summary
 
-Spark follows targets through editor orbit on `FlyCamera`, ECS `SpringArm3DComponent` for third-person offset and ground-aware length, and `CameraFollow3DComponent` for smoothed position with optional look-at. Each pattern updates position (and rotation) before `CameraComponent` builds view matrices. Choose the pattern that matches your control scheme and entity hierarchy.
+Afire follows targets through editor orbit on `FlyCamera`, ECS `SpringArm3DComponent` for third-person offset and ground-aware length, and `CameraFollow3DComponent` for smoothed position with optional look-at. Each pattern updates position (and rotation) before `CameraComponent` builds view matrices. Choose the pattern that matches your control scheme and entity hierarchy.
 
 ---
 

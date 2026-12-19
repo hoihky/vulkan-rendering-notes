@@ -11,9 +11,9 @@
 
 ## 1. The Problem We Are Solving
 
-An editor shell without panels is just a 3D viewport. **Hierarchy** navigates entity parent/child relationships; **Inspector** surfaces component data for the selection; **Project** browses assets on disk. Spark implements these as `IEditorPanel` plugins arranged by `EditorDockShell` — the same retained-mode UI stack from Part XI, not a separate Dear ImGui immediate-mode fork for panel content.
+An editor shell without panels is just a 3D viewport. **Hierarchy** navigates entity parent/child relationships; **Inspector** surfaces component data for the selection; **Project** browses assets on disk. Afire implements these as `IEditorPanel` plugins arranged by `EditorDockShell` — the same retained-mode UI stack from Part XI, not a separate Dear ImGui immediate-mode fork for panel content.
 
-The architectural test: edit a Transform in inspector, save scene (Chapter 1–2), reload (Chapter 3), and confirm the value round-trips. If inspector held a **copy**, save would persist stale data while the viewport showed the copy's values — a classic student bug. Spark's InspectorPanel reads live components; editable widgets must call `SetTranslation` on the actual `TransformComponent`.
+The architectural test: edit a Transform in inspector, save scene (Chapter 1–2), reload (Chapter 3), and confirm the value round-trips. If inspector held a **copy**, save would persist stale data while the viewport showed the copy's values — a classic student bug. Afire's InspectorPanel reads live components; editable widgets must call `SetTranslation` on the actual `TransformComponent`.
 
 Milestone: select entity in hierarchy; inspector shows name and position; extend with editable FloatField and verify viewport moves same frame.
 
@@ -24,7 +24,7 @@ Milestone: select entity in hierarchy; inspector shows name and position; extend
 Each dock region is an `IEditorPanel` — hierarchy, inspector, project browser share one interface:
 
 ```cpp
-// include/spark/editor/IEditorPanel.hpp
+// include/afire/editor/IEditorPanel.hpp
 class IEditorPanel {
     [[nodiscard]] virtual Utf8String GetPanelId() const = 0;
     [[nodiscard]] virtual Utf8String GetDisplayName() const = 0;
@@ -87,7 +87,7 @@ When selection is null, show muted placeholder text. Stale selection after delet
 
 ### Project browser roots
 
-`ProjectBrowserPanel` lists filesystem under editor project path — meshes, textures, scenes. Opens default `SPARK_BUILD_ASSETS_DIR` on attach via `project.OpenExisting`. Relative paths stored in snapshots must resolve against document `assets_root` on load.
+`ProjectBrowserPanel` lists filesystem under editor project path — meshes, textures, scenes. Opens default `AFIRE_BUILD_ASSETS_DIR` on attach via `project.OpenExisting`. Relative paths stored in snapshots must resolve against document `assets_root` on load.
 
 SceneEditor3DDemo wires double-click placement: pick file → raycast ground → CreateGameObject with MeshComponent → append to `placed[]` and `placedRel[]`.
 
@@ -103,7 +103,7 @@ Panel `OnTick` should not call Simulate or Submit — presentation stays in Edit
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### IEditorPanel interface
 
@@ -113,7 +113,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Uniform lifecycle; EditorApplication registers three built-in panels.
 
-**In Spark:** `include/spark/editor/IEditorPanel.hpp`
+**In Afire:** `include/afire/editor/IEditorPanel.hpp`
 
 ### HierarchyPanel + TreeView
 
@@ -123,7 +123,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Revision-based rebuild; filters editor-internal GameObjects.
 
-**In Spark:** `src/spark/editor/panels/HierarchyPanel.cpp`
+**In Afire:** `src/afire/editor/panels/HierarchyPanel.cpp`
 
 ### InspectorPanel reads GetPrimary selection
 
@@ -133,7 +133,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Displays Transform + component list; extend with editable fields.
 
-**In Spark:** `src/spark/editor/panels/InspectorPanel.cpp`
+**In Afire:** `src/afire/editor/panels/InspectorPanel.cpp`
 
 ### ProjectBrowserPanel + EditorProject
 
@@ -143,7 +143,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Filesystem listing for asset assignment workflows.
 
-**In Spark:** `include/spark/editor/panels/ProjectBrowserPanel.hpp`
+**In Afire:** `include/afire/editor/panels/ProjectBrowserPanel.hpp`
 
 ### ProcessUiCanvasesInput first in OnUpdate
 
@@ -153,7 +153,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Standard retained-mode UI hit testing before fly camera.
 
-**In Spark:** `EditorApplication::OnUpdate`
+**In Afire:** `EditorApplication::OnUpdate`
 
 ### EditorDockShell + EditorLayoutStore
 
@@ -163,19 +163,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Persist panel geometry across sessions.
 
-**In Spark:** `src/spark/ui/runtime/EditorLayoutStore.hpp`
+**In Afire:** `src/afire/ui/runtime/EditorLayoutStore.hpp`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/editor/IEditorPanel.hpp`
-- `src/spark/editor/panels/HierarchyPanel.cpp`
-- `src/spark/editor/panels/InspectorPanel.cpp`
-- `src/spark/editor/panels/EditorDockShell.cpp`
+- `include/afire/editor/IEditorPanel.hpp`
+- `src/afire/editor/panels/HierarchyPanel.cpp`
+- `src/afire/editor/panels/InspectorPanel.cpp`
+- `src/afire/editor/panels/EditorDockShell.cpp`
 
 ### Step 1 — Read IEditorPanel interface
 
@@ -184,7 +184,7 @@ Panel contract — implement for custom tools (profiler, console).
 *IEditorPanel virtual API*
 
 ```cpp
-// include/spark/editor/IEditorPanel.hpp (lines 10–29)
+// include/afire/editor/IEditorPanel.hpp (lines 10–29)
 class IEditorPanel {
 public:
     virtual ~IEditorPanel() = default;
@@ -210,7 +210,7 @@ EnsureBuilt creates TreeView; OnTick rebuilds when revision changes.
 *OnAttach and revision-based OnTick*
 
 ```cpp
-// src/spark/editor/panels/HierarchyPanel.cpp (lines 42–61)
+// src/afire/editor/panels/HierarchyPanel.cpp (lines 42–61)
 void HierarchyPanel::OnAttach(EditorContext& ctx) {
     EnsureBuilt();
     world = ctx.world;
@@ -236,7 +236,7 @@ Trace name, position, component list formatting for selected object.
 *InspectorPanel OnTick body*
 
 ```cpp
-// src/spark/editor/panels/InspectorPanel.cpp (lines 54–79)
+// src/afire/editor/panels/InspectorPanel.cpp (lines 54–79)
 void InspectorPanel::OnTick(const FrameTiming& /*timing*/, EditorContext& /*ctx*/) {
     GameObject* obj = selection->GetPrimary();
     if (obj == nullptr) {
@@ -303,7 +303,7 @@ Replace Label body with FormLayout of FloatField for vec3 — each change invoke
 
 ## Summary
 
-Editor panels implement IEditorPanel for hierarchy, inspection, and project browse. Spark mutates ECS live and relies on standard scene submit for viewport feedback. Hierarchy revision hashing avoids rebuilding TreeView when the scene graph is static across frames.
+Editor panels implement IEditorPanel for hierarchy, inspection, and project browse. Afire mutates ECS live and relies on standard scene submit for viewport feedback. Hierarchy revision hashing avoids rebuilding TreeView when the scene graph is static across frames.
 
 ---
 

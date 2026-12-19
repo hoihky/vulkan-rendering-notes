@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 main camera · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> <code>TryBuildSceneCameraMatrices</code> selects the highest-priority enabled <code>CameraComponent</code> or <code>Camera2DComponent</code> and builds <code>viewProj</code> for scene submit.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> ECS camera resolution pairs with <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> or <strong><code>SubmitLit</code></strong> after manual matrix build. Legacy helpers such as <strong><code>SubmitStandardLitSceneFromWorldWithCamera</code></strong> and <strong><code>FillStandardLitSceneFromWorld</code></strong> delegate to the same <strong><code>LitSceneSubmitter</code></strong> pipeline.</p>
+<p><strong>Afire API note:</strong> ECS camera resolution pairs with <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> or <strong><code>SubmitLit</code></strong> after manual matrix build. Legacy helpers such as <strong><code>SubmitStandardLitSceneFromWorldWithCamera</code></strong> and <strong><code>FillStandardLitSceneFromWorld</code></strong> delegate to the same <strong><code>LitSceneSubmitter</code></strong> pipeline.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Attach perspective cameras to ECS <code>GameObject</code> transforms.</li>
@@ -1068,7 +1068,7 @@
 <li>Use auto-submit helpers that fill <code>SceneRenderParams</code> from the world.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Demos can manually assign <code>params.viewProjection</code> from <code>FlyCamera</code> or <code>CharacterCameraRig</code>. Production scenes place cameras on entities with transforms, FOV, clip planes, and <strong>priority</strong>. At submit time Spark must answer: <strong>which camera renders this frame?</strong></p>
+<p>Demos can manually assign <code>params.viewProjection</code> from <code>FlyCamera</code> or <code>CharacterCameraRig</code>. Production scenes place cameras on entities with transforms, FOV, clip planes, and <strong>priority</strong>. At submit time Afire must answer: <strong>which camera renders this frame?</strong></p>
 <p><code>TryResolveMainCamera</code>, <code>TryResolveMainCamera2D</code>, and <code>TryBuildSceneCameraMatrices</code> implement that policy. <code>SubmitStandardLitSceneFromWorldWithCamera</code> combines resolution with mesh/light gather — the path <code>Platformer2DDemo</code> and ECS 3D scenes use.</p>
 <h3 id="which-camera-renders-beginner">Which camera renders? (beginner)</h3>
 <p>Scenes can have <strong>many</strong> cameras — minimap cam, cinematic cam, player cam. Only <strong>one</strong> supplies <code>viewProj</code> each frame.</p>
@@ -1081,12 +1081,12 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 <li>Pick <strong>highest priority</strong> number.</li>
 <li>Build <code>viewProj</code> from that entity's transform + FOV/ortho settings.</li>
 </ol>
-<p><strong>Hybrid 2D/3D:</strong> if both exist, Spark's resolver picks based on scene mode — platformer uses <code>Camera2DComponent</code>; 3D world uses <code>CameraComponent</code>.</p>
+<p><strong>Hybrid 2D/3D:</strong> if both exist, Afire's resolver picks based on scene mode — platformer uses <code>Camera2DComponent</code>; 3D world uses <code>CameraComponent</code>.</p>
 <p><strong>Manual path (early demos):</strong> <code>FlyCamera</code> fills <code>params.viewProjection</code> directly — no ECS. Production path: attach camera to <code>GameObject</code>, let <code>TryBuildSceneCameraMatrices</code> find it at submit.</p>
 <p><strong>Debug:</strong> log resolved camera entity name — if wrong camera wins, check <code>priority</code> and <code>enabled</code> flag.</p>
 <h2 id="b.concept-deep-dive-trybuildscenecameramatrices-resolution">1b. Concept Deep Dive — TryBuildSceneCameraMatrices Resolution</h2>
 <h3 id="ecs-cameracomponent-fields">ECS CameraComponent fields</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/camera/CameraComponent.hpp
+<pre><code class="language-cpp">// include/afire/ecs/components/camera/CameraComponent.hpp
 class CameraComponent final : public GameComponent {
     CameraProjectionMode projectionMode = CameraProjectionMode::Perspective;
     float fovYDegrees = 60.0F;
@@ -1099,7 +1099,7 @@ class CameraComponent final : public GameComponent {
 </code></pre>
 <p>Higher <code>priority</code> wins when multiple enabled cameras exist. World pose comes from the owner's <code>TransformComponent</code> — the component stores projection parameters only.</p>
 <h3 id="trybuildscenecameramatrices">TryBuildSceneCameraMatrices</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp
 bool TryFillSceneCameraFromWorld(
         const GameWorld&amp; world, float fbW, float fbH, SceneRenderParams&amp; outParams) {
     SceneCameraMatrices cam{};
@@ -1201,7 +1201,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 // Legacy one-shot (still LitSceneSubmitter inside):
 // SubmitStandardLitSceneFromWorldWithCamera(world, context, ...);
 </code></pre>
-<p>Resolve camera → build draws → publish snapshot. <code>Platformer2DDemo::OnRender</code> uses the <code>WorldRendering</code> path in current Spark.</p>
+<p>Resolve camera → build draws → publish snapshot. <code>Platformer2DDemo::OnRender</code> uses the <code>WorldRendering</code> path in current Afire.</p>
 <h3 id="manual-vs-auto-paths">Manual vs auto paths</h3>
 <table class="table">
 <thead>
@@ -1227,40 +1227,40 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 </table>
 <p>Both end at same <code>SceneRenderParams</code> fields — GPU path identical (Chapter 10).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="priority-not-tags">Priority not tags</h3>
 <p><strong>Concept:</strong> 3D resolution</p>
 <p><strong>Decision:</strong> Integer priority, higher wins</p>
 <p><strong>Why:</strong> Simple split-screen future: raise gameplay cam priority over debug cam.</p>
-<p><strong>In Spark:</strong> <code>TryResolveMainCamera</code>.</p>
+<p><strong>In Afire:</strong> <code>TryResolveMainCamera</code>.</p>
 <h3 id="view-inverse-world-matrix">View = inverse world matrix</h3>
 <p><strong>Concept:</strong> CameraComponent view</p>
 <p><strong>Decision:</strong> No separate view storage</p>
 <p><strong>Why:</strong> Transform is source of truth for rigs and animation.</p>
-<p><strong>In Spark:</strong> <code>CameraComponent::ViewMatrix</code>.</p>
+<p><strong>In Afire:</strong> <code>CameraComponent::ViewMatrix</code>.</p>
 <h3 id="d3d-explicit-arbitration">2D/3D explicit arbitration</h3>
 <p><strong>Concept:</strong> Hybrid scenes</p>
 <p><strong>Decision:</strong> Compare priorities across types</p>
 <p><strong>Why:</strong> Avoid undefined behavior when level accidentally has both.</p>
-<p><strong>In Spark:</strong> <code>TryBuildSceneCameraMatrices</code>.</p>
+<p><strong>In Afire:</strong> <code>TryBuildSceneCameraMatrices</code>.</p>
 <h3 id="enabled-flag-per-component">Enabled flag per component</h3>
 <p><strong>Concept:</strong> Multiple cameras</p>
 <p><strong>Decision:</strong> Disabled cams skipped in scan</p>
 <p><strong>Why:</strong> Cutscene camera entity can exist but stay off until triggered.</p>
-<p><strong>In Spark:</strong> <code>IsEnabled()</code> checks.</p>
+<p><strong>In Afire:</strong> <code>IsEnabled()</code> checks.</p>
 <h3 id="billboard-basis-in-resolve">Billboard basis in resolve</h3>
 <p><strong>Concept:</strong> SceneCameraMatrices</p>
 <p><strong>Decision:</strong> <code>BillboardBasisWorld</code> on component</p>
 <p><strong>Why:</strong> Particles/sprites need camera right/up without recomputing matrix.</p>
-<p><strong>In Spark:</strong> <code>Camera.cpp</code> out fields.</p>
+<p><strong>In Afire:</strong> <code>Camera.cpp</code> out fields.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/camera/CameraComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/camera/CameraComponent.cpp</code></li>
-<li><code>include/spark/scene/Camera.hpp</code></li>
-<li><code>src/spark/scene/Camera.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code> (<code>SubmitStandardLitSceneFromWorldWithCamera</code>)</li>
+<li><code>include/afire/ecs/components/camera/CameraComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/camera/CameraComponent.cpp</code></li>
+<li><code>include/afire/scene/Camera.hpp</code></li>
+<li><code>src/afire/scene/Camera.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code> (<code>SubmitStandardLitSceneFromWorldWithCamera</code>)</li>
 </ul>
 <h3 id="step-1-single-camera-entity">Step 1 — Single camera entity</h3>
 <p>Empty scene + camera GO at (0,2,5) looking at origin — resolve succeeds.</p>
@@ -1292,7 +1292,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 <li>Design priority scheme: gameplay=100, UI debug=50, cinematic=200.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark resolves the main camera by scanning enabled <code>CameraComponent</code> and <code>Camera2DComponent</code> entities and choosing highest priority, with explicit 2D vs 3D arbitration. <code>CameraComponent</code> builds view from inverse world matrix and projection from FOV or ortho settings. <code>TryFillSceneCameraFromWorld</code> and submit helpers populate <code>SceneRenderParams</code> for the standard render path.</p>
+<p>Afire resolves the main camera by scanning enabled <code>CameraComponent</code> and <code>Camera2DComponent</code> entities and choosing highest priority, with explicit 2D vs 3D arbitration. <code>CameraComponent</code> builds view from inverse world matrix and projection from FOV or ortho settings. <code>TryFillSceneCameraFromWorld</code> and submit helpers populate <code>SceneRenderParams</code> for the standard render path.</p>
 <hr>
 <p>Next: <a href="09-camera-2d.html">2D Camera</a>.</p>
 </div>
@@ -1403,7 +1403,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

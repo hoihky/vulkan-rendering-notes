@@ -5,7 +5,7 @@
 **You will learn:**
 
 - Triangulate shader bugs across compile time, record time, and GPU execution.
-- Use validation layers and RenderDoc on Spark's scene pass.
+- Use validation layers and RenderDoc on Afire's scene pass.
 - Apply shader debug visualization techniques without permanent code clutter.
 
 ## 1. The Problem We Are Solving
@@ -17,7 +17,7 @@ Shader bugs are painful because the GPU is a black box. Symptoms are vague: "bla
 3. **Record time** — wrong descriptor, push constants not updated
 4. **Execution** — math error, wrong space, gamma mistake
 
-Professional debugging uses **layered tools** — each layer falsifies hypotheses. This chapter builds a checklist around Spark's `scene.vert` / `scene.frag` so you spend minutes, not afternoons, on each class of bug.
+Professional debugging uses **layered tools** — each layer falsifies hypotheses. This chapter builds a checklist around Afire's `scene.vert` / `scene.frag` so you spend minutes, not afternoons, on each class of bug.
 
 ### The four layers of shader debugging (beginner)
 
@@ -53,7 +53,7 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/
 glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/scene.frag.spv
 ```
 
-Common failures: missing `-Ishaders` (cannot open `scene_ubo.glsl`), undefined `ubo` (include order wrong), duplicate binding (forgot include guard). Fix at compile time before launching SparkDemo.
+Common failures: missing `-Ishaders` (cannot open `scene_ubo.glsl`), undefined `ubo` (include order wrong), duplicate binding (forgot include guard). Fix at compile time before launching AfireDemo.
 
 ### Layer 2 — validate layout contracts
 
@@ -95,9 +95,9 @@ If solid magenta appears but PBR is black, bindings and pipeline are fine — is
 
 ### Stale SPIR-V — the silent layer zero
 
-If debug color changes never appear despite successful compile, compare `.spv` timestamps in `${CMAKE_BINARY_DIR}/shaders/` against your edited `.glsl`. Missing CMake DEPENDS on an include file is the most common cause — touch `scene.frag` or run `cmake --build . --target SparkShaders` clean.
+If debug color changes never appear despite successful compile, compare `.spv` timestamps in `${CMAKE_BINARY_DIR}/shaders/` against your edited `.glsl`. Missing CMake DEPENDS on an include file is the most common cause — touch `scene.frag` or run `cmake --build . --target AfireShaders` clean.
 
-### Step-by-step RenderDoc capture guide (Spark)
+### Step-by-step RenderDoc capture guide (Afire)
 
 **RenderDoc** is a free GPU debugger. It records one frame of Vulkan commands and lets you inspect every draw call, bound buffer, shader, and pixel output — like a time machine for the GPU.
 
@@ -106,10 +106,10 @@ If debug color changes never appear despite successful compile, compare `.spv` t
 #### One-time setup (macOS / Linux)
 
 1. Install [RenderDoc](https://renderdoc.org/) (1.29+ supports Vulkan on Apple Silicon via MoltenVK).
-2. Build Spark in **Debug** or **RelWithDebInfo** so validation layers and symbols are available.
+2. Build Afire in **Debug** or **RelWithDebInfo** so validation layers and symbols are available.
 3. Launch RenderDoc → **File → Launch Application**.
 4. **Executable:** path to your demo binary (e.g. `build/bin/ThreeDDemo`).
-5. **Working directory:** Spark repo root (so relative asset paths resolve).
+5. **Working directory:** Afire repo root (so relative asset paths resolve).
 6. **Environment:** optional `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` if not enabled in-engine.
 
 #### Capture one frame
@@ -133,7 +133,7 @@ Event Browser (left)
                     └── vkCmdDrawIndexed      ← select this
 ```
 
-**Tips for Spark:**
+**Tips for Afire:**
 
 - Filter events by typing `DrawIndexed` in the search box.
 - Sky draws use `pipelineSky`; opaque meshes use `pipelineLit`; particles use a separate pipeline.
@@ -143,7 +143,7 @@ Event Browser (left)
 
 With a `vkCmdDrawIndexed` selected, open the **Pipeline State** tab:
 
-| Tab | What to verify for Spark scene pass |
+| Tab | What to verify for Afire scene pass |
 |-----|-------------------------------------|
 | **Vertex Input** | Locations 0–2 (rigid) or 0–7 (skinned); stride 80 bytes for custom pool |
 | **Shader Stages** | `scene.vert` + `scene.frag` SPIR-V; click **Edit** to see disassembly |
@@ -198,11 +198,11 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/
 | Link (pipeline create) | Varying mismatch | Match vert out / frag in |
 | Binding | Duplicate `binding` | Include guard or merge layouts |
 
-CMake runs this automatically — **read build output** when `SparkShaders` fails.
+CMake runs this automatically — **read build output** when `AfireShaders` fails.
 
 ### Layer 2: Validation layers
 
-Enable in Spark dev builds (`VK_LAYER_KHRONOS_validation`). Categories relevant to shaders:
+Enable in Afire dev builds (`VK_LAYER_KHRONOS_validation`). Categories relevant to shaders:
 
 | Message theme | Often means |
 |---------------|-------------|
@@ -219,7 +219,7 @@ Validation catches **record-time** mistakes. It does not catch `normalize(zeroVe
 
 Workflow:
 
-1. Launch `SparkDemo` through RenderDoc
+1. Launch `AfireDemo` through RenderDoc
 2. Capture frame (F12 or trigger)
 3. Event browser → select `vkCmdDrawIndexed` for scene mesh
 4. Inspect:
@@ -258,9 +258,9 @@ When a draw looks wrong, verify in order:
 □ Render pass begun on correct framebuffer (HDR vs swapchain)
 ```
 
-Spark's multi-pass renderer makes **wrong pass** a common mistake — tonemap pass bound but scene shader expected.
+Afire's multi-pass renderer makes **wrong pass** a common mistake — tonemap pass bound but scene shader expected.
 
-### Common Spark-specific failure modes
+### Common Afire-specific failure modes
 
 | Symptom | Likely cause |
 |---------|--------------|
@@ -282,7 +282,7 @@ Rare on desktop; useful on mobile drivers with aggressive optimization.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Offline SPIR-V only
 
@@ -292,7 +292,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Errors surface in CI/build; identical SPIR-V in capture and shipping.
 
-**In Spark:** Chapter 1 CMake pipeline.
+**In Afire:** Chapter 1 CMake pipeline.
 
 ### Validation in dev presets
 
@@ -302,7 +302,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Catches descriptor and push mistakes early; unacceptable overhead in release.
 
-**In Spark:** Instance creation flags in device bootstrap (Part I).
+**In Afire:** Instance creation flags in device bootstrap (Part I).
 
 ### No printf in shipping shaders
 
@@ -312,7 +312,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** printf needs extension, buffer setup, and sync; false-color works everywhere.
 
-**In Spark:** Ad-hoc `outColor` assignments during dev.
+**In Afire:** Ad-hoc `outColor` assignments during dev.
 
 ### static_assert on CPU-GPU layouts
 
@@ -322,7 +322,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Validation does not compare C++ struct to GLSL; asserts catch before GPU.
 
-**In Spark:** `VulkanSceneUniformWriter.cpp`, `VulkanSceneOpaquePass.cpp`.
+**In Afire:** `VulkanSceneUniformWriter.cpp`, `VulkanSceneOpaquePass.cpp`.
 
 ### RenderDoc-friendly single draw
 
@@ -332,11 +332,11 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Thousand-draw captures are hard to navigate; isolate hypothesis.
 
-**In Spark:** Reduce `SceneDrawItem` list in test scenes.
+**In Afire:** Reduce `SceneDrawItem` list in test scenes.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - Build: `CMakeLists.txt`, `glslangValidator`
 - Runtime: validation-enabled instance
@@ -345,7 +345,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 ### Step 1 — Break compile intentionally
 
-Add `syntax error` to `scene.frag`. Build `SparkShaders`. Read glslang line number. Revert.
+Add `syntax error` to `scene.frag`. Build `AfireShaders`. Read glslang line number. Revert.
 
 ### Step 2 — Break link intentionally
 
@@ -353,7 +353,7 @@ Change `vNormal` to `vec4` in fragment only. Run app — pipeline create fails. 
 
 ### Step 3 — Capture baseline frame
 
-RenderDoc capture SparkDemo with default scene. Bookmark one opaque draw event ID.
+RenderDoc capture AfireDemo with default scene. Bookmark one opaque draw event ID.
 
 ### Step 4 — Push constant diff
 
@@ -388,14 +388,14 @@ Debugging is a skill parallel to writing shaders — budget time to learn Render
 ## 7. Exercises
 
 1. Capture frame, export pipeline state JSON for one draw — list all blend/depth settings.
-2. Find a validation warning in Spark startup log — explain in plain English.
+2. Find a validation warning in Afire startup log — explain in plain English.
 3. Use Pixel History to see why a fragment failed depth test behind a wall.
 4. Create three debug modes toggled by keyboard updating a UBO `debugMode` int.
 5. Disassemble `scene.frag.spv` — locate `texture` instruction for array layer.
 
 ## Summary
 
-Debug shaders in order: glslang compile, validation at pipeline/record, RenderDoc at execution. Use false-color fragment outputs to isolate varyings, normals, and material IDs. Keep a pipeline-descriptor-push checklist for every draw bug. Spark's offline SPIR-V and static_assert layout guards front-load failures to build time when possible.
+Debug shaders in order: glslang compile, validation at pipeline/record, RenderDoc at execution. Use false-color fragment outputs to isolate varyings, normals, and material IDs. Keep a pipeline-descriptor-push checklist for every draw bug. Afire's offline SPIR-V and static_assert layout guards front-load failures to build time when possible.
 
 ---
 

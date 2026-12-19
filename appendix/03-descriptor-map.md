@@ -15,12 +15,12 @@ Shaders declare `layout(set=N, binding=M)`; C++ must create matching `VkDescript
 Audit with grep across GLSL, `VulkanSceneDescriptors`, and RenderDoc together — not from memory.
 
 
-Appendix chapter 03 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.
+Appendix chapter 03 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.
 
 Schedule 30-minute appendix refresh after any PR touching `SceneSubmit`, descriptor layouts, or `RecreateSwapchain`.
 
 
-Export descriptor-bindings.csv before and after any shader binding edit — diff the CSV in PR review. Binding drift is the silent killer when merging upstream Spark shader fixes into your fork.
+Export descriptor-bindings.csv before and after any shader binding edit — diff the CSV in PR review. Binding drift is the silent killer when merging upstream Afire shader fixes into your fork.
 
 ## 2. Core Concepts
 
@@ -114,7 +114,7 @@ Cluster buffers sized to `MaxPointLights` — CPU must not push more lights than
 
 ### Dynamic uniform buffer offset
 
-Not used in Spark baseline — all per-frame data in dedicated uniform buffer per flight index. Alternative engines use dynamic offsets into one big UBO — different binding model; do not mix paradigms in one layout.
+Not used in Afire baseline — all per-frame data in dedicated uniform buffer per flight index. Alternative engines use dynamic offsets into one big UBO — different binding model; do not mix paradigms in one layout.
 
 Push constants limited 128 bytes — model matrix + material indices consume most budget on scene pass.
 
@@ -182,7 +182,7 @@ bindingsPerSet = count(layout bindings)
 poolSizes[type] = sum over layouts (count × setsPerFrame × descriptorCount)
 ```
 
-**Spark scene set 0 rough counts (per frame index):**
+**Afire scene set 0 rough counts (per frame index):**
 
 | Type | Count per set |
 |------|---------------|
@@ -198,7 +198,7 @@ After RecreateSwapchain, **image view handles change** — UpdateDescriptorSets 
 
 ### Push constant layout reference
 
-Scene opaque draw push constants (typical Spark layout):
+Scene opaque draw push constants (typical Afire layout):
 
 | Offset | Field | Shader |
 |--------|-------|--------|
@@ -219,7 +219,7 @@ When adding push field, update **every** pipeline layout with same push range �
 
 ### Sampler and texture array binding notes
 
-Binding 1 `sceneTextures` uses **array of combined image samplers** — each layer may use different sampler state (albedo linear clamp vs normal repeat). Spark typically shares one sampler per array for simplicity; fork with anisotropic filtering may use separate sampler per material class.
+Binding 1 `sceneTextures` uses **array of combined image samplers** — each layer may use different sampler state (albedo linear clamp vs normal repeat). Afire typically shares one sampler per array for simplicity; fork with anisotropic filtering may use separate sampler per material class.
 
 **Layer index -1** means unbound / placeholder — shader should branch to flat magenta or checker in debug; shipping may use default gray albedo.
 
@@ -255,8 +255,8 @@ When point lights look wrong (garbage in last cluster cells, or all black), debu
 **CPU-side grep:**
 
 ```bash
-rg 'pointLights' src/spark/scene/SceneSubmit.cpp
-rg 'ClusterGrid' src/spark/render/
+rg 'pointLights' src/afire/scene/SceneSubmit.cpp
+rg 'ClusterGrid' src/afire/render/
 ```
 
 Submit must clamp light count to SSBO capacity — excess lights cause shader to read uninitialized tail cells. Disabling clustered path (`clusterDepth.w < 0.5`) should degrade to directional-only without validation errors — use as bisect step when light pass regresses.
@@ -265,7 +265,7 @@ Update appendix CSV rows 4–5 whenever cluster struct layout changes — std430
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanSceneDescriptors
 
@@ -275,7 +275,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** C++ CreateSetLayout mirrors scene.vert/frag includes — single maintenance point.
 
-**In Spark:** `include/spark/render/scene/VulkanSceneDescriptors.hpp`.
+**In Afire:** `include/afire/render/scene/VulkanSceneDescriptors.hpp`.
 ### punctual_shadows.glsl included by scene.frag
 
 **Concept:** Punctual shadow block
@@ -284,7 +284,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps shadow SSBO definition near sampling functions.
 
-**In Spark:** Bindings 6–8 synchronized with C++ layout.
+**In Afire:** Bindings 6–8 synchronized with C++ layout.
 ### Separate CreateDescriptorSetLayout per pass
 
 **Concept:** Per-pass layout isolation
@@ -293,7 +293,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tonemap and UI do not inherit scene bindings — reduces accidental coupling.
 
-**In Spark:** HdrTonemapPass vs VulkanSceneDescriptors.
+**In Afire:** HdrTonemapPass vs VulkanSceneDescriptors.
 ### Model in push, frame data in UBO
 
 **Concept:** UBO vs SSBO vs push
@@ -302,7 +302,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** 128-byte push budget — per-draw model + material indices fit; per-frame data too large for push.
 
-**In Spark:** Part III push constant chapter.
+**In Afire:** Part III push constant chapter.
 ### Update after upload batch
 
 **Concept:** UpdateDescriptorSets timing
@@ -311,7 +311,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Descriptor image view must reference layout-ready image — DeferredUploadBatch ordering.
 
-**In Spark:** RecordSceneCommandBuffer flow.
+**In Afire:** RecordSceneCommandBuffer flow.
 ### docs/descriptor-bindings.csv export
 
 **Concept:** Complete descriptor binding CSV
@@ -320,16 +320,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Binding 0 means different resources per pass — CSV scopes by pipeline layout.
 
-**In Spark:** VulkanSceneDescriptors.hpp + shaders/.
+**In Afire:** VulkanSceneDescriptors.hpp + shaders/.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
 - `shaders/scene.frag`
 - `shaders/scene_ubo.glsl`
 - `shaders/punctual_shadows.glsl`
@@ -377,7 +377,7 @@ Match binding index, count, stage flags to GLSL — fix any drift.
 *Scene descriptor class — bindings 0–9 comment*
 
 ```cpp
-// include/spark/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
+// include/afire/render/scene/VulkanSceneDescriptors.hpp (lines 18–40)
 /**
  * Scene descriptor set layout, per-flight uniform/skin SSBOs, pool, and bound descriptor sets.
  * Binding slots 0–9 match the lit-scene shader layout (UBO, textures, lights, shadows, sprites).
@@ -445,8 +445,8 @@ Appendix **lifecycle** destroy order requires descriptor pool freed after pipeli
 
 ## Summary
 
-Keep scene, shadow, and post descriptor layouts synchronized with GLSL. Spark centralizes scene bindings in VulkanSceneDescriptors and punctual_shadows.glsl. Master binding CSV, shadow subset, pool sizing, and push layout reference prevent silent descriptor drift across passes.
+Keep scene, shadow, and post descriptor layouts synchronized with GLSL. Afire centralizes scene bindings in VulkanSceneDescriptors and punctual_shadows.glsl. Master binding CSV, shadow subset, pool sizing, and push layout reference prevent silent descriptor drift across passes.
 
 ---
 
-Next: [SparkDemo Mode Catalog](04-demo-catalog.md).
+Next: [AfireDemo Mode Catalog](04-demo-catalog.md).

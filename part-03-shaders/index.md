@@ -1,6 +1,6 @@
 # Part 3: Shader Essentials
 
-Author GLSL for Spark's forward renderer: toolchain, vertex and fragment stages, UBO layout, push constants, includes, depth/blend fixed state, and debugging practice.
+Author GLSL for Afire's forward renderer: toolchain, vertex and fragment stages, UBO layout, push constants, includes, depth/blend fixed state, and debugging practice.
 
 | # | Chapter |
 |---|---------|

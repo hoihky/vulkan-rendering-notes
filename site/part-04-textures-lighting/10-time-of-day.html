@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 time of day · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> <code>SceneLightingProfile::Outdoor</code> with <code>useTimeOfDay</code> drives sun direction, color, intensity, and hemisphere ambient through <code>ApplyTimeOfDayLighting</code>.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Time-of-day drivers run during <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> before <code>SceneLightingResolver::Resolve</code>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy wrapper around that same <strong><code>LitSceneSubmitter</code></strong> path.</p>
+<p><strong>Afire API note:</strong> Time-of-day drivers run during <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> before <code>SceneLightingResolver::Resolve</code>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy wrapper around that same <strong><code>LitSceneSubmitter</code></strong> path.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Select among Default, Outdoor, Interior, and NightInterior presets.</li>
@@ -1075,7 +1075,7 @@
 <li>Night dungeons with dim sun and strong ambient probe</li>
 <li><strong>Time of day</strong> — sunrise orange, noon white, sunset red, night blue</li>
 </ul>
-<p>Spark encodes these as <strong><code>SceneLightingProfile</code> presets</strong> plus optional <strong><code>useTimeOfDay</code></strong> animation. <code>SceneLightingResolver</code> merges preset, overrides on <code>SceneRenderParams</code>, and analytic sun/ambient curves into <code>ResolvedSceneLighting</code> and mutates sun fields on the snapshot.</p>
+<p>Afire encodes these as <strong><code>SceneLightingProfile</code> presets</strong> plus optional <strong><code>useTimeOfDay</code></strong> animation. <code>SceneLightingResolver</code> merges preset, overrides on <code>SceneRenderParams</code>, and analytic sun/ambient curves into <code>ResolvedSceneLighting</code> and mutates sun fields on the snapshot.</p>
 <p>This chapter closes Part IV — you can now texture meshes and light them with profile-aware forward shading.</p>
 <h3 id="time-of-day-in-plain-language-beginner">Time of day in plain language (beginner)</h3>
 <p>Games often fake a 24-hour cycle without simulating astronomy. <strong>Time of day</strong> is usually:</p>
@@ -1117,7 +1117,7 @@
 <p><strong>Shadows follow sun:</strong> when <code>lightDir</code> rotates, shadow map ortho frustum must update (Part IX) — otherwise shadows slide incorrectly at dusk.</p>
 <h2 id="b.concept-deep-dive-scenelightingprofile-and-applytimeofdaylighting">1b. Concept Deep Dive — SceneLightingProfile and ApplyTimeOfDayLighting</h2>
 <h3 id="preset-enum-drives-defaults">Preset enum drives defaults</h3>
-<pre><code class="language-cpp">// include/spark/render/lighting/SceneLightingProfile.hpp
+<pre><code class="language-cpp">// include/afire/render/lighting/SceneLightingProfile.hpp
 enum class SceneLightingProfile : std::uint8_t {
     Default = 0,
     Outdoor = 1,        // sun arc, long shadow fade, cool sky fill
@@ -1128,7 +1128,7 @@ enum class SceneLightingProfile : std::uint8_t {
 <p><code>LightingProfileSettingsFor(profile)</code> returns exposure, cascade near/far, ambient hemisphere colors, and whether time-of-day is enabled on the preset row.</p>
 <h3 id="analytic-sun-from-normalized-clock">Analytic sun from normalized clock</h3>
 <p><code>ApplyTimeOfDayLighting</code> maps <code>normalizedTime ∈ [0,1]</code> to sun direction, color, and intensity:</p>
-<pre><code class="language-cpp">// src/spark/render/lighting/SceneLightingProfile.cpp (concept)
+<pre><code class="language-cpp">// src/afire/render/lighting/SceneLightingProfile.cpp (concept)
 void ApplyTimeOfDayLighting(
         const float normalizedTime,
         const SceneLightingProfile profile,
@@ -1272,40 +1272,40 @@ sunShadow = mix(sunShadow, 1.0, fade);
 </code></pre>
 <p>Shadows dissolve at distance — hide cascade limits in open worlds.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="preset-enum-not-json-per-scene">Preset enum not JSON per scene</h3>
 <p><strong>Concept:</strong> Profile enum</p>
 <p><strong>Decision:</strong> Four built-in rows in C++ switch</p>
 <p><strong>Why:</strong> Fast, type-safe, no asset load for defaults; games can wrap with data later.</p>
-<p><strong>In Spark:</strong> <code>SceneLightingProfile.cpp</code> <code>LightingProfileSettingsFor</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneLightingProfile.cpp</code> <code>LightingProfileSettingsFor</code>.</p>
 <h3 id="overrides-on-scenerenderparams">Overrides on SceneRenderParams</h3>
 <p><strong>Concept:</strong> Resolver merge</p>
 <p><strong>Decision:</strong> <code>exposure</code>, <code>shadowCascadeFar</code>, etc. on snapshot override preset when &gt; 0</p>
 <p><strong>Why:</strong> Per-level tuning without new enum values.</p>
-<p><strong>In Spark:</strong> <code>ResolveSceneLightingFromParams</code>.</p>
+<p><strong>In Afire:</strong> <code>ResolveSceneLightingFromParams</code>.</p>
 <h3 id="analytic-tod-not-sky-texture">Analytic ToD not sky texture</h3>
 <p><strong>Concept:</strong> ApplyTimeOfDayLighting</p>
 <p><strong>Decision:</strong> Math sun + ambient; optional equirect sky separate</p>
 <p><strong>Why:</strong> Works without art; sky mesh can still use texture layer.</p>
-<p><strong>In Spark:</strong> <code>SceneLightingProfile.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneLightingProfile.cpp</code>.</p>
 <h3 id="outdoor-enables-tod-by-default">Outdoor enables ToD by default</h3>
 <p><strong>Concept:</strong> Preset table</p>
 <p><strong>Decision:</strong> <code>timeOfDay.enabled = true</code>, <code>normalizedTime = 0.42</code></p>
 <p><strong>Why:</strong> Morning-ish lighting out of box for open scenes.</p>
-<p><strong>In Spark:</strong> Outdoor case in <code>LightingProfileSettingsFor</code>.</p>
+<p><strong>In Afire:</strong> Outdoor case in <code>LightingProfileSettingsFor</code>.</p>
 <h3 id="ambient-probe-for-interiors">Ambient probe for interiors</h3>
 <p><strong>Concept:</strong> Hemisphere ambient</p>
 <p><strong>Decision:</strong> NightInterior high <code>probeWeight</code></p>
 <p><strong>Why:</strong> Dark sun, visible fill in enclosed spaces without fake point lights everywhere.</p>
-<p><strong>In Spark:</strong> NightInterior preset row.</p>
+<p><strong>In Afire:</strong> NightInterior preset row.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/lighting/SceneLightingProfile.hpp</code></li>
-<li><code>src/spark/render/lighting/SceneLightingProfile.cpp</code></li>
-<li><code>src/spark/render/lighting/SceneLightingResolver.cpp</code></li>
-<li><code>src/spark/demo/TimeOfDayDemo.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code> (ambient pack)</li>
+<li><code>include/afire/render/lighting/SceneLightingProfile.hpp</code></li>
+<li><code>src/afire/render/lighting/SceneLightingProfile.cpp</code></li>
+<li><code>src/afire/render/lighting/SceneLightingResolver.cpp</code></li>
+<li><code>src/afire/demo/TimeOfDayDemo.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code> (ambient pack)</li>
 </ul>
 <h3 id="step-1-profile-sweep">Step 1 — Profile sweep</h3>
 <p>Run same scene with Default, Outdoor, Interior, NightInterior — screenshot shadow distance and ambient.</p>
@@ -1339,7 +1339,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
 <li>List all UBO fields filled from <code>ResolvedSceneLighting</code> in uniform writer.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark lights scenes through <code>SceneLightingProfile</code> presets (Default, Outdoor, Interior, NightInterior) resolved by <code>SceneLightingResolver</code> with optional per-scene overrides. Time-of-day animates sun direction, color, intensity, and hemisphere ambient via analytic curves on normalized phase. Ambient ground/sky/probe and exposure feed the UBO and tonemap path. Choose profile per level, animate <code>timeOfDay</code> for day/night cycles, and override individual fields when presets are close but not exact.</p>
+<p>Afire lights scenes through <code>SceneLightingProfile</code> presets (Default, Outdoor, Interior, NightInterior) resolved by <code>SceneLightingResolver</code> with optional per-scene overrides. Time-of-day animates sun direction, color, intensity, and hemisphere ambient via analytic curves on normalized phase. Ambient ground/sky/probe and exposure feed the UBO and tonemap path. Choose profile per level, animate <code>timeOfDay</code> for day/night cycles, and override individual fields when presets are close but not exact.</p>
 <hr>
 <p>Continue to <a href="../part-05-input-camera/index.html">Part V — Input and Camera</a>.</p>
 </div>
@@ -1458,7 +1458,7 @@ sunShadow = mix(sunShadow, 1.0, fade);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 阴影深度着色器 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>阴影通道不需要反照率、法线或光照，只要从光源视角来的<strong>正确裁剪空间深度</strong>。大多数 bug 是管线不匹配（颜色写入还开着），或矩阵不匹配（光投影和采样着色器期望的不一样）。</p>
-<p>Spark 的 <code>shadow_depth.vert</code> 是你要在自己引擎里镜像的参考实现。</p>
+<p>Afire 的 <code>shadow_depth.vert</code> 是你要在自己引擎里镜像的参考实现。</p>
 <h3 id="section-1">给初学者的仅深度通道</h3>
 <p>阴影通道比主受光通道简单：</p>
 <pre><code class="language-text">Main pass shader:     position + normals + UVs → color + depth
@@ -1134,7 +1134,7 @@ gl_Position = sp.lightViewProj * vec4(worldPos, 1.0);
 </code></pre>
 <p>没有材质，没有摄像机 <code>viewProj</code>。<code>RecordShadowCastMeshes</code> 每次绘制 memcpy <code>d.model</code> 和该级联专用的光矩阵。</p>
 <h3 id="recordshadowcastmeshes">RecordShadowCastMeshes：来自场景快照的索引绘制</h3>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
 for (std::size_t di = 0; di &lt; ctx.scene-&gt;draws.GetSize(); ++di) {
     const SceneDrawItem&amp; d = ctx.scene-&gt;draws[di];
     if (d.skyMode != SceneSkyMode::None) continue;
@@ -1193,15 +1193,15 @@ cullMode         = back (or front for Peter-panning mitigation)
 </tr>
 </tbody>
 </table>
-<p>输出和 Spark 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
+<p>输出和 Afire 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
 <h3 id="section-9">矩阵与空间约定</h3>
-<p>Spark 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
+<p>Afire 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
 <pre><code class="language-text">clip = worldToShadowClip * vec4(P_world, 1)
 </code></pre>
-<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Spark 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
-<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
+<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Afire 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
+<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
 <h3 id="section-10">推送常量字节预算</h3>
-<p>Vulkan 保证每条管线布局至少 <strong>128 字节</strong>推送常量空间。Spark 的 <code>ShadowPush</code> 带两个 <code>mat4</code>（128 字节）再加蒙皮整数，已经顶到上限。如果要加材质下标，用 SSBO 或动态 UBO 偏移，不要再撑推送常量。</p>
+<p>Vulkan 保证每条管线布局至少 <strong>128 字节</strong>推送常量空间。Afire 的 <code>ShadowPush</code> 带两个 <code>mat4</code>（128 字节）再加蒙皮整数，已经顶到上限。如果要加材质下标，用 SSBO 或动态 UBO 偏移，不要再撑推送常量。</p>
 <p>用下面核对：</p>
 <pre><code class="language-text">sizeof(VulkanShadowPushConstants) == GLSL ShadowPush size
 </code></pre>
@@ -1219,16 +1219,16 @@ cullMode         = back (or front for Peter-panning mitigation)
 <p>2048² D32 的方向光 CSM 图集，每个飞行目标大约 16 MB。四块 512² 的聚光瓦片再加上两张点光立方体面，点状光内存叠在上面。预算：</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
+<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
 <p>降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。</p>
 <h3 id="vulkanshadowcastdraw">VulkanShadowCastDraw 的流程</h3>
 <p><code>RecordShadowCastMeshes</code> 遍历 <code>SceneRenderParams::draws</code>，跳过天空和非投射体，解析网格绑定（静态还是自定义），绑定变化时才绑一次顶点 / 索引缓冲，用 <code>lightViewProj</code> 设置 <code>ShadowPush</code>，可选地绑定蒙皮 SSBO 偏移，推送常量，索引绘制。集中在这里，方向光和点状光的录制器就不用各写一份投射逻辑。</p>
 <h3 id="section-14">阴影管线的创建参数</h3>
 <p>创建阴影管线时，除非美术需要双面树叶阴影，否则 <code>VkPipelineRasterizationStateCreateInfo</code> 的剔除模式设为背面。管线级的深度偏移在光栅化时加上常数 / 斜率因子，要和着色器接收偏移（第 8 章）协调。</p>
-<p><code>VkPipelineVertexInputStateCreateInfo</code> 必须引用 <code>VulkanSceneVertexLayout</code>：刚体加蒙皮路径六个属性。深度只由光栅器写入时，片元着色器阶段可以整个省掉（没有片元模块）。Spark 按通道设置用极简片元或空片元。在 RenderDoc 里确认片元阶段是否真的在跑。</p>
+<p><code>VkPipelineVertexInputStateCreateInfo</code> 必须引用 <code>VulkanSceneVertexLayout</code>：刚体加蒙皮路径六个属性。深度只由光栅器写入时，片元着色器阶段可以整个省掉（没有片元模块）。Afire 按通道设置用极简片元或空片元。在 RenderDoc 里确认片元阶段是否真的在跑。</p>
 <h3 id="section-15">逐绘制的推送更新节奏</h3>
 <p>每个投射绘制都用 <code>model</code> 和该级联的 <code>lightViewProj</code> 更新推送常量。共用同一网格绑定、但模型矩阵不同的绘制要批在一起，每次绘制前各自推一次。蒙皮绘制还要为骨骼调色板切片绑定 SSBO 偏移。</p>
-<p>剖析 CPU 开销：大场景里阴影录制常常受绘制调用限制。实例化或 GPU 驱动绘制是以后的优化。正确性先靠 Spark 的显式循环。</p>
+<p>剖析 CPU 开销：大场景里阴影录制常常受绘制调用限制。实例化或 GPU 驱动绘制是以后的优化。正确性先靠 Afire 的显式循环。</p>
 <h3 id="glsl-shadowpush">GLSL 的 ShadowPush 布局</h3>
 <pre><code class="language-glsl">layout(push_constant) uniform ShadowPush {
     mat4 model;           // 64 bytes
@@ -1239,7 +1239,7 @@ cullMode         = back (or front for Peter-panning mitigation)
     int _sp1;
 } sp;
 </code></pre>
-<p>合计 136 字节。填充不同时，会超过某些移动部件上 128 字节的最低保证。Spark 依赖桌面级上限。在最低规格目标上核对 <code>VkPhysicalDeviceLimits::maxPushConstantsSize</code>。C++ 的 <code>VulkanShadowPushConstants</code> 必须和 GLSL 布局完全一致。对 sizeof 做 static_assert。</p>
+<p>合计 136 字节。填充不同时，会超过某些移动部件上 128 字节的最低保证。Afire 依赖桌面级上限。在最低规格目标上核对 <code>VkPhysicalDeviceLimits::maxPushConstantsSize</code>。C++ 的 <code>VulkanShadowPushConstants</code> 必须和 GLSL 布局完全一致。对 sizeof 做 static_assert。</p>
 <h3 id="section-16">仅深度渲染通道的坑</h3>
 <p>没有颜色附件时，<code>VkRenderPassBeginInfo::clearValueCount</code> 只包含深度清除值。有些校验层在指定了颜色清除时会警告。阴影通道用深度清除 1.0（远）。通道之后，深度图像布局必须是 <code>DEPTH_STENCIL_READ_ONLY_OPTIMAL</code>，场景着色器才能采样。不匹配会产生 <code>-13</code> 风格的比较失败，或校验同步错误。</p>
 <h3 id="shadow_depth.vert">参考 shadow_depth.vert 走读</h3>
@@ -1248,44 +1248,44 @@ cullMode         = back (or front for Peter-panning mitigation)
 <h3 id="section-17">单立方体阴影里程碑</h3>
 <p>放一个 <code>castsShadow</code> 的立方体和一盏方向光。抓 RenderDoc：阴影通道应正好一次索引绘制；深度纹理上是方形剪影。然后才打开 CSM、蒙皮和 PCF。这样把管线 / 布局 bug 和级联数学 bug 隔开。否则多个子系统同时改，调试时间会叠在一起。</p>
 <h2 id="section-18">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="shadow_depth.vert-1">专用的 shadow_depth.vert</h3>
 <p><strong>概念：</strong> 顶点着色器契约</p>
 <p><strong>决定：</strong> 专用的 shadow_depth.vert</p>
 <p><strong>原因：</strong> 不要为仅深度绘制去分支受光顶点着色器。瘦着色器让管线创建快，校验也清楚。</p>
-<p><strong>Spark 中：</strong> <code>shaders/shadow_depth.vert</code>，编译进方向光和点状光阴影管线。</p>
+<p><strong>Afire 中：</strong> <code>shaders/shadow_depth.vert</code>，编译进方向光和点状光阴影管线。</p>
 <h3 id="lightviewproj-shadowpush">每级联带 lightViewProj 的 ShadowPush</h3>
 <p><strong>概念：</strong> 推送常量布局</p>
 <p><strong>决定：</strong> 每级联带 lightViewProj 的 ShadowPush</p>
 <p><strong>原因：</strong> 逐绘制的 <code>model</code> 加上逐级联的 <code>lightViewProj</code> 放在推送常量里，紧的投射循环里就不用动态 UBO 偏移。</p>
-<p><strong>Spark 中：</strong> GLSL 块 <code>ShadowPush</code> 对齐 C++ 的 <code>ShadowPushConstants</code>。</p>
+<p><strong>Afire 中：</strong> GLSL 块 <code>ShadowPush</code> 对齐 C++ 的 <code>ShadowPushConstants</code>。</p>
 <h3 id="section-19">与场景通道相同的输入</h3>
 <p><strong>概念：</strong> 共用顶点布局</p>
 <p><strong>决定：</strong> 与场景通道相同的输入</p>
 <p><strong>原因：</strong> 刚体网格共用布局；蒙皮路径的关节 / 权重属性 location 和 <code>scene.vert</code> 相同。</p>
-<p><strong>Spark 中：</strong> 创建阴影管线时引用 <code>VulkanSceneVertexLayout</code>。</p>
+<p><strong>Afire 中：</strong> 创建阴影管线时引用 <code>VulkanSceneVertexLayout</code>。</p>
 <h3 id="section-20">可选的管线深度偏移</h3>
 <p><strong>概念：</strong> 管线深度状态</p>
 <p><strong>决定：</strong> 可选的管线深度偏移</p>
 <p><strong>原因：</strong> 阴影通道管线上的斜率和常数深度偏移，补充接收侧的着色器偏移（第 8 章）。</p>
-<p><strong>Spark 中：</strong> 配置打开时，<code>VulkanDirectionalShadowPass</code> 创建管线会启用深度偏移。</p>
+<p><strong>Afire 中：</strong> 配置打开时，<code>VulkanDirectionalShadowPass</code> 创建管线会启用深度偏移。</p>
 <h3 id="renderdoc-1">调试先上 RenderDoc</h3>
 <p><strong>概念：</strong> 跟着做的核对清单</p>
 <p><strong>决定：</strong> 调试先上 RenderDoc</p>
 <p><strong>原因：</strong> 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。</p>
-<p><strong>Spark 中：</strong> 演示 README 的抓帧说明；对照 Spark 的参考抓帧。</p>
+<p><strong>Afire 中：</strong> 演示 README 的抓帧说明；对照 Afire 的参考抓帧。</p>
 <h3 id="section-21">级联数学里的跟踪注释</h3>
 <p><strong>概念：</strong> 矩阵与空间约定</p>
 <p><strong>决定：</strong> 级联数学里的跟踪注释</p>
-<p><strong>原因：</strong> Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
+<p><strong>原因：</strong> Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
 <h2 id="section-22">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/shadow_depth.vert</code></li>
-<li><code>src/spark/render/shadow/VulkanShadowCastDraw.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanShadowCastDraw.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanDirectionalShadowPass.cpp</code></li>
 </ul>
 <h3 id="shadow_depth.vert-2">步骤 1——读 shadow_depth.vert</h3>
 <p>顶点着色器用和受光通道相同的骨骼 SSBO 绑定，处理刚体和蒙皮两条路径。</p>
@@ -1341,18 +1341,18 @@ layout(std430, set = 0, binding = 2) readonly buffer SkinSSBO {
 } skin;
 </code></pre>
 <h3 id="section-23">步骤 3——顺着投射绘制辅助函数</h3>
-<p>Spark 把阴影绘制录制集中在 <code>VulkanShadowCastDraw</code>：过滤投射体，绑管线，推送常量，索引绘制。</p>
+<p>Afire 把阴影绘制录制集中在 <code>VulkanShadowCastDraw</code>：过滤投射体，绑管线，推送常量，索引绘制。</p>
 <p><em>阴影投射绘制模块（打开文件，跟着 Record 调用）</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
-#include "spark/render/shadow/VulkanShadowCastDraw.hpp"
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
+#include "afire/render/shadow/VulkanShadowCastDraw.hpp"
 
-#include "spark/math/Matrix4.hpp"
-#include "spark/render/lighting/SceneLightingProfile.hpp"
-#include "spark/render/scene/VulkanSceneMeshDraw.hpp"
+#include "afire/math/Matrix4.hpp"
+#include "afire/render/lighting/SceneLightingProfile.hpp"
+#include "afire/render/scene/VulkanSceneMeshDraw.hpp"
 
 #include &lt;cstring&gt;
 
-namespace Spark {
+namespace Afire {
 
 void RecordShadowCastMeshes(
         const VkCommandBuffer commandBuffer,
@@ -1430,7 +1430,7 @@ layout(push_constant) uniform ShadowPush {
 <li>列出 <code>shadow_depth.vert</code> 和 <code>scene.vert</code> 的推送常量字段。</li>
 </ol>
 <h2 id="section-30">小结</h2>
-<p>阴影深度渲染是光视角的顶点变换，深度写入打开，没有颜色输出。Spark 和受光通道共用网格布局和蒙皮 SSBO 绑定。</p>
+<p>阴影深度渲染是光视角的顶点变换，深度写入打开，没有颜色输出。Afire 和受光通道共用网格布局和蒙皮 SSBO 绑定。</p>
 <hr>
 <p>下一章：<a href="04-pcf-cascades.html">PCF 与级联</a>。</p>
 </div>
@@ -1577,7 +1577,7 @@ layout(push_constant) uniform ShadowPush {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

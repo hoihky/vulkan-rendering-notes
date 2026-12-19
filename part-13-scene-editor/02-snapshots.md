@@ -11,13 +11,13 @@
 
 ## 1. The Problem We Are Solving
 
-A scene file is a list of entities with **typed component blobs**. Without a registry, every new component bloats a monolithic switch in the loader — unmaintainable by Part XIV. Spark's `ComponentSnapshotRegistry` is the extension point: handlers own payload format; core code owns entity graph and line I/O.
+A scene file is a list of entities with **typed component blobs**. Without a registry, every new component bloats a monolithic switch in the loader — unmaintainable by Part XIV. Afire's `ComponentSnapshotRegistry` is the extension point: handlers own payload format; core code owns entity graph and line I/O.
 
 You will trace `TransformSnapshotHandler` as the minimal template, then follow editor save hooks that supply asset path context Capture needs for mesh and material restoration.
 
 Milestone: round-trip an entity with Transform + MeshComponent through Capture → Apply without WriteToFile; translation matches within epsilon 1e-4.
 
-## 1b. Concept Deep Dive — Registry Handlers in Spark
+## 1b. Concept Deep Dive — Registry Handlers in Afire
 
 ### One handler pair per component kind
 
@@ -93,7 +93,7 @@ SceneEditor3DDemo maps placed entities to project-relative paths through capture
 
 ### Failure policy on restore
 
-`TryRestore` returning false aborts Apply for strict components. Spark special-cases `skinned_mesh`: missing skeleton assets defer to `SceneManager::RetryPendingComponents` instead of failing immediately. Document which components are hard-fail vs deferred so gameplay programmers know load UX.
+`TryRestore` returning false aborts Apply for strict components. Afire special-cases `skinned_mesh`: missing skeleton assets defer to `SceneManager::RetryPendingComponents` instead of failing immediately. Document which components are hard-fail vs deferred so gameplay programmers know load UX.
 
 Partial success leaves created entities in world — callers must UnloadScene or clear before retry.
 
@@ -111,7 +111,7 @@ Log pass-two failures with entity name and kind tag. Pass-three failure means pa
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### ComponentSnapshotRegistry::Default()
 
@@ -121,7 +121,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Built-in handlers registered in RegisterBuiltInHandlers; extended modules add more.
 
-**In Spark:** `include/spark/scene/serialization/ComponentSnapshotRegistry.hpp`
+**In Afire:** `include/afire/scene/serialization/ComponentSnapshotRegistry.hpp`
 
 ### TransformSnapshotHandler with ten-float payload
 
@@ -131,7 +131,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simplest handler demonstrates Capture/Restore without asset IO.
 
-**In Spark:** `ComponentSnapshotRegistry.cpp` lines 82–148
+**In Afire:** `ComponentSnapshotRegistry.cpp` lines 82–148
 
 ### ComponentRecord kind + payload strings
 
@@ -141,7 +141,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Line format stays handler-owned; core parser stays generic.
 
-**In Spark:** `ParseComponentLine` in SceneSerializer.cpp
+**In Afire:** `ParseComponentLine` in SceneSerializer.cpp
 
 ### Three-pass Apply in SceneDeserializer
 
@@ -151,7 +151,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Create all entities before parent links — avoids dangling parent pointers.
 
-**In Spark:** `SceneDeserializer::Apply` lines 436–494
+**In Afire:** `SceneDeserializer::Apply` lines 436–494
 
 ### Context structs passed to every handler
 
@@ -161,7 +161,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Editor path resolution and async asset loader without global state.
 
-**In Spark:** `SceneCaptureContext` / `SceneApplyContext` headers
+**In Afire:** `SceneCaptureContext` / `SceneApplyContext` headers
 
 ### Return false on first hard failure
 
@@ -171,19 +171,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Skinned mesh defers; most components fail fast for clear error messages.
 
-**In Spark:** Apply loop with skinned_mesh exception
+**In Afire:** Apply loop with skinned_mesh exception
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/serialization/ComponentSnapshotRegistry.hpp`
-- `src/spark/scene/serialization/ComponentSnapshotRegistry.cpp`
-- `src/spark/scene/serialization/SceneSerializer.cpp`
-- `src/spark/demo/SceneEditor3DDemo.cpp`
+- `include/afire/scene/serialization/ComponentSnapshotRegistry.hpp`
+- `src/afire/scene/serialization/ComponentSnapshotRegistry.cpp`
+- `src/afire/scene/serialization/SceneSerializer.cpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
 
 ### Step 1 — Read IComponentSnapshotHandler interface
 
@@ -192,7 +192,7 @@ Note GetKind, GetKindTag, TryCapture, TryRestore signatures.
 *Handler interface contract*
 
 ```cpp
-// include/spark/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
+// include/afire/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
 struct SceneCaptureContext {
     Utf8String (*resolveMeshAssetPath)(const GameObject& owner, void* userData) = nullptr;
     void* meshAssetUserData = nullptr;
@@ -218,7 +218,7 @@ Trace float formatting and sscanf restore — template for your own components.
 *TransformSnapshotHandler complete*
 
 ```cpp
-// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
+// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
 class TransformSnapshotHandler final : public IComponentSnapshotHandler {
 public:
     [[nodiscard]] const char* GetKindTag() const noexcept override { return "transform"; }
@@ -268,7 +268,7 @@ See RegisterBuiltInHandlers order — Transform and Mesh register before lights 
 *RegisterBuiltInHandlers*
 
 ```cpp
-// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
+// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
 void RegisterBuiltInHandlers(ComponentSnapshotRegistry& registry) {
     RegisterHandler<TransformSnapshotHandler>(registry);
     RegisterHandler<MeshSnapshotHandler>(registry);
@@ -290,7 +290,7 @@ Create entities → restore components → SetParent by id map.
 *SceneDeserializer::Apply*
 
 ```cpp
-// src/spark/scene/serialization/SceneSerializer.cpp (lines 436–437)
+// src/afire/scene/serialization/SceneSerializer.cpp (lines 436–437)
     // Pass 1: CreateGameObject for each EntityRecord → idToObject
     // Pass 2: TryRestore each ComponentRecord via FindByTag
     // Pass 3: SetParent(child, parent) using record.parentId
@@ -303,7 +303,7 @@ SceneEditor3DDemo resolves mesh/texture paths for placed props via SceneCaptureC
 *Capture context path resolvers*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 870–906)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 870–906)
 ctx.resolveMeshAssetPath = [](const GameObject& owner, void* userData) -> Utf8String {
     SceneEditor3DDemo* self = static_cast<CaptureCtx*>(userData)->self;
     for (std::size_t i = 0; i < self->placed.GetSize(); ++i) {
@@ -353,7 +353,7 @@ Cross-reference inspector editable fields with handler payloads so designers edi
 
 ## Summary
 
-Component snapshots use a registry of TryCapture/TryRestore handlers per ECS type. Spark stores kind-tagged records in SceneDocument with stable entity ids and three-pass parent linking.
+Component snapshots use a registry of TryCapture/TryRestore handlers per ECS type. Afire stores kind-tagged records in SceneDocument with stable entity ids and three-pass parent linking.
 
 ---
 

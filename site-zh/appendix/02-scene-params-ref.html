@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 SceneRenderParams 字段参考 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,8 +1066,8 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>从第 II 部分起，<code>SceneRenderParams</code> 是模拟和 GPU 之间的<strong>通用语言</strong>。查 bug 时你需要一张地图：哪个数组喂给哪条通道，哪个组件填哪个字段——不必把前面每一部分重读一遍。</p>
-<p>Spark 的头文件是事实来源；你的引擎可以改类型名，但应当保留这里记录的<strong>角色</strong>。</p>
-<p>附录第 2 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。</p>
+<p>Afire 的头文件是事实来源；你的引擎可以改类型名，但应当保留这里记录的<strong>角色</strong>。</p>
+<p>附录第 2 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。</p>
 <p>任何改动 <code>SceneSubmit</code>、描述符布局或 <code>RecreateSwapchain</code> 的 PR 之后，安排 30 分钟刷新附录。</p>
 <p>调试缺绘制时，把 <code>SceneRenderParams.hpp</code> 和这份附录并排打开——字段对照表把头文件名字映射到收集函数，不必把整个 SceneSubmit.cpp 再搜一遍。</p>
 <h2 id="section-1">2. 核心概念</h2>
@@ -1145,7 +1145,7 @@
 </tbody>
 </table>
 <p>排序策略（<code>SceneSpriteSortMode</code>、<code>SceneTransparentSortMode</code>、每条绘制的 <code>drawableSort</code> / <code>SceneRenderQueue</code>）活在参数上——提交在录制之前排序。</p>
-<h3 id="apispark">受光提交 API（Spark 主分支）</h3>
+<h3 id="apiafire">受光提交 API（Afire 主分支）</h3>
 <table class="table">
 <thead>
 <tr>
@@ -1172,7 +1172,7 @@
 </tr>
 </tbody>
 </table>
-<p>见第 II 部分第 11 章，以及 Spark 的 <code>docs/LIT_RENDER_API.md</code>。</p>
+<p>见第 II 部分第 11 章，以及 Afire 的 <code>docs/LIT_RENDER_API.md</code>。</p>
 <h3 id="section-4">纹理数组打包</h3>
 <p><code>sceneTextures</code> —— 最多 16 个 <code>SharedPtr&lt;Texture2D&gt;</code>。每条绘制项带一个 <code>textureLayer</code> 索引，指向数组。<code>FindOrAddSceneTexture</code> 在提交期间去重——同一个纹理指针 → 同一层。</p>
 <p>法线 / ORM / 自发光层对每个 <code>SceneDrawItem</code> 可选——来自第 IV / VII 部分的 glTF PBR 路径。</p>
@@ -1402,49 +1402,49 @@ kSceneTransparent  = 1 &lt;&lt; 2
 <p>参数上的 <code>useTimeOfDay</code> 标志启用太阳弧——关掉它并不会把太阳清零；显式方向仍然生效。光照“无视”编辑器里的一天中时刻滑条时，去搜解析函数——常常是相机装置实体上有显式方向光。</p>
 <p>环境光和太阳分开缩放——室内配置降低 ambientColor，而不改变阴影方向。SSAO 强度和环境光互相影响——环境很暗再加很强的 SSAO 会把中间调压死；在示例 17 里一起调。</p>
 <h2 id="section-12">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="scenerenderparams.hpp">SceneRenderParams.hpp 单头文件</h3>
 <p><strong>对应概念：</strong> CPU→GPU 帧契约</p>
 <p><strong>决策：</strong> SceneRenderParams.hpp 单头文件</p>
 <p><strong>原因：</strong> 所有快照类型一个搜索目标——SceneDrawItem、SceneSpriteDraw、光源。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/engine/SceneRenderParams.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/engine/SceneRenderParams.hpp</code>。</p>
 <h3 id="scenesubmit-fill">SceneSubmit 的 Fill* 模块</h3>
 <p><strong>对应概念：</strong> 绘制列表数组</p>
 <p><strong>决策：</strong> SceneSubmit 的 Fill* 模块</p>
 <p><strong>原因：</strong> 每个子系统收集进参数——渲染器保持 O(绘制数)，而不是 O(实体数)。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/scene/SceneSubmit.cpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/scene/SceneSubmit.cpp</code>。</p>
 <h3 id="tryfillscenecamerafromworld">TryFillSceneCameraFromWorld</h3>
 <p><strong>对应概念：</strong> 相机与太阳块</p>
 <p><strong>决策：</strong> TryFillSceneCameraFromWorld</p>
 <p><strong>原因：</strong> 集中解析相机——避免每个示例重复视图 / 投影数学。</p>
-<p><strong>在 Spark 里：</strong> 在标准受光填充的开头调用。</p>
+<p><strong>在 Afire 里：</strong> 在标准受光填充的开头调用。</p>
 <h3 id="findoraddscenetexture">FindOrAddSceneTexture</h3>
 <p><strong>对应概念：</strong> 纹理数组打包</p>
 <p><strong>决策：</strong> FindOrAddSceneTexture</p>
 <p><strong>原因：</strong> 一帧内各次绘制的层索引稳定——无绑定风格的数组需要这个。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmit.cpp 里的 lambda <code>findOrAddTexture</code>。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmit.cpp 里的 lambda <code>findOrAddTexture</code>。</p>
 <h3 id="gpu">快照里没有 GPU 句柄</h3>
 <p><strong>对应概念：</strong> 扩展策略</p>
 <p><strong>决策：</strong> 快照里没有 GPU 句柄</p>
 <p><strong>原因：</strong> 参数可以序列化，便于回放调试，以及以后的网络快照实验。</p>
-<p><strong>在 Spark 里：</strong> 第 XIII 部分序列化的是组件，不是参数。</p>
+<p><strong>在 Afire 里：</strong> 第 XIII 部分序列化的是组件，不是参数。</p>
 <h3 id="pr">PR 规则：加参数字段时更新表</h3>
 <p><strong>对应概念：</strong> SceneRenderParams 字段对照表</p>
 <p><strong>决策：</strong> PR 规则：加参数字段时更新表</p>
 <p><strong>原因：</strong> 过期的附录比没有附录更糟——字段表和 SceneSubmit 放在同一个 PR。</p>
-<p><strong>在 Spark 里：</strong> include/spark/scene/SceneRenderParams.hpp。</p>
+<p><strong>在 Afire 里：</strong> include/afire/scene/SceneRenderParams.hpp。</p>
 <h2 id="section-13">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 </ul>
 <h3 id="scenerenderparams-1">第 1 步 —— 扫一眼 SceneRenderParams 顶层结构体</h3>
 <p>从 viewProjection 读到雾——注意默认值。</p>
 <p><em>SceneRenderParams 的核心字段，以及阴影 / SSAO 开关</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 299–340)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 299–340)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
     /** Must match GPU clustered lights SSBO capacity. */
@@ -1491,7 +1491,7 @@ struct SceneRenderParams {
 <h3 id="section-14">第 2 步 —— 读嵌套的绘制类型</h3>
 <p>弄清 SceneDrawItem 的 PBR 字段，以及 SceneSpriteDraw 的排序键。</p>
 <p><em>光源、粒子、精灵绘制结构体</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 62–128)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 62–128)
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -1563,7 +1563,7 @@ struct SceneSpriteDraw {
 <h3 id="section-15">第 3 步 —— 追踪刚体网格收集</h3>
 <p>顺着视锥剔除路径，看它怎样推进 drawList。</p>
 <p><em>网格收集与视锥剔除区域</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 242–260)
 Array&lt;SceneDrawItem&gt; drawList;
 drawList.Reserve(48);
 
@@ -1650,7 +1650,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
 <li>timeOfDay 和手工太阳同时设置时，搜 ResolveSceneLighting。</li>
 </ol>
 <h2 id="section-23">小结</h2>
-<p>SceneRenderParams 每一帧装着相机、绘制、光源、粒子、二维、UI 和后处理开关。先在这里扩展，再 SceneSubmit，再 GPU——用 Spark 头文件作参照。SceneDrawItem 和光照优先级表，和绘制数组、纹理打包规则一起，把参数参考补全。</p>
+<p>SceneRenderParams 每一帧装着相机、绘制、光源、粒子、二维、UI 和后处理开关。先在这里扩展，再 SceneSubmit，再 GPU——用 Afire 头文件作参照。SceneDrawItem 和光照优先级表，和绘制数组、纹理打包规则一起，把参数参考补全。</p>
 <hr>
 <p>下一章：<a href="03-descriptor-map.html">描述符绑定对照</a>。</p>
 </div>
@@ -1685,7 +1685,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#apispark">受光提交 API（Spark 主分支）</a>
+                          <a href="#apiafire">受光提交 API（Afire 主分支）</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1761,7 +1761,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

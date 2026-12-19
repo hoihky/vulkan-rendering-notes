@@ -14,12 +14,12 @@ order: 5
 
 ## 1. The Problem We Are Solving
 
-Spark's ECS has dozens of components — for rendering study, a **working subset** matters. This appendix lists transforms, meshes, materials, cameras, lights, sky, particles, terrain, sprites, tilemaps, and audio cues with **submit consumer** hints.
+Afire's ECS has dozens of components — for rendering study, a **working subset** matters. This appendix lists transforms, meshes, materials, cameras, lights, sky, particles, terrain, sprites, tilemaps, and audio cues with **submit consumer** hints.
 
 Use it when extending the engine: if a component lacks a SceneSubmit line, it will not appear on screen.
 
 
-Appendix chapter 05 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.
+Appendix chapter 05 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.
 
 Schedule 30-minute appendix refresh after any PR touching `SceneSubmit`, descriptor layouts, or `RecreateSwapchain`.
 
@@ -42,7 +42,7 @@ Serialization (Part XIII) saves components; GPU never reads JSON — it reads pa
 
 ### Component domains
 
-Spark organizes under `include/spark/ecs/components/`:
+Afire organizes under `include/afire/ecs/components/`:
 
 | Folder | Examples |
 |--------|----------|
@@ -208,7 +208,7 @@ Some components exist for editor gizmo / debug — skip gather in shipping:
 | Collider debug draw | optional | physics debug flag |
 | ImGuiPanelComponent | yes | never in params |
 
-`#ifdef SPARK_DEVELOPER_TOOLS` wraps gather branches — retail build must not reference editor components or link editor translation units.
+`#ifdef AFIRE_DEVELOPER_TOOLS` wraps gather branches — retail build must not reference editor components or link editor translation units.
 
 When porting editor component to runtime (e.g., trigger volume visualization), add explicit gather to debug pass — not opaque scene pass.
 
@@ -234,11 +234,11 @@ Desync symptom: mesh floating offset from collider debug draw — grep who last 
 Authoritative component list:
 
 ```bash
-rg 'enum class ComponentKind' include/spark/ecs/
-rg 'case ComponentKind::' src/spark/ecene/
+rg 'enum class ComponentKind' include/afire/ecs/
+rg 'case ComponentKind::' src/afire/ecene/
 ```
 
-Each Kind maps to serializer, optional gather, optional interop in SparkInteropComponents.cpp — three grep hits expected for rendering components.
+Each Kind maps to serializer, optional gather, optional interop in AfireInteropComponents.cpp — three grep hits expected for rendering components.
 
 Adding component requires:
 
@@ -247,7 +247,7 @@ Adding component requires:
 2. C++ component class header
 3. Serializer in SceneDocumentIO
 4. Gather in SceneSubmit (if renders)
-5. Optional SparkComponentKind interop
+5. Optional AfireComponentKind interop
 6. Row in this appendix table
 ```
 
@@ -263,7 +263,7 @@ world = parentWorld * local
 
 Gather uses world matrix for modelMatrix — local only incorrect for child props parented to moving platform. glTF import sets parent links; runtime spawn must `SetParent` explicitly.
 
-Scale zero on axis breaks normal matrix for lighting — guard in gather or assert in debug when MeshComponent present. Non-uniform scale on skinned mesh may need normal recompute — Spark baseline assumes uniform or small skew for learning assets.
+Scale zero on axis breaks normal matrix for lighting — guard in gather or assert in debug when MeshComponent present. Non-uniform scale on skinned mesh may need normal recompute — Afire baseline assumes uniform or small skew for learning assets.
 
 Rotate parent 90° — child collider and mesh both rotate if physics reads same Transform after step — verify debug draw uses world space.
 
@@ -296,7 +296,7 @@ Lights without Transform — skip gather with debug LOG. Zero intensity lights s
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### SceneSubmit translation layer
 
@@ -306,7 +306,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single gather module — renderer O(draws) independent of entity count scaling tricks.
 
-**In Spark:** `src/spark/scene/SceneSubmit.cpp`.
+**In Afire:** `src/afire/scene/SceneSubmit.cpp`.
 ### Folder per domain
 
 **Concept:** Component domains
@@ -315,7 +315,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scales to 40+ component types without flat include chaos.
 
-**In Spark:** `include/spark/ecs/components/`.
+**In Afire:** `include/afire/ecs/components/`.
 ### Submit skips incomplete
 
 **Concept:** Required component pairs
@@ -324,7 +324,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fail-soft in debug logs — avoids drawing garbage with null mesh.
 
-**In Spark:** RigidDrawableSubmitSink guards.
+**In Afire:** RigidDrawableSubmitSink guards.
 ### ForEach + typed getters
 
 **Concept:** Submit gather pattern
@@ -333,16 +333,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No reflection — explicit switches keep compile-time safety.
 
-**In Spark:** SceneSubmit.cpp mesh walk.
+**In Afire:** SceneSubmit.cpp mesh walk.
 ### Programming guide component ref
 
 **Concept:** Cross-reference workflow
 
 **Decision:** Programming guide component ref
 
-**Why:** Spark maintains extended markdown list — link from your wiki.
+**Why:** Afire maintains extended markdown list — link from your wiki.
 
-**In Spark:** `docs/programming-guide/.../07-game-component-reference.md`.
+**In Afire:** `docs/programming-guide/.../07-game-component-reference.md`.
 ### Five-component trace lab in onboarding
 
 **Concept:** Component gather reference table
@@ -351,17 +351,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** New engineers trace Transform→GPU in 45 min — faster than re-reading Parts IV–VII.
 
-**In Spark:** SceneSubmit.cpp gather functions.
+**In Afire:** SceneSubmit.cpp gather functions.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `include/spark/ecs/Ecs.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `include/afire/ecs/Ecs.hpp`
 - `docs/programming-guide/1-overview-architecture/07-game-component-reference.md`
 
 ### Step 1 — Grep five components in SceneSubmit
@@ -371,7 +371,7 @@ Transform, MeshComponent, MaterialComponent, SpriteComponent, TerrainComponent �
 *Submit gather and frustum cull region*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+// src/afire/scene/SceneSubmit.cpp (lines 242–260)
     Array<SceneDrawItem> drawList;
     drawList.Reserve(48);
 
@@ -441,4 +441,4 @@ Part **XV** audio components and Part **XIII** editor components appear in domai
 
 ## Summary
 
-Core ECS components feed SceneSubmit gather functions that build SceneRenderParams. Spark organizes components by domain; audio and AI use parallel subsystems outside the snapshot. Component gather, serialization, subsystem parallel paths, and editor/runtime split document every ECS-to-GPU route in Spark.
+Core ECS components feed SceneSubmit gather functions that build SceneRenderParams. Afire organizes components by domain; audio and AI use parallel subsystems outside the snapshot. Component gather, serialization, subsystem parallel paths, and editor/runtime split document every ECS-to-GPU route in Afire.

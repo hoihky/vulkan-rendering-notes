@@ -4,13 +4,13 @@
 
 **You will learn:**
 
-- Initialize Spark SoundEngine separately from VulkanRenderer.
+- Initialize Afire SoundEngine separately from VulkanRenderer.
 - Load SoundClip assets at level load and play one-shots without blocking PresentFrame.
 - Trace Startup → PumpFrame → Shutdown in Engine.cpp.
 
 ## 1. The Problem We Are Solving
 
-Parts I–XIV built a Vulkan renderer and simulation stack — but silent games feel broken. **Audio** uses OS drivers and PCM buffers, not command buffers. Spark wraps decode, mixing, and output in **SoundEngine**, a facade parallel to `IFramePresenter`.
+Parts I–XIV built a Vulkan renderer and simulation stack — but silent games feel broken. **Audio** uses OS drivers and PCM buffers, not command buffers. Afire wraps decode, mixing, and output in **SoundEngine**, a facade parallel to `IFramePresenter`.
 
 You will wire the same lifecycle you already know from the main loop: init after attach, pump after update, shutdown before exit. Audio is **not** a render pass — it neither reads nor writes `SceneRenderParams`.
 
@@ -23,7 +23,7 @@ Milestone: preload footstep WAV at level load; key press plays one-shot while BG
 Audio is a subsystem facade — games talk to `SoundEngine`, not platform drivers directly:
 
 ```cpp
-// include/spark/audio/SoundEngine.hpp
+// include/afire/audio/SoundEngine.hpp
 class SoundEngine {
     [[nodiscard]] bool Startup();
     void Shutdown() noexcept;
@@ -77,7 +77,7 @@ TryLoadSoundClipFromBundledAsset("assets/sfx/footstep.wav")
 PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 ```
 
-Spark pre-reserves **48 voices** at startup. When the pool is full, `PlayOneShot` steals the oldest active voice — better a dropped footstep than silence forever.
+Afire pre-reserves **48 voices** at startup. When the pool is full, `PlayOneShot` steals the oldest active voice — better a dropped footstep than silence forever.
 
 ### PumpFrame timing model
 
@@ -89,7 +89,7 @@ OnUpdate(gameplay) → PumpFrame(dt) → OnRender → PresentFrame
 
 ### Platform output abstraction
 
-`CreatePlatformSoundOutput()` returns Win32, CoreAudio, or a stub. If factory returns null or `Start(48000, 2)` fails, Spark falls back to **NullSoundOutput** — CI headless runs and broken drivers keep running without `#ifdef` in every demo.
+`CreatePlatformSoundOutput()` returns Win32, CoreAudio, or a stub. If factory returns null or `Start(48000, 2)` fails, Afire falls back to **NullSoundOutput** — CI headless runs and broken drivers keep running without `#ifdef` in every demo.
 
 ### Background music vs one-shots
 
@@ -102,13 +102,13 @@ Platformer2DDemo loads looping BGM while gunshots use one-shots. `ClearBackgroun
 
 ### Load path and bundled assets
 
-`TryLoadSoundClipFromBundledAsset` resolves `assets/...` relative to `SPARK_ASSETS_DIR` then `SPARK_BUILD_ASSETS_DIR`, matching texture and scene path rules from Part XIII. Load at **level transition**, not on first key press — synchronous decode on the main thread hitches `PresentFrame`.
+`TryLoadSoundClipFromBundledAsset` resolves `assets/...` relative to `AFIRE_ASSETS_DIR` then `AFIRE_BUILD_ASSETS_DIR`, matching texture and scene path rules from Part XIII. Load at **level transition**, not on first key press — synchronous decode on the main thread hitches `PresentFrame`.
 
 If a file is missing, prefer `SoundClip::CreateToneBlip` for UI feedback rather than crashing.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Engine owns SoundEngine
 
@@ -118,7 +118,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Centralizing audio in `Engine::Impl` guarantees startup order: window exists, game attached, then `audio.Startup()`.
 
-**In Spark:** `src/Engine.cpp` — `SoundEngine audio{}` member.
+**In Afire:** `src/Engine.cpp` — `SoundEngine audio{}` member.
 
 ### CreatePlatformSoundOutput + NullSoundOutput fallback
 
@@ -126,9 +126,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** CreatePlatformSoundOutput + NullSoundOutput fallback
 
-**Why:** Hardware init failure must not abort the engine — students run Spark in varied environments.
+**Why:** Hardware init failure must not abort the engine — students run Afire in varied environments.
 
-**In Spark:** `src/spark/audio/SoundEngine.cpp` lines 43–52.
+**In Afire:** `src/afire/audio/SoundEngine.cpp` lines 43–52.
 
 ### SharedPtr<SoundClip> + fixed voice pool
 
@@ -138,7 +138,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shared ownership lets BGM and SFX reference one decode. Pool cap bounds worst-case CPU mix cost per PumpFrame.
 
-**In Spark:** `include/spark/audio/SoundMixer.hpp`.
+**In Afire:** `include/afire/audio/SoundMixer.hpp`.
 
 ### Pull model tied to engine deltaTime
 
@@ -148,7 +148,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps audio phase-locked to simulation without a second thread mutex on ECS.
 
-**In Spark:** `SoundEngine::PumpFrame` in SoundEngine.cpp.
+**In Afire:** `SoundEngine::PumpFrame` in SoundEngine.cpp.
 
 ### TryLoadSoundClipFromBundledAsset
 
@@ -158,7 +158,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same mental model as `assets/textures/...` — relative paths survive packaging.
 
-**In Spark:** `src/spark/audio/SoundFileLoader.cpp`.
+**In Afire:** `src/afire/audio/SoundFileLoader.cpp`.
 
 ### Dedicated music voice outside steal pool
 
@@ -168,18 +168,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** BGM must not be evicted when SFX pool fills.
 
-**In Spark:** `SoundEngine::SetBackgroundMusic` in SoundEngine.cpp.
+**In Afire:** `SoundEngine::SetBackgroundMusic` in SoundEngine.cpp.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/audio/SoundEngine.cpp`
-- `include/spark/audio/SoundEngine.hpp`
-- `src/spark/audio/SoundFileLoader.cpp`
+- `src/afire/audio/SoundEngine.cpp`
+- `include/afire/audio/SoundEngine.hpp`
+- `src/afire/audio/SoundFileLoader.cpp`
 - `src/Engine.cpp`
 
 ### Step 1 — Read SoundEngine::Startup and fallback
@@ -189,7 +189,7 @@ Note **two** fallback layers: null factory, then failed `Start`.
 *Startup — platform output, null fallback, mixer configure*
 
 ```cpp
-// src/spark/audio/SoundEngine.cpp (lines 39–58)
+// src/afire/audio/SoundEngine.cpp (lines 39–58)
 bool SoundEngine::Startup() {
     if (running) {
         return true;
@@ -237,7 +237,7 @@ dt → frame count → scratch buffer → MixAdd → Submit.
 *PumpFrame — dt to samples, mix, output*
 
 ```cpp
-// src/spark/audio/SoundEngine.cpp (lines 74–96)
+// src/afire/audio/SoundEngine.cpp (lines 74–96)
 void SoundEngine::PumpFrame(const float deltaTimeSeconds) noexcept {
     if (!running || !output) {
         return;
@@ -279,7 +279,7 @@ if (SharedPtr<SoundClip> bgm = LoadPlatformerBgm()) {
 *Extension dispatch — wav, ogg, mp3*
 
 ```cpp
-// src/spark/audio/SoundFileLoader.cpp (lines 105–123)
+// src/afire/audio/SoundFileLoader.cpp (lines 105–123)
 SharedPtr<SoundClip> TryLoadSoundClipFromFile(const char* utf8Path) {
     const char* ext = FileExtensionDot(utf8Path);
     if (ExtEqualsIgnoreCase(ext, ".wav") || ExtEqualsIgnoreCase(ext, ".wave")) {
@@ -327,7 +327,7 @@ Part **XVI** async loading may decode SFX on worker threads while main thread up
 
 ## Summary
 
-SoundEngine owns mixer + platform output, decodes clips via SoundFileLoader, and pumps interleaved stereo each frame after Update. Spark falls back to NullSoundOutput when hardware init fails.
+SoundEngine owns mixer + platform output, decodes clips via SoundFileLoader, and pumps interleaved stereo each frame after Update. Afire falls back to NullSoundOutput when hardware init fails.
 
 ---
 

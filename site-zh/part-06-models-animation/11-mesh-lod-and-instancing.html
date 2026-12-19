@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>11 网格 LOD 与 GPU 实例化 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,16 +1067,16 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>森林里每棵树都复制一个 <code>MeshComponent</code>，会浪费 CPU 提交和 GPU 绘制调用。<strong>实例化</strong> 共享一份网格 / 材质模板，再配很多逐实例变换。</p>
-<p>主角道具需要 <strong>距离 LOD</strong>：相机近处用高模，远处用低模或直接剔除，而且不必为每一档单独生成实体。Spark 在 <strong>光照提交期间</strong> 应用 LOD，不是 GPU 变形通道。</p>
+<p>主角道具需要 <strong>距离 LOD</strong>：相机近处用高模，远处用低模或直接剔除，而且不必为每一档单独生成实体。Afire 在 <strong>光照提交期间</strong> 应用 LOD，不是 GPU 变形通道。</p>
 <p>跟着做：看 <code>FoliageWindDemo</code> 里 <code>MeshLodComponent</code> 和植被实例化的写法；看 <code>MeshInstancedSubmitTest</code> 里刚性批次怎么收集。</p>
 <h2 id="b.lod">1b. 概念深挖 — 提交时的 LOD</h2>
 <h3 id="meshlodcomponent">MeshLodComponent</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MeshLodComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MeshLodComponent.hpp (concept)
 // levels[]: MeshLodLevel { minDistance, meshSlot, rigidMesh, skinnedMesh, culled, paletteUpdateStride }
 </code></pre>
 <p><code>MeshLodSelector::SelectIndex</code> 用 <strong>滞回</strong>（默认大约 2 米）选当前档，这样 LOD 不会在分界上来回跳。可选的 <strong>仅水平</strong> 距离（XZ）会忽略飞行相机的垂直偏移。</p>
 <h3 id="section-1">收集时解析</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
 MeshLodResolvedDraw resolved = MeshLodResolveRigidDraw(mesh, lod, camera, objectWorld);
 if (resolved.culled) return;  // skip draw
 baseItem.mesh = resolved.slot;
@@ -1087,13 +1087,13 @@ baseItem.customMesh = resolved.rigidMesh;
 <h3 id="lod">网格 LOD 的限制</h3>
 <ul>
 <li>档位应按 <code>minDistance</code> 升序排列；第 0 档距离为 0。</li>
-<li><code>RigidMeshInstancedBatchComponent</code>：批次 <strong>拥有者</strong> 上的 LOD 会剔除或保留 <strong>整个批次</strong>。还没有逐实例的 GPU LOD 桶（见 Spark 的 <code>docs/FOLIAGE_ROADMAP.md</code>）。</li>
+<li><code>RigidMeshInstancedBatchComponent</code>：批次 <strong>拥有者</strong> 上的 LOD 会剔除或保留 <strong>整个批次</strong>。还没有逐实例的 GPU LOD 桶（见 Afire 的 <code>docs/FOLIAGE_ROADMAP.md</code>）。</li>
 </ul>
 <h2 id="c">1c. 概念深挖 — 刚性网格实例化</h2>
 <h3 id="ecs">ECS 组件</h3>
 <p><code>RigidMeshInstancedBatchComponent</code> 是实例变换的网格，和 <code>MeshComponent</code> 以及可选的 <code>MaterialComponent</code> 配对。</p>
 <h3 id="section-2">快照数组</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (excerpt)
 Array&lt;SceneMeshInstancedBatch&gt; meshInstancedBatches;
 Array&lt;MeshInstanceRecord&gt; meshInstances;  // each: Matrix4 transform
 static constexpr std::uint32_t MaxRigidMeshInstances = 4096;
@@ -1145,14 +1145,14 @@ push.instanceBase offsets into SSBO
 <p><strong>模板加 SSBO 实例</strong> — 不必为 N 块石头更新 N 次推送常量；一次材质推送，很多矩阵放在 SSBO 里。</p>
 <p><strong>单独的植被通道</strong> — 风动画和 alpha 镂空可能需要和不透明实例化道具不同的管线状态。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<h3 id="spark">Spark 文件</h3>
+<h3 id="afire">Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/lod/MeshLodLevel.hpp</code>、<code>MeshLodSubmit.hpp</code></li>
-<li><code>include/spark/ecs/components/rendering/MeshLodComponent.hpp</code></li>
-<li><code>include/spark/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp</code></li>
-<li><code>src/spark/scene/submit/MeshInstancedSceneCollector.cpp</code></li>
+<li><code>include/afire/scene/lod/MeshLodLevel.hpp</code>、<code>MeshLodSubmit.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/MeshLodComponent.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp</code></li>
+<li><code>src/afire/scene/submit/MeshInstancedSceneCollector.cpp</code></li>
 <li><code>shaders/scene_instanced.vert</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code> — <code>RecordRigidInstancedBatches</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code> — <code>RecordRigidInstancedBatches</code></li>
 <li><code>tests/scene/MeshInstancedSubmitTest.cpp</code>、<code>MeshLodSubmitTest.cpp</code></li>
 </ul>
 <h3 id="section-10">里程碑检查</h3>
@@ -1245,7 +1245,7 @@ push.instanceBase offsets into SSBO
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 文件</a>
+                          <a href="#afire">Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

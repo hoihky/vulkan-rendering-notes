@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Define Spark's Mesh::Vertex layout and indexed triangle list.
+- Define Afire's Mesh::Vertex layout and indexed triangle list.
 - Choose SceneMeshSlot::UnitCube vs Custom for procedural vs imported geometry.
 - Compute axis-aligned bounds for scaling and camera framing.
 
@@ -34,7 +34,7 @@ Indices:   0,1,2  and  0,2,3  → two triangles ABC and ACD
 
 ### Why separate mesh from GameObject
 
-A **GameObject** is an entity in your world (a tree, the player, a bullet). A **Mesh** is shared geometry — one oak tree mesh can instantiate 500 trees with different transforms. Spark uses:
+A **GameObject** is an entity in your world (a tree, the player, a bullet). A **Mesh** is shared geometry — one oak tree mesh can instantiate 500 trees with different transforms. Afire uses:
 
 ```text
 SharedPtr<Mesh>  ← loaded once, read-only geometry
@@ -46,7 +46,7 @@ Without this split, duplicating a forest would duplicate megabytes of vertex dat
 
 ### Static slot vs custom upload (the two GPU paths)
 
-Spark optimizes the two most common cases:
+Afire optimizes the two most common cases:
 
 | `SceneMeshSlot` | Geometry | GPU path | When |
 |-----------------|----------|----------|------|
@@ -75,10 +75,10 @@ Every later chapter replaces one step with production detail. Part VI focuses on
 
 ### Production Vertex record (beyond position/normal/UV)
 
-Spark's rigid `Mesh::Vertex` carries fields glTF importers populate:
+Afire's rigid `Mesh::Vertex` carries fields glTF importers populate:
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 25–33)
+// include/afire/scene/mesh/Mesh.hpp (lines 25–33)
 struct Vertex {
     Vector3 position{Vector3::Zero};
     Vector3 normal{Vector3::UnitZ};
@@ -92,7 +92,7 @@ struct Vertex {
 `MeshComponent` pairs a `SharedPtr<Mesh>` with render slot and fallback tint:
 
 ```cpp
-// include/spark/ecs/components/rendering/MeshComponent.hpp (concept)
+// include/afire/ecs/components/rendering/MeshComponent.hpp (concept)
 class MeshComponent {
     SharedPtr<Mesh> mesh;
     SceneMeshSlot slot = SceneMeshSlot::UnitCube;
@@ -122,12 +122,12 @@ CharacterCameraDemo and ThreeDDemo use bounds for camera framing and tree scalin
 
 ### CPU mesh as shared asset
 
-A **mesh** is geometry on CPU: an array of vertices (position, normal, UV) plus an index buffer describing triangle corners. Spark keeps meshes **renderer-agnostic** — no `VkBuffer` inside `Mesh`. Multiple `MeshComponent` instances share one `SharedPtr<Mesh>` while transforms differ per entity.
+A **mesh** is geometry on CPU: an array of vertices (position, normal, UV) plus an index buffer describing triangle corners. Afire keeps meshes **renderer-agnostic** — no `VkBuffer` inside `Mesh`. Multiple `MeshComponent` instances share one `SharedPtr<Mesh>` while transforms differ per entity.
 
 
 ### Indexed triangles
 
-Each triangle is three indices into `vertices[]`. `vkCmdDrawIndexed` fetches corner attributes through the index buffer, letting shared corners reuse data. Spark uses **`uint32_t` indices** everywhere so large glTF assets never overflow 16-bit limits.
+Each triangle is three indices into `vertices[]`. `vkCmdDrawIndexed` fetches corner attributes through the index buffer, letting shared corners reuse data. Afire uses **`uint32_t` indices** everywhere so large glTF assets never overflow 16-bit limits.
 
 
 ### Built-in slots vs custom geometry
@@ -137,7 +137,7 @@ Each triangle is three indices into `vertices[]`. `vkCmdDrawIndexed` fetches cor
 
 ### Procedural authoring conventions
 
-Spark procedural helpers (`CreateUnitCube`, `CreateGroundPlane`, …) duplicate vertices at face corners when UVs must differ — a cube uses **24 vertices / 36 indices**, not 8/36. Winding and normals are chosen for Vulkan back-face culling with Spark's perspective camera.
+Afire procedural helpers (`CreateUnitCube`, `CreateGroundPlane`, …) duplicate vertices at face corners when UVs must differ — a cube uses **24 vertices / 36 indices**, not 8/36. Winding and normals are chosen for Vulkan back-face culling with Afire's perspective camera.
 
 
 ### Axis-aligned bounds
@@ -146,10 +146,10 @@ Spark procedural helpers (`CreateUnitCube`, `CreateGroundPlane`, …) duplicate 
 
 ### MeshSubmesh: one buffer, many materials
 
-glTF files often ship **one mesh with multiple primitives**, each referencing a different material. Spark does not split these into separate `Mesh` objects. Instead, a single `Mesh` holds one shared vertex/index buffer and an array of `MeshSubmesh` slices:
+glTF files often ship **one mesh with multiple primitives**, each referencing a different material. Afire does not split these into separate `Mesh` objects. Instead, a single `Mesh` holds one shared vertex/index buffer and an array of `MeshSubmesh` slices:
 
 ```cpp
-// include/spark/scene/mesh/MeshSubmesh.hpp (lines 15–31)
+// include/afire/scene/mesh/MeshSubmesh.hpp (lines 15–31)
 /** Index range + glTF material index for one primitive within a shared vertex buffer. */
 struct MeshSubmesh {
     std::uint32_t indexOffset = 0;
@@ -171,7 +171,7 @@ struct MeshSubmesh {
 Each glTF **primitive** appends vertices/indices, then records a submesh entry with `indexOffset`, `indexCount`, and `materialIndex`:
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfMeshBuilder.cpp (lines 127–137)
+// src/afire/scene/assets/gltf/GltfMeshBuilder.cpp (lines 127–137)
     MeshSubmesh submesh{};
     submesh.indexOffset = indexOffset;
     submesh.indexCount = indexCount;
@@ -191,7 +191,7 @@ At submit time, each submesh becomes a separate `SceneDrawItem` with `submeshInd
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Mesh class with Vertex + indices
 
@@ -201,7 +201,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One type feeds procedural primitives, OBJ, and baked glTF. GPU upload stays in VulkanCustomMeshPool.
 
-**In Spark:** `include/spark/scene/mesh/Mesh.hpp`
+**In Afire:** `include/afire/scene/mesh/Mesh.hpp`
 
 ### uint32_t index arrays
 
@@ -211,7 +211,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches glTF UNSIGNED_INT/SHORT accessors after promotion; avoids silent truncation on hero assets.
 
-**In Spark:** `Mesh::GetIndices()` — `Array<std::uint32_t>`
+**In Afire:** `Mesh::GetIndices()` — `Array<std::uint32_t>`
 
 ### SceneMeshSlot enum on draw items
 
@@ -221,7 +221,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Renderer binds static geometry by slot index; custom path packs arbitrary SharedPtr<Mesh> each frame.
 
-**In Spark:** `include/spark/engine/SceneRenderParams.hpp` — `SceneMeshSlot`
+**In Afire:** `include/afire/engine/SceneRenderParams.hpp` — `SceneMeshSlot`
 
 ### Static factory methods on Mesh
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos run without asset files; same Vertex layout as imported content for one shader path.
 
-**In Spark:** `src/spark/scene/mesh/Mesh.cpp` — `CreateUnitCube`, `CreateGroundPlane`
+**In Afire:** `src/afire/scene/mesh/Mesh.cpp` — `CreateUnitCube`, `CreateGroundPlane`
 
 ### TryComputeAxisAlignedBounds on Mesh
 
@@ -241,18 +241,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cheap O(n) pass after load; CharacterCameraDemo scales glTF trees using bounds height.
 
-**In Spark:** `Mesh::TryComputeAxisAlignedBounds` in Mesh.hpp
+**In Afire:** `Mesh::TryComputeAxisAlignedBounds` in Mesh.hpp
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/mesh/Mesh.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/mesh/Mesh.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 - `shaders/scene.vert`
 
 ### Step 1 — Read the Mesh vertex record
@@ -260,7 +260,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *CPU-side mesh — SharedPtr-friendly, no Vulkan types.*
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 15–44)
+// include/afire/scene/mesh/Mesh.hpp (lines 15–44)
 /**
  * CPU-side mesh (vertices + indices). Shared across GameObjects / MeshComponents via SharedPtr.
  * GPU upload is renderer-specific and stays outside this type.
@@ -301,7 +301,7 @@ Note the header comment: GPU upload is renderer-specific and stays outside `Mesh
 *Per-face vertex duplication — 4 verts per face, 2 triangles each.*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 130–147)
+// src/afire/scene/mesh/Mesh.cpp (lines 130–147)
     for (int f = 0; f < 6; ++f) {
         const std::uint32_t base = static_cast<std::uint32_t>(m.vertices.GetSize());
         for (int k = 0; k < 4; ++k) {
@@ -330,7 +330,7 @@ Compare index count (36) to a naive 8-corner cube — UV seams require duplicati
 *Built-in slots: UnitCube, GroundPlane, Custom.*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 42–48)
+// include/afire/engine/SceneRenderParams.hpp (lines 42–48)
 /** Built-in mesh slots matching the Vulkan scene vertex/index pack (see VulkanRenderer::CreateSceneGeometry). */
 enum class SceneMeshSlot : std::uint8_t {
     UnitCube = 0,
@@ -391,8 +391,8 @@ while keeping the same index buffer pattern.
 
 ## 6. Pitfalls and Debugging
 
-- **Sharing one UV at cube corners** — texture smears; duplicate verts per face like Spark's `CreateUnitCube`.
-- **16-bit indices on large assets** — Spark uses uint32_t; do not downcast glTF indices silently.
+- **Sharing one UV at cube corners** — texture smears; duplicate verts per face like Afire's `CreateUnitCube`.
+- **16-bit indices on large assets** — Afire uses uint32_t; do not downcast glTF indices silently.
 - **Putting VkBuffer inside Mesh** — breaks sharing and hot reload; keep GPU in the renderer.
 - **Wrong mesh slot** — glTF on UnitCube slot draws wrong static buffer; use Custom for imports.
 

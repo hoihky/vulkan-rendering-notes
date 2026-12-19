@@ -1,6 +1,6 @@
 # 物理设备与逻辑设备
 
-> **同步动手里程碑：** 你能说明 Spark 怎样挑选 GPU、怎样找到队列族，以及怎样用交换链扩展创建逻辑设备。
+> **同步动手里程碑：** 你能说明 Afire 怎样挑选 GPU、怎样找到队列族，以及怎样用交换链扩展创建逻辑设备。
 
 **你将学会：**
 
@@ -31,9 +31,9 @@ Graphics queue  → vkCmdDraw, render passes, compute shaders tied to graphics
 Present queue   → vkQueuePresentKHR (show image on monitor)
 ```
 
-两者常常落在**同一个队列族**（同一个索引）。Spark 用 `vkGetPhysicalDeviceSurfaceSupportKHR` 确认选中的族能呈现到你的 GLFW 窗口。
+两者常常落在**同一个队列族**（同一个索引）。Afire 用 `vkGetPhysicalDeviceSurfaceSupportKHR` 确认选中的族能呈现到你的 GLFW 窗口。
 
-**Spark 逐步做的事：**
+**Afire 逐步做的事：**
 
 1. `vkEnumeratePhysicalDevices` —— 列出所有 GPU。
 2. 给每块 GPU 打分（优先独立显卡，必须支持必需扩展）。
@@ -49,11 +49,11 @@ Present queue   → vkQueuePresentKHR (show image on monitor)
 
 ### 物理设备用来查询，逻辑设备用来拥有
 
-Vulkan 故意把 GPU 访问拆成两个句柄。`VkPhysicalDevice` 是**只读**的：你查询属性、内存堆、队列族和 surface 能力，但从不销毁它。`VkDevice` 是你的**逻辑** GPU——传给 `vkCreateBuffer`、`vkCreateSwapchainKHR` 和 `vkQueueSubmit` 的那个句柄。一块物理设备在一个进程里通常只打开一次；Spark 打开第一块通过 `IsDeviceSuitable` 的设备。
+Vulkan 故意把 GPU 访问拆成两个句柄。`VkPhysicalDevice` 是**只读**的：你查询属性、内存堆、队列族和 surface 能力，但从不销毁它。`VkDevice` 是你的**逻辑** GPU——传给 `vkCreateBuffer`、`vkCreateSwapchainKHR` 和 `vkQueueSubmit` 的那个句柄。一块物理设备在一个进程里通常只打开一次；Afire 打开第一块通过 `IsDeviceSuitable` 的设备。
 
-“合适”比“支持 Vulkan”更严。Spark 要求窗口 surface 上图形队列族**和**呈现队列族都齐全，交换链格式和呈现模式列表非空，并且 `VK_KHR_swapchain` 要在**设备**扩展这一层（只有实例扩展不够）。在 Apple 上，为了符合 MoltenVK，还必须有 `VK_KHR_portability_subset`。
+“合适”比“支持 Vulkan”更严。Afire 要求窗口 surface 上图形队列族**和**呈现队列族都齐全，交换链格式和呈现模式列表非空，并且 `VK_KHR_swapchain` 要在**设备**扩展这一层（只有实例扩展不够）。在 Apple 上，为了符合 MoltenVK，还必须有 `VK_KHR_portability_subset`。
 
-队列族索引驱动逻辑设备的创建：图形和呈现共用一个族时，一份 `VkDeviceQueueCreateInfo` 就够了；两者不同时（有些笔记本），Spark 提交两份创建信息，并在稍后的交换链上使用 `VK_SHARING_MODE_CONCURRENT`，这样两个队列都能碰同一张图像，而不必每一帧都做显式的所有权转移。
+队列族索引驱动逻辑设备的创建：图形和呈现共用一个族时，一份 `VkDeviceQueueCreateInfo` 就够了；两者不同时（有些笔记本），Afire 提交两份创建信息，并在稍后的交换链上使用 `VK_SHARING_MODE_CONCURRENT`，这样两个队列都能碰同一张图像，而不必每一帧都做显式的所有权转移。
 
 ### 从枚举到打开设备
 
@@ -83,7 +83,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 ### 搜索队列族 —— 图形和呈现在同一轮循环里
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
+// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
     for (std::uint32_t i = 0; i < count; ++i) {
         if (props[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
             indices.graphicsFamily = i;
@@ -104,7 +104,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 ### 合适性把队列和交换链支持绑在一起
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
+// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
 bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface) {
     const QueueFamilyIndices queueFamilies = FindQueueFamilies(physicalDevice, surface);
     if (!queueFamilies.Complete()) {
@@ -124,7 +124,7 @@ bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, 
 ### 逻辑设备 —— 一份或两份队列创建信息
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 164–187)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 164–187)
 void VulkanDeviceContext::CreateLogicalDevice() {
     Array<VkDeviceQueueCreateInfo> queueCreateInfos;
     constexpr float queuePriority = 1.0F;
@@ -140,7 +140,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
     }
 ```
 
-`vkCreateDevice` 之后，Spark 把两个队列句柄都存下来——获取和提交用图形队列；族不同时，呈现可能用另一条队列。
+`vkCreateDevice` 之后，Afire 把两个队列句柄都存下来——获取和提交用图形队列；族不同时，呈现可能用另一条队列。
 
 ## 2. 核心概念
 
@@ -166,14 +166,14 @@ GPU 暴露一条或多条**队列**，分成族。每个族支持一部分操作
 
 ### 设备合适性
 
-Spark 的 `IsDeviceSuitable` 检查：
+Afire 的 `IsDeviceSuitable` 检查：
 
 - 图形队列族和呈现队列族都齐全
 - 交换链格式和呈现模式非空
 - 有 `VK_KHR_swapchain` 扩展
 - 在 Apple 上：`VK_KHR_portability_subset`
 
-生产引擎还会给显存、独立还是集成、光追特性打分。Spark 挑**第一块**合适的设备——学习时够用；以后你可以加上 GPU 偏好。
+生产引擎还会给显存、独立还是集成、光追特性打分。Afire 挑**第一块**合适的设备——学习时够用；以后你可以加上 GPU 偏好。
 
 ### 创建逻辑设备
 
@@ -182,7 +182,7 @@ Spark 的 `IsDeviceSuitable` 检查：
 - 一份或两份 `VkDeviceQueueCreateInfo`（同一族 → 一份；不同 → 两份）
 - 启用的设备扩展（`VK_KHR_swapchain`）
 - 可选的启用层（验证，与实例呼应）
-- `VkPhysicalDeviceFeatures` / 特性链（Spark 启用扩展动态状态）
+- `VkPhysicalDeviceFeatures` / 特性链（Afire 启用扩展动态状态）
 
 创建之后：
 
@@ -193,7 +193,7 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### 第一块合适的设备胜出
 
@@ -203,7 +203,7 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 **原因：** 开发机上通常只有一块 GPU，行为可预期；在你需要多 GPU 之前（第 XVI 部分），不必做复杂打分。
 
-**在 Spark 里：** `VulkanDeviceContext::SelectPhysicalDevice`。
+**在 Afire 里：** `VulkanDeviceContext::SelectPhysicalDevice`。
 
 ### 队列族辅助结构体
 
@@ -213,7 +213,7 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 **原因：** 把图形加呈现的检查集中起来；创建交换链时复用同一组索引。
 
-**在 Spark 里：** `VulkanGpuPhysicalDevice.hpp` —— `FindQueueFamilies`。
+**在 Afire 里：** `VulkanGpuPhysicalDevice.hpp` —— `FindQueueFamilies`。
 
 ### 交换链扩展在设备层就是必需的
 
@@ -223,7 +223,7 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 **原因：** 没有它，即使实例创建成功，`vkCreateSwapchainKHR` 也不可用。
 
-**在 Spark 里：** `VulkanDeviceContext::CreateLogicalDevice` —— `deviceExtensions` 数组。
+**在 Afire 里：** `VulkanDeviceContext::CreateLogicalDevice` —— `deviceExtensions` 数组。
 
 ### 族不同时复制队列创建信息
 
@@ -233,17 +233,17 @@ vkGetDeviceQueue(device, presentFamily, 0, &presentQueue);
 
 **原因：** Vulkan 要求对每个用到的族显式创建队列；交换链上的 `VK_SHARING_MODE_CONCURRENT` 稍后处理跨族图像。
 
-**在 Spark 里：** `CreateLogicalDevice` 按 `graphicsFamily == presentFamily` 分支。
+**在 Afire 里：** `CreateLogicalDevice` 按 `graphicsFamily == presentFamily` 分支。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/gpu/VulkanGpuPhysicalDevice.hpp`
-- `src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp`
-- `src/spark/render/core/VulkanDeviceContext.cpp`
+- `include/afire/render/gpu/VulkanGpuPhysicalDevice.hpp`
+- `src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp`
+- `src/afire/render/core/VulkanDeviceContext.cpp`
 
 ### 第 1 步 —— 枚举物理设备
 
@@ -332,11 +332,11 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 }
 ```
 
-Spark 还会串上 `VkPhysicalDeviceExtendedDynamicStateFeaturesEXT`，给后面几部分的管线状态留灵活性。
+Afire 还会串上 `VkPhysicalDeviceExtendedDynamicStateFeaturesEXT`，给后面几部分的管线状态留灵活性。
 
 ### 第 5 步 —— 核对队列
 
-SparkDemo 跑起来之后，即使你还没看到绘制，也已经有一个有效的 `VkDevice`。在受支持的 GPU 上，设备创建过程中验证应当保持沉默。
+AfireDemo 跑起来之后，即使你还没看到绘制，也已经有一个有效的 `VkDevice`。在受支持的 GPU 上，设备创建过程中验证应当保持沉默。
 
 ## 5. 它和引擎其余部分如何衔接
 
@@ -353,14 +353,14 @@ SparkDemo 跑起来之后，即使你还没看到绘制，也已经有一个有�
 
 ## 7. 练习
 
-1. 在本地 Spark 构建里，选择之前打印所有物理设备的名字。
+1. 在本地 Afire 构建里，选择之前打印所有物理设备的名字。
 2. 在你的机器上，图形族和呈现族是同一个索引吗？
 3. 在测试骨架里用 `vkGetPhysicalDeviceSurfaceFormatsKHR` 列出交换链格式。
 4. 如果设备扩展里跳过 `VK_KHR_swapchain`，会发生什么？
 
 ## 小结
 
-挑一块既能渲染又能呈现的物理设备，记下队列族索引，再创建一个带交换链支持的逻辑设备。Spark 把枚举和合适性包在 `VulkanGpuPhysicalDevice` 里，并在 `VulkanDeviceContext` 里排好创建顺序——实例和 surface 就绪之后，每个 Vulkan 应用都走这条路。
+挑一块既能渲染又能呈现的物理设备，记下队列族索引，再创建一个带交换链支持的逻辑设备。Afire 把枚举和合适性包在 `VulkanGpuPhysicalDevice` 里，并在 `VulkanDeviceContext` 里排好创建顺序——实例和 surface 就绪之后，每个 Vulkan 应用都走这条路。
 
 ---
 

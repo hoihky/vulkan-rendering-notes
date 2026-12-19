@@ -12,7 +12,7 @@
 
 混合类型的游戏在同一个摄像机里既画 **三维网格**，也画 **二维广告牌**。世界精灵是在世界空间里变换过的带纹理四边形，不是屏幕空间的 HUD。它必须尊重 HDR 光照余量（第十部分），对地形和道具做深度遮挡，并使用和 PBR 材质相同的纹理数组（第四部分）。
 
-Spark 把世界精灵做成烘焙单位四边形上的 **实例化绘制**，每个精灵的数据放在映射的 SSBO 里，由 HDR 子通道中的 `VulkanSpritePass` 录制。跟着做的里程碑：提交一个带纹理的精灵，在 RenderDoc 里抓一帧，确认它画进 float16 场景目标，并且对遮挡网格做了深度测试。
+Afire 把世界精灵做成烘焙单位四边形上的 **实例化绘制**，每个精灵的数据放在映射的 SSBO 里，由 HDR 子通道中的 `VulkanSpritePass` 录制。跟着做的里程碑：提交一个带纹理的精灵，在 RenderDoc 里抓一帧，确认它画进 float16 场景目标，并且对遮挡网格做了深度测试。
 
 ### 三维世界里的二维精灵（入门）
 
@@ -32,7 +32,7 @@ Spark 把世界精灵做成烘焙单位四边形上的 **实例化绘制**，每
 
 ### 实例化：一张四边形，很多精灵
 
-不必为 100 丛草发 100 次绘制。Spark 把每个精灵的数据（位置、UV 矩形、颜色）放进 **存储缓冲**，把共享的单位四边形画 **100 个实例**，一次或很少几次绘制就够。顶点着色器用实例 ID 取出对应的变换和 UV 偏移。
+不必为 100 丛草发 100 次绘制。Afire 把每个精灵的数据（位置、UV 矩形、颜色）放进 **存储缓冲**，把共享的单位四边形画 **100 个实例**，一次或很少几次绘制就够。顶点着色器用实例 ID 取出对应的变换和 UV 偏移。
 
 ## 1b. 概念深挖 — HDR 子通道里的实例化四边形
 
@@ -41,7 +41,7 @@ Spark 把世界精灵做成烘焙单位四边形上的 **实例化绘制**，每
 提交遍历 `SpriteComponent` 实体，把普通结构体追加到 `SceneRenderParams::sprites`。玩法从不碰 Vulkan。渲染器每个帧槽读一次 `pendingScene`：
 
 ```cpp
-// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 18–39)
+// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 18–39)
 void FillSpriteInstanceGpu(const SceneSpriteDraw& sprite, VulkanSpriteInstanceGpu& out) noexcept {
     std::memcpy(out.model, sprite.model.m, sizeof(out.model));
     out.uvRect[0] = sprite.uvRect.x;
@@ -58,7 +58,7 @@ void FillSpriteInstanceGpu(const SceneSpriteDraw& sprite, VulkanSpriteInstanceGp
 
 ### 共享单位四边形，每个实例有自己的变换
 
-Spark 把单位四边形的四个角烘焙进场景顶点缓冲（`spriteQuadFirstIndex`，六个索引）。每个实例的 `model` 矩阵把这块模板缩放、旋转、平移到世界空间。瓦片绘制共用同一段索引。四边形上传坏了，两个系统一起坏。
+Afire 把单位四边形的四个角烘焙进场景顶点缓冲（`spriteQuadFirstIndex`，六个索引）。每个实例的 `model` 矩阵把这块模板缩放、旋转、平移到世界空间。瓦片绘制共用同一段索引。四边形上传坏了，两个系统一起坏。
 
 ### 对准 HDR 通道并做深度测试，不是交换链
 
@@ -81,7 +81,7 @@ Spark 把单位四边形的四个角烘焙进场景顶点缓冲（`spriteQuadFir
 
 玩法从不调用 Vulkan。演示挂上 `SpriteComponent`，设好 UV 矩形和纹理，让提交把世界摊平。渲染器每个帧槽拷贝一次 `pendingScene`，不可变约定和第七部分的网格绘制项相同。
 
-精灵失踪时，提交之后把每次绘制的 `textureLayer` 和 `uvRect` 打出来。层为 −1 且色调 alpha 为零时，`sprite.frag` 会提早丢弃。对照 Spark 的 `Platformer2DDemo` 金币实体，那是一份最小可用配置。
+精灵失踪时，提交之后把每次绘制的 `textureLayer` 和 `uvRect` 打出来。层为 −1 且色调 alpha 为零时，`sprite.frag` 会提早丢弃。对照 Afire 的 `Platformer2DDemo` 金币实体，那是一份最小可用配置。
 
 ### 实例 SSBO 的打包
 
@@ -91,13 +91,13 @@ Spark 把单位四边形的四个角烘焙进场景顶点缓冲（`spriteQuadFir
 SpriteInstanceGpu inst = instances[spriteBatch.instanceBase + uint(gl_InstanceIndex)];
 ```
 
-**实例化** 的意思是：一次索引绘制展开成 N 个精灵。拓扑共享（六个索引），模型矩阵、色调、UV 范围、层和光照参数按实例各不相同。CPU 代价随精灵数量按 memcpy 循环增长，而不是创建 N 条管线。Spark 在每个帧槽开始时重置 `instanceWriteCursor`，旧实例不会漏到别的在飞帧。
+**实例化** 的意思是：一次索引绘制展开成 N 个精灵。拓扑共享（六个索引），模型矩阵、色调、UV 范围、层和光照参数按实例各不相同。CPU 代价随精灵数量按 memcpy 循环增长，而不是创建 N 条管线。Afire 在每个帧槽开始时重置 `instanceWriteCursor`，旧实例不会漏到别的在飞帧。
 
 把 `sprite_instance.glsl` 和 `VulkanSpriteInstanceGpu` 并排看。字段顺序和 std430 补齐必须一致。
 
 ### 共享的单位四边形拓扑
 
-精灵不为每个实体上传独立顶点缓冲。在 `VulkanRenderer::CreateSceneGeometry` 里，Spark 把 XY 平面、Z=0 的 **单位四边形** 四个角，追加到和单位立方体、地面同一张交错顶点缓冲：
+精灵不为每个实体上传独立顶点缓冲。在 `VulkanRenderer::CreateSceneGeometry` 里，Afire 把 XY 平面、Z=0 的 **单位四边形** 四个角，追加到和单位立方体、地面同一张交错顶点缓冲：
 
 ```text
 局部角点：(-0.5,-0.5,0) … (0.5,0.5,0)
@@ -143,17 +143,17 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 ### 纹理数组与 sRGB 解码
 
-精灵采样的 `sampler2DArray sceneTextures` 和 PBR 网格相同（集合 0，绑定 1）。提交把图集 PNG 登记进 `SceneRenderParams::sceneTextures`，并把层下标存在每次绘制上。`sprite.frag` 的 `sampleBase()` 调用 `texture(sceneTextures, vec3(vTex, float(vLayer)))`，再在乘色调之前做 **`sparkSrgbToLinear`**，颜色流程和第四部分的反照率采样一样。
+精灵采样的 `sampler2DArray sceneTextures` 和 PBR 网格相同（集合 0，绑定 1）。提交把图集 PNG 登记进 `SceneRenderParams::sceneTextures`，并把层下标存在每次绘制上。`sprite.frag` 的 `sampleBase()` 调用 `texture(sceneTextures, vec3(vTex, float(vLayer)))`，再在乘色调之前做 **`afireSrgbToLinear`**，颜色流程和第四部分的反照率采样一样。
 
 顶点着色器用半纹素内缩，把单位四边形 UV 重映射到图集空间（`sprite.vert` 第 25–29 行），减轻相邻图集格子颜色不同时的渗色。`textureLayer < 0` 时，片元着色器跳过采样，只输出 `vTint`。调试叠层和纯色占位、还在迭代变换和排序时，这很有用。
 
 提交里的 findOrAddTexture 按 SharedPtr&lt;Texture2D&gt; 的指针相等去重。同一路径加载两次、指针不同，就会变成两层。像 Platformer2DDemo 那样把纹理缓存在 GameWorld 登记表里。上传时生成 mip，能减轻 2.5D 场景里远处缩小精灵的闪烁。
 
-第四部分的纹理上传选择 sRGB 或 UNORM。sprite.frag 在色调和光照之前，总是用 sparkSrgbToLinear 解码反照率。精灵发灰时：确认 PNG 按 sRGB 制作，解码只做一次，HDR 曝光没有加两次。片元着色器里对数组层做钳制，防止纹理已注销、绘制却还残留一帧时越界。
+第四部分的纹理上传选择 sRGB 或 UNORM。sprite.frag 在色调和光照之前，总是用 afireSrgbToLinear 解码反照率。精灵发灰时：确认 PNG 按 sRGB 制作，解码只做一次，HDR 曝光没有加两次。片元着色器里对数组层做钳制，防止纹理已注销、绘制却还残留一帧时越界。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### SceneRenderParams 上的扁平数组
 
@@ -163,7 +163,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 渲染器每帧读一份连续列表；录制命令时没有虚调用，也不查组件。
 
-**在 Spark 里：** `include/spark/engine/SceneRenderParams.hpp`，第 108–128 行的 `SceneSpriteDraw`。
+**在 Afire 里：** `include/afire/engine/SceneRenderParams.hpp`，第 108–128 行的 `SceneSpriteDraw`。
 
 ### FillSpriteInstanceGpu 加每个在飞帧的映射缓冲
 
@@ -173,7 +173,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 主机可见、一致的内存，动态精灵数量不必再走暂存；游标重置防止跨帧垃圾。
 
-**在 Spark 里：** `src/spark/render/sprites2d/VulkanSpritePass.cpp`，`FillSpriteInstanceGpu` 第 18–40 行。
+**在 Afire 里：** `src/afire/render/sprites2d/VulkanSpritePass.cpp`，`FillSpriteInstanceGpu` 第 18–40 行。
 
 ### 把四边形嵌进 CreateSceneGeometry
 
@@ -183,7 +183,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 运行时不必额外绑定缓冲；瓦片通道复用同一段四边形索引。
 
-**在 Spark 里：** `src/spark/render/core/VulkanRenderer.cpp`，精灵顶点第 692–725 行。
+**在 Afire 里：** `src/afire/render/core/VulkanRenderer.cpp`，精灵顶点第 692–725 行。
 
 ### composite2DPass 排在不透明场景之后
 
@@ -193,7 +193,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 单个 HDR 子通道让深度附件在粒子之前对二维和三维合成仍然有效。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 303–327 行，tilemapCtx 加 spriteCtx。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 303–327 行，tilemapCtx 加 spriteCtx。
 
 ### 每种混合模式一条专用精灵管线
 
@@ -203,7 +203,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 深度写入策略和混合附件与网格管线分开，又不必复制着色器。
 
-**在 Spark 里：** `VulkanSpritePass::CreateGraphicsPipeline`，深度第 226–232 行。
+**在 Afire 里：** `VulkanSpritePass::CreateGraphicsPipeline`，深度第 226–232 行。
 
 ### 复用场景描述符集布局
 
@@ -213,19 +213,19 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 
 **为什么：** 网格、精灵、瓦片共用一个纹理数组，提交一致地分配层。
 
-**在 Spark 里：** `shaders/sprite.frag`，`sampleBase()` 第 21–28 行。
+**在 Afire 里：** `shaders/sprite.frag`，`sampleBase()` 第 21–28 行。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/render/sprites2d/VulkanSpritePass.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/render/sprites2d/VulkanSpritePass.cpp`
 - `shaders/sprite.vert`
 - `shaders/sprite.frag`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1 — 读 SceneSpriteDraw 字段
 
@@ -234,7 +234,7 @@ SceneBlendMode 在 CreateGraphicsPipeline 的循环里选出对应管线，默�
 *SceneSpriteDraw*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 108–128)
+// include/afire/engine/SceneRenderParams.hpp (lines 108–128)
 struct SceneSpriteDraw {
     Matrix4 model = Matrix4::Identity;
     Vector4 tint{1.0F, 1.0F, 1.0F, 1.0F};
@@ -265,7 +265,7 @@ struct SceneSpriteDraw {
 *FillSpriteInstanceGpu*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 18–40)
+// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 18–40)
 void FillSpriteInstanceGpu(const SceneSpriteDraw& sprite, VulkanSpriteInstanceGpu& out) noexcept {
     std::memcpy(out.model, sprite.model.m, sizeof(out.model));
     out.tint[0] = sprite.tint.x;
@@ -326,7 +326,7 @@ void main() {
 *composite2DPass*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 303–327)
+// src/afire/render/core/VulkanRenderer.cpp (lines 303–327)
     if (sceneParamsValid && frameIndex < sceneDescriptors.DescriptorSetCount()) {
         const VulkanTilemapRecordContext tilemapCtx{
                 .scene = &pendingScene,
@@ -361,7 +361,7 @@ void main() {
 *精灵深度*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 226–232)
+// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 226–232)
     VkPipelineDepthStencilStateCreateInfo ds{};
     ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     ds.depthTestEnable = VK_TRUE;
@@ -384,7 +384,7 @@ vec4 sampleBase() {
         return vTint;
     }
     vec4 tex = texture(sceneTextures, vec3(vTex, float(vLayer)));
-    tex.rgb = sparkSrgbToLinear(tex.rgb);
+    tex.rgb = afireSrgbToLinear(tex.rgb);
     return tex * vTint;
 }
 
@@ -425,9 +425,9 @@ void main() {
 - **精灵的深度写入开着** — 后面的透明精灵深度测试失败，消失。
 - **忘了 sRGB 解码** — 图集颜色在 HDR 线性空间里发灰。
 - **每个精灵一次 VkDraw、不做实例化** — 过了几百个精灵，CPU 录制代价就爆了。
-- **UV 矩形朝向错了** — 均匀网格图集在 Spark 里以左下为原点（第 3 章）；Tiled 导出可能要在导入时翻转 Y。
+- **UV 矩形朝向错了** — 均匀网格图集在 Afire 里以左下为原点（第 3 章）；Tiled 导出可能要在导入时翻转 Y。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 ## 7. 练习
 

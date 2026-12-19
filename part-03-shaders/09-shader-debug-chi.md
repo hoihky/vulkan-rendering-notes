@@ -5,7 +5,7 @@
 **你将学会：**
 
 - 把着色器 bug 分到编译时、录制时和 GPU 执行。
-- 在 Spark 的场景通道上使用校验层和 RenderDoc。
+- 在 Afire 的场景通道上使用校验层和 RenderDoc。
 - 用着色器调试可视化，又不把临时代码永久留在仓库里。
 
 ## 1. 要解决的问题
@@ -17,7 +17,7 @@
 3. **录制时**——描述符错了，推送常量没更新
 4. **执行时**——数学错误、空间错了、伽马错了
 
-专业调试用**分层工具**——每一层推翻一种假设。本章围绕 Spark 的 `scene.vert` / `scene.frag` 做清单，让每一类 bug 花分钟，不花一下午。
+专业调试用**分层工具**——每一层推翻一种假设。本章围绕 Afire 的 `scene.vert` / `scene.frag` 做清单，让每一类 bug 花分钟，不花一下午。
 
 ### 着色器调试的四层（入门）
 
@@ -53,7 +53,7 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.vert -o /tmp/
 glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/scene.frag.spv
 ```
 
-常见失败：缺 `-Ishaders`（打不开 `scene_ubo.glsl`）、`ubo` 未定义（包含顺序错）、绑定重复（忘了包含守卫）。在启动 SparkDemo 之前于编译时修好。
+常见失败：缺 `-Ishaders`（打不开 `scene_ubo.glsl`）、`ubo` 未定义（包含顺序错）、绑定重复（忘了包含守卫）。在启动 AfireDemo 之前于编译时修好。
 
 ### 第 2 层——验证布局契约
 
@@ -95,9 +95,9 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 
 ### 过期的 SPIR-V——沉默的第零层
 
-编译成功了调试色却从不出现，就把 `${CMAKE_BINARY_DIR}/shaders/` 里 `.spv` 的时间戳和你改过的 `.glsl` 比一比。包含文件缺 CMake DEPENDS 是最常见原因——碰一下 `scene.frag`，或跑 `cmake --build . --target SparkShaders` 做干净构建。
+编译成功了调试色却从不出现，就把 `${CMAKE_BINARY_DIR}/shaders/` 里 `.spv` 的时间戳和你改过的 `.glsl` 比一比。包含文件缺 CMake DEPENDS 是最常见原因——碰一下 `scene.frag`，或跑 `cmake --build . --target AfireShaders` 做干净构建。
 
-### 逐步 RenderDoc 抓帧指南（Spark）
+### 逐步 RenderDoc 抓帧指南（Afire）
 
 **RenderDoc** 是免费的 GPU 调试器。它录下一帧 Vulkan 命令，让你检查每次绘制、绑定的缓冲、着色器和像素输出——像 GPU 的时光机。
 
@@ -106,10 +106,10 @@ if (push.shadingModel == 99) outColor = vec4(1.0, 0.0, 1.0, 1.0);
 #### 一次性设置（macOS / Linux）
 
 1. 安装 [RenderDoc](https://renderdoc.org/)（1.29+ 经 MoltenVK 在 Apple Silicon 上支持 Vulkan）。
-2. 用 **Debug** 或 **RelWithDebInfo** 构建 Spark，这样有校验层和符号。
+2. 用 **Debug** 或 **RelWithDebInfo** 构建 Afire，这样有校验层和符号。
 3. 启动 RenderDoc → **File → Launch Application**。
 4. **Executable：** 演示二进制的路径（例如 `build/bin/ThreeDDemo`）。
-5. **Working directory：** Spark 仓库根（相对资源路径才能解析）。
+5. **Working directory：** Afire 仓库根（相对资源路径才能解析）。
 6. **Environment：** 如果引擎内没开，可选 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`。
 
 #### 抓一帧
@@ -133,7 +133,7 @@ Event Browser (left)
                     └── vkCmdDrawIndexed      ← select this
 ```
 
-**Spark 的提示：**
+**Afire 的提示：**
 
 - 在搜索框输入 `DrawIndexed` 过滤事件。
 - 天空绘制用 `pipelineSky`；不透明网格用 `pipelineLit`；粒子用另一条管线。
@@ -143,7 +143,7 @@ Event Browser (left)
 
 选中一次 `vkCmdDrawIndexed`，打开 **Pipeline State** 页：
 
-| 页 | Spark 场景通道要核对什么 |
+| 页 | Afire 场景通道要核对什么 |
 |-----|-------------------------------------|
 | **Vertex Input** | location 0–2（刚体）或 0–7（蒙皮）；自定义池步长 80 字节 |
 | **Shader Stages** | `scene.vert` + `scene.frag` 的 SPIR-V；点 **Edit** 看反汇编 |
@@ -198,11 +198,11 @@ glslangValidator -V --target-env vulkan1.0 -Ishaders shaders/scene.frag -o /tmp/
 | 链接（创建管线） | 插值不匹配 | 对齐顶点 out / 片元 in |
 | 绑定 | 重复的 `binding` | 包含守卫或合并布局 |
 
-CMake 会自动跑这个——`SparkShaders` 失败时**读构建输出**。
+CMake 会自动跑这个——`AfireShaders` 失败时**读构建输出**。
 
 ### 第 2 层：校验层
 
-在 Spark 开发构建里启用（`VK_LAYER_KHRONOS_validation`）。与着色器相关的类别：
+在 Afire 开发构建里启用（`VK_LAYER_KHRONOS_validation`）。与着色器相关的类别：
 
 | 消息主题 | 常常意味着 |
 |---------------|-------------|
@@ -219,7 +219,7 @@ CMake 会自动跑这个——`SparkShaders` 失败时**读构建输出**。
 
 工作流：
 
-1. 经 RenderDoc 启动 `SparkDemo`
+1. 经 RenderDoc 启动 `AfireDemo`
 2. 抓帧（F12 或触发）
 3. 事件浏览器 → 选场景网格的 `vkCmdDrawIndexed`
 4. 检查：
@@ -258,9 +258,9 @@ CMake 会自动跑这个——`SparkShaders` 失败时**读构建输出**。
 □ Render pass begun on correct framebuffer (HDR vs swapchain)
 ```
 
-Spark 的多通道渲染器让**通道用错**成为常见错误——绑的是色调映射通道，期望的却是场景着色器。
+Afire 的多通道渲染器让**通道用错**成为常见错误——绑的是色调映射通道，期望的却是场景着色器。
 
-### Spark 特有的常见失败模式
+### Afire 特有的常见失败模式
 
 | 症状 | 可能原因 |
 |---------|--------------|
@@ -282,7 +282,7 @@ glslang 成功但行为古怪时：
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 只有离线 SPIR-V
 
@@ -292,7 +292,7 @@ glslang 成功但行为古怪时：
 
 **原因：** 错误出现在 CI/构建；抓帧和发布用同一份 SPIR-V。
 
-**在 Spark 中：** 第 1 章的 CMake 管线。
+**在 Afire 中：** 第 1 章的 CMake 管线。
 
 ### 开发预设里开校验
 
@@ -302,7 +302,7 @@ glslang 成功但行为古怪时：
 
 **原因：** 尽早抓住描述符和推送错误；发布版开销不可接受。
 
-**在 Spark 中：** 设备引导里的实例创建标志（第 1 部分）。
+**在 Afire 中：** 设备引导里的实例创建标志（第 1 部分）。
 
 ### 发布着色器里不用 printf
 
@@ -312,7 +312,7 @@ glslang 成功但行为古怪时：
 
 **原因：** printf 需要扩展、缓冲设置和同步；伪彩色到处都能用。
 
-**在 Spark 中：** 开发时临时的 `outColor` 赋值。
+**在 Afire 中：** 开发时临时的 `outColor` 赋值。
 
 ### CPU-GPU 布局上的 static_assert
 
@@ -322,7 +322,7 @@ glslang 成功但行为古怪时：
 
 **原因：** 校验不会把 C++ 结构和 GLSL 比较；断言在到 GPU 之前抓住。
 
-**在 Spark 中：** `VulkanSceneUniformWriter.cpp`、`VulkanSceneOpaquePass.cpp`。
+**在 Afire 中：** `VulkanSceneUniformWriter.cpp`、`VulkanSceneOpaquePass.cpp`。
 
 ### 方便 RenderDoc 的单次绘制
 
@@ -332,11 +332,11 @@ glslang 成功但行为古怪时：
 
 **原因：** 上千次绘制的抓帧很难导航；先隔离假设。
 
-**在 Spark 中：** 在测试场景里缩短 `SceneDrawItem` 列表。
+**在 Afire 中：** 在测试场景里缩短 `SceneDrawItem` 列表。
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - 构建：`CMakeLists.txt`、`glslangValidator`
 - 运行时：启用了校验的实例
@@ -345,7 +345,7 @@ glslang 成功但行为古怪时：
 
 ### 步骤 1——故意弄坏编译
 
-在 `scene.frag` 里加 `syntax error`。构建 `SparkShaders`。读 glslang 行号。还原。
+在 `scene.frag` 里加 `syntax error`。构建 `AfireShaders`。读 glslang 行号。还原。
 
 ### 步骤 2——故意弄坏链接
 
@@ -353,7 +353,7 @@ glslang 成功但行为古怪时：
 
 ### 步骤 3——抓基线帧
 
-用默认场景对 SparkDemo 做 RenderDoc 抓帧。给一次不透明绘制事件 ID 做书签。
+用默认场景对 AfireDemo 做 RenderDoc 抓帧。给一次不透明绘制事件 ID 做书签。
 
 ### 步骤 4——推送常量差异
 
@@ -388,14 +388,14 @@ outColor = vec4(normalize(vNormal) * 0.5 + 0.5, 1.0);
 ## 7. 练习
 
 1. 抓帧，导出一次绘制的管线状态 JSON——列出全部混合/深度设置。
-2. 在 Spark 启动日志里找一条校验警告——用白话解释。
+2. 在 Afire 启动日志里找一条校验警告——用白话解释。
 3. 用 Pixel History 看一个片元为什么在墙后面深度测试失败。
 4. 做三种调试模式，用键盘更新 UBO 里的 `debugMode` 整数来切换。
 5. 反汇编 `scene.frag.spv`——找到数组层的 `texture` 指令。
 
 ## 小结
 
-按这个顺序调试着色器：glslang 编译，管线/录制时的校验，执行时的 RenderDoc。用伪彩片元输出隔离插值变量、法线和材质 ID。每次绘制 bug 都过一遍管线—描述符—推送清单。Spark 的离线 SPIR-V 和 static_assert 布局守卫，尽可能把失败提前到构建时。
+按这个顺序调试着色器：glslang 编译，管线/录制时的校验，执行时的 RenderDoc。用伪彩片元输出隔离插值变量、法线和材质 ID。每次绘制 bug 都过一遍管线—描述符—推送清单。Afire 的离线 SPIR-V 和 static_assert 布局守卫，尽可能把失败提前到构建时。
 
 ---
 

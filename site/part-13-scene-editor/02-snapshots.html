@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 snapshots · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,10 +1067,10 @@
 <li>Use SceneCaptureContext for editor-specific asset path mapping.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>A scene file is a list of entities with <strong>typed component blobs</strong>. Without a registry, every new component bloats a monolithic switch in the loader — unmaintainable by Part XIV. Spark's <code>ComponentSnapshotRegistry</code> is the extension point: handlers own payload format; core code owns entity graph and line I/O.</p>
+<p>A scene file is a list of entities with <strong>typed component blobs</strong>. Without a registry, every new component bloats a monolithic switch in the loader — unmaintainable by Part XIV. Afire's <code>ComponentSnapshotRegistry</code> is the extension point: handlers own payload format; core code owns entity graph and line I/O.</p>
 <p>You will trace <code>TransformSnapshotHandler</code> as the minimal template, then follow editor save hooks that supply asset path context Capture needs for mesh and material restoration.</p>
 <p>Milestone: round-trip an entity with Transform + MeshComponent through Capture → Apply without WriteToFile; translation matches within epsilon 1e-4.</p>
-<h2 id="b.concept-deep-dive-registry-handlers-in-spark">1b. Concept Deep Dive — Registry Handlers in Spark</h2>
+<h2 id="b.concept-deep-dive-registry-handlers-in-afire">1b. Concept Deep Dive — Registry Handlers in Afire</h2>
 <h3 id="one-handler-pair-per-component-kind">One handler pair per component kind</h3>
 <p><code>ComponentSnapshotRegistry</code> owns <code>IComponentSnapshotHandler</code> instances registered at startup. Core serializer code never switches on every component type — it asks the registry by kind on capture and by tag on restore:</p>
 <pre><code class="language-cpp">class TransformSnapshotHandler final : public IComponentSnapshotHandler {
@@ -1119,7 +1119,7 @@ public:
 <p>Capture receives <code>SceneCaptureContext</code> with optional callbacks: <code>resolveMeshAssetPath</code>, <code>resolveTexturePath</code>, userData for editor-specific path mapping. Apply receives <code>SceneApplyContext</code> with <code>assetsRoot</code>, <code>sceneInstanceId</code>, <code>assetLoader</code>, and deferred-restore hooks.</p>
 <p>SceneEditor3DDemo maps placed entities to project-relative paths through capture callbacks — without them mesh handler would write empty paths for built-in slots.</p>
 <h3 id="failure-policy-on-restore">Failure policy on restore</h3>
-<p><code>TryRestore</code> returning false aborts Apply for strict components. Spark special-cases <code>skinned_mesh</code>: missing skeleton assets defer to <code>SceneManager::RetryPendingComponents</code> instead of failing immediately. Document which components are hard-fail vs deferred so gameplay programmers know load UX.</p>
+<p><code>TryRestore</code> returning false aborts Apply for strict components. Afire special-cases <code>skinned_mesh</code>: missing skeleton assets defer to <code>SceneManager::RetryPendingComponents</code> instead of failing immediately. Document which components are hard-fail vs deferred so gameplay programmers know load UX.</p>
 <p>Partial success leaves created entities in world — callers must UnloadScene or clear before retry.</p>
 <h3 id="three-pass-apply-invariant">Three-pass Apply invariant</h3>
 <p>Apply must never SetParent before all entities exist:</p>
@@ -1129,51 +1129,51 @@ Pass 3: SetParent(child, parent[id])
 </code></pre>
 <p>Log pass-two failures with entity name and kind tag. Pass-three failure means parentId typo or cyclic hierarchy rejected by <code>SetParent</code>.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="componentsnapshotregistrydefault">ComponentSnapshotRegistry::Default()</h3>
 <p><strong>Concept:</strong> Registry pattern for extensibility</p>
 <p><strong>Decision:</strong> ComponentSnapshotRegistry::Default()</p>
 <p><strong>Why:</strong> Built-in handlers registered in RegisterBuiltInHandlers; extended modules add more.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/serialization/ComponentSnapshotRegistry.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/serialization/ComponentSnapshotRegistry.hpp</code></p>
 <h3 id="transformsnapshothandler-with-ten-float-payload">TransformSnapshotHandler with ten-float payload</h3>
 <p><strong>Concept:</strong> Transform handler as template</p>
 <p><strong>Decision:</strong> TransformSnapshotHandler with ten-float payload</p>
 <p><strong>Why:</strong> Simplest handler demonstrates Capture/Restore without asset IO.</p>
-<p><strong>In Spark:</strong> <code>ComponentSnapshotRegistry.cpp</code> lines 82–148</p>
+<p><strong>In Afire:</strong> <code>ComponentSnapshotRegistry.cpp</code> lines 82–148</p>
 <h3 id="componentrecord-kind-payload-strings">ComponentRecord kind + payload strings</h3>
 <p><strong>Concept:</strong> Snapshot vs live component</p>
 <p><strong>Decision:</strong> ComponentRecord kind + payload strings</p>
 <p><strong>Why:</strong> Line format stays handler-owned; core parser stays generic.</p>
-<p><strong>In Spark:</strong> <code>ParseComponentLine</code> in SceneSerializer.cpp</p>
+<p><strong>In Afire:</strong> <code>ParseComponentLine</code> in SceneSerializer.cpp</p>
 <h3 id="three-pass-apply-in-scenedeserializer">Three-pass Apply in SceneDeserializer</h3>
 <p><strong>Concept:</strong> Stable entity ids and parent linking</p>
 <p><strong>Decision:</strong> Three-pass Apply in SceneDeserializer</p>
 <p><strong>Why:</strong> Create all entities before parent links — avoids dangling parent pointers.</p>
-<p><strong>In Spark:</strong> <code>SceneDeserializer::Apply</code> lines 436–494</p>
+<p><strong>In Afire:</strong> <code>SceneDeserializer::Apply</code> lines 436–494</p>
 <h3 id="context-structs-passed-to-every-handler">Context structs passed to every handler</h3>
 <p><strong>Concept:</strong> SceneCaptureContext and SceneApplyContext</p>
 <p><strong>Decision:</strong> Context structs passed to every handler</p>
 <p><strong>Why:</strong> Editor path resolution and async asset loader without global state.</p>
-<p><strong>In Spark:</strong> <code>SceneCaptureContext</code> / <code>SceneApplyContext</code> headers</p>
+<p><strong>In Afire:</strong> <code>SceneCaptureContext</code> / <code>SceneApplyContext</code> headers</p>
 <h3 id="return-false-on-first-hard-failure">Return false on first hard failure</h3>
 <p><strong>Concept:</strong> Failure policy on restore</p>
 <p><strong>Decision:</strong> Return false on first hard failure</p>
 <p><strong>Why:</strong> Skinned mesh defers; most components fail fast for clear error messages.</p>
-<p><strong>In Spark:</strong> Apply loop with skinned_mesh exception</p>
+<p><strong>In Afire:</strong> Apply loop with skinned_mesh exception</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/serialization/ComponentSnapshotRegistry.hpp</code></li>
-<li><code>src/spark/scene/serialization/ComponentSnapshotRegistry.cpp</code></li>
-<li><code>src/spark/scene/serialization/SceneSerializer.cpp</code></li>
-<li><code>src/spark/demo/SceneEditor3DDemo.cpp</code></li>
+<li><code>include/afire/scene/serialization/ComponentSnapshotRegistry.hpp</code></li>
+<li><code>src/afire/scene/serialization/ComponentSnapshotRegistry.cpp</code></li>
+<li><code>src/afire/scene/serialization/SceneSerializer.cpp</code></li>
+<li><code>src/afire/demo/SceneEditor3DDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-icomponentsnapshothandler-interface">Step 1 — Read IComponentSnapshotHandler interface</h3>
 <p>Note GetKind, GetKindTag, TryCapture, TryRestore signatures.</p>
 <p><em>Handler interface contract</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
+<pre><code class="language-cpp">// include/afire/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
 struct SceneCaptureContext {
     Utf8String (*resolveMeshAssetPath)(const GameObject&amp; owner, void* userData) = nullptr;
     void* meshAssetUserData = nullptr;
@@ -1194,7 +1194,7 @@ struct SceneApplyContext {
 <h3 id="step-2-study-transform-capturerestore">Step 2 — Study Transform Capture/Restore</h3>
 <p>Trace float formatting and sscanf restore — template for your own components.</p>
 <p><em>TransformSnapshotHandler complete</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
+<pre><code class="language-cpp">// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
 class TransformSnapshotHandler final : public IComponentSnapshotHandler {
 public:
     [[nodiscard]] const char* GetKindTag() const noexcept override { return "transform"; }
@@ -1239,7 +1239,7 @@ public:
 <h3 id="step-3-find-registration-site">Step 3 — Find registration site</h3>
 <p>See RegisterBuiltInHandlers order — Transform and Mesh register before lights and physics kinds.</p>
 <p><em>RegisterBuiltInHandlers</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
+<pre><code class="language-cpp">// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
 void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
     RegisterHandler&lt;TransformSnapshotHandler&gt;(registry);
     RegisterHandler&lt;MeshSnapshotHandler&gt;(registry);
@@ -1256,7 +1256,7 @@ void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
 <h3 id="step-4-trace-apply-three-pass-linking">Step 4 — Trace Apply three-pass linking</h3>
 <p>Create entities → restore components → SetParent by id map.</p>
 <p><em>SceneDeserializer::Apply</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 436–437)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 436–437)
 // Pass 1: CreateGameObject for each EntityRecord → idToObject
 // Pass 2: TryRestore each ComponentRecord via FindByTag
 // Pass 3: SetParent(child, parent) using record.parentId
@@ -1264,7 +1264,7 @@ void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
 <h3 id="step-5-editor-capture-callbacks">Step 5 — Editor capture callbacks</h3>
 <p>SceneEditor3DDemo resolves mesh/texture paths for placed props via SceneCaptureContext lambdas.</p>
 <p><em>Capture context path resolvers</em></p>
-<pre><code class="language-cpp">// src/spark/demo/SceneEditor3DDemo.cpp (lines 870–906)
+<pre><code class="language-cpp">// src/afire/demo/SceneEditor3DDemo.cpp (lines 870–906)
 ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt; Utf8String {
     SceneEditor3DDemo* self = static_cast&lt;CaptureCtx*&gt;(userData)-&gt;self;
     for (std::size_t i = 0; i &lt; self-&gt;placed.GetSize(); ++i) {
@@ -1302,7 +1302,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
 <li>Construct ComponentRecord for transform in code; TryRestore and assert translation without disk IO.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Component snapshots use a registry of TryCapture/TryRestore handlers per ECS type. Spark stores kind-tagged records in SceneDocument with stable entity ids and three-pass parent linking.</p>
+<p>Component snapshots use a registry of TryCapture/TryRestore handlers per ECS type. Afire stores kind-tagged records in SceneDocument with stable entity ids and three-pass parent linking.</p>
 <hr>
 <p>Next: <a href="03-async-load.html">Async Loading</a>.</p>
 </div>
@@ -1325,7 +1325,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-registry-handlers-in-spark">1b. Concept Deep Dive — Registry Handlers in Spark</a>
+                          <a href="#1b-concept-deep-dive-registry-handlers-in-afire">1b. Concept Deep Dive — Registry Handlers in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1405,7 +1405,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 什么是实时渲染引擎？ · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,23 +1056,23 @@
             <h1>01 什么是实时渲染引擎？</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你能讲清 Spark 的三层数据流，并找到主循环、呈现器接口和快照拷贝——这是第 I 部分每一步动手实现时用的心智地图。</p>
+<p><strong>同步动手里程碑：</strong> 你能讲清 Afire 的三层数据流，并找到主循环、呈现器接口和快照拷贝——这是第 I 部分每一步动手实现时用的心智地图。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
 <li>在脑子里把模拟、场景描述和 GPU 呈现分开。</li>
 <li>说明为什么 Vulkan 这类现代 API 要把资源生命周期摊开来。</li>
-<li>顺着 Spark 的每帧路径，从 <code>OnUpdate</code> 追到 <code>PresentFrame</code>。</li>
+<li>顺着 Afire 的每帧路径，从 <code>OnUpdate</code> 追到 <code>PresentFrame</code>。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>这一章先在 <strong>Spark</strong> 里定位自己。它是全书对照着做、对着 diff 的参考迷你引擎。打开 Spark 仓库，跑 <code>./cmake-build-debug/SparkDemo</code>，阅读时把 <code>src/Engine.cpp</code> 放在眼前。</p>
+<p>这一章先在 <strong>Afire</strong> 里定位自己。它是全书对照着做、对着 diff 的参考迷你引擎。打开 Afire 仓库，跑 <code>./cmake-build-debug/AfireDemo</code>，阅读时把 <code>src/Engine.cpp</code> 放在眼前。</p>
 <p>你要的是每秒 60 帧以上的屏幕像素。一套<strong>实时渲染引擎</strong>反复做三件事：</p>
 <ol>
 <li><strong>模拟</strong>世界——移动、动画、玩法规则。</li>
 <li><strong>描述</strong>下一张画面里该出现什么——网格、光源、相机。</li>
 <li><strong>执行</strong> GPU 工作，把这份描述变成像素并呈现出来。</li>
 </ol>
-<p>如果把 (2) 和 (3) 揉在一起——比如在玩法代码里直接调 <code>vkCmdDraw</code>——你会被平台细节淹没。Spark 在中间插入一份<strong>渲染快照</strong>（<code>SceneRenderParams</code>），<code>VulkanRenderer</code> 消费它时不必知道游戏规则。第 I 部分搭的是第 (3) 步的基础设施；第 II 部分再把快照接到绘制调用上。</p>
+<p>如果把 (2) 和 (3) 揉在一起——比如在玩法代码里直接调 <code>vkCmdDraw</code>——你会被平台细节淹没。Afire 在中间插入一份<strong>渲染快照</strong>（<code>SceneRenderParams</code>），<code>VulkanRenderer</code> 消费它时不必知道游戏规则。第 I 部分搭的是第 (3) 步的基础设施；第 II 部分再把快照接到绘制调用上。</p>
 <h3 id="section-1">用一句话概括渲染循环</h3>
 <p>每个实时游戏都在无限重复：</p>
 <pre><code class="language-text">simulate world → describe what to draw → GPU draws it → show on screen → repeat
@@ -1083,7 +1083,7 @@
 <tr>
 <th>动词</th>
 <th>本书中的部分</th>
-<th>Spark 里的例子</th>
+<th>Afire 里的例子</th>
 </tr>
 </thead>
 <tbody>
@@ -1112,10 +1112,10 @@
 <p>Vulkan 完全活在<strong>绘制</strong>里。C++ 玩法活在<strong>模拟</strong>和<strong>描述</strong>里。把它们分开，是你要做的最重要的架构决定。</p>
 <h2 id="b.gpu">1b. 概念深挖 —— 游戏与 GPU 之间的快照契约</h2>
 <h3 id="section-2">为什么普通结构体胜过指向活场景的指针</h3>
-<p>第 1 章的四个动词，在 Spark 里收成三层代码：玩法改 ECS 状态，<code>SceneSubmit</code> 把状态压平进 <code>SceneRenderParams</code>，<code>VulkanRenderer</code> 在录制命令时消费这份快照。渲染器不会去遍历 <code>GameObject</code> 列表，因为 GPU 时间线比 CPU 滞后一帧或更多——如果后端握着指向游戏拥有的 vector 的指针，在 <code>vkQueueSubmit</code> 期间发生扩容，就是一次释放后使用。</p>
-<p>所以 Spark 每帧把参数<strong>拷贝</strong>一份进 <code>pendingScene</code>。GPU 还在执行第 <em>N</em> 帧时，CPU 可能已经在另一个逻辑槽里写第 <em>N+1</em> 帧（第 10 章会加上按飞行帧分槽的缓冲）。快照是即将录制的那次提交的<strong>不可变契约</strong>：绘制项、光源、清屏颜色和纹理层索引，都在 <code>SetSceneRenderParams</code> 那一刻冻住。</p>
+<p>第 1 章的四个动词，在 Afire 里收成三层代码：玩法改 ECS 状态，<code>SceneSubmit</code> 把状态压平进 <code>SceneRenderParams</code>，<code>VulkanRenderer</code> 在录制命令时消费这份快照。渲染器不会去遍历 <code>GameObject</code> 列表，因为 GPU 时间线比 CPU 滞后一帧或更多——如果后端握着指向游戏拥有的 vector 的指针，在 <code>vkQueueSubmit</code> 期间发生扩容，就是一次释放后使用。</p>
+<p>所以 Afire 每帧把参数<strong>拷贝</strong>一份进 <code>pendingScene</code>。GPU 还在执行第 <em>N</em> 帧时，CPU 可能已经在另一个逻辑槽里写第 <em>N+1</em> 帧（第 10 章会加上按飞行帧分槽的缓冲）。快照是即将录制的那次提交的<strong>不可变契约</strong>：绘制项、光源、清屏颜色和纹理层索引，都在 <code>SetSceneRenderParams</code> 那一刻冻住。</p>
 <p>呈现器接口让游戏头文件里不出现 Vulkan 类型。<code>IEngineContext::SetSceneRenderParams</code> 转给 <code>IFramePresenter::SetSceneRenderParams</code>；示例在 <code>OnRender</code> 里调这个门面，从不在 <code>OnUpdate</code> 里调。这个顺序保证：描述步骤开始之前，模拟已经结束。</p>
-<h3 id="spark">数据在 Spark 里怎样流过一帧</h3>
+<h3 id="afire">数据在 Afire 里怎样流过一帧</h3>
 <pre><code class="language-text">OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
 │                         │                                │
 │  mutate transforms      │  FillStandardLitSceneFromWorld │
@@ -1130,7 +1130,7 @@
 <thead>
 <tr>
 <th>阶段</th>
-<th>Spark 中的主人</th>
+<th>Afire 中的主人</th>
 <th>含 Vulkan 头文件？</th>
 </tr>
 </thead>
@@ -1154,7 +1154,7 @@
 </table>
 <h3 id="section-3">前端提交 —— 先组参数，再往前送</h3>
 <p>示例在 CPU 侧组好快照，再经引擎门面推进去；它们从不直接碰 <code>VulkanRenderer</code>：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 617–632)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 617–632)
 SceneRenderParams params{};
 FillStandardLitSceneFromWorld(world,
         context,
@@ -1173,14 +1173,14 @@ FillStandardLitSceneFromWorld(world,
 context.SetSceneRenderParams(params);
 </code></pre>
 <h3 id="section-4">门面转发，不暴露后端</h3>
-<pre><code class="language-cpp">// src/spark/engine/EngineContext.cpp (lines 41–43)
+<pre><code class="language-cpp">// src/afire/engine/EngineContext.cpp (lines 41–43)
 void EngineContext::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     presenter.SetSceneRenderParams(params);
 }
 </code></pre>
 <h3 id="section-5">后端拷贝，并解析光照</h3>
 <p>渲染器保存自己的一份拷贝，合并纹理层，并预先解析光照，这样录制通道读到的是稳定数据：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 579–590)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 579–590)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -1204,7 +1204,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 <tr>
 <th>阶段</th>
 <th>典型的 CPU/GPU 占比</th>
-<th>Spark 里的触点</th>
+<th>Afire 里的触点</th>
 </tr>
 </thead>
 <tbody>
@@ -1258,7 +1258,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 </thead>
 <tbody>
 <tr>
-<td>前向（Spark 默认）</td>
+<td>前向（Afire 默认）</td>
 <td>有分簇时为 O(物体 × 光源)</td>
 <td>同一趟里按片元计算</td>
 <td>低</td>
@@ -1271,7 +1271,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 </tr>
 </tbody>
 </table>
-<p>Spark 用<strong>分簇前向</strong>（第 IV 部分）来扩展点光源和聚光灯，而不做完整的 G-buffer。在后面部分谈到开放世界规模之前，你还不需要延迟渲染。</p>
+<p>Afire 用<strong>分簇前向</strong>（第 IV 部分）来扩展点光源和聚光灯，而不做完整的 G-buffer。在后面部分谈到开放世界规模之前，你还不需要延迟渲染。</p>
 <h3 id="api">显式 API，驱动不再替你猜</h3>
 <p>Vulkan 把一台<strong>状态机</strong>摊开来，由你显式驱动：</p>
 <table class="table">
@@ -1312,7 +1312,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 <thead>
 <tr>
 <th>第 I 部分章节</th>
-<th>Spark 里程碑</th>
+<th>Afire 里程碑</th>
 </tr>
 </thead>
 <tbody>
@@ -1342,48 +1342,48 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 </tr>
 </tbody>
 </table>
-<p><strong>同步动手：</strong> 每章之后都跑一次 SparkDemo，确认上一个里程碑仍然正常，再加入下一个 Vulkan 对象。</p>
+<p><strong>同步动手：</strong> 每章之后都跑一次 AfireDemo，确认上一个里程碑仍然正常，再加入下一个 Vulkan 对象。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="vulkan">游戏代码从不包含 Vulkan 头文件</h3>
 <p><strong>对应概念：</strong> 三层架构</p>
 <p><strong>决策：</strong> 游戏代码从不包含 Vulkan 头文件</p>
 <p><strong>原因：</strong> 玩法头文件必须能在没有 GPU、只做模拟单元测试的团队里编译。游戏代码里出现 Vulkan 类型，会在链接期绑死；资源一旦需要渲染常量，还会引出循环依赖。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/engine/IEngineContext.hpp</code> —— <code>SetSceneRenderParams</code> 转给 <code>IFramePresenter</code>，门面里没有任何 Vulkan 类型。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/engine/IEngineContext.hpp</code> —— <code>SetSceneRenderParams</code> 转给 <code>IFramePresenter</code>，门面里没有任何 Vulkan 类型。</p>
 <h3 id="section-11">快照每帧拷贝一次，而不是持有引用</h3>
 <p><strong>对应概念：</strong> 单向数据流</p>
 <p><strong>决策：</strong> 快照每帧拷贝一次，而不是持有引用</p>
 <p><strong>原因：</strong> 如果渲染器握着指向游戏拥有的 vector 的指针，GPU 执行期间发生扩容就会释放后使用。把 <code>SceneRenderParams</code> 拷进 <code>VulkanRenderer::pendingScene</code>，两边的生命周期就隔开了。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/render/core/VulkanRenderer.cpp</code> —— <code>SetSceneRenderParams</code> 执行 <code>pendingScene = params</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/render/core/VulkanRenderer.cpp</code> —— <code>SetSceneRenderParams</code> 执行 <code>pendingScene = params</code>。</p>
 <h3 id="section-12">引擎负责构造渲染器，游戏负责模拟</h3>
 <p><strong>对应概念：</strong> 显式 API</p>
 <p><strong>决策：</strong> 引擎负责构造渲染器，游戏负责模拟</p>
 <p><strong>原因：</strong> 构造顺序有讲究：窗口先于 surface，设备先于交换链。把 <code>VulkanRenderer</code> 的构造集中在 <code>Engine::Impl</code> 里，才能保证初始化顺序合法。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> —— <code>Impl</code> 先构造 <code>Window</code>，再构造 <code>VulkanRenderer(window)</code>，然后是 <code>EngineContext</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> —— <code>Impl</code> 先构造 <code>Window</code>，再构造 <code>VulkanRenderer(window)</code>，然后是 <code>EngineContext</code>。</p>
 <h3 id="section-13">更新和渲染是两次分开的虚函数调用</h3>
 <p><strong>对应概念：</strong> 帧预算</p>
 <p><strong>决策：</strong> 更新和渲染是两次分开的虚函数调用</p>
 <p><strong>原因：</strong> 把 <code>OnUpdate</code>（模拟）和 <code>OnRender</code>（构建快照）分开，才能各自计量，也保证采样输入发生在模拟之前。</p>
-<p><strong>在 Spark 里：</strong> <code>src/Engine.cpp</code> —— 循环里依次调用 <code>OnUpdate</code>、<code>OnRender</code>、<code>PresentFrame</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/Engine.cpp</code> —— 循环里依次调用 <code>OnUpdate</code>、<code>OnRender</code>、<code>PresentFrame</code>。</p>
 <h3 id="gpu">呈现是循环里唯一的 GPU 入口</h3>
 <p><strong>对应概念：</strong> IFramePresenter 抽象</p>
 <p><strong>决策：</strong> 呈现是循环里唯一的 GPU 入口</p>
 <p><strong>原因：</strong> 游戏不该直接调 <code>DrawFrame</code>。<code>PresentFrame()</code> 才是稳定契约；获取、提交、呈现的内部细节留在 <code>VulkanRenderer</code> 里。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/engine/IFramePresenter.hpp</code> —— <code>PresentFrame()</code> 是虚函数；<code>src/spark/render/core/VulkanRenderer.cpp</code> 通过 <code>DrawFrame()</code> 实现它。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/engine/IFramePresenter.hpp</code> —— <code>PresentFrame()</code> 是虚函数；<code>src/afire/render/core/VulkanRenderer.cpp</code> 通过 <code>DrawFrame()</code> 实现它。</p>
 <h2 id="section-14">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>src/Engine.cpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>include/spark/engine/IFramePresenter.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/engine/IFramePresenter.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
-<h3 id="spark-2">第 1 步 —— 找到 Spark 的主循环</h3>
-<p>每套引擎的骨架都一样。在 Spark 里，<code>Engine::Run</code> 拥有这个 while 循环。跟着看：打开 <code>src/Engine.cpp</code>，找到 poll → update → render → present 这一串。
-<em>Spark 的每帧循环——你的迷你引擎会照这个形状来。</em></p>
+<h3 id="afire-2">第 1 步 —— 找到 Afire 的主循环</h3>
+<p>每套引擎的骨架都一样。在 Afire 里，<code>Engine::Run</code> 拥有这个 while 循环。跟着看：打开 <code>src/Engine.cpp</code>，找到 poll → update → render → present 这一串。
+<em>Afire 的每帧循环——你的迷你引擎会照这个形状来。</em></p>
 <pre><code class="language-cpp">// src/Engine.cpp (lines 132–200)
         while (!window.ShouldClose()) {
             window.PollEvents();
@@ -1402,8 +1402,8 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
                 std::snprintf(
                         shotPath,
                         sizeof(shotPath),
-                        "%s/screenshots/spark_%04d%02d%02d_%02d%02d%02d.png",
-                        SPARK_BUILD_ASSETS_DIR,
+                        "%s/screenshots/afire_%04d%02d%02d_%02d%02d%02d.png",
+                        AFIRE_BUILD_ASSETS_DIR,
                         localTm.tm_year + 1900,
                         localTm.tm_mon + 1,
                         localTm.tm_mday,
@@ -1458,7 +1458,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 <h3 id="section-15">第 2 步 —— 认出帧呈现器接口</h3>
 <p>读 Vulkan 细节之前，先弄清循环对 GPU 后端期望什么。<code>IFramePresenter</code> 故意做得很小——呈现、尺寸变化通知、可选的场景参数。
 <em>你的渲染器要实现的呈现器契约。</em></p>
-<pre><code class="language-cpp">// include/spark/engine/IFramePresenter.hpp (lines 13–36)
+<pre><code class="language-cpp">// include/afire/engine/IFramePresenter.hpp (lines 13–36)
 class IFramePresenter {
 public:
     virtual ~IFramePresenter() = default;
@@ -1487,7 +1487,7 @@ public:
 <h3 id="section-16">第 3 步 —— 追踪场景参数如何进入渲染器</h3>
 <p>游戏从不直接调 Vulkan。它们填好 <code>SceneRenderParams</code>，经 <code>IEngineContext</code> 传进去。这就是你一直到第 VIII 部分都会扩展的快照模式。
 <em>引擎门面——注意这里一个 Vulkan 头文件都没有。</em></p>
-<pre><code class="language-cpp">// include/spark/engine/IEngineContext.hpp (lines 17–35)
+<pre><code class="language-cpp">// include/afire/engine/IEngineContext.hpp (lines 17–35)
 class IEngineContext {
 public:
     virtual ~IEngineContext() = default;
@@ -1511,20 +1511,20 @@ public:
 <h3 id="section-17">第 4 步 —— 看渲染器怎样保存快照</h3>
 <p><code>VulkanRenderer::SetSceneRenderParams</code> 把参数拷进 <code>pendingScene</code>。GPU 还在读第 <em>N</em> 帧时，CPU 可以往另一个槽写第 <em>N+1</em> 帧——但不能改那份仍在飞行中的拷贝。
 <em>快照拷贝——每个帧槽的不可变性从这里开始。</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 521–525)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 521–525)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     pendingScene = params;
     sceneParamsValid = true;
     resolvedLighting = SceneLightingResolver::Resolve(pendingScene);
 }
 </code></pre>
-<h3 id="spark-3">第 5 步 —— 把所有权映射到 Spark 的类</h3>
-<p>画出这张表，并为每一行标上 Spark 里的主人：</p>
+<h3 id="afire-3">第 5 步 —— 把所有权映射到 Afire 的类</h3>
+<p>画出这张表，并为每一行标上 Afire 里的主人：</p>
 <table class="table">
 <thead>
 <tr>
 <th>对象</th>
-<th>Spark 中的主人</th>
+<th>Afire 中的主人</th>
 <th>生命周期</th>
 </tr>
 </thead>
@@ -1560,7 +1560,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 <h3 id="i-1">第 6 步 —— 规划你在第 I 部分的里程碑</h3>
 <p><strong>你在这一部分的里程碑：</strong> 用能工作的同步，每一帧清屏交换链。</p>
 <p><strong>第 II 部分的里程碑：</strong> 经渲染通道和管线画出一个彩色三角形。</p>
-<p>现在就跑 SparkDemo——哪怕你还没看懂每一行，你也有了一个目标终态。一章一章把自己的工作和 Spark 对一遍。</p>
+<p>现在就跑 AfireDemo——哪怕你还没看懂每一行，你也有了一个目标终态。一章一章把自己的工作和 Afire 对一遍。</p>
 <h2 id="section-18">5. 它和引擎其余部分如何衔接</h2>
 <p>第 <strong>II</strong> 部分会在渲染通道里实现真正的 <code>vkCmdDrawIndexed</code>。第 <strong>III</strong> 部分编写载入 <code>VulkanScenePipeline</code> 的着色器。第 <strong>IV</strong> 部分给 <code>SceneDrawItem</code> 加上纹理层和光源。第 <strong>V</strong> 部分用相机组件填 <code>viewProjection</code>。</p>
 <p>记住这支箭头：</p>
@@ -1570,19 +1570,19 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
 <h2 id="section-19">6. 易错点与调试</h2>
 <ul>
 <li><strong>在 <code>OnUpdate()</code> 里调 Vulkan</strong> —— 把模拟绑到 GPU 时间线上；验证错误会变成玩法 bug。</li>
-<li><strong>不设栅栏就复用同一块 uniform 缓冲</strong> —— 变换会闪或撕裂；Spark 在 <code>VulkanSceneDescriptors</code> 里按飞行帧分缓冲。</li>
+<li><strong>不设栅栏就复用同一块 uniform 缓冲</strong> —— 变换会闪或撕裂；Afire 在 <code>VulkanSceneDescriptors</code> 里按飞行帧分缓冲。</li>
 <li><strong>把 16 ms 当成只有 GPU 的预算</strong> —— 500 个实体的 <code>SceneSubmit</code> 可以在 GPU 开工之前就把预算吃光。</li>
 <li><strong>跳过快照结构体</strong> —— 把 <code>Scene*</code> 传给渲染器，一周之内就会出现循环包含。</li>
-<li><strong>逐文件照抄 Spark</strong> —— 学的是<em>模式</em>；你的引擎可以按不同方式拆类。</li>
+<li><strong>逐文件照抄 Afire</strong> —— 学的是<em>模式</em>；你的引擎可以按不同方式拆类。</li>
 </ul>
 <h2 id="section-20">7. 练习</h2>
 <ol>
-<li>跑 SparkDemo 并按 F3 —— 找到 FPS 叠加层写进 <code>SceneRenderParams</code> 的位置。</li>
-<li>为 SparkDemo 的 ThreeDDemo 模式画三层图。标出 ECS、提交和 Vulkan。</li>
+<li>跑 AfireDemo 并按 F3 —— 找到 FPS 叠加层写进 <code>SceneRenderParams</code> 的位置。</li>
+<li>为 AfireDemo 的 ThreeDDemo 模式画三层图。标出 ECS、提交和 Vulkan。</li>
 <li>60 FPS、200 条 <code>SceneDrawItem</code> 时，每秒要录多少次绘制？</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>渲染引擎做模拟、做描述、在 GPU 上执行，然后呈现。Spark 的 <code>SceneRenderParams</code> 加上 <code>IFramePresenter</code>，让这份描述保持干净，Vulkan 则留在呈现器接口后面。</p>
+<p>渲染引擎做模拟、做描述、在 GPU 上执行，然后呈现。Afire 的 <code>SceneRenderParams</code> 加上 <code>IFramePresenter</code>，让这份描述保持干净，Vulkan 则留在呈现器接口后面。</p>
 <hr>
 <p>下一章：<a href="02-engine-architecture.html">引擎架构一览</a>。</p>
 </div>
@@ -1613,7 +1613,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">数据在 Spark 里怎样流过一帧</a>
+                          <a href="#afire">数据在 Afire 里怎样流过一帧</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1681,11 +1681,11 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#1-spark">第 1 步 —— 找到 Spark 的主循环</a>
+                          <a href="#1-afire">第 1 步 —— 找到 Afire 的主循环</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1701,7 +1701,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#5-spark">第 5 步 —— 把所有权映射到 Spark 的类</a>
+                          <a href="#5-afire">第 5 步 —— 把所有权映射到 Afire 的类</a>
                         </li>
                         
                         <li class="toc-h3">

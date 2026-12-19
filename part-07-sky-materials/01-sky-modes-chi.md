@@ -4,7 +4,7 @@
 
 **本章你会学会：**
 
-- 对比 Spark 里的 Box、Dome、Plane 和 None 天空模式。
+- 对比 Afire 里的 Box、Dome、Plane 和 None 天空模式。
 - 说明为什么 HDR 天空用视线重建，而不是插值后的网格位置。
 - 在天空实体上接上 SkyComponent、MeshComponent，以及可选的 MaterialComponent。
 
@@ -18,7 +18,7 @@
 
 ### 天空不是普通的网格绘制
 
-受光网格用 `N·L` 去乘反照率。天空朝向相机的表面法线没有意义。Spark 把天空当成 **发射辐射**：片元着色器在 BRDF 之前提前返回，直接按视线方向或等距柱状采样输出颜色。
+受光网格用 `N·L` 去乘反照率。天空朝向相机的表面法线没有意义。Afire 把天空当成 **发射辐射**：片元着色器在 BRDF 之前提前返回，直接按视线方向或等距柱状采样输出颜色。
 
 ```glsl
 // shaders/scene.frag (lines 389–431) — sky branch entry
@@ -44,7 +44,7 @@ void main() {
 ### SkyDemo 切换模式
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (concept)
+// src/afire/demo/SkyDemo.cpp (concept)
 void SkyDemo::ApplySkyModeVisuals() {
     if (skyModeIndex == 0) {
         sky->SetSkyMode(SceneSkyMode::Box);    // closed env, gradient or equirect
@@ -75,11 +75,11 @@ GameObject "Sky"
 
 ### SceneSkyMode 的分类
 
-Spark 把天空的 **几何 + 着色路径** 编进 `SceneSkyMode`：`None`（普通受光网格）、`Box`（封闭的环境球 / 盒）、`Dome`（半球风格的渐变数学）、`Plane`（广告牌四边形的 UV 渐变）。模式挂在每条 `SceneDrawItem::skyMode` 上，在 `scene.frag` 里提前返回，不是全局渲染开关。
+Afire 把天空的 **几何 + 着色路径** 编进 `SceneSkyMode`：`None`（普通受光网格）、`Box`（封闭的环境球 / 盒）、`Dome`（半球风格的渐变数学）、`Plane`（广告牌四边形的 UV 渐变）。模式挂在每条 `SceneDrawItem::skyMode` 上，在 `scene.frag` 里提前返回，不是全局渲染开关。
 
 ### 逐像素视线与网格 UV
 
-HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invViewProj` 和像素 NDC 重建 **世界视线方向**，而不是插值网格位置。大球上插值出来的 `vWorldPos` 一旋转就会 **游动**。
+HDR 天空在相机旋转时必须钉住。Afire 在片元着色器里用 `invViewProj` 和像素 NDC 重建 **世界视线方向**，而不是插值网格位置。大球上插值出来的 `vWorldPos` 一旋转就会 **游动**。
 
 ### 程序渐变与贴图回退
 
@@ -91,7 +91,7 @@ HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invVi
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 推送常量里的逐绘制天空标志
 
@@ -101,7 +101,7 @@ HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invVi
 
 **原因：** 同一条管线和同一套描述符同时服务受光网格和天空，片元着色器按 `push.skyMode` 分支。
 
-**在 Spark 中：** `include/spark/engine/SceneRenderParams.hpp` 的 SceneSkyMode
+**在 Afire 中：** `include/afire/engine/SceneRenderParams.hpp` 的 SceneSkyMode
 
 ### GameObject 上的 ComponentKind::Sky
 
@@ -111,7 +111,7 @@ HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invVi
 
 **原因：** 美术可以开关天空、调色调、换模式、挂可选纹理，不必写示例专用代码。
 
-**在 Spark 中：** `include/spark/ecs/components/rendering/SkyComponent.hpp`
+**在 Afire 中：** `include/afire/ecs/components/rendering/SkyComponent.hpp`
 
 ### invViewProj × NDC → 远处的世界点
 
@@ -121,7 +121,7 @@ HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invVi
 
 **原因：** 偏航和俯仰时等距柱状图不再游动；网格只负责光栅覆盖。
 
-**在 Spark 中：** `shaders/scene.frag` 天空分支（第 384–424 行）
+**在 Afire 中：** `shaders/scene.frag` 天空分支（第 384–424 行）
 
 ### 在 BRDF 之前提前返回
 
@@ -131,25 +131,25 @@ HDR 天空在相机旋转时必须钉住。Spark 在片元着色器里用 `invVi
 
 **原因：** 天空直接输出辐射。太阳圆盘和 IBL 来自环境贴图或渐变，不是 N·L。
 
-**在 Spark 中：** `scene.frag` 的 `if (push.skyMode != 0) { … return; }`
+**在 Afire 中：** `scene.frag` 的 `if (push.skyMode != 0) { … return; }`
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/rendering/SkyComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `include/afire/ecs/components/rendering/SkyComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 - `shaders/scene.frag`
-- `src/spark/demo/SkyDemo.cpp`
+- `src/afire/demo/SkyDemo.cpp`
 
 ### 步骤 1 — 读 SceneSkyMode 和 SkyComponent
 
 *SceneSkyMode：None、Box、Dome、Plane。*
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 50–56)
+// include/afire/engine/SceneRenderParams.hpp (lines 50–56)
 /** When set on a draw item, fragment/vertex use infinite-sky path (see scene.vert / scene.frag). */
 enum class SceneSkyMode : std::uint8_t {
     None = 0,
@@ -162,7 +162,7 @@ enum class SceneSkyMode : std::uint8_t {
 *SkyComponent：模式、是否启用、色调、可选的 skyTexture。*
 
 ```cpp
-// include/spark/ecs/components/rendering/SkyComponent.hpp (lines 12–42)
+// include/afire/ecs/components/rendering/SkyComponent.hpp (lines 12–42)
 /**
  * Marks a GameObject as an environment sky (use with MeshComponent + TransformComponent).
  * SceneSkyMode must match the mesh/shader path: Box = closed env (cube or sphere), Dome = hemisphere,
@@ -206,14 +206,14 @@ skyObj->AddComponent<SkyComponent>(SceneSkyMode::Box);
 skyObj->AddComponent<MaterialComponent>()->SetBaseColorTexture(equirectTex);
 ```
 
-跑 Spark 的 `SkyDemo`，按 **TAB** 在 Box → Dome → Plane 之间循环。
+跑 Afire 的 `SkyDemo`，按 **TAB** 在 Box → Dome → Plane 之间循环。
 
 ### 步骤 3 — 从提交追到绘制项的 skyMode
 
 *RigidDrawableSubmitSink：天空分支设置 skyMode、色调和纹理层。*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 72–90)
+// src/afire/scene/SceneSubmit.cpp (lines 72–90)
         const SkyComponent* sky = o->GetComponent<SkyComponent>();
         if (sky != nullptr && sky->IsSkyEnabled()) {
             SceneDrawItem item{};
@@ -264,7 +264,7 @@ skyObj->AddComponent<MaterialComponent>()->SetBaseColorTexture(equirectTex);
             float mu = acos(clamp(dir.y, -1.0, 1.0)) / PI;
             float vEq = 1.0 - mu;
             vec4 tex = textureLod(sceneTextures, vec3(phi, vEq, float(layer)), 0.0);
-            skyCol = sparkSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
+            skyCol = afireSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
         } else if (push.skyMode == 1) {
             vec3 horizon = push.albedoTint.rgb;
             vec3 zenith = mix(horizon, vec3(0.45, 0.62, 0.95), 0.65);
@@ -298,9 +298,9 @@ skyObj->AddComponent<MaterialComponent>()->SetBaseColorTexture(equirectTex);
 
 ## 6. 坑与调试
 
-- **用插值的 vWorldPos 当方向** — 相机一转等距柱状图就游动；像 Spark 一样用逐像素射线。
+- **用插值的 vWorldPos 当方向** — 相机一转等距柱状图就游动；像 Afire 一样用逐像素射线。
 - **天空仍然走 BRDF** — 背景会发暗或着色不对；`skyMode != 0` 时提前返回。
-- **等距柱状图的 V 翻转错了** — 天顶跑到底部；Spark 用 `vEq = 1.0 - mu` 对齐 stbi 的垂直翻转。
+- **等距柱状图的 V 翻转错了** — 天顶跑到底部；Afire 用 `vEq = 1.0 - mu` 对齐 stbi 的垂直翻转。
 - **多个天空同时启用** — 每个都会提交一条绘制；除非有意分层，否则一个场景只留一个活动天空。
 
 ## 7. 练习

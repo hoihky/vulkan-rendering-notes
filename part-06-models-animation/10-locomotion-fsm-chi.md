@@ -36,18 +36,18 @@ Measure horizontal speed from velocity
 
 **切换时交叉淡化：** FSM 调用 `SetClipIndexWithCrossfade`。Animator 大约用 0.15 秒混合姿势，脚不会突然跳一下。
 
-**片段名启发式：** Spark 在骨骼上搜索 `"Walk"`、`"Run"`、`"Idle"` 这类名字。Khronos 示例通常对得上；自定义绑定可能要显式给下标。
+**片段名启发式：** Afire 在骨骼上搜索 `"Walk"`、`"Run"`、`"Idle"` 这类名字。Khronos 示例通常对得上；自定义绑定可能要显式给下标。
 
 **组件顺序：** 同一实体上 `Character3DAnimFsmComponent` 在 `AnimatorComponent` **之前** 更新。FSM 设定想要的片段，Animator 再推进时间。
 
 第六部分到这里闭环：网格 → glTF → 骨骼 → 动画器 → GPU 蒙皮 → 移动状态机。
 
-## 1b. 概念深挖 — Spark 里的 FSM 逻辑
+## 1b. 概念深挖 — Afire 里的 FSM 逻辑
 
 ### LocomotionClipSet — 从骨骼片段名解析出来
 
 ```cpp
-// include/spark/animation/LocomotionClipSet.hpp
+// include/afire/animation/LocomotionClipSet.hpp
 constexpr std::uint32_t kInvalidAnimClipIndex = 0xFFFFFFFFu;
 
 struct LocomotionClipSet {
@@ -63,7 +63,7 @@ struct LocomotionClipSet {
 ### 完整的 OnUpdate 决策树
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
     const bool holdingAttack = attackOk && cur == attackClip && !anim->IsClipFinished();
     if (holdingAttack) {
         want = attackClip;
@@ -130,7 +130,7 @@ FSM 用 `ComponentUpdatePriority::AnimationDriver`；Animator 用 `AnimatorPlayb
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### Character3DAnimFsmComponent
 
@@ -140,7 +140,7 @@ FSM 用 `ComponentUpdatePriority::AnimationDriver`；Animator 用 `AnimatorPlayb
 
 **原因：** ApplyClip_ 对兄弟 Animator 调用 SetClipIndexWithCrossfade，不另存一份播放状态。
 
-**在 Spark 中：** `include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp`
+**在 Afire 中：** `include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp`
 
 ### MeasureLocomotionSpeed_
 
@@ -150,7 +150,7 @@ FSM 用 `ComponentUpdatePriority::AnimationDriver`；Animator 用 `AnimatorPlayb
 
 **原因：** 有刚体时用 Rigidbody3D 速度；否则对变换平移做差分。
 
-**在 Spark 中：** `Character3DAnimFsmComponent.cpp` — MeasureLocomotionSpeed_
+**在 Afire 中：** `Character3DAnimFsmComponent.cpp` — MeasureLocomotionSpeed_
 
 ### LocomotionClipSet 辅助
 
@@ -160,7 +160,7 @@ FSM 用 `ComponentUpdatePriority::AnimationDriver`；Animator 用 `AnimatorPlayb
 
 **原因：** 把名字启发式集中起来，示例和游戏共用同一套片段解析规则。
 
-**在 Spark 中：** `src/spark/animation/LocomotionClipSet.cpp`
+**在 Afire 中：** `src/afire/animation/LocomotionClipSet.cpp`
 
 ### AnimationDriver 在 AnimatorPlayback 之前
 
@@ -170,25 +170,25 @@ FSM 用 `ComponentUpdatePriority::AnimationDriver`；Animator 用 `AnimatorPlayb
 
 **原因：** 组件头文件里写明了：在 GameObject 上先加 FSM，再加 Animator。
 
-**在 Spark 中：** `Character3DAnimFsmComponent.hpp` 注释第 20–21 行
+**在 Afire 中：** `Character3DAnimFsmComponent.hpp` 注释第 20–21 行
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp`
-- `src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp`
-- `src/spark/animation/LocomotionClipSet.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
+- `include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp`
+- `src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp`
+- `src/afire/animation/LocomotionClipSet.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
 
 ### 步骤 1 — 读 FSM 的公开 API
 
 *ConfigureLocomotionFromSkeleton、阈值、SetLocomotionInput。*
 
 ```cpp
-// include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
+// include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
 /**
  * Selects <c>AnimatorComponent</c> locomotion clips from horizontal speed (XZ plane).
  * Optional one-shot attack clip uses <c>AnimLoopMode::Once</c>. Locomotion changes crossfade.
@@ -229,7 +229,7 @@ public:
 *idle / walk / run / attack 的名字启发式。*
 
 ```cpp
-// src/spark/animation/LocomotionClipSet.cpp (lines 25–51)
+// src/afire/animation/LocomotionClipSet.cpp (lines 25–51)
 LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
         const Skeleton& skeleton,
         const std::uint32_t walkFallback) noexcept {
@@ -264,7 +264,7 @@ LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
 *ConfigureLocomotionFromSkeleton，再加上走 / 跑阈值。*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
     if (charAnimFsm != nullptr) {
         charAnimFsm->ClearManualClip();
         charAnimFsm->ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);
@@ -278,7 +278,7 @@ LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
 *攻击覆盖、手动片段、速度 / 输入 → 想要的片段 → ApplyClip_。*
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
 void Character3DAnimFsmComponent::OnUpdate(
         const FrameTiming& timing,
         GameObject& owner,
@@ -352,7 +352,7 @@ void Character3DAnimFsmComponent::OnUpdate(
 *Rigidbody3D 速度的 XZ 长度，或位置差。*
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
 float Character3DAnimFsmComponent::MeasureLocomotionSpeed_(
         const GameObject& owner,
         const FrameTiming& timing) noexcept {

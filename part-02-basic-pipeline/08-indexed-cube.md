@@ -1,6 +1,6 @@
 # Indexed Drawing — Cube and Ground
 
-> **Build-Along Milestone:** You can submit one `SceneDrawItem` for `UnitCube` and one for `GroundPlane` and see both on screen in SparkDemo.
+> **Build-Along Milestone:** You can submit one `SceneDrawItem` for `UnitCube` and one for `GroundPlane` and see both on screen in AfireDemo.
 
 **You will learn:**
 
@@ -10,7 +10,7 @@
 
 ## 1. The Problem We Are Solving
 
-A single triangle proved the pipeline works. Real scenes need **many objects** sharing GPU memory. Spark's static buffer holds a **unit cube** and a **ground plane** with separate index ranges. Each `SceneDrawItem` selects a slot; the opaque pass issues `vkCmdDrawIndexed` with the correct `firstIndex` and `indexCount`.
+A single triangle proved the pipeline works. Real scenes need **many objects** sharing GPU memory. Afire's static buffer holds a **unit cube** and a **ground plane** with separate index ranges. Each `SceneDrawItem` selects a slot; the opaque pass issues `vkCmdDrawIndexed` with the correct `firstIndex` and `indexCount`.
 
 This chapter is the first time `SceneRenderParams` becomes **visible geometry** — the payoff for Chapters 1–6.
 
@@ -21,7 +21,7 @@ This chapter is the first time `SceneRenderParams` becomes **visible geometry** 
 The opaque pass never branches on mesh type inline. `ResolveSceneMeshDrawRange` maps `SceneDrawItem::mesh` to `firstIndex`, `indexCount`, and buffer binding:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
+// src/afire/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
 SceneMeshDrawRange ResolveSceneMeshDrawRange(
         const SceneDrawItem& draw,
         const std::size_t drawIndex,
@@ -53,7 +53,7 @@ SceneMeshDrawRange ResolveSceneMeshDrawRange(
 Each `SceneDrawItem::model` copies into `ModelPushConstants` before the draw call. Descriptors stay bound for the whole pass — only push constants change per mesh:
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
         std::memcpy(push.model, d.model.m, sizeof(push.model));
         push.albedo[0] = d.albedo.x;
         push.albedo[1] = d.albedo.y;
@@ -76,7 +76,7 @@ Vertex shader computes `gl_Position = viewProj * model * localPos`; fragment sha
 `RecordSceneCommandBuffer` passes static buffer handles and subrange counts into the opaque pass context — populated once at init:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 304–316)
+// src/afire/render/core/VulkanRenderer.cpp (lines 304–316)
                 .meshBindings =
                         {
                                 .staticVertexBuffer = vertexBuffer,
@@ -139,7 +139,7 @@ worldPos = model * localPos
 clipPos  = viewProj * worldPos
 ```
 
-Spark passes `model` via **push constants** to avoid rebinding descriptors per mesh.
+Afire passes `model` via **push constants** to avoid rebinding descriptors per mesh.
 
 ### Ground plane scale
 
@@ -160,7 +160,7 @@ Opaque pass loops all items in `pendingScene.draws` — order matters for opaque
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Builtin geometry at renderer init
 
@@ -170,7 +170,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos only fill `SceneDrawItem`; they never upload cube VB themselves.
 
-**In Spark:** `VulkanRenderer::CreateSceneGeometry`.
+**In Afire:** `VulkanRenderer::CreateSceneGeometry`.
 
 ### Push constants for model matrix
 
@@ -180,7 +180,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Updates per draw without descriptor set updates — lower CPU overhead for many objects.
 
-**In Spark:** `VulkanSceneOpaquePass` — `vkCmdPushConstants` before each `vkCmdDrawIndexed`.
+**In Afire:** `VulkanSceneOpaquePass` — `vkCmdPushConstants` before each `vkCmdDrawIndexed`.
 
 ### CCW ground plane indices
 
@@ -188,9 +188,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Index order chosen so normal points +Y with back-face cull enabled
 
-**Why:** Wrong winding culls entire plane — Spark comment documents fix in `CreateSceneGeometry`.
+**Why:** Wrong winding culls entire plane — Afire comment documents fix in `CreateSceneGeometry`.
 
-**In Spark:** `VulkanRenderer.cpp` plane index triplets.
+**In Afire:** `VulkanRenderer.cpp` plane index triplets.
 
 ### UnitCube default on SceneDrawItem
 
@@ -200,16 +200,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Quick debug draws without setting every field.
 
-**In Spark:** `SceneRenderParams.hpp`.
+**In Afire:** `SceneRenderParams.hpp`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp` — `CreateSceneGeometry`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
 - `shaders/scene.vert` — push constants + `ubo.viewProj`
 - Any demo filling `SceneRenderParams` (e.g. `ThreeDDemo`)
 
@@ -245,7 +245,7 @@ void MyDemo::OnRender(IRenderFrame&, IEngineContext& context) {
 }
 ```
 
-Run SparkDemo with a 3D mode using similar logic — you should see a floor and cube.
+Run AfireDemo with a 3D mode using similar logic — you should see a floor and cube.
 
 ### Step 2 — Opaque pass draw loop
 
@@ -258,7 +258,7 @@ Run SparkDemo with a 3D mode using similar logic — you should see a floor and 
     }
 ```
 
-Read actual `ResolveBuiltinRange` / equivalent in Spark source for exact field names.
+Read actual `ResolveBuiltinRange` / equivalent in Afire source for exact field names.
 
 ### Step 3 — Verify index ranges
 
@@ -295,7 +295,7 @@ Cube + ground prove **indexed drawing + UBO + push constants** — the core forw
 1. Stack three cubes with different `model` translations — how many draw calls?
 2. Scale floor by non-uniform `model` matrix — does lighting still look correct?
 3. Disable depth test in a local build — what happens when cube intersects plane?
-4. Find which SparkDemo mode is simplest to test cube + ground.
+4. Find which AfireDemo mode is simplest to test cube + ground.
 
 ## Summary
 

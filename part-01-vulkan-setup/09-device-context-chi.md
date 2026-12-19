@@ -10,7 +10,7 @@
 
 ## 1. 我们要解决的问题
 
-到现在你已经把实例创建、设备选择和交换链搭建看成分开的步骤。引擎长大之后，这些句柄会散落到各个文件里，重建逻辑也会重复。Spark 引入 **`VulkanDeviceContext`**，作为 GPU 设备生命周期资源的**唯一主人**。
+到现在你已经把实例创建、设备选择和交换链搭建看成分开的步骤。引擎长大之后，这些句柄会散落到各个文件里，重建逻辑也会重复。Afire 引入 **`VulkanDeviceContext`**，作为 GPU 设备生命周期资源的**唯一主人**。
 
 `VulkanRenderer` 随后专注于通道、命令缓冲和场景绘制——它**使用**设备上下文，但不会在每次尺寸变化时重建实例。这一章讲这个拆分，让你的迷你引擎一直到第 XVI 部分都还能维护。
 
@@ -22,7 +22,7 @@
 - 单元测试想要一个无头设备，而不要完整渲染器。
 - 你要加第二个窗口，或一条离线捕获路径。
 
-Spark 的拆分：
+Afire 的拆分：
 
 ```text
 VulkanDeviceContext  — "I own the GPU connection"
@@ -38,7 +38,7 @@ VulkanRenderer       — "I own how we draw each frame"
 
 **经验法则：** 如果它在窗口尺寸变化后原样活下来，它大概属于渲染器的持久资源或一个专门的池——不属于 DeviceContext。如果它**必须**匹配交换链范围，它就在 `RecreateSwapchain` 里重建。
 
-### Spark 里的构造顺序（第 I 部分完整回顾）
+### Afire 里的构造顺序（第 I 部分完整回顾）
 
 ```cpp
 // VulkanDeviceContext constructor (conceptual)
@@ -62,7 +62,7 @@ frameSync.Create();
 
 ### 把启动和帧编排拆开
 
-到第 8 章，你已经在导读的各节里看到实例、设备和交换链按顺序创建。生产引擎把这些句柄收成一项**设备服务**，这样重建逻辑、取值访问和销毁顺序都活在同一个地方。Spark 的 `VulkanDeviceContext` 回答每个通道都要问的三个问题：*哪个 `VkDevice`*、*哪些队列*、*现在有哪些交换链图像*。
+到第 8 章，你已经在导读的各节里看到实例、设备和交换链按顺序创建。生产引擎把这些句柄收成一项**设备服务**，这样重建逻辑、取值访问和销毁顺序都活在同一个地方。Afire 的 `VulkanDeviceContext` 回答每个通道都要问的三个问题：*哪个 `VkDevice`*、*哪些队列*、*现在有哪些交换链图像*。
 
 `VulkanRenderer` 拥有帧怎样被画出来——渲染通道、管线、命令池、场景通道——但把生命周期委托给 `deviceContext`。窗口改大小时，`RecreateSwapchain` 等到空闲，销毁图像视图和旧的 `VkSwapchainKHR`，重新查询帧缓冲范围（最小化为零尺寸时转圈等待），再重建图像。逻辑设备和实例活下来；阴影图集和着色器模块保持已加载。这个范围上的差别，就是拆分存在的主要理由。
 
@@ -92,7 +92,7 @@ VulkanPresentationSwapchain            VulkanFrameSync
 交换链的创建要等到渲染器有了渲染通道的格式兼容性；构造函数在逻辑设备之后就停：
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 10–22)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 10–22)
 VulkanDeviceContext::VulkanDeviceContext(Window& window) : boundWindow(&window) {
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
         if (!VulkanRendererGpu::CheckValidationLayerSupport()) {
@@ -111,7 +111,7 @@ VulkanDeviceContext::VulkanDeviceContext(Window& window) : boundWindow(&window) 
 ### 重建 —— 空闲、销毁、重建图像
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 57–72)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 57–72)
 void VulkanDeviceContext::RecreateSwapchain() {
     if (boundWindow == nullptr || device == VK_NULL_HANDLE) {
         return;
@@ -133,7 +133,7 @@ void VulkanDeviceContext::RecreateSwapchain() {
 ### 渲染器先构造上下文，再构造帧资源
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -148,7 +148,7 @@ VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow)
 ### 给 UI 和相机的可绘制尺寸
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 75–79)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 75–79)
 bool VulkanDeviceContext::TryGetDrawableSize(int& outWidth, int& outHeight) const noexcept {
     if (swapchain.khr == VK_NULL_HANDLE || swapchain.extent.width == 0 || swapchain.extent.height == 0) {
         return false;
@@ -205,7 +205,7 @@ bool TryGetDrawableSize(int& outWidth, int& outHeight) const;
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### 与 VulkanRenderer 分成两个类
 
@@ -215,7 +215,7 @@ bool TryGetDrawableSize(int& outWidth, int& outHeight) const;
 
 **原因：** 测试可以模拟设备上下文；渲染器代码路径保持可读；设备重建不会重编译着色器模块。
 
-**在 Spark 里：** `VulkanRenderer` 持有 `VulkanDeviceContext deviceContext`。
+**在 Afire 里：** `VulkanRenderer` 持有 `VulkanDeviceContext deviceContext`。
 
 ### 用窗口指针做重建
 
@@ -225,7 +225,7 @@ bool TryGetDrawableSize(int& outWidth, int& outHeight) const;
 
 **原因：** 重建需要活的帧缓冲尺寸，而不必把 GLFW 拉进每一个通道类。
 
-**在 Spark 里：** `VulkanDeviceContext::RecreateSwapchain` —— 最小化时轮询窗口。
+**在 Afire 里：** `VulkanDeviceContext::RecreateSwapchain` —— 最小化时轮询窗口。
 
 ### 交换链作为子对象
 
@@ -235,7 +235,7 @@ bool TryGetDrawableSize(int& outWidth, int& outHeight) const;
 
 **原因：** 图像视图必须在交换链之前销毁；捆在一起就不会留下孤儿视图。
 
-**在 Spark 里：** `DestroySwapchain` 里的 `swapchain.Destroy(device)`。
+**在 Afire 里：** `DestroySwapchain` 里的 `swapchain.Destroy(device)`。
 
 ### 取值函数对交换链返回常引用
 
@@ -245,22 +245,22 @@ bool TryGetDrawableSize(int& outWidth, int& outHeight) const;
 
 **原因：** 帧缓冲搭建读取格式、范围和视图；常正确性能在录制期间抓住意外修改。
 
-**在 Spark 里：** `VulkanDeviceContext.hpp`。
+**在 Afire 里：** `VulkanDeviceContext.hpp`。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/core/VulkanDeviceContext.hpp`
-- `src/spark/render/core/VulkanDeviceContext.cpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
+- `include/afire/render/core/VulkanDeviceContext.hpp`
+- `src/afire/render/core/VulkanDeviceContext.cpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
 
 ### 第 1 步 —— 读公开 API
 
 ```cpp
-// include/spark/render/core/VulkanDeviceContext.hpp (abbreviated)
+// include/afire/render/core/VulkanDeviceContext.hpp (abbreviated)
 class VulkanDeviceContext {
 public:
     explicit VulkanDeviceContext(Window& window);

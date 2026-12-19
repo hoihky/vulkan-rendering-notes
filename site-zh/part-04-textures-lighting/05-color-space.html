@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 色彩空间 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,13 +1056,13 @@
             <h1>05 色彩空间</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 反照率采样在进入 BRDF 之前经过 <code>sparkSrgbToLinear</code>；法线和 ORM 贴图保持线性。</p>
+<p><strong>跟着做的里程碑：</strong> 反照率采样在进入 BRDF 之前经过 <code>afireSrgbToLinear</code>；法线和 ORM 贴图保持线性。</p>
 </blockquote>
 <p><strong>本章你会学会：</strong></p>
 <ul>
 <li>区分 sRGB 编码的反照率与线性数据纹理。</li>
-<li>解释 Spark 为何用 <code>R8G8B8A8_UNORM</code> 存储，并在着色器侧做伽马解码。</li>
-<li>对太阳、天空和材质颜色一致地使用 <code>sparkSrgbToLinear</code>。</li>
+<li>解释 Afire 为何用 <code>R8G8B8A8_UNORM</code> 存储，并在着色器侧做伽马解码。</li>
+<li>对太阳、天空和材质颜色一致地使用 <code>afireSrgbToLinear</code>。</li>
 <li>在 HDR 前向渲染里避免双重伽马校正。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
@@ -1073,7 +1073,7 @@
 <li>金属高光爆掉</li>
 <li>混合光源时色调不对</li>
 </ul>
-<p>Spark 把纹理存成 <strong>UNORM</strong>（线性的 0–1 字节），但把反照率美术当成 sRGB 编码，在片元着色器里经 <code>color_space.glsl</code> 解码。本章说明这份契约，以及它用在哪里。</p>
+<p>Afire 把纹理存成 <strong>UNORM</strong>（线性的 0–1 字节），但把反照率美术当成 sRGB 编码，在片元着色器里经 <code>color_space.glsl</code> 解码。本章说明这份契约，以及它用在哪里。</p>
 <h3 id="srgb">给初学者的 sRGB 与线性</h3>
 <p>你的眼睛 <strong>不是线性光度计</strong>。屏幕上 0.5 的灰看起来像“中灰”，所含的物理光子却不到白的一半。显示器和 PNG 用 <strong>sRGB 编码</strong>，把感知亮度有效地塞进 8 位。</p>
 <p><strong>光照数学必须在线性空间里算</strong>——两盏灯相加应当让辐射亮度加倍，而不是错误地让感知亮度加倍。</p>
@@ -1082,9 +1082,9 @@
   × light intensity
   → muddy shadows, wrong highlights
 
-Correct pipeline (Spark):
+Correct pipeline (Afire):
   sample albedo
-  → sparkSrgbToLinear(albedo)   // decode to linear
+  → afireSrgbToLinear(albedo)   // decode to linear
   × BRDF lighting in linear
   → HDR outColor
   → tonemap → gamma encode for monitor
@@ -1101,7 +1101,7 @@ Correct pipeline (Spark):
 <tr>
 <td>反照率 / 基础色</td>
 <td>sRGB 文件</td>
-<td><strong>是</strong> — <code>sparkSrgbToLinear</code></td>
+<td><strong>是</strong> — <code>afireSrgbToLinear</code></td>
 </tr>
 <tr>
 <td>法线贴图</td>
@@ -1121,11 +1121,11 @@ Correct pipeline (Spark):
 </tbody>
 </table>
 <p><strong>双重伽马 bug：</strong> 已经解码过 sRGB 之后再做 <code>pow(color, 2.2)</code>，对比度会被洗掉。反照率采样时 <strong>只解码一次</strong>。</p>
-<h2 id="b.sparksrgbtolinear">1b. 概念深入 — sparkSrgbToLinear 契约</h2>
+<h2 id="b.afiresrgbtolinear">1b. 概念深入 — afireSrgbToLinear 契约</h2>
 <h3 id="section-1">存储与解释</h3>
-<p>GPU 图像用 <code>VK_FORMAT_R8G8B8A8_UNORM</code>——字节在采样器里线性映射到 0–1。美术文件却是 <strong>sRGB 编码</strong>。Spark 不为场景数组单独创建 <code>SRGB</code> 的 VkFormat；解码发生在 GLSL 里：</p>
+<p>GPU 图像用 <code>VK_FORMAT_R8G8B8A8_UNORM</code>——字节在采样器里线性映射到 0–1。美术文件却是 <strong>sRGB 编码</strong>。Afire 不为场景数组单独创建 <code>SRGB</code> 的 VkFormat；解码发生在 GLSL 里：</p>
 <pre><code class="language-glsl">// shaders/color_space.glsl
-vec3 sparkSrgbToLinear(vec3 srgb) {
+vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -1143,7 +1143,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 <tbody>
 <tr>
 <td>基础色 / 反照率层</td>
-<td><strong>是</strong> — <code>sparkSrgbToLinear(texture(...).rgb)</code></td>
+<td><strong>是</strong> — <code>afireSrgbToLinear(texture(...).rgb)</code></td>
 </tr>
 <tr>
 <td>法线贴图</td>
@@ -1165,7 +1165,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 </table>
 <p><code>gltf_pbr_extensions.glsl</code> 和 <code>ibl.glsl</code> 包含同一个辅助函数——一处定义，凡是采样反照率美术的地方解码都一致。</p>
 <h3 id="cpu">CPU 侧的太阳和环境光保持线性</h3>
-<p><code>ApplyTimeOfDayLighting</code> 或手动演示填入时，<code>SceneRenderParams::lightColor</code> 和 <code>ambientColor</code> 已经是线性 RGB。<strong>不要</strong> 对 UBO 颜色跑 <code>sparkSrgbToLinear</code>——只对源自 PNG/JPEG 美术的纹理采样做。</p>
+<p><code>ApplyTimeOfDayLighting</code> 或手动演示填入时，<code>SceneRenderParams::lightColor</code> 和 <code>ambientColor</code> 已经是线性 RGB。<strong>不要</strong> 对 UBO 颜色跑 <code>afireSrgbToLinear</code>——只对源自 PNG/JPEG 美术的纹理采样做。</p>
 <h3 id="section-2">色调映射才是编码步骤（第十部分）</h3>
 <p>前向着色在 <code>outColor</code> 里累积线性 HDR。ACES 色调映射加上为交换链做的伽马编码发生在后处理通道——不在材质着色器里。采样时解码、显示时编码，才能避免本章警告的双重伽马发灰。</p>
 <h2 id="section-3">2. 核心概念</h2>
@@ -1196,7 +1196,7 @@ vec3 sparkSrgbToLinear(vec3 srgb) {
 linear = ((srgb + 0.055) / 1.055)^2.4   otherwise
 </code></pre>
 <p>（着色器用归一化的 0–1 通道值，不是 0–255。）</p>
-<h3 id="spark">Spark 的存储决策</h3>
+<h3 id="afire">Afire 的存储决策</h3>
 <pre><code class="language-cpp">// GPU image format
 VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 </code></pre>
@@ -1221,9 +1221,9 @@ VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 </tr>
 </tbody>
 </table>
-<p>Spark 选择 <strong>UNORM + 选择性解码</strong>——反照率和天空美术要解码；法线、金属度-粗糙度、自发光数据不要。</p>
-<h3 id="sparksrgbtolinear">sparkSrgbToLinear 的实现</h3>
-<pre><code class="language-glsl">vec3 sparkSrgbToLinear(vec3 srgb) {
+<p>Afire 选择 <strong>UNORM + 选择性解码</strong>——反照率和天空美术要解码；法线、金属度-粗糙度、自发光数据不要。</p>
+<h3 id="afiresrgbtolinear">afireSrgbToLinear 的实现</h3>
+<pre><code class="language-glsl">vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -1233,23 +1233,23 @@ VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 <h3 id="scene.frag-1">scene.frag 里解码发生的位置</h3>
 <p><strong>反照率基础色：</strong></p>
 <pre><code class="language-glsl">vec4 tex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
-base *= sparkSrgbToLinear(tex.rgb);
+base *= afireSrgbToLinear(tex.rgb);
 </code></pre>
 <p><strong>等距柱状天空纹理：</strong></p>
-<pre><code class="language-glsl">skyCol = sparkSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
+<pre><code class="language-glsl">skyCol = afireSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
 </code></pre>
 <p><strong>不解码：</strong></p>
 <ul>
 <li>法线贴图 XYZ（切线空间向量）</li>
 <li>打包的金属度-粗糙度通道</li>
-<li>被当作线性 HDR 自发光遮罩的自发光贴图（Spark 在某些路径上对自发光贴图采样不做 sRGB，直接相乘——请核对：自发光贴图用原始 <code>.rgb</code> 相乘）</li>
+<li>被当作线性 HDR 自发光遮罩的自发光贴图（Afire 在某些路径上对自发光贴图采样不做 sRGB，直接相乘——请核对：自发光贴图用原始 <code>.rgb</code> 相乘）</li>
 </ul>
 <p>看自发光路径：</p>
 <pre><code class="language-glsl">emissiveT *= texture(sceneTextures, vec3(vTexCoord, float(el))).rgb;
 </code></pre>
 <p>自发光贴图通常是 <strong>线性</strong> 的（不是 sRGB）——跳过解码是对的。</p>
 <h3 id="section-4">一帧里的线性工作流</h3>
-<pre><code class="language-text">sRGB file → CPU RGBA8 → GPU UNORM sample → sparkSrgbToLinear → BRDF → HDR float out
+<pre><code class="language-text">sRGB file → CPU RGBA8 → GPU UNORM sample → afireSrgbToLinear → BRDF → HDR float out
           ↓
 tonemap (Part VIII) → display sRGB
 </code></pre>
@@ -1267,7 +1267,7 @@ tonemap (Part VIII) → display sRGB
 <tbody>
 <tr>
 <td>在 Substance 里用线性画反照率</td>
-<td>经过 <code>sparkSrgbToLinear</code> 后发灰——双重解码</td>
+<td>经过 <code>afireSrgbToLinear</code> 后发灰——双重解码</td>
 </tr>
 <tr>
 <td>导出器把法线贴图存成 sRGB</td>
@@ -1285,43 +1285,43 @@ tonemap (Part VIII) → display sRGB
 </table>
 <p>反照率按 sRGB 制作（美术工具的默认）。在导出器里把法线 / ORM 标成 <strong>非颜色数据</strong>。</p>
 <h3 id="hdr">HDR 太阳和光源</h3>
-<p><code>ubo.lightColor.rgb * ubo.lightColor.w</code> 是 <strong>线性辐射亮度</strong>——不是 sRGB。强度可以超过 1.0。不要让太阳颜色经过 <code>sparkSrgbToLinear</code>，除非你有意在 CPU 上把太阳颜色存成 sRGB 字节（Spark 没有这么做）。</p>
+<p><code>ubo.lightColor.rgb * ubo.lightColor.w</code> 是 <strong>线性辐射亮度</strong>——不是 sRGB。强度可以超过 1.0。不要让太阳颜色经过 <code>afireSrgbToLinear</code>，除非你有意在 CPU 上把太阳颜色存成 sRGB 字节（Afire 没有这么做）。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="unorm">UNORM 数组，着色器解码</h3>
 <p><strong>概念：</strong> 存储决策</p>
 <p><strong>决策：</strong> 整张场景数组用 <code>VK_FORMAT_R8G8B8A8_UNORM</code></p>
 <p><strong>原因：</strong> 反照率、法线、MR、自发光层用一种格式；只在需要的地方解码。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneTextureUploader</code>，头文件注释。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneTextureUploader</code>，头文件注释。</p>
 <h3 id="color_space.glsl">包含 color_space.glsl</h3>
-<p><strong>概念：</strong> sparkSrgbToLinear</p>
+<p><strong>概念：</strong> afireSrgbToLinear</p>
 <p><strong>决策：</strong> 共享函数，不在每次采样处内联</p>
 <p><strong>原因：</strong> 一份正确实现；包含守卫防止符号重复。</p>
-<p><strong>Spark 中：</strong> <code>shaders/color_space.glsl</code>。</p>
+<p><strong>Afire 中：</strong> <code>shaders/color_space.glsl</code>。</p>
 <h3 id="section-7">只对反照率和天空</h3>
 <p><strong>概念：</strong> 解码发生的位置</p>
-<p><strong>决策：</strong> 对基础色和等距柱状天空做 <code>sparkSrgbToLinear</code></p>
+<p><strong>决策：</strong> 对基础色和等距柱状天空做 <code>afireSrgbToLinear</code></p>
 <p><strong>原因：</strong> 美术纹理是 sRGB；数据贴图是线性。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 的反照率和天空分支。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 的反照率和天空分支。</p>
 <h3 id="hdr-1">线性 HDR 场景输出</h3>
 <p><strong>概念：</strong> 线性工作流</p>
 <p><strong>决策：</strong> 渲染通道结束前不做 <code>pow(color, 1/2.2)</code></p>
 <p><strong>原因：</strong> 显示编码归色调映射通道（第八部分）。</p>
-<p><strong>Spark 中：</strong> HDR 颜色附件格式。</p>
+<p><strong>Afire 中：</strong> HDR 颜色附件格式。</p>
 <h3 id="cpu-2">加载时 CPU 不做伽马</h3>
 <p><strong>概念：</strong> CPU 侧</p>
 <p><strong>决策：</strong> stb 字节原样拷贝</p>
 <p><strong>原因：</strong> 字节已经表示文件格式里的 sRGB 编码。</p>
-<p><strong>Spark 中：</strong> <code>Texture2D::SetPixels</code>。</p>
+<p><strong>Afire 中：</strong> <code>Texture2D::SetPixels</code>。</p>
 <h2 id="section-8">4. 实现走读</h2>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>shaders/color_space.glsl</code></li>
 <li><code>shaders/scene.frag</code>（反照率解析块）</li>
-<li><code>include/spark/render/scene/VulkanSceneTextureUploader.hpp</code>（格式注释）</li>
+<li><code>include/afire/render/scene/VulkanSceneTextureUploader.hpp</code>（格式注释）</li>
 </ul>
 <h3 id="section-9">步骤 1 — 看出线性与跳过的差别</h3>
-<p>暂时注释掉反照率上的 <code>sparkSrgbToLinear</code>——场景会更暗、更硬。再恢复。</p>
+<p>暂时注释掉反照率上的 <code>afireSrgbToLinear</code>——场景会更暗、更硬。再恢复。</p>
 <h3 id="section-10">步骤 2 — 纯白反照率</h3>
 <p><code>textureLayer = -1</code>，<code>albedoTint = (1,1,1)</code>。光照应当可预期——基础色是线性 1.0。</p>
 <h3 id="section-11">步骤 3 — 比较法线贴图</h3>
@@ -1343,14 +1343,14 @@ tonemap (Part VIII) → display sRGB
 </ul>
 <h2 id="section-16">7. 练习</h2>
 <ol>
-<li>画出 <code>sparkSrgbToLinear(x)</code> 在 x ∈ [0,1] 上的曲线——和 <code>pow(x, 2.2)</code> 近似比较。</li>
+<li>画出 <code>afireSrgbToLinear(x)</code> 在 x ∈ [0,1] 上的曲线——和 <code>pow(x, 2.2)</code> 近似比较。</li>
 <li>同一张反照率，开解码和关解码各加载一次——截图看阴影终结线的差别。</li>
-<li>找出 Spark 着色器里所有 <code>sparkSrgbToLinear</code> 调用点（grep）。</li>
+<li>找出 Afire 着色器里所有 <code>afireSrgbToLinear</code> 调用点（grep）。</li>
 <li>用一段话解释为什么太阳的 <code>lightColor</code> 跳过解码。</li>
-<li>如果只把反照率改成 <code>SRGB8_ALPHA8</code>，同一张图像里的法线贴图层会怎样？（不能共享一种数组格式——这强化了 Spark 的设计。）</li>
+<li>如果只把反照率改成 <code>SRGB8_ALPHA8</code>，同一张图像里的法线贴图层会怎样？（不能共享一种数组格式——这强化了 Afire 的设计。）</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>Spark 把场景纹理存成 UNORM，并在着色器里用 <code>sparkSrgbToLinear</code> 解码 sRGB 编码的反照率和天空美术。法线、金属度-粗糙度和自发光贴图按线性数据采样。BRDF 累积全部留在线性空间；显示伽马留给色调映射通道。</p>
+<p>Afire 把场景纹理存成 UNORM，并在着色器里用 <code>afireSrgbToLinear</code> 解码 sRGB 编码的反照率和天空美术。法线、金属度-粗糙度和自发光贴图按线性数据采样。BRDF 累积全部留在线性空间；显示伽马留给色调映射通道。</p>
 <hr>
 <p>下一章：<a href="06-diffuse-lighting.html">漫反射光照</a>。</p>
 </div>
@@ -1373,7 +1373,7 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-sparksrgbtolinear">1b. 概念深入 — sparkSrgbToLinear 契约</a>
+                          <a href="#1b-afiresrgbtolinear">1b. 概念深入 — afireSrgbToLinear 契约</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1401,11 +1401,11 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的存储决策</a>
+                          <a href="#afire">Afire 的存储决策</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparksrgbtolinear">sparkSrgbToLinear 的实现</a>
+                          <a href="#afiresrgbtolinear">afireSrgbToLinear 的实现</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1457,7 +1457,7 @@ tonemap (Part VIII) → display sRGB
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

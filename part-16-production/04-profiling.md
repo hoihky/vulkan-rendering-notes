@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** ImGui overlay shows FPS and section timings; RenderDoc groups passes by debug label.
 
-**Spark API note:** When timing scene gather, wrap **`world.Rendering().SubmitLit`** or **`FillLit`** — not only the legacy **`FillStandardLitSceneFromWorld`** symbol, which forwards to **`LitSceneSubmitter`** anyway.
+**Afire API note:** When timing scene gather, wrap **`world.Rendering().SubmitLit`** or **`FillLit`** — not only the legacy **`FillStandardLitSceneFromWorld`** symbol, which forwards to **`LitSceneSubmitter`** anyway.
 
 **You will learn:**
 
@@ -14,7 +14,7 @@
 
 Optimization without measurement is folklore. **Profiling** splits CPU time (physics, SceneSubmit, command record) and GPU time (shadow, scene, SSAO, tonemap) so you fix the real bottleneck.
 
-Spark passes `FrameTiming` everywhere and integrates ImGui overlays in demos — you will add labels and timers aligned with the frame graph from Parts IX–X, then save baselines before renderer refactors.
+Afire passes `FrameTiming` everywhere and integrates ImGui overlays in demos — you will add labels and timers aligned with the frame graph from Parts IX–X, then save baselines before renderer refactors.
 
 Milestone: F3 overlay shows FPS; one RenderDoc capture with pass labels matching the Part X frame graph.
 
@@ -23,7 +23,7 @@ Milestone: F3 overlay shows FPS; one RenderDoc capture with pass labels matching
 ### FrameTiming travels with every subsystem tick
 
 ```cpp
-// include/spark/engine/FrameTiming.hpp
+// include/afire/engine/FrameTiming.hpp
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -35,7 +35,7 @@ Engine computes timing once per frame; `OnUpdate`, physics, editor panels, and d
 
 ### DemoFoundation FPS overlay pattern
 
-Spark demos toggle an ImGui FPS overlay via F3 (`ToggleDemoFpsOverlayVisible`). Wrap expensive sections with scoped timers logged to the overlay:
+Afire demos toggle an ImGui FPS overlay via F3 (`ToggleDemoFpsOverlayVisible`). Wrap expensive sections with scoped timers logged to the overlay:
 
 ```text
 Frame N:
@@ -62,7 +62,7 @@ Guessing bottlenecks wastes weeks. Split frame cost:
 T_frame ≈ T_physics + T_submit + T_record + T_gpu + T_present
 ```
 
-Optimize the **largest** term first — disable SSAO when CPU submit dominates, reduce shadow resolution when GPU scene pass dominates. Spark separates physics (Part XIV) from `FillSceneFromWorld` from `RecordSceneCommandBuffer` from GPU passes.
+Optimize the **largest** term first — disable SSAO when CPU submit dominates, reduce shadow resolution when GPU scene pass dominates. Afire separates physics (Part XIV) from `FillSceneFromWorld` from `RecordSceneCommandBuffer` from GPU passes.
 
 ### FrameTiming as shared clock
 
@@ -133,7 +133,7 @@ Compare after renderer refactor — 20% regression without feature change signal
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### FrameTiming passed to all subsystems
 
@@ -143,7 +143,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Consistent dt for sim, audio, and profiling — no duplicate clocks.
 
-**In Spark:** `include/spark/engine/FrameTiming.hpp` and `Engine.cpp` line 188.
+**In Afire:** `include/afire/engine/FrameTiming.hpp` and `Engine.cpp` line 188.
 
 ### ScopedTimer → stats fields
 
@@ -153,7 +153,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Low overhead pattern encourages wide instrumentation without macro soup.
 
-**In Spark:** Add to game `Update` and `VulkanRenderer` record paths in your fork.
+**In Afire:** Add to game `Update` and `VulkanRenderer` record paths in your fork.
 
 ### Optional query pool per renderer
 
@@ -163,7 +163,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Mobile TBDR drivers vary timestamp support; retail should pay zero query cost.
 
-**In Spark:** Gate `Record*Pass` timestamp writes behind developer tools.
+**In Afire:** Gate `Record*Pass` timestamp writes behind developer tools.
 
 ### Label = pass name
 
@@ -173,7 +173,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Faster student debugging — pass boundaries visible without guessing.
 
-**In Spark:** Insert in `VulkanRenderer` `Record*` functions.
+**In Afire:** Insert in `VulkanRenderer` `Record*` functions.
 
 ### JSON per demo milestone
 
@@ -183,7 +183,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Optional CI step — fail build on >15% GPU regression on reference machine.
 
-**In Spark:** Time of Day demo default camera.
+**In Afire:** Time of Day demo default camera.
 
 ### F3 overlay toggle in Engine
 
@@ -193,18 +193,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos stay instrumented; retail strips the code path entirely.
 
-**In Spark:** `Engine.cpp` lines 160–162.
+**In Afire:** `Engine.cpp` lines 160–162.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/FrameTiming.hpp`
+- `include/afire/engine/FrameTiming.hpp`
 - `src/Engine.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### Step 1 — Read FrameTiming struct
 
@@ -213,7 +213,7 @@ Minimal today — extend with a stats sidecar in your fork.
 *Per-frame timing passed to subsystems*
 
 ```cpp
-// include/spark/engine/FrameTiming.hpp (lines 7–11)
+// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -262,7 +262,7 @@ vkCmdEndDebugLabelEXT(cmd);
 
 ### Step 5 — Wire F3 overlay toggle
 
-Spark already toggles demo FPS overlay:
+Afire already toggles demo FPS overlay:
 
 ```cpp
 // src/Engine.cpp (lines 160–162)
@@ -311,7 +311,7 @@ Combined RenderDoc capture + F3 overlay tells the full story — overlay points 
 
 ## Summary
 
-Profiling combines CPU scoped timers, optional GPU timestamps, debug labels, and ImGui overlay. Spark uses `FrameTiming` as the shared clock for simulation and instrumentation. JSON baselines prevent optimizing the wrong subsystem.
+Profiling combines CPU scoped timers, optional GPU timestamps, debug labels, and ImGui overlay. Afire uses `FrameTiming` as the shared clock for simulation and instrumentation. JSON baselines prevent optimizing the wrong subsystem.
 
 ---
 

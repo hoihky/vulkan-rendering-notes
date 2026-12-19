@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 片元着色器基础 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p><strong>片元着色器</strong>对光栅化三角形生成的每个片元（覆盖样本）跑一次。它收到顶点着色器的<strong>插值</strong>值——位置、法线、UV——并必须产出写进颜色附件的颜色（可选地还有深度）。</p>
-<p>Spark 的 <code>scene.frag</code> 不是教程里的 <code>gl_FragColor = vec4(1,0,0,1)</code>——它实现了：</p>
+<p>Afire 的 <code>scene.frag</code> 不是教程里的 <code>gl_FragColor = vec4(1,0,0,1)</code>——它实现了：</p>
 <ul>
 <li>天空模式（程序化渐变、等距柱状纹理、地面）</li>
 <li>带 GGX 高光的金属-粗糙度 PBR</li>
@@ -1082,7 +1082,7 @@
 <blockquote class="blockquote">
 <p>“这个像素应该是什么颜色？”</p>
 </blockquote>
-<p>对 Spark 里的受光网格，这包括：</p>
+<p>对 Afire 里的受光网格，这包括：</p>
 <ol>
 <li><strong>采样纹理</strong>——在插值 UV 上取反照率、法线贴图、ORM。</li>
 <li><strong>建立表面坐标系</strong>——法线、切线、副切线，用来定光照方向。</li>
@@ -1133,15 +1133,15 @@ layout(set = 0, binding = 11) uniform sampler2DArray sceneHdrTextures;
 vec3 base = vAlbedo * vVertexColor.rgb;
 float alpha = push.albedoTint.a * vVertexColor.a;
 if (vTextureLayer &gt;= 0) {
-    vec4 tex = texture(sceneTextures, vec3(sparkMapUv(0), float(layer)));
-    base *= sparkSrgbToLinear(tex.rgb);
+    vec4 tex = texture(sceneTextures, vec3(afireMapUv(0), float(layer)));
+    base *= afireSrgbToLinear(tex.rgb);
     alpha *= tex.a;
 }
 if (push.alphaCutoff &gt; 0.0 &amp;&amp; alpha &lt; push.alphaCutoff) {
     discard;
 }
 </code></pre>
-<p>ORM 和法线贴图层使用单独的 <code>push.*MapLayer</code> 字段，以及 <code>gltf_map_uv.glsl</code> 里的 <code>sparkMapUv()</code> 辅助函数。</p>
+<p>ORM 和法线贴图层使用单独的 <code>push.*MapLayer</code> 字段，以及 <code>gltf_map_uv.glsl</code> 里的 <code>afireMapUv()</code> 辅助函数。</p>
 <h3 id="hdr">着色模型分发与 HDR 输出</h3>
 <p>三个运行时分支共用一个 SPIR-V 模块：</p>
 <table class="table">
@@ -1202,7 +1202,7 @@ outColor = vec4(color, alpha);
 <tr>
 <td>输出</td>
 <td><code>gl_Position</code>、插值变量</td>
-<td><code>outColor</code>（Spark 默认不写 <code>gl_FragDepth</code>）</td>
+<td><code>outColor</code>（Afire 默认不写 <code>gl_FragDepth</code>）</td>
 </tr>
 <tr>
 <td>导数</td>
@@ -1245,7 +1245,7 @@ layout(location = 4) flat in int vTextureLayer;
 <tr>
 <td>2</td>
 <td>蒙皮骨骼 SSBO</td>
-<td>Spark 里仅顶点阶段</td>
+<td>Afire 里仅顶点阶段</td>
 </tr>
 <tr>
 <td>3+</td>
@@ -1256,7 +1256,7 @@ layout(location = 4) flat in int vTextureLayer;
 </table>
 <p>片元着色器做重的纹理和光照工作——顶点着色器保持精简。</p>
 <h3 id="section-9">纹理数组层选择</h3>
-<p>Spark 把许多材质纹理打进一张 <code>2DArray</code> 图像，减少描述符折腾：</p>
+<p>Afire 把许多材质纹理打进一张 <code>2DArray</code> 图像，减少描述符折腾：</p>
 <pre><code class="language-glsl">int layer = clamp(vTextureLayer, 0, 15);
 vec4 albedoTex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
 </code></pre>
@@ -1264,7 +1264,7 @@ vec4 albedoTex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
 <h3 id="tbn">法线贴图与 TBN</h3>
 <p><code>push.normalMapLayer &gt;= 0</code> 时，片元着色器用 <code>vTangent</code>、<code>vNormal</code> 和切线手性（<code>vTangent.w</code>）建切线-副切线-法线矩阵。它采样法线贴图，变到世界空间，再重新归一化。这就是顶点着色器同时传递法线和切线的原因。</p>
 <h3 id="pbr">PBR 微表面模型（概览）</h3>
-<p>Spark 的受光路径用带 GGX 法线分布的 Cook-Torrance 高光：</p>
+<p>Afire 的受光路径用带 GGX 法线分布的 Cook-Torrance 高光：</p>
 <pre><code class="language-glsl">float D_GGX(float NdotH, float roughness) { /* ... */ }
 float G_Smith(float NdotV, float NdotL, float roughness) { /* ... */ }
 vec3 F_Schlick(float cosTheta, vec3 F0) { /* ... */ }
@@ -1336,39 +1336,39 @@ vec3 dir = normalize(farW - cam);
 <h3 id="hdr-1">HDR 输出</h3>
 <p>场景通道渲染到<strong>浮点</strong>颜色附件。<code>outColor</code> 可以超过 1.0——太阳盘、亮的自发光。色调映射在后面的通道（<code>tonemap.frag</code>，第 8 部分）。除非调试，否则不要在 <code>scene.frag</code> 里钳到 <code>[0,1]</code>。</p>
 <h2 id="section-12">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="sampler2darray">sampler2DArray 图集</h3>
 <p><strong>概念：</strong> 纹理数组层选择</p>
 <p><strong>决策：</strong> 所有材质纹理一个绑定，每次绘制一层</p>
 <p><strong>原因：</strong> 描述符更新更少；纹理数组在 Vulkan 1.0 硬件上支持广泛。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 绑定 1；CPU 为每个 <code>SceneDrawItem</code> 赋 <code>textureLayer</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 绑定 1；CPU 为每个 <code>SceneDrawItem</code> 赋 <code>textureLayer</code>。</p>
 <h3 id="ibl">灯光和 IBL 用包含文件</h3>
 <p><strong>概念：</strong> PBR 组合</p>
 <p><strong>决策：</strong> <code>#include "clustered_lights.glsl"</code>、<code>ibl.glsl</code>、<code>punctual_shadows.glsl</code></p>
 <p><strong>原因：</strong> 让 <code>main()</code> 可读；与阴影通道共享代码；灯光结构布局只有一处来源。</p>
-<p><strong>在 Spark 中：</strong> 第 6 章讲包含图；CMake DEPENDS 列出全部头文件。</p>
+<p><strong>在 Afire 中：</strong> 第 6 章讲包含图；CMake DEPENDS 列出全部头文件。</p>
 <h3 id="ifdef">着色模型用整数，不用超级着色器的 <code>#ifdef</code></h3>
 <p><strong>概念：</strong> 着色模型分发</p>
 <p><strong>决策：</strong> 对 <code>push.shadingModel</code> 做运行时分支</p>
 <p><strong>原因：</strong> 一个 SPIR-V 模块，三条管线（不透明、透明、天空）——避免构建时的组合爆炸。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneShadingModel.hpp</code> 记录枚举值。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneShadingModel.hpp</code> 记录枚举值。</p>
 <h3 id="invviewproj">天空射线来自 invViewProj</h3>
 <p><strong>概念：</strong> 天空特例</p>
 <p><strong>决策：</strong> 每个片元重建方向，不从插值变量来</p>
 <p><strong>原因：</strong> 相机旋转时等距柱状保持稳定；用 <code>vWorldPos</code> 是已记录的真实 bug。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 第 383–423 行。</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 第 383–423 行。</p>
 <h3 id="section-13">不手工输出深度</h3>
 <p><strong>概念：</strong> 片元与顶点</p>
 <p><strong>决策：</strong> 深度只来自光栅器（<code>gl_FragCoord.z</code>）；天空管线关掉深度测试</p>
 <p><strong>原因：</strong> 更简单；透明通道设 <code>depthWriteEnable = false</code>，而不是在着色器里玩深度技巧。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanScenePipeline</code> 的深度模板变体。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanScenePipeline</code> 的深度模板变体。</p>
 <h2 id="section-14">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/scene.vert</code>（插值契约）</li>
 <li><code>shaders/clustered_lights.glsl</code>、<code>ibl.glsl</code>、<code>color_space.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code>（混合/深度变体）</li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code>（混合/深度变体）</li>
 </ul>
 <h3 id="section-15">步骤 1——用插值变量输出纯色</h3>
 <p>临时替换 <code>main()</code> 的函数体：</p>
@@ -1389,7 +1389,7 @@ vec3 col = diff * ubo.lightColor.rgb * ubo.lightColor.a;
 outColor = vec4(col, 1.0);
 </code></pre>
 <h3 id="section-18">步骤 4——加上高光项</h3>
-<p>从 Spark 的辅助函数引入 <code>V</code>、<code>H</code> 和 <code>D_GGX</code>。在球上比较粗糙度 0.1 和 0.9。</p>
+<p>从 Afire 的辅助函数引入 <code>V</code>、<code>H</code> 和 <code>D_GGX</code>。在球上比较粗糙度 0.1 和 0.9。</p>
 <h3 id="section-19">步骤 5——逐步恢复包含</h3>
 <p>先重新启用 <code>punctual_shadows.glsl</code>，再 <code>clustered_lights.glsl</code>，再 <code>ibl.glsl</code>——每次构建一个，验证每一次添加。</p>
 <h3 id="section-20">步骤 6——天空模式测试</h3>
@@ -1401,8 +1401,8 @@ outColor = vec4(col, 1.0);
 <ul>
 <li><strong>网格是黑的</strong>——绑错了描述符集，或 <code>textureLayer = -1</code> 且回退反照率路径坏了。</li>
 <li><strong>光照呈刻面</strong>——插值之后忘了 <code>normalize(vNormal)</code>；或法线贴图 TBN 没有正交化。</li>
-<li><strong>萤火虫</strong>——高光除法没有 <code>max(denom, 1e-6)</code> 保护；Spark 会钳制分母。</li>
-<li><strong>伽马不对</strong>——反照率纹理是 sRGB；光照之前用 <code>color_space.glsl</code> 里的 <code>sparkSrgbToLinear</code>。</li>
+<li><strong>萤火虫</strong>——高光除法没有 <code>max(denom, 1e-6)</code> 保护；Afire 会钳制分母。</li>
+<li><strong>伽马不对</strong>——反照率纹理是 sRGB；光照之前用 <code>color_space.glsl</code> 里的 <code>afireSrgbToLinear</code>。</li>
 <li><strong>着色器链接错误</strong>——顶点与片元的插值类型不匹配；检查 <code>vTextureLayer</code> 上的 <code>flat</code>。</li>
 </ul>
 <h2 id="section-23">7. 练习</h2>
@@ -1529,7 +1529,7 @@ outColor = vec4(col, 1.0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

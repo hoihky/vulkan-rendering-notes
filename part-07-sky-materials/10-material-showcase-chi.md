@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 第七部分完成。展示球在固定灯光下验证贴图、标量、提交和着色。
 
-**Spark API 说明：** MaterialShowcase 和其他光照示例经 **`world.Rendering().SubmitLit`** 提交。下面的设计决策仍写着 **`FillStandardLitSceneFromWorld`**，因为那个旧入口转到的就是你在展示里走的同一条 **`LitSceneSubmitter`** 路径。
+**Afire API 说明：** MaterialShowcase 和其他光照示例经 **`world.Rendering().SubmitLit`** 提交。下面的设计决策仍写着 **`FillStandardLitSceneFromWorld`**，因为那个旧入口转到的就是你在展示里走的同一条 **`LitSceneSubmitter`** 路径。
 
 **本章你会学会：**
 
@@ -21,7 +21,7 @@
 ### 示例要干什么
 
 ```cpp
-// include/spark/demo/MaterialShowcase3DDemo.hpp
+// include/afire/demo/MaterialShowcase3DDemo.hpp
 /**
  * Single LitPbr sphere whose material is edited at runtime (texture toggles, metallic/roughness,
  * emissive presets). Directional + point + spot lights. F1 fly, ESC menu.
@@ -33,7 +33,7 @@
 ### ApplyMaterialState — 运行时开关
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 169–187)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 169–187)
 void MaterialShowcase3DDemo::ApplyMaterialState() {
     showcaseMaterial->SetShadingModel(SceneShadingModel::LitPbr);
     showcaseMaterial->SetBaseColorTexture(useBaseMap ? baseColorTex : SharedPtr<Texture2D>{});
@@ -87,7 +87,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 一个 MaterialComponent 目标
 
@@ -97,7 +97,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 **原因：** ApplyMaterialState 把所有开关集中起来。1–5 和 Q/E/R/F/Z/X 映射到参数。
 
-**在 Spark 中：** `MaterialShowcase3DDemo::ApplyMaterialState`
+**在 Afire 中：** `MaterialShowcase3DDemo::ApplyMaterialState`
 
 ### 高分段球体
 
@@ -107,7 +107,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 **原因：** 曲面上能看出法线和镜面的变化，调试 BRDF 比立方体好。
 
-**在 Spark 中：** `MaterialShowcase3DDemo::Load` 的 sphereMesh
+**在 Afire 中：** `MaterialShowcase3DDemo::Load` 的 sphereMesh
 
 ### 屏幕上的按键图例
 
@@ -115,9 +115,9 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 **决策：** 屏幕上的按键图例
 
-**原因：** 不靠外部文档也能说明开关。其他 Spark 外壳示例也是这个模式。
+**原因：** 不靠外部文档也能说明开关。其他 Afire 外壳示例也是这个模式。
 
-**在 Spark 中：** helpText 的 TextOverlayComponent
+**在 Afire 中：** helpText 的 TextOverlayComponent
 
 ### world.Rendering().SubmitLit
 
@@ -127,47 +127,47 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 **原因：** 和生产场景同一条路径。展示验证的是真收集，不是分叉。
 
-**在 Spark 中：** `MaterialShowcase3DDemo` 的 Render 路径
+**在 Afire 中：** `MaterialShowcase3DDemo` 的 Render 路径
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/demo/MaterialShowcase3DDemo.cpp`
-- `include/spark/demo/MaterialShowcase3DDemo.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `src/afire/demo/MaterialShowcase3DDemo.cpp`
+- `include/afire/demo/MaterialShowcase3DDemo.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### 步骤 1 — 看 Load() 怎样生成
 
 *地面、展示球、程序纹理、MaterialComponent。*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 268–312)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 268–312)
 void MaterialShowcase3DDemo::Load(GameWorld& w, IEngineContext& /*context*/) {
     roots.Clear();
     roots.Reserve(8);
 
     sphereMesh = MakeShared<Mesh>(Utf8String("MatShowSphere"));
     *sphereMesh = Mesh::CreateSkySphere(0.72F, 18, 32);
-    w.RegisterMesh(sphereMesh, "spark/demo/matshow_sphere");
+    w.RegisterMesh(sphereMesh, "afire/demo/matshow_sphere");
 
     groundMesh = MakeShared<Mesh>(Utf8String("MatShowGround"));
     *groundMesh = Mesh::CreateGroundPlane(kSceneGroundHalfExtent);
-    w.RegisterMesh(groundMesh, "spark/demo/matshow_ground");
+    w.RegisterMesh(groundMesh, "afire/demo/matshow_ground");
 
     baseColorTex = MakeShared<Texture2D>(Utf8String("MatShowBase"));
     if (!DemoAssets::TryLoadBrickTexture(*baseColorTex)) {
         *baseColorTex = Texture2D::CreateCheckerboard(128, 16, Vector3{0.92F, 0.35F, 0.28F}, Vector3{0.18F, 0.22F, 0.55F});
     }
-    w.RegisterTexture(baseColorTex, "spark/demo/matshow_base");
+    w.RegisterTexture(baseColorTex, "afire/demo/matshow_base");
     normalTex = MakeShared<Texture2D>(Utf8String("MatShowNormal"));
     *normalTex = BuildTangentNormalRipples(128, Utf8String("MatShowNormalData"));
-    w.RegisterTexture(normalTex, "spark/demo/matshow_normal");
+    w.RegisterTexture(normalTex, "afire/demo/matshow_normal");
     emissiveTex = MakeShared<Texture2D>(Utf8String("MatShowEmissive"));
     *emissiveTex = BuildEmissiveLayerMap(128, Utf8String("MatShowEmissiveData"));
-    w.RegisterTexture(emissiveTex, "spark/demo/matshow_emissive");
+    w.RegisterTexture(emissiveTex, "afire/demo/matshow_emissive");
 
     GameObject* ground = w.CreateGameObject();
     ground->GetName() = Utf8String("Ground");
@@ -197,7 +197,7 @@ void MaterialShowcase3DDemo::Load(GameWorld& w, IEngineContext& /*context*/) {
 *ApplyMaterialState：开关贴图、色调、金属度、粗糙度、自发光。*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 168–186)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 168–186)
 void MaterialShowcase3DDemo::ApplyMaterialState() {
     if (showcaseMaterial == nullptr) {
         return;
@@ -222,7 +222,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 *HandleMaterialInput：1–5、Q/E、R/F、Z/X 自发光。*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 226–265)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 226–265)
     if (in.IsKeyPressedThisFrame(GLFW_KEY_1)) {
         useBaseMap = !useBaseMap;
     }
@@ -267,7 +267,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 ### 步骤 3 — 启动示例
 
-用 Spark 外壳跑 MaterialShowcase3DDemo。**1/2/3** 开关基础色 / 法线 / 自发光贴图，**Q/E** 调金属度，**R/F** 调粗糙度，**Z/X** 调自发光强度。
+用 Afire 外壳跑 MaterialShowcase3DDemo。**1/2/3** 开关基础色 / 法线 / 自发光贴图，**Q/E** 调金属度，**R/F** 调粗糙度，**Z/X** 调自发光强度。
 
 ### 步骤 4 — 破坏测试法线贴图
 

@@ -18,7 +18,7 @@ Your engine should select the shading model **per material** with a single push 
 
 ### evalBRDF — the LitPbr core
 
-Spark's PBR path uses GGX normal distribution, Smith geometry, and Schlick Fresnel:
+Afire's PBR path uses GGX normal distribution, Smith geometry, and Schlick Fresnel:
 
 ```glsl
 // shaders/scene.frag (lines 203–237)
@@ -52,10 +52,10 @@ vec3 evalBRDF(vec3 N, vec3 V, vec3 L, vec3 baseColor, float metallic, float roug
 vec3 sunBrdf = evalBRDF(N, V, Ld, base, met, rough, sunRad, sunDiffuseWrap);
 Lo += sunBrdf * sunShadow;
 accumulatePunctualPbr(N, V, base, met, rough, Lo);  // clustered point/spot lights
-vec3 iblSpecular = sparkEvalSpecularIbl(...);
-vec3 iblDiffuse = sparkEvalDiffuseIbl(...);
+vec3 iblSpecular = afireEvalSpecularIbl(...);
+vec3 iblDiffuse = afireEvalDiffuseIbl(...);
 vec3 color = ambient + Lo + iblSpecular + emissive;
-sparkApplyTransmission(...);  // KHR_materials_transmission
+afireApplyTransmission(...);  // KHR_materials_transmission
 outColor = vec4(color, alpha);
 ```
 
@@ -89,7 +89,7 @@ push.toonRimPower = d.toonRimPower;
 
 ### Single pipeline, shader branch
 
-Spark keeps **one** lit graphics pipeline (`pipelineLit`) and switches shading inside `scene.frag` via `push.shadingModel`. PBR uses Cook-Torrance `evalBRDF`; toon uses banded wrap diffuse, stepped specular, and view rim.
+Afire keeps **one** lit graphics pipeline (`pipelineLit`) and switches shading inside `scene.frag` via `push.shadingModel`. PBR uses Cook-Torrance `evalBRDF`; toon uses banded wrap diffuse, stepped specular, and view rim.
 
 | Stage | Shared by both | PBR only | Toon only |
 |-------|----------------|----------|-----------|
@@ -102,7 +102,7 @@ Spark keeps **one** lit graphics pipeline (`pipelineLit`) and switches shading i
 | `accumulatePunctualPbr` | | ✓ | |
 | `accumulatePunctualToon` | | | ✓ |
 | Hemispheric ambient | ✓ (different mix) | | |
-| `sparkEvalSpecularIbl` | | ✓ | |
+| `afireEvalSpecularIbl` | | ✓ | |
 | Skylight penumbra fill | | ✓ | |
 
 ### Shared fetch stage
@@ -121,7 +121,7 @@ PBR ignores these fields; toon ignores IBL specular entirely.
 
 ### IBL on PBR only
 
-The toon path uses hemispheric ambient fill and exits before `sparkEvalSpecularIbl`. Stylized characters stay clean without glossy environment reflections — by design, not oversight.
+The toon path uses hemispheric ambient fill and exits before `afireEvalSpecularIbl`. Stylized characters stay clean without glossy environment reflections — by design, not oversight.
 
 ### Early return structure
 
@@ -137,7 +137,7 @@ Keeping toon in an early block avoids nested `else` chains in the PBR path.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### uint8 on draw item → push constant
 
@@ -147,7 +147,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No SPIR-V specialization constants yet; per-draw switch is cheap.
 
-**In Spark:** `SceneShadingModel.hpp`, `VulkanSceneOpaquePass.cpp`
+**In Afire:** `SceneShadingModel.hpp`, `VulkanSceneOpaquePass.cpp`
 
 ### `if (shadingModel == 1) { … return; }`
 
@@ -157,7 +157,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** PBR path stays linear; toon owns its ambient mix.
 
-**In Spark:** `scene.frag` lines ~504–549
+**In Afire:** `scene.frag` lines ~504–549
 
 ### `sunDiffuseWrap` on N·L
 
@@ -167,7 +167,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids harsh single-step cel on curved spheres.
 
-**In Spark:** `scene.frag` toon sun block
+**In Afire:** `scene.frag` toon sun block
 
 ### `sunShadow` on both paths
 
@@ -177,16 +177,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stylization applies to lit term, not visibility.
 
-**In Spark:** `scene.frag` `sunShadow` computation
+**In Afire:** `scene.frag` `sunShadow` computation
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/scene.frag`
-- `include/spark/render/scene/SceneShadingModel.hpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `src/spark/demo/ToonShadingDemo.cpp` (optional comparison)
+- `include/afire/render/scene/SceneShadingModel.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/demo/ToonShadingDemo.cpp` (optional comparison)
 
 ### Step 1 — Locate shading branch
 
@@ -242,8 +242,8 @@ Each decision below references a concept from Section 2 and shows where Spark ap
     float aoAmb = mix(0.74, 1.0, pow(clamp(dot(N, V), 0.0, 1.0), 0.58));
     ambient *= aoAmb * occlusion;
 
-    vec3 iblSpecular = sparkEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
-    vec3 iblDiffuse = sparkEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
+    vec3 iblSpecular = afireEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
+    vec3 iblDiffuse = afireEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
     if (ubo.iblParams.w > 0.5) {
         ambient = mix(ambient, iblDiffuse, mix(0.55, 0.92, met));
         ambient *= mix(1.0, 0.12, met);
@@ -270,7 +270,7 @@ mat->SetToonRimPower(3.0f);
 ### Step 5 — Verify push constant wiring
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp
         push.shadingModel = static_cast<std::int32_t>(d.shadingModel);
         push.toonDiffuseBands = std::clamp(d.toonDiffuseBands, 2, 8);
         push.toonRimIntensity = d.toonRimIntensity;
@@ -292,7 +292,7 @@ Two spheres, same maps: PBR shows smooth specular falloff; toon shows 3–4 disc
 - **Toon without shadows** — characters float; keep `sunShadow` multiply on cel path.
 - **Too many bands** — approaches PBR; 2–4 bands read best for cel.
 - **HDR emissive on toon** — can clip before tonemap; cap `emissiveIntensity` for stylized presets.
-- **Expecting IBL spec on toon** — by design Spark skips it.
+- **Expecting IBL spec on toon** — by design Afire skips it.
 - **Wrong push field** — `toonDiffuseBands` clamped on CPU; values below 2 still become 2 in shader.
 
 ## 7. Exercises

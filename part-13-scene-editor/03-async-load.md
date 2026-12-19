@@ -13,7 +13,7 @@
 
 Chapter 1–2 save and load scenes synchronously — fine for ten entities, unacceptable for production levels with hundreds of meshes, skinned characters, and texture arrays. A single `LoadSceneFromFile` that blocks until every `TryRestore` succeeds will hitch the same thread responsible for input, physics (Part XIV), UI panel ticks, and `PresentFrame`.
 
-Spark's **async loading** model separates three concerns: (1) parsing bytes into `SceneDocument`, (2) applying entity graph and synchronous components on the main thread, and (3) completing deferred restores as `GameWorldAssetLoader` finishes IO. `SceneManager` owns this lifecycle — you hold a `SceneInstanceId`, call `Pump()` each engine tick, and poll `IsSceneReady` before rebinding editor selection.
+Afire's **async loading** model separates three concerns: (1) parsing bytes into `SceneDocument`, (2) applying entity graph and synchronous components on the main thread, and (3) completing deferred restores as `GameWorldAssetLoader` finishes IO. `SceneManager` owns this lifecycle — you hold a `SceneInstanceId`, call `Pump()` each engine tick, and poll `IsSceneReady` before rebinding editor selection.
 
 Milestone: load a scene with glTF references async; status line shows "Loading scene (async assets)…" then "Loaded N entities" without multi-frame stall.
 
@@ -40,7 +40,7 @@ Each frame: SceneManager::Pump()
 When `TryRestore` needs a glTF not yet cached, the handler returns false and the record lands in `pendingComponents`:
 
 ```cpp
-// src/spark/scene/core/SceneManager.cpp
+// src/afire/scene/core/SceneManager.cpp
 void SceneManager::RetryPendingComponents(LoadedSceneInstance& instance) {
     for (each pending record) {
         const IComponentSnapshotHandler* handler =
@@ -79,7 +79,7 @@ Editor and demos call `Pump()` every Update tick — same hook Part XVI async-as
 
 Large scenes parse thousands of lines and trigger mesh/texture IO. Doing that synchronously inside `LoadSceneFromFile` stalls the thread that also calls `PresentFrame` — visible hitches, input lag, and swapchain timeouts on macOS MoltenVK.
 
-**Async loading** moves document parse and asset requests off the critical path while keeping ECS mutation and GPU resource creation on the main thread where Spark's rules require it. The user sees entities appear with transforms immediately; textures and skinned meshes refine over subsequent frames.
+**Async loading** moves document parse and asset requests off the critical path while keeping ECS mutation and GPU resource creation on the main thread where Afire's rules require it. The user sees entities appear with transforms immediately; textures and skinned meshes refine over subsequent frames.
 
 ### SceneManager responsibilities
 
@@ -89,7 +89,7 @@ Games call `BeginLoadSceneAsync` → poll `IsSceneReady` → gameplay continues.
 
 ### Parse vs Apply threading
 
-Spark's async entry reads the file into `SceneDocument` on the calling thread (often main), then `BeginLoadSceneInternal` runs Apply immediately but leaves components pending until assets arrive. Heavy file IO can move to workers in your engine; **Apply and GameObject creation stay main-thread**.
+Afire's async entry reads the file into `SceneDocument` on the calling thread (often main), then `BeginLoadSceneInternal` runs Apply immediately but leaves components pending until assets arrive. Heavy file IO can move to workers in your engine; **Apply and GameObject creation stay main-thread**.
 
 Never call `world.CreateGameObject` from a worker — races with Update, physics, and render snapshot.
 
@@ -121,7 +121,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### BeginLoadSceneAsync + IsSceneReady polling
 
@@ -131,7 +131,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Main thread stays responsive; assets stream through existing loader.
 
-**In Spark:** `src/spark/scene/SceneManager.cpp`
+**In Afire:** `src/afire/scene/SceneManager.cpp`
 
 ### LoadedSceneInstance table with pendingComponents
 
@@ -141,7 +141,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Encapsulates per-file load state; demos hold SceneInstanceId handle.
 
-**In Spark:** `include/spark/scene/SceneManager.hpp`
+**In Afire:** `include/afire/scene/SceneManager.hpp`
 
 ### ApplyDocumentInstance on main thread only
 
@@ -151,7 +151,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same Apply path as sync load; only scheduling differs.
 
-**In Spark:** `SceneManager::ApplyDocumentInstance`
+**In Afire:** `SceneManager::ApplyDocumentInstance`
 
 ### RetryPendingComponents each Pump
 
@@ -161,7 +161,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Skinned_mesh and async assets resolve without blocking first frame.
 
-**In Spark:** `SceneManager::RetryPendingComponents`
+**In Afire:** `SceneManager::RetryPendingComponents`
 
 ### TagSubtreeSceneInstance on roots
 
@@ -171,7 +171,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Bulk destroy loaded content; supports additive multi-scene later.
 
-**In Spark:** `SceneManager::UnloadScene`
+**In Afire:** `SceneManager::UnloadScene`
 
 ### Pump merges assetLoader + instance finalize
 
@@ -181,18 +181,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single call site in engine tick for all async scene work.
 
-**In Spark:** `SceneManager::Pump`
+**In Afire:** `SceneManager::Pump`
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneManager.cpp`
-- `include/spark/scene/SceneManager.hpp`
-- `src/spark/demo/SceneEditor3DDemo.cpp`
+- `src/afire/scene/SceneManager.cpp`
+- `include/afire/scene/SceneManager.hpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
 
 ### Step 1 — Read BeginLoadSceneAsync entry
 
@@ -201,7 +201,7 @@ File path variant reads document then delegates to document overload.
 *BeginLoadSceneAsync overloads*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 133–203)
+// src/afire/scene/SceneManager.cpp (lines 133–203)
 SceneInstanceId SceneManager::BeginLoadSceneAsync(const char* path, const SceneLoadOptions& options) {
     SceneDocument document;
     SceneDeserializer deserializer;
@@ -229,7 +229,7 @@ Apply with deferred hook, collect roots, retry pending, finalize ready state.
 *ApplyDocumentInstance pipeline*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 57–131)
+// src/afire/scene/SceneManager.cpp (lines 57–131)
 void SceneManager::ApplyDocumentInstance(
         const SceneDocument& document, LoadedSceneInstance& instance, const SceneLoadOptions& options) {
     SceneApplyContext ctx{};
@@ -257,7 +257,7 @@ Deferred handler retry loop — skinned_mesh soft-fail vs hard-fail for other ki
 *Pending component retry*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 57–87)
+// src/afire/scene/SceneManager.cpp (lines 57–87)
 void SceneManager::RetryPendingComponents(LoadedSceneInstance& instance) {
     for (std::size_t i = 0; i < instance.pendingComponents.GetSize(); ++i) {
         PendingComponentRestore pending = instance.pendingComponents[i];
@@ -286,12 +286,12 @@ Clears placed entities, stores document, BeginLoadSceneAsync with assetsRoot.
 *Async load from editor menu*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 1053–1084)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 1053–1084)
 ClearPlaced(w);
 ClearUserLights(w);
 pendingLoadDocument = document;
-Spark::SceneLoadOptions options{};
-options.assetsRoot = SPARK_ASSETS_DIR;
+Afire::SceneLoadOptions options{};
+options.assetsRoot = AFIRE_ASSETS_DIR;
 options.additive = true;
 loadedSceneId = sceneManager->BeginLoadSceneAsync(document, path, options);
 sceneLoadInProgress = true;
@@ -299,7 +299,7 @@ if (sceneManager->IsSceneReady(loadedSceneId)) {
     FinalizeAsyncSceneLoad(w);
     sceneLoadInProgress = false;
 } else {
-    SetStatusMessage(Spark::Utf8String("Loading scene (async assets)…"));
+    SetStatusMessage(Afire::Utf8String("Loading scene (async assets)…"));
 }
 ```
 
@@ -346,7 +346,7 @@ Editor finalize should set `needsTreeRebuild` when async load completes so hiera
 
 ## Summary
 
-Async loading applies SceneDocument immediately then resolves assets via Pump and deferred handlers. Spark exposes BeginLoadSceneAsync and SceneInstanceId through SceneManager. Without Pump each frame, pendingComponents never drain and IsSceneReady stays false indefinitely.
+Async loading applies SceneDocument immediately then resolves assets via Pump and deferred handlers. Afire exposes BeginLoadSceneAsync and SceneInstanceId through SceneManager. Without Pump each frame, pendingComponents never drain and IsSceneReady stays false indefinitely.
 
 ---
 

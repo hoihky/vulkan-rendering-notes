@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 组件速查 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1065,9 +1065,9 @@
 <li>用三次搜索追完组件 → SceneRenderParams → GPU 的路径。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>Spark 的 ECS 有几十个组件——学渲染时，要紧的是一个<strong>能用的子集</strong>。这份附录列出变换、网格、材质、相机、光源、天空、粒子、地形、精灵、瓦片地图和音频提示，并给出<strong>提交消费者</strong>的提示。</p>
+<p>Afire 的 ECS 有几十个组件——学渲染时，要紧的是一个<strong>能用的子集</strong>。这份附录列出变换、网格、材质、相机、光源、天空、粒子、地形、精灵、瓦片地图和音频提示，并给出<strong>提交消费者</strong>的提示。</p>
 <p>扩展引擎时用它：如果一个组件在 SceneSubmit 里没有一行，它就不会出现在屏幕上。</p>
-<p>附录第 5 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。</p>
+<p>附录第 5 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。</p>
 <p>任何改动 <code>SceneSubmit</code>、描述符布局或 <code>RecreateSwapchain</code> 的 PR 之后，安排 30 分钟刷新附录。</p>
 <p>把五组件追踪实验做完一次，RenderDoc 停在蒙皮绘制上——以后的组件 bug 会是几分钟，而不是几小时，因为这条路径已经形成肌肉记忆。</p>
 <h2 id="section-1">2. 核心概念</h2>
@@ -1079,7 +1079,7 @@ MaterialComponent   ─┘
 </code></pre>
 <p>序列化（第 XIII 部分）保存组件；GPU 从不读 JSON——它读的是提交时建好的参数。</p>
 <h3 id="section-2">组件域</h3>
-<p>Spark 组织在 <code>include/spark/ecs/components/</code> 下：</p>
+<p>Afire 组织在 <code>include/afire/ecs/components/</code> 下：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1425,7 +1425,7 @@ GameWorld / ECS ────┼─ PhysicsWorld2D → Simulate2D
 </tr>
 </tbody>
 </table>
-<p><code>#ifdef SPARK_DEVELOPER_TOOLS</code> 包住收集分支——零售构建不能引用编辑器组件，也不能链接编辑器翻译单元。</p>
+<p><code>#ifdef AFIRE_DEVELOPER_TOOLS</code> 包住收集分支——零售构建不能引用编辑器组件，也不能链接编辑器翻译单元。</p>
 <p>把编辑器组件搬到运行时（例如触发体积的可视化）时，显式收集到调试通道——不是不透明场景通道。</p>
 <p>组件的 <code>enabled</code> 标志默认真——季节性道具用禁用，不要移除。收集在追加进参数数组之前检查 enabled。</p>
 <h3 id="section-16">物理与渲染的变换同步</h3>
@@ -1438,16 +1438,16 @@ SceneSubmit → reads Transform for modelMatrix
 <p>失步的症状：网格相对碰撞体调试绘制有一个漂浮偏移——搜提交之前谁最后写了 Transform。</p>
 <h3 id="componentkind">ComponentKind 枚举的搜索流程</h3>
 <p>权威的组件列表：</p>
-<pre><code class="language-bash">rg 'enum class ComponentKind' include/spark/ecs/
-rg 'case ComponentKind::' src/spark/ecene/
+<pre><code class="language-bash">rg 'enum class ComponentKind' include/afire/ecs/
+rg 'case ComponentKind::' src/afire/ecene/
 </code></pre>
-<p>每个 Kind 映射到序列化、可选的收集、以及 SparkInteropComponents.cpp 里可选的互操作——渲染组件预期有三处搜索命中。</p>
+<p>每个 Kind 映射到序列化、可选的收集、以及 AfireInteropComponents.cpp 里可选的互操作——渲染组件预期有三处搜索命中。</p>
 <p>加组件需要：</p>
 <pre><code class="language-text">1. ComponentKind value
 2. C++ component class header
 3. Serializer in SceneDocumentIO
 4. Gather in SceneSubmit (if renders)
-5. Optional SparkComponentKind interop
+5. Optional AfireComponentKind interop
 6. Row in this appendix table
 </code></pre>
 <p>缺了第 4 步 → 播放模式里看不见，而且没有编译错误——学生分叉里最常见的 bug。</p>
@@ -1456,7 +1456,7 @@ rg 'case ComponentKind::' src/spark/ecene/
 <pre><code class="language-text">world = parentWorld * local
 </code></pre>
 <p>收集用世界矩阵做 modelMatrix——子物体挂在移动平台上时，只用局部是错的。glTF 导入设置父链接；运行时生成必须显式 <code>SetParent</code>。</p>
-<p>某一轴缩放为零会弄坏光照用的法线矩阵——有 MeshComponent 时在收集里守住，或在调试里断言。蒙皮网格上的非均匀缩放可能需要重算法线——Spark 基线对学习资源假定均匀缩放或很小的倾斜。</p>
+<p>某一轴缩放为零会弄坏光照用的法线矩阵——有 MeshComponent 时在收集里守住，或在调试里断言。蒙皮网格上的非均匀缩放可能需要重算法线——Afire 基线对学习资源假定均匀缩放或很小的倾斜。</p>
 <p>把父旋转 90°——如果物理在步进之后读同一个 Transform，子碰撞体和网格都会转——核对调试绘制用的是世界空间。</p>
 <h3 id="section-18">材质与网格组件的相互作用表</h3>
 <p>渲染要求<strong>材质和网格配对一致</strong>——配对破了，收集会跳过或用默认值：</p>
@@ -1523,49 +1523,49 @@ rg 'case ComponentKind::' src/spark/ecene/
 </table>
 <p>没有 Transform 的光源——跳过收集并打调试 LOG。强度为零的光源应当在分簇上传之前剔除，以省 SSBO 带宽。方向光和一天中的时刻同时存在时，方向光覆盖后者——见附录第 2 章的光照优先级表。</p>
 <h2 id="section-20">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="scenesubmit">SceneSubmit 翻译层</h3>
 <p><strong>对应概念：</strong> ECS 与快照</p>
 <p><strong>决策：</strong> SceneSubmit 翻译层</p>
 <p><strong>原因：</strong> 单一收集模块——渲染器是 O(绘制数)，不靠实体数量的缩放技巧。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/scene/SceneSubmit.cpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/scene/SceneSubmit.cpp</code>。</p>
 <h3 id="section-21">按域分文件夹</h3>
 <p><strong>对应概念：</strong> 组件域</p>
 <p><strong>决策：</strong> 按域分文件夹</p>
 <p><strong>原因：</strong> 能长到 40 多种组件，而不至于包含关系摊成一片。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/ecs/components/</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/ecs/components/</code>。</p>
 <h3 id="section-22">提交跳过不完整的</h3>
 <p><strong>对应概念：</strong> 必需的组件配对</p>
 <p><strong>决策：</strong> 提交跳过不完整的</p>
 <p><strong>原因：</strong> 调试日志里失败得软——避免用空网格画出垃圾。</p>
-<p><strong>在 Spark 里：</strong> RigidDrawableSubmitSink 的守卫。</p>
+<p><strong>在 Afire 里：</strong> RigidDrawableSubmitSink 的守卫。</p>
 <h3 id="foreach">ForEach 加带类型的取值</h3>
 <p><strong>对应概念：</strong> 提交收集模式</p>
 <p><strong>决策：</strong> ForEach 加带类型的取值</p>
 <p><strong>原因：</strong> 没有反射——显式分支保持编译期安全。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmit.cpp 的网格遍历。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmit.cpp 的网格遍历。</p>
 <h3 id="section-23">编程指南里的组件参考</h3>
 <p><strong>对应概念：</strong> 交叉引用流程</p>
 <p><strong>决策：</strong> 编程指南里的组件参考</p>
-<p><strong>原因：</strong> Spark 维护一份更长的 Markdown 列表——从你的 wiki 链过去。</p>
-<p><strong>在 Spark 里：</strong> <code>docs/programming-guide/.../07-game-component-reference.md</code>。</p>
+<p><strong>原因：</strong> Afire 维护一份更长的 Markdown 列表——从你的 wiki 链过去。</p>
+<p><strong>在 Afire 里：</strong> <code>docs/programming-guide/.../07-game-component-reference.md</code>。</p>
 <h3 id="section-24">入职里的五组件追踪实验</h3>
 <p><strong>对应概念：</strong> 组件收集对照表</p>
 <p><strong>决策：</strong> 入职里的五组件追踪实验</p>
 <p><strong>原因：</strong> 新工程师 45 分钟内从 Transform 追到 GPU——比把第 IV–VII 部分重读一遍快。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmit.cpp 的收集函数。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmit.cpp 的收集函数。</p>
 <h2 id="section-25">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>include/spark/ecs/Ecs.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>include/afire/ecs/Ecs.hpp</code></li>
 <li><code>docs/programming-guide/1-overview-architecture/07-game-component-reference.md</code></li>
 </ul>
 <h3 id="scenesubmit-1">第 1 步 —— 在 SceneSubmit 里搜五个组件</h3>
 <p>Transform、MeshComponent、MaterialComponent、SpriteComponent、TerrainComponent——记下收集所在的行。</p>
 <p><em>提交收集与视锥剔除区域</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 242–260)
 Array&lt;SceneDrawItem&gt; drawList;
 drawList.Reserve(48);
 
@@ -1627,7 +1627,7 @@ if (sceneForCulling != nullptr) {
 <li>从表里列出蒙皮角色绘制需要的组件。</li>
 </ol>
 <h2 id="section-32">小结</h2>
-<p>核心 ECS 组件喂给构建 SceneRenderParams 的 SceneSubmit 收集函数。Spark 按域组织组件；音频和 AI 使用快照之外的并行子系统。组件收集、序列化、子系统并行路径，以及编辑器 / 运行时拆分，把 Spark 里每一条从 ECS 到 GPU 的路都记下来了。</p>
+<p>核心 ECS 组件喂给构建 SceneRenderParams 的 SceneSubmit 收集函数。Afire 按域组织组件；音频和 AI 使用快照之外的并行子系统。组件收集、序列化、子系统并行路径，以及编辑器 / 运行时拆分，把 Afire 里每一条从 ECS 到 GPU 的路都记下来了。</p>
 </div>
           <footer class="doc-footer">
             <p>由 <strong>hoihky</strong> 使用 <strong>MDWeb</strong> 生成，并借助 <strong>AI</strong> 协助</p>
@@ -1760,7 +1760,7 @@ if (sceneForCulling != nullptr) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

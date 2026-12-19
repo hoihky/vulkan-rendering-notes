@@ -12,13 +12,13 @@
 
 Pure texture blits look flat in side-scrollers and ARPG-style games. **2D lighting** modulates sprite albedo using the same directional sun and optional point lights as the 3D scene — without paying for full BRDF, normal maps, or shadow map compares on every billboard.
 
-Spark implements five modes in `sprite.frag`, driven by per-instance data gathered from `SpriteLighting2DComponent` at submit. Your milestone: run `RenderLayers2DDemo`, toggle lit mode on a character atlas, and rotate the sun until the sprite shading matches your expectation.
+Afire implements five modes in `sprite.frag`, driven by per-instance data gathered from `SpriteLighting2DComponent` at submit. Your milestone: run `RenderLayers2DDemo`, toggle lit mode on a character atlas, and rotate the sun until the sprite shading matches your expectation.
 
 ## 1b. Concept Deep Dive — Five Lighting Modes, One Instanced Pipeline
 
 ### Mode integer branches in sprite.frag, not separate pipelines
 
-Spark encodes per-sprite shading as `lightingMode` on the instance record. The fragment shader early-outs for unlit (0), then applies progressively richer math for lit, rim, pulse, and clustered point lights — all in one pipeline:
+Afire encodes per-sprite shading as `lightingMode` on the instance record. The fragment shader early-outs for unlit (0), then applies progressively richer math for lit, rim, pulse, and clustered point lights — all in one pipeline:
 
 ```glsl
 // shaders/sprite.frag (lines 41–54)
@@ -52,7 +52,7 @@ Artists attach `SpriteLighting2DComponent` beside `SpriteComponent`. Submit copi
 
 ### SpriteLighting2DMode taxonomy
 
-Spark encodes per-sprite shading in `SpriteLighting2DMode`, stored on `SceneSpriteDraw::lightingMode` and passed to the GPU as a flat `int` varying. Modes in `sprite.frag`:
+Afire encodes per-sprite shading in `SpriteLighting2DMode`, stored on `SceneSpriteDraw::lightingMode` and passed to the GPU as a flat `int` varying. Modes in `sprite.frag`:
 
 | Mode | Name | Fragment behavior |
 |------|------|-------------------|
@@ -66,7 +66,7 @@ Modes 2–3 can push HDR values above 1.0 — tonemap (Part X) displays them cor
 
 Mode integers must stay in sync between C++ SpriteLighting2DMode enum and GLSL branches — adding mode 5 requires shader and FillSpriteInstanceGpu padding review. RenderLayers2DDemo cycles presets; diff param0/param1 when copying a look.
 
-When you add a sixth lighting mode later, treat it as a **shader contract change**: update the C++ enum, `FillSpriteInstanceGpu`, GLSL branches, and any ImGui preset tables in the same commit. Spark keeps modes as sequential integers rather than bitfields so the fragment shader can early-return without a lookup table. In `RenderLayers2DDemo`, each row of sprites uses a different mode with shared atlas UVs — diff the instance buffer in RenderDoc to see how only `lightingMode` and param vectors change while draw signature stays identical. This is the pattern for stylized 2D: one instanced pipeline, many looks via instance data.
+When you add a sixth lighting mode later, treat it as a **shader contract change**: update the C++ enum, `FillSpriteInstanceGpu`, GLSL branches, and any ImGui preset tables in the same commit. Afire keeps modes as sequential integers rather than bitfields so the fragment shader can early-return without a lookup table. In `RenderLayers2DDemo`, each row of sprites uses a different mode with shared atlas UVs — diff the instance buffer in RenderDoc to see how only `lightingMode` and param vectors change while draw signature stays identical. This is the pattern for stylized 2D: one instanced pipeline, many looks via instance data.
 
 
 ### 2D directional lighting math
@@ -95,7 +95,7 @@ Both modes output linear HDR radiance before tonemap. They are ideal for gamepla
 
 Pulse frequency from param0.w is Hz — values near zero still clamp to 0.01 in shader. Rim power param0.w below 0.05 clamps similarly. HDR pulse can exceed display without tonemap — always evaluate in final swapchain image.
 
-Rim mode treats the quad as a **radial mask** in local space, not a physical light response. Selection rings in strategy games and damage flashes in action games both map cleanly to modes 2 and 3 without new textures. When stacking rim on top of lit mode is required, Spark chooses separate modes rather than combinatorial flags — if you need rim+lit simultaneously, add a dedicated mode branch instead of nesting conditionals ad hoc. Profile pulse frequency against seizure-safety guidelines for accessibility; `param0.w` above 8 Hz on large fullscreen sprites can distract. Capture HDR values before tonemap to verify pulse peaks stay below firefly-clamp thresholds if you enable aggressive bloom.
+Rim mode treats the quad as a **radial mask** in local space, not a physical light response. Selection rings in strategy games and damage flashes in action games both map cleanly to modes 2 and 3 without new textures. When stacking rim on top of lit mode is required, Afire chooses separate modes rather than combinatorial flags — if you need rim+lit simultaneously, add a dedicated mode branch instead of nesting conditionals ad hoc. Profile pulse frequency against seizure-safety guidelines for accessibility; `param0.w` above 8 Hz on large fullscreen sprites can distract. Capture HDR values before tonemap to verify pulse peaks stay below firefly-clamp thresholds if you enable aggressive bloom.
 
 
 ### Clustered point lights on sprites
@@ -103,7 +103,7 @@ Rim mode treats the quad as a **radial mask** in local space, not a physical lig
 Mode 4 loops clustered point lights when `ubo.clusterDepth.w >= 0.5` — the same gate `scene.frag` uses for punctual PBR. Each sprite accumulates:
 
 ```glsl
-acc += base.rgb * lc * intens * sparkPointAttenuation(d, range) * difs;
+acc += base.rgb * lc * intens * afirePointAttenuation(d, range) * difs;
 ```
 
 Sprites use **world position** (`vWorldPos`) for distance, not the 2D plane approximation. This lets a point light near a character affect multiple sprites consistently with nearby meshes. Cost is O(lights × sprites) for every sprite in mode 4 — profile before marking an entire tile layer as clustered-lit. `RenderLayers2DDemo` showcases multiple presets side by side.
@@ -127,7 +127,7 @@ Directional `lightDir`, `lightColor`, exposure-related fields, and cluster metad
 
 Sprite pass uses same DescriptorSet as scene — changing UBO layout in scene_ubo.glsl requires rebuilding sprite and scene pipelines together. timeGlobal.x drives pulse — ensure WriteUniformBuffer updates each frame.
 
-Duplicating a second UBO for 2D would double upload bandwidth and desync sun direction when designers tune lighting in ThreeDDemo. Spark's include graph for `sprite.frag` deliberately mirrors `scene.frag` headers so struct layout changes fail at compile time across both modules. When extending `scene_ubo.glsl` with new fields — wind direction, time-of-day gradient — sprite shaders inherit them for free even if unused today. Exposure and fog fields in the UBO affect sprites only indirectly through tonemap and post; sprites do not apply fog in the baseline fragment path. Keep that separation in mind when outdoor scenes combine terrain fog (Part XII) with foreground sprite characters.
+Duplicating a second UBO for 2D would double upload bandwidth and desync sun direction when designers tune lighting in ThreeDDemo. Afire's include graph for `sprite.frag` deliberately mirrors `scene.frag` headers so struct layout changes fail at compile time across both modules. When extending `scene_ubo.glsl` with new fields — wind direction, time-of-day gradient — sprite shaders inherit them for free even if unused today. Exposure and fog fields in the UBO affect sprites only indirectly through tonemap and post; sprites do not apply fog in the baseline fragment path. Keep that separation in mind when outdoor scenes combine terrain fog (Part XII) with foreground sprite characters.
 
 
 ### ECS wiring at submit time
@@ -144,11 +144,11 @@ If absent, mode stays `None` (unlit). Gameplay adjusts params at runtime — e.g
 
 Sprites without SpriteLighting2DComponent default to mode None — zero GPU cost branch early-out. Adding component mid-gameplay requires no pipeline rebuild; only instance fields change.
 
-Submit-time copying keeps **gameplay mutable** while the GPU snapshot stays immutable for the frame. A invulnerability power-up can lerp `lightingParam1.x` pulse strength in `OnUpdate`; submit writes the final values once before `PresentFrame`. Avoid caching `SpriteLighting2DComponent` pointers into `SceneRenderParams` — entities may despawn between submit and record on multi-threaded futures. The optional component pattern means unlit props pay zero extra SSBO bytes beyond default mode zero. When batching sprites for sort, lighting mode does not affect sort keys unless you explicitly add a material bucket — Spark sorts by layer, order, and Y anchor first.
+Submit-time copying keeps **gameplay mutable** while the GPU snapshot stays immutable for the frame. A invulnerability power-up can lerp `lightingParam1.x` pulse strength in `OnUpdate`; submit writes the final values once before `PresentFrame`. Avoid caching `SpriteLighting2DComponent` pointers into `SceneRenderParams` — entities may despawn between submit and record on multi-threaded futures. The optional component pattern means unlit props pay zero extra SSBO bytes beyond default mode zero. When batching sprites for sort, lighting mode does not affect sort keys unless you explicitly add a material bucket — Afire sorts by layer, order, and Y anchor first.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Integer mode in instance SSBO
 
@@ -158,7 +158,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One draw path serves unlit HUD-style sprites and stylized lit characters without separate renderer objects.
 
-**In Spark:** `shaders/sprite.frag` — mode branches lines 41–93.
+**In Afire:** `shaders/sprite.frag` — mode branches lines 41–93.
 
 ### SpriteLighting2DComponent param0 amb/dif
 
@@ -168,7 +168,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artists tune contrast without recompiling shaders; submit forwards params unchanged.
 
-**In Spark:** `include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp`.
+**In Afire:** `include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp`.
 
 ### Time from scene UBO timeGlobal
 
@@ -178,7 +178,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Pulse stays synchronized with gameplay systems reading the same clock — no duplicate timers.
 
-**In Spark:** `sprite.frag` `pulse01()` lines 30–33.
+**In Afire:** `sprite.frag` `pulse01()` lines 30–33.
 
 ### Shared cluster SSBO binding
 
@@ -188,7 +188,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One light upload feeds meshes and sprites; disabling clusters via UBO gate zeros cost instantly.
 
-**In Spark:** `#include "clustered_lights.glsl"` in sprite.frag.
+**In Afire:** `#include "clustered_lights.glsl"` in sprite.frag.
 
 ### Same descriptor set as scene pass
 
@@ -198,7 +198,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sprite pass binds `sceneDescriptors.DescriptorSet(frameIndex)` — no second UBO alloc.
 
-**In Spark:** `VulkanSpriteRecordContext` in `VulkanRenderer.cpp` lines 315–325.
+**In Afire:** `VulkanSpriteRecordContext` in `VulkanRenderer.cpp` lines 315–325.
 
 ### Optional component on sprite entity
 
@@ -208,19 +208,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Unlit sprites pay zero extra component memory; lit sprites opt in explicitly.
 
-**In Spark:** `SceneSubmit.cpp` sprite loop lines 360–364.
+**In Afire:** `SceneSubmit.cpp` sprite loop lines 360–364.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/sprite.frag`
-- `include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `include/spark/demo/RenderLayers2DDemo.hpp`
+- `include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `include/afire/demo/RenderLayers2DDemo.hpp`
 
 ### Step 1 — Read SpriteLighting2DComponent
 
@@ -229,7 +229,7 @@ Optional lit modes on sprite entities.
 *SpriteLighting2DComponent*
 
 ```cpp
-// include/spark/ecs/components/rendering/SpriteLighting2DComponent.hpp (lines 13–37)
+// include/afire/ecs/components/rendering/SpriteLighting2DComponent.hpp (lines 13–37)
 class SpriteLighting2DComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::SpriteLighting2D;
@@ -320,7 +320,7 @@ Mode 4 point lights.
                 vec3 lc = clusterLights.pointColorIntensity[i].xyz;
                 float intens = clusterLights.pointColorIntensity[i].w;
                 float d = distance(vWorldPos, p);
-                float att = sparkPointAttenuation(d, range);
+                float att = afirePointAttenuation(d, range);
                 acc += base.rgb * lc * intens * att * difs;
             }
         }
@@ -336,7 +336,7 @@ Copy lighting fields at submit.
 *SpriteLighting2D submit*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 360–366)
+// src/afire/scene/SceneSubmit.cpp (lines 360–366)
         if (const SpriteLighting2DComponent* lit = o->GetComponent<SpriteLighting2DComponent>()) {
             sd.lightingMode = lit->GetMode();
             sd.lightingParam0 = lit->GetParam0();
@@ -368,17 +368,17 @@ Lit sprite responds to directional light.
 
 **Frame graph reminder:** simulation and component updates happen in `OnUpdate`; snapshot fill in `OnRender` or dedicated submit; GPU work in `PresentFrame`. No chapter in Part XI or XII introduces new Vulkan calls from gameplay — only new arrays on the snapshot and record slots in `VulkanRenderer`. Cross-reference Part X HDR ordering whenever you add a draw type: world content belongs in the HDR subpass; display UI belongs after tonemap.
 
-Frame graph reminder for lit sprites: shadow maps (Part IX) may exclude sprite draws in baseline Spark, but directional light vector in scene UBO still drives mode 1. Tonemap (Part X) is mandatory evaluation surface for rim/pulse HDR peaks. When adding normal-mapped 2D in a fork, branch as new lighting mode rather than overloading mode 1 plane dot — keeps teaching path stable.
+Frame graph reminder for lit sprites: shadow maps (Part IX) may exclude sprite draws in baseline Afire, but directional light vector in scene UBO still drives mode 1. Tonemap (Part X) is mandatory evaluation surface for rim/pulse HDR peaks. When adding normal-mapped 2D in a fork, branch as new lighting mode rather than overloading mode 1 plane dot — keeps teaching path stable.
 
 ## 6. Pitfalls and Debugging
 
 - **Treating sprites like 3D meshes** — no tangent-space normal maps in baseline sprite.frag; use mode 1 plane dot.
-- **Lighting in gamma space** — always decode sRGB albedo first via `sparkSrgbToLinear`.
+- **Lighting in gamma space** — always decode sRGB albedo first via `afireSrgbToLinear`.
 - **Mode 4 on every background tile** — cluster loop per sprite is expensive; reserve for hero characters.
 - **Forgetting param0 amb/dif defaults** — zero ambient makes lit mode look harsh black on back faces.
 - **Rotating lightDir without updating UBO** — sprite and mesh will disagree; one upload per frame in WriteUniformBuffer.
 
-**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
+**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
 
 Debug checklist: (1) confirm `lightingMode` in instance SSBO, (2) verify sRGB decode ran before lighting multiply, (3) compare `ubo.lightDir.xy` against mesh shading, (4) profile mode 4 only on hero sprites. Validation rarely catches wrong mode integers — visual compare against RenderLayers2DDemo row is faster.
 

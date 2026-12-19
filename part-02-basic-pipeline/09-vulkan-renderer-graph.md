@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Read Spark's per-frame GPU ordering as a frame graph.
+- Read Afire's per-frame GPU ordering as a frame graph.
 - Identify where uploads, scene pass, post, 2D, and UI fit.
 - Know which steps are essential in Part II vs added in later parts.
 
@@ -34,11 +34,11 @@ Frame N:
   [Show on screen]
 ```
 
-Order matters. You cannot tonemap before the scene is drawn. You cannot sample shadow maps before they are rendered. Spark encodes this order in one function: `VulkanRenderer::RecordSceneCommandBuffer` — not a fancy graph editor, but the same idea AAA engines use with more tooling.
+Order matters. You cannot tonemap before the scene is drawn. You cannot sample shadow maps before they are rendered. Afire encodes this order in one function: `VulkanRenderer::RecordSceneCommandBuffer` — not a fancy graph editor, but the same idea AAA engines use with more tooling.
 
 ### CPU vs GPU: who does what each frame
 
-| Phase | Runs on | Spark entry point | What it does |
+| Phase | Runs on | Afire entry point | What it does |
 |-------|---------|-------------------|--------------|
 | Gameplay | CPU | `game->OnUpdate` | Move entities, physics, input |
 | Scene gather | CPU | `world.Rendering().SubmitLit` / `FillLit` | Build draw list from components (Ch. 11) |
@@ -49,7 +49,7 @@ Order matters. You cannot tonemap before the scene is drawn. You cannot sample s
 
 Beginners often profile only the GPU and wonder why frames stutter — the CPU might still be building `SceneRenderParams` after the deadline. Both sides must finish before v-sync.
 
-### The full Spark frame (expanded)
+### The full Afire frame (expanded)
 
 ```text
 Engine::Run loop (every frame):
@@ -85,7 +85,7 @@ When learning, pick **one horizontal slice** (e.g. "HDR scene opaque pass") and 
 
 ### Full GPU timeline inside one command buffer
 
-`RecordSceneCommandBuffer` is Spark's frame graph encoded as imperative C++. Order is fixed — later passes depend on earlier outputs:
+`RecordSceneCommandBuffer` is Afire's frame graph encoded as imperative C++. Order is fixed — later passes depend on earlier outputs:
 
 ```text
 vkBeginCommandBuffer
@@ -113,7 +113,7 @@ Part II needs only the upload + HDR begin + opaque pass + end + tonemap slice; s
 The function opens with resource uploads and shadow recording, then transitions depth and begins the HDR pass:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 217–290)
+// src/afire/render/core/VulkanRenderer.cpp (lines 217–290)
 void VulkanRenderer::RecordSceneCommandBuffer(
         VkCommandBuffer commandBuffer, std::uint32_t imageIndex, std::uint32_t frameIndex) {
     vkBeginCommandBuffer(commandBuffer, &beginInfo);
@@ -131,10 +131,10 @@ Textures must upload **before** the fragment shader samples them. Shadow maps mu
 
 ### Opaque pass context — everything Part II wires together
 
-Inside the HDR render pass, Spark assembles one struct carrying scene snapshot, pipelines, descriptors, and mesh bindings:
+Inside the HDR render pass, Afire assembles one struct carrying scene snapshot, pipelines, descriptors, and mesh bindings:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 292–320)
+// src/afire/render/core/VulkanRenderer.cpp (lines 292–320)
         const VulkanSceneOpaqueRecordContext opaqueCtx{
                 .scene = &pendingScene,
                 .sceneParamsValid = sceneParamsValid,
@@ -153,7 +153,7 @@ If `sceneParamsValid` is false or `draws` is empty, `Record` returns immediately
 The frame graph's CPU half runs in `DrawFrame` before `RecordSceneCommandBuffer` is called:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 460–495)
+// src/afire/render/core/VulkanRenderer.cpp (lines 460–495)
     frameSync.WaitForSwapchainImageFence(device(), imageIndex);
     deferredUploadBatch.Prepare(/* texture upload scheduling */);
     customMeshPool.UpdateFromScene(pendingScene, submittedFrameCounter, kMaxFramesInFlight);
@@ -179,7 +179,7 @@ The frame graph lives **inside** record.
 
 ### RecordSceneCommandBuffer high-level order
 
-Spark's scene command buffer roughly follows:
+Afire's scene command buffer roughly follows:
 
 ```text
 1. Begin command buffer
@@ -199,7 +199,7 @@ Part II: study steps 6–8 in detail; treat others as "reserved slots."
 
 ### Single primary command buffer per swapchain image
 
-Spark resets and records `commandBuffers[imageIndex]` each frame. All passes for that frame append to the same buffer for simplicity — not a full DAG scheduler like AAA engines, but **explicit ordering** you can read top-to-bottom.
+Afire resets and records `commandBuffers[imageIndex]` each frame. All passes for that frame append to the same buffer for simplicity — not a full DAG scheduler like AAA engines, but **explicit ordering** you can read top-to-bottom.
 
 ### Upload batch before draws
 
@@ -215,10 +215,10 @@ Lit fragment shader samples shadow maps. Depth attachments from shadow passes mu
 
 ### Bootstrap: what exists before the first draw
 
-Spark's renderer constructor builds GPU infrastructure in a fixed order. Treat this as the checklist when implementing your own Vulkan engine:
+Afire's renderer constructor builds GPU infrastructure in a fixed order. Treat this as the checklist when implementing your own Vulkan engine:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–54)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–54)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
     CreateCommandPool();
@@ -236,7 +236,7 @@ VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow)
 
 ### Transparent draws and the HDR resume pass
 
-When `pendingScene.transparentDraws` is non-empty, Spark **ends** the HDR render pass early, copies the opaque HDR color to `opaqueBackground`, then **resumes** HDR with `LOAD` (not `CLEAR`) so depth from opaque geometry is preserved:
+When `pendingScene.transparentDraws` is non-empty, Afire **ends** the HDR render pass early, copies the opaque HDR color to `opaqueBackground`, then **resumes** HDR with `LOAD` (not `CLEAR`) so depth from opaque geometry is preserved:
 
 ```text
 vkCmdBeginRenderPass (HDR, CLEAR)
@@ -266,7 +266,7 @@ Per-draw material selection does **not** change descriptors — push constants c
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### RecordSceneCommandBuffer centralizes ordering
 
@@ -276,7 +276,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids scattered `vkCmd*` calls across demos; ordering bugs fixed in one file.
 
-**In Spark:** `VulkanRenderer::RecordSceneCommandBuffer`.
+**In Afire:** `VulkanRenderer::RecordSceneCommandBuffer`.
 
 ### VulkanSceneOpaquePass as sub-recorder
 
@@ -286,7 +286,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps thousand-line renderer file manageable; scene pass testable with mock context.
 
-**In Spark:** `VulkanSceneOpaquePass::Record` / `RecordTransparent`.
+**In Afire:** `VulkanSceneOpaquePass::Record` / `RecordTransparent`.
 
 ### HDR before present pass
 
@@ -296,7 +296,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Linear lighting and exposure in Part X need off-screen HDR buffer.
 
-**In Spark:** `VulkanHdrTonemapPass` between scene and present.
+**In Afire:** `VulkanHdrTonemapPass` between scene and present.
 
 ### Per-image command buffers
 
@@ -306,17 +306,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Acquired `imageIndex` selects which buffer to record — matches image lifetime.
 
-**In Spark:** `VulkanRenderer` member `commandBuffers`.
+**In Afire:** `VulkanRenderer` member `commandBuffers`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/core/VulkanRenderer.cpp` — `DrawFrame`, `RecordSceneCommandBuffer`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `include/spark/render/post/VulkanHdrTonemapPass.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp` — `DrawFrame`, `RecordSceneCommandBuffer`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `include/afire/render/post/VulkanHdrTonemapPass.hpp`
 
 ### Step 1 — Entry from DrawFrame
 
@@ -377,7 +377,7 @@ Add shadow, SSAO, sprites nodes as you complete later parts.
 
 ### Step 5 — Trace one demo frame
 
-Set breakpoint on `sceneOpaquePass.Record`. Run SparkDemo 3D mode. Confirm `pendingScene.draws` is non-empty when hook hits.
+Set breakpoint on `sceneOpaquePass.Record`. Run AfireDemo 3D mode. Confirm `pendingScene.draws` is non-empty when hook hits.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -402,7 +402,7 @@ Part II's graph node is **HDR scene opaque pass**. Everything else hangs off the
 1. Print line numbers of each major section in `RecordSceneCommandBuffer`.
 2. Which passes run when `pendingScene.draws` is empty but UI is active?
 3. Why is `WriteUniformBuffer` called before record, not after?
-4. Compare Spark frame graph to Part I's three-layer diagram — where does GPU fit?
+4. Compare Afire frame graph to Part I's three-layer diagram — where does GPU fit?
 
 ## Summary
 

@@ -10,9 +10,9 @@
 
 ## 1. The Problem We Are Solving
 
-Vulkan makes memory **visible**. Wrong flags mean slow UMA paths or allocation failure at load time. **Production strategy** centralizes buffer/image creation, batches uploads once per frame, rings per-flight resources, and budgets VRAM for the shadow/HDR/post stacks Spark built in Parts IX–X.
+Vulkan makes memory **visible**. Wrong flags mean slow UMA paths or allocation failure at load time. **Production strategy** centralizes buffer/image creation, batches uploads once per frame, rings per-flight resources, and budgets VRAM for the shadow/HDR/post stacks Afire built in Parts IX–X.
 
-You will trace Spark helpers — not adopt a proprietary allocator yet — and produce a numeric budget for your target hardware.
+You will trace Afire helpers — not adopt a proprietary allocator yet — and produce a numeric budget for your target hardware.
 
 Milestone: play ThreeDDemo for 60 s with two resizes, exit with validation object tracking enabled — zero leaked `VkDeviceMemory`.
 
@@ -20,10 +20,10 @@ Milestone: play ThreeDDemo for 60 s with two resizes, exit with validation objec
 
 ### Explicit heap/type choice on every allocation
 
-Vulkan exposes multiple memory types per buffer/image requirement. Spark centralizes selection:
+Vulkan exposes multiple memory types per buffer/image requirement. Afire centralizes selection:
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuBufferImage.cpp
+// src/afire/render/gpu/VulkanGpuBufferImage.cpp
 std::uint32_t VulkanGpuBufferImage::FindMemoryType(
         VkPhysicalDevice physicalDevice,
         const std::uint32_t typeFilter,
@@ -50,7 +50,7 @@ vkAllocateMemory(vkDevice, &allocInfo, nullptr, &bufferMemory);
 vkBindBufferMemory(vkDevice, buffer, bufferMemory, 0);
 ```
 
-Wrong flags on integrated GPUs (Apple Silicon, Intel UMA) still work but may take a slow path — always match Spark's staging → copy → device-local pattern from Part II uploads.
+Wrong flags on integrated GPUs (Apple Silicon, Intel UMA) still work but may take a slow path — always match Afire's staging → copy → device-local pattern from Part II uploads.
 
 ### DeferredUploadBatch batches per-frame GPU writes
 
@@ -68,7 +68,7 @@ Vulkan exposes memory **heaps** and **types** via `vkGetPhysicalDeviceMemoryProp
 | CPU write each frame | `HOST_VISIBLE`, often `HOST_COHERENT` | Uniform ring |
 | Staging upload | `HOST_VISIBLE` → copy → `DEVICE_LOCAL` | Texture upload |
 
-Never assume type index 0 works — always `FindMemoryType(typeFilter, properties)` as in Spark's `VulkanGpuBufferImage`.
+Never assume type index 0 works — always `FindMemoryType(typeFilter, properties)` as in Afire's `VulkanGpuBufferImage`.
 
 ### Staging upload pattern
 
@@ -78,13 +78,13 @@ Static geometry and textures follow:
 Create HOST_VISIBLE staging buffer → memcpy → cmdCopyBuffer/Image → DEVICE_LOCAL resource
 ```
 
-Spark batches per-frame texture and UI uploads in **DeferredUploadBatch** at the **start** of scene command buffer recording — before the shadow pass consumes updated descriptors.
+Afire batches per-frame texture and UI uploads in **DeferredUploadBatch** at the **start** of scene command buffer recording — before the shadow pass consumes updated descriptors.
 
 One-time mesh upload uses `RunOneTimeCommands` helper in `VulkanRendererGpu.hpp` — submit, wait idle, free temp command buffer.
 
 ### Frames in flight rings
 
-With `kMaxFramesInFlight = 2`, CPU frame *N* may write uniform slice while GPU reads slice *N-1*. Spark duplicates:
+With `kMaxFramesInFlight = 2`, CPU frame *N* may write uniform slice while GPU reads slice *N-1*. Afire duplicates:
 
 - Scene uniform buffers per frame index
 - Skin SSBO per frame index
@@ -113,7 +113,7 @@ Scene texture array layers (16 max)
 Mesh + skinning GPU pools
 ```
 
-Spark uses explicit `vkAllocateMemory` per resource for teaching clarity — shipping engines may adopt VMA or bucket allocators, but **budget math** stays the same. Tie shadow resolution and SSAO to quality presets (Chapter 5).
+Afire uses explicit `vkAllocateMemory` per resource for teaching clarity — shipping engines may adopt VMA or bucket allocators, but **budget math** stays the same. Tie shadow resolution and SSAO to quality presets (Chapter 5).
 
 | Resource | Formula | 1080p High (approx.) |
 |----------|---------|----------------------|
@@ -147,7 +147,7 @@ Missing final layout barrier → validation `VUID-*-imageLayout*` or garbled alb
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### VulkanGpuBufferImage helpers
 
@@ -157,7 +157,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos call wrappers — one place to fix memory selection bugs across the engine.
 
-**In Spark:** `VulkanGpuBufferImage.cpp` and `VulkanRendererGpu.hpp`.
+**In Afire:** `VulkanGpuBufferImage.cpp` and `VulkanRendererGpu.hpp`.
 
 ### DeferredUploadBatch at record start
 
@@ -167,7 +167,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Groups barriers and copies before shadow/scene passes need fresh textures.
 
-**In Spark:** `VulkanRenderer::RecordSceneCommandBuffer` line 211.
+**In Afire:** `VulkanRenderer::RecordSceneCommandBuffer` line 211.
 
 ### VulkanFrameSync::kMaxFramesInFlight
 
@@ -177,7 +177,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Descriptor sets and uniform buffers indexed by `frameIndex` — matches fence ring.
 
-**In Spark:** `VulkanFrameSync.hpp`.
+**In Afire:** `VulkanFrameSync.hpp`.
 
 ### customMeshPool + font atlas retire
 
@@ -187,7 +187,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Destroying VB while a command buffer references it → validation error or GPU fault.
 
-**In Spark:** `VulkanRenderer::DrawFrame` retire calls.
+**In Afire:** `VulkanRenderer::DrawFrame` retire calls.
 
 ### VRAM spreadsheet per quality preset
 
@@ -197,7 +197,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Numeric budget prevents OOM on min-spec — ties to Chapter 5 presets.
 
-**In Spark:** Quality preset shadow map sizes.
+**In Afire:** Quality preset shadow map sizes.
 
 ### HOST_COHERENT for uniform rings
 
@@ -207,19 +207,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No `vkFlushMappedMemoryRanges` on coherent heaps; re-audit on non-coherent mobile heaps when porting.
 
-**In Spark:** `FindMemoryType` call sites in `VulkanGpuBufferImage`.
+**In Afire:** `FindMemoryType` call sites in `VulkanGpuBufferImage`.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/gpu/VulkanGpuBufferImage.cpp`
-- `include/spark/render/core/VulkanRendererGpu.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/render/core/VulkanFrameSync.hpp`
+- `src/afire/render/gpu/VulkanGpuBufferImage.cpp`
+- `include/afire/render/core/VulkanRendererGpu.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanFrameSync.hpp`
 
 ### Step 1 — Read FindMemoryType and CreateBuffer
 
@@ -228,7 +228,7 @@ Understand the type filter loop — mirror when adding your own particle SSBO.
 *FindMemoryType and CreateBuffer*
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuBufferImage.cpp (lines 9–51)
+// src/afire/render/gpu/VulkanGpuBufferImage.cpp (lines 9–51)
 std::uint32_t VulkanGpuBufferImage::FindMemoryType(
         VkPhysicalDevice physicalDevice,
         const std::uint32_t typeFilter,
@@ -263,7 +263,7 @@ Upload batch is first work in scene command buffer — note ordering before shad
 *Deferred upload batch before frame graph*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 201–213)
+// src/afire/render/core/VulkanRenderer.cpp (lines 201–213)
 void VulkanRenderer::RecordSceneCommandBuffer(
         VkCommandBuffer commandBuffer,
         std::uint32_t imageIndex,
@@ -336,7 +336,7 @@ Chapter 1 swapchain recreate rebuilds HDR flight targets at new extent — same 
 
 ## Summary
 
-GPU memory strategy uses `VulkanGpuBufferImage` helpers, `DeferredUploadBatch` uploads, and frames-in-flight duplication. Spark retires dynamic GPU buffers after safe frame completion.
+GPU memory strategy uses `VulkanGpuBufferImage` helpers, `DeferredUploadBatch` uploads, and frames-in-flight duplication. Afire retires dynamic GPU buffers after safe frame completion.
 
 ---
 

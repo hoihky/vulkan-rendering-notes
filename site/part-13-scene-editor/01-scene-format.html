@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 scene format · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,15 +1067,15 @@
 <li>Plan migration when format version increments.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Until Part XII you authored worlds by recompiling C++ or spawning entities in demo <code>Load()</code> functions. Production pipelines persist <strong>ECS descriptions</strong> to disk and rebuild GPU state on load. Spark's <code>SceneSerializer</code> captures <code>GameWorld</code> into <code>SceneDocument</code> and writes <code>spark_scene_v4</code> text files — you will follow that contract end-to-end.</p>
+<p>Until Part XII you authored worlds by recompiling C++ or spawning entities in demo <code>Load()</code> functions. Production pipelines persist <strong>ECS descriptions</strong> to disk and rebuild GPU state on load. Afire's <code>SceneSerializer</code> captures <code>GameWorld</code> into <code>SceneDocument</code> and writes <code>afire_scene_v4</code> text files — you will follow that contract end-to-end.</p>
 <p>The core rule: GPU objects are never portable. Save stable ids, component fields, and project-relative asset paths. Let <code>GameWorldAssetLoader</code> and <code>SceneSubmit</code> reconstruct visuals the same way runtime spawning does. Treat <code>SceneRenderParams</code> as a per-frame derivative, not a save target.</p>
 <p>Milestone: create Ground + Sun + one cube in the editor, save, and verify <code>scene.txt</code> lists three <code>E</code> lines with transform and mesh/light <code>C</code> lines.</p>
 <h2 id="b.concept-deep-dive-scenedocument-vs-gpu-state">1b. Concept Deep Dive — SceneDocument vs GPU State</h2>
 <h3 id="versioned-interchange-not-a-gpu-dump">Versioned interchange, not a GPU dump</h3>
 <p><code>SceneDocument</code> is the in-memory contract between disk and <code>GameWorld</code>. The magic string and entity records carry <strong>only</strong> gameplay data:</p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneDocument.hpp
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneDocument.hpp
 struct SceneDocument {
-    static constexpr const char* kMagic = "spark_scene_v4";
+    static constexpr const char* kMagic = "afire_scene_v4";
     SceneDocumentHeader header;
     Array&lt;EntityRecord&gt; entities;
 };
@@ -1090,7 +1090,7 @@ struct EntityRecord {
 <p>Each <code>ComponentRecord</code> is one <code>C</code> line on disk — <code>transform</code>, <code>mesh</code>, <code>gltf_scene</code>, etc. No <code>VkBuffer</code>, no descriptor set handles, no per-frame render params.</p>
 <h3 id="captureapply-symmetry-through-sceneserializer">Capture/Apply symmetry through SceneSerializer</h3>
 <p><code>SceneSerializer::Capture</code> walks live entities and asks the registry for payloads; <code>SceneDeserializer::Apply</code> creates <code>GameObject</code>s, restores components, then links parents in a third pass:</p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneSerializer.hpp
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneSerializer.hpp
 class SceneSerializer {
     [[nodiscard]] SceneDocument Capture(
             const GameWorld&amp; world,
@@ -1137,8 +1137,8 @@ class SceneDeserializer {
 </table>
 <p>When a scene loads, <code>MeshComponent</code> paths trigger <code>GameWorldAssetLoader</code>; the renderer uploads geometry through the same custom-mesh and static-slot paths as runtime spawning.</p>
 <h3 id="version-header-and-magic-line">Version header and magic line</h3>
-<p>Spark scene files begin with a <strong>magic string</strong> identifying format generation. Current writers emit <code>spark_scene_v4</code>; readers also accept <code>spark_scene_v3</code> for backward compatibility.</p>
-<pre><code class="language-text">spark_scene_v4
+<p>Afire scene files begin with a <strong>magic string</strong> identifying format generation. Current writers emit <code>afire_scene_v4</code>; readers also accept <code>afire_scene_v3</code> for backward compatibility.</p>
+<pre><code class="language-text">afire_scene_v4
 3
 H name "Level01"
 E 42 -1 "Ground"
@@ -1149,7 +1149,7 @@ C transform 1 1 1 0 0 0 0 0 0 1
 <p><code>SceneDocument</code> is the in-memory envelope between disk bytes and live <code>GameWorld</code>. It holds <code>SceneDocumentHeader</code> metadata plus an <code>Array&lt;EntityRecord&gt;</code>. Each entity record stores stable <code>uint64_t id</code>, quoted name, <code>parentId</code> (-1 for roots), and an array of <code>ComponentRecord</code> lines.</p>
 <p>Capture walks ECS → builds document. Apply walks document → spawns ECS. WriteToFile and ReadFromFile translate document ↔ text. This symmetry lets you unit-test serialization without touching disk and lets async loaders parse on workers while keeping Apply on the main thread.</p>
 <h3 id="line-oriented-entity-format">Line-oriented entity format</h3>
-<p>Spark chose a <strong>human-readable line protocol</strong> over JSON or binary blobs for classroom debugging.</p>
+<p>Afire chose a <strong>human-readable line protocol</strong> over JSON or binary blobs for classroom debugging.</p>
 <pre><code class="language-text">E &lt;id&gt; &lt;parentId&gt; "&lt;name&gt;"
 C &lt;kind_tag&gt; &lt;space-separated payload&gt;
 </code></pre>
@@ -1197,50 +1197,50 @@ C &lt;kind_tag&gt; &lt;space-separated payload&gt;
 </table>
 <p>For N entities with average K components, expect roughly <code>N × (80 + K×70)</code> bytes plus header. Terrain height arrays (Part XII) dominate size and belong in chunked sidecar files, not inline <code>C</code> lines.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="sceneserializer-scenedeserializer-pair">SceneSerializer + SceneDeserializer pair</h3>
 <p><strong>Concept:</strong> What to serialize</p>
 <p><strong>Decision:</strong> SceneSerializer + SceneDeserializer pair</p>
 <p><strong>Why:</strong> Symmetric Capture/Apply API keeps read and write paths aligned; GPU rebuilds through existing importers.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/serialization/SceneSerializer.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/serialization/SceneSerializer.hpp</code></p>
 <h3 id="scenedocument-structs">SceneDocument structs</h3>
 <p><strong>Concept:</strong> SceneDocument as interchange</p>
 <p><strong>Decision:</strong> SceneDocument structs (header + EntityRecord + ComponentRecord)</p>
 <p><strong>Why:</strong> Pure data layer decouples parsing, migration, and async staging from GameObject mutation.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/serialization/SceneDocument.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/serialization/SceneDocument.hpp</code></p>
 <h3 id="kmagic-kmagicv3-constants">kMagic / kMagicV3 constants</h3>
 <p><strong>Concept:</strong> Version header and magic line</p>
 <p><strong>Decision:</strong> kMagic / kMagicV3 constants on SceneDocument</p>
 <p><strong>Why:</strong> ReadFromString branches on magic before parsing body; writers always emit v4.</p>
-<p><strong>In Spark:</strong> <code>SceneDocument::kMagic</code> in SceneDocument.hpp</p>
+<p><strong>In Afire:</strong> <code>SceneDocument::kMagic</code> in SceneDocument.hpp</p>
 <h3 id="ec-line-prefixes-with-sscanf-parsing">E/C line prefixes with sscanf parsing</h3>
 <p><strong>Concept:</strong> Line-oriented entity format</p>
 <p><strong>Decision:</strong> E/C line prefixes with sscanf parsing</p>
 <p><strong>Why:</strong> Diff-friendly text files; students inspect saves without hex dumps.</p>
-<p><strong>In Spark:</strong> <code>ParseEntityHeader</code> / <code>ParseComponentLine</code> in SceneSerializer.cpp</p>
+<p><strong>In Afire:</strong> <code>ParseEntityHeader</code> / <code>ParseComponentLine</code> in SceneSerializer.cpp</p>
 <h3 id="kcaptureorder-in-sceneserializer.cpp">kCaptureOrder[] in SceneSerializer.cpp</h3>
 <p><strong>Concept:</strong> Deterministic capture order</p>
 <p><strong>Decision:</strong> kCaptureOrder[] in SceneSerializer.cpp</p>
 <p><strong>Why:</strong> Stable component ordering across platforms; handlers stay independent.</p>
-<p><strong>In Spark:</strong> Lines 18–55 of SceneSerializer.cpp</p>
+<p><strong>In Afire:</strong> Lines 18–55 of SceneSerializer.cpp</p>
 <h3 id="capture-walks-gameworld-not-scenerenderparams">Capture walks GameWorld, not SceneRenderParams</h3>
 <p><strong>Concept:</strong> Authoritative ECS, derived render snapshot</p>
 <p><strong>Decision:</strong> Capture walks GameWorld, not SceneRenderParams</p>
 <p><strong>Why:</strong> Inspector and gameplay always edit components; submit derives visuals.</p>
-<p><strong>In Spark:</strong> <code>SceneSerializer::Capture</code> entity walk</p>
+<p><strong>In Afire:</strong> <code>SceneSerializer::Capture</code> entity walk</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/serialization/SceneSerializer.hpp</code></li>
-<li><code>src/spark/scene/serialization/SceneSerializer.cpp</code></li>
-<li><code>include/spark/scene/serialization/SceneDocument.hpp</code></li>
+<li><code>include/afire/scene/serialization/SceneSerializer.hpp</code></li>
+<li><code>src/afire/scene/serialization/SceneSerializer.cpp</code></li>
+<li><code>include/afire/scene/serialization/SceneDocument.hpp</code></li>
 </ul>
 <h3 id="step-1-read-the-serializer-public-api">Step 1 — Read the serializer public API</h3>
 <p>Study the two-class split: <code>SceneSerializer</code> for Capture/Write, <code>SceneDeserializer</code> for Read/Apply.</p>
 <p><em>SceneSerializer and SceneDeserializer declarations</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneSerializer.hpp (lines 14–60)
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneSerializer.hpp (lines 14–60)
 class SceneSerializer {
 public:
     explicit SceneSerializer(const ComponentSnapshotRegistry&amp; registry = ComponentSnapshotRegistry::Default());
@@ -1268,7 +1268,7 @@ public:
 <h3 id="step-2-inspect-scenedocument-layout">Step 2 — Inspect SceneDocument layout</h3>
 <p>Confirm magic constants, header fields, and entity/component record shapes.</p>
 <p><em>ComponentRecord, EntityRecord, SceneDocument</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/SceneDocument.hpp (lines 10–45)
+<pre><code class="language-cpp">// include/afire/scene/serialization/SceneDocument.hpp (lines 10–45)
 struct ComponentRecord {
     Utf8String kind;
     Utf8String payload;
@@ -1282,8 +1282,8 @@ struct EntityRecord {
 };
 
 struct SceneDocument {
-    static constexpr const char* kMagic = "spark_scene_v4";
-    static constexpr const char* kMagicV3 = "spark_scene_v3";
+    static constexpr const char* kMagic = "afire_scene_v4";
+    static constexpr const char* kMagicV3 = "afire_scene_v3";
 
     SceneDocumentHeader header;
     Array&lt;EntityRecord&gt; entities;
@@ -1292,7 +1292,7 @@ struct SceneDocument {
 <h3 id="step-3-trace-capture-entity-walk">Step 3 — Trace Capture entity walk</h3>
 <p>Capture skips entities with zero components. Follow <code>kCaptureOrder</code> emission per object.</p>
 <p><em>Capture loop over GameWorld</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 356–388)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 356–388)
 SceneDocument SceneSerializer::Capture(
         const GameWorld&amp; world,
         const SceneCaptureContext&amp; ctx,
@@ -1328,7 +1328,7 @@ SceneDocument SceneSerializer::Capture(
 <h3 id="step-4-study-writetofile-emission">Step 4 — Study WriteToFile emission</h3>
 <p>Magic line, entity count, optional H headers, then E/C blocks.</p>
 <p><em>WriteToFile text emission</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 308–334)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 308–334)
 bool SceneSerializer::WriteToFile(const SceneDocument&amp; document, const char* path) const {
     std::FILE* f = std::fopen(path, "w");
     if (f == nullptr) {
@@ -1353,7 +1353,7 @@ bool SceneSerializer::WriteToFile(const SceneDocument&amp; document, const char*
 <h3 id="step-5-parse-and-reject-bad-magic">Step 5 — Parse and reject bad magic</h3>
 <p>ReadFromString rejects unknown magic before parsing entities.</p>
 <p><em>Magic validation on read</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 336–365)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 336–365)
 bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out) const {
     out.entities.Clear();
     const bool isV4 = std::strcmp(magic, SceneDocument::kMagic) == 0;
@@ -1387,13 +1387,13 @@ bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out)
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Save/load scene with 3 entities; verify parent hierarchy in file and world.</li>
-<li>Change magic to <code>spark_scene_v99</code>; confirm ReadFromFile returns false.</li>
+<li>Change magic to <code>afire_scene_v99</code>; confirm ReadFromFile returns false.</li>
 <li>List five component types from kCaptureOrder you would serialize first for your game.</li>
 <li>Diff a v3 file against v4 — note header line additions.</li>
 <li>Hand-estimate scene.txt size for 200 entities with 3 components using the payload table.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Scene files store versioned ECS documents in line-oriented v4 text, not GPU handles. Spark uses SceneSerializer Capture/Apply with SceneDocument and kCaptureOrder for deterministic component emission.</p>
+<p>Scene files store versioned ECS documents in line-oriented v4 text, not GPU handles. Afire uses SceneSerializer Capture/Apply with SceneDocument and kCaptureOrder for deterministic component emission.</p>
 <hr>
 <p>Next: <a href="02-snapshots.html">Component Snapshots</a>.</p>
 </div>
@@ -1496,7 +1496,7 @@ bool SceneDeserializer::ReadFromString(const char* text, SceneDocument&amp; out)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 platformer 2d · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,20 +1059,20 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> TilemapShowcase2DDemo or Platformer2DDemo runs end-to-end with HUD, animation, and correct pass order.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> 2D integration demos call <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> or <strong><code>SubmitLit</code></strong> with sprite sort options in <strong><code>LitSceneSubmitOptions</code></strong>. Free functions such as <strong><code>SubmitStandardLitSceneFromWorld</code></strong> and <strong><code>FillStandardLitSceneFromWorld</code></strong> forward to the same <strong><code>LitSceneSubmitter</code></strong> fill.</p>
+<p><strong>Afire API note:</strong> 2D integration demos call <strong><code>world.Rendering().SubmitLitWithCamera</code></strong> or <strong><code>SubmitLit</code></strong> with sprite sort options in <strong><code>LitSceneSubmitOptions</code></strong>. Free functions such as <strong><code>SubmitStandardLitSceneFromWorld</code></strong> and <strong><code>FillStandardLitSceneFromWorld</code></strong> forward to the same <strong><code>LitSceneSubmitter</code></strong> fill.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Assemble tilemap, sprites, animation, layers, particles, and screen UI in one demo loop.</li>
 <li>Submit a complete 2D snapshot via <code>world.Rendering().SubmitLitWithCamera</code> without Vulkan in gameplay.</li>
-<li>Use Spark showcase and platformer demos as integration regression targets.</li>
+<li>Use Afire showcase and platformer demos as integration regression targets.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Individual Part XI features work in isolation until you <strong>integrate</strong> them: one update order, one submit function, one HDR→tonemap→UI present chain. This chapter is the <strong>integration milestone</strong> — not new GPU code, but the production-shaped loop that ships in Spark's 2D demos.</p>
+<p>Individual Part XI features work in isolation until you <strong>integrate</strong> them: one update order, one submit function, one HDR→tonemap→UI present chain. This chapter is the <strong>integration milestone</strong> — not new GPU code, but the production-shaped loop that ships in Afire's 2D demos.</p>
 <p>Build along: run <code>TilemapShowcase2DDemo</code>, trace its <code>Render</code> submit call, then replicate the loop in your engine with your own map and player entity.</p>
 <h2 id="b.concept-deep-dive-one-snapshot-full-hdr-frame-graph">1b. Concept Deep Dive — One Snapshot, Full HDR Frame Graph</h2>
 <h3 id="world.rendering.submitlit-is-the-integration-hub">world.Rendering().SubmitLit is the integration hub</h3>
-<p>The 2D game pipeline is not a separate renderer — it assembles prior chapters into one <code>SceneRenderParams</code> fill and the existing HDR frame graph. Spark demos call <strong><code>WorldRendering</code></strong> submit that gathers camera, lights, meshes, culled sprites, tilemaps, particles, and screen UI:</p>
-<pre><code class="language-cpp">// src/spark/demo/TilemapShowcase2DDemo.cpp (concept)
+<p>The 2D game pipeline is not a separate renderer — it assembles prior chapters into one <code>SceneRenderParams</code> fill and the existing HDR frame graph. Afire demos call <strong><code>WorldRendering</code></strong> submit that gathers camera, lights, meshes, culled sprites, tilemaps, particles, and screen UI:</p>
+<pre><code class="language-cpp">// src/afire/demo/TilemapShowcase2DDemo.cpp (concept)
 LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(lightDir, lightColor, lightIntensity)
     .WithSpriteSortMode(SceneSpriteSortMode::SortOrderThenWorldY)
@@ -1124,7 +1124,7 @@ screen UI rects/text
 <p>The platformer loop fills <strong>one SceneRenderParams snapshot</strong> per frame: camera, lights, meshes, sprites, tilemaps, particles, screen UI. Gameplay writes components; submit flattens; renderer consumes. No subsystem calls <code>vkCmdDraw</code> directly. Integration bugs show up as empty arrays — log sizes at submit boundary before blaming GPU passes. TilemapShowcase2DDemo and Platformer2DDemo are reference loops to diff when your integration diverges. Treat snapshot immutability as a contract: record reads <code>pendingScene</code> copied at frame start, not live ECS.</p>
 <p>Version your snapshot struct layout when adding fields — mismatched sizes between gameplay and renderer DLL boundaries cause subtle corruption in modular engines. A single <code>SubmitScene(GameWorld&amp;, SceneRenderParams&amp;)</code> function signature keeps all flatten logic discoverable for code review. Integration tests can assert snapshot counts after scripted spawn: N coins, M tiles, one player sprite with expected layer.</p>
 <h3 id="demo-reference-loops">Demo reference loops</h3>
-<p>Spark ships vertical slices:</p>
+<p>Afire ships vertical slices:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1161,7 +1161,7 @@ screen UI rects/text
 <p>When profiling, disable particles or tile layers independently without recompile by guarding submit walks or clearing component lists in demo modes.</p>
 <p>enableParticles false skips emitter collection — Platformer2D enables for explosions. Empty sprite array still valid submit — composite2D may early-out.</p>
 <p>Part XI integrates flags from earlier parts: <strong>HDR</strong> (X), <strong>textures</strong> (IV), <strong>particles</strong> (VIII), <strong>shadows on 3D</strong> (IX), <strong>frustum cull</strong> (XII ch4). Centralize toggles in demo params or ImGui rather than scattering <code>#ifdef</code> in submit code. Disabling particles should skip both submit collection and record — not just GPU skip. Document default flag combinations for "2D only" vs "2.5D with terrain" test scenes so QA reproduces artist setups.</p>
-<p>Central <code>DemoParams</code> or <code>EngineToggles</code> struct prevents fifty bools scattered in globals — mirror Spark demo header patterns. Disabling HDR while leaving sprite sRGB decode on still works but changes artist tuning baseline — document flag combinations for QA test matrices. Frustum cull disable flag helps isolate popping bugs vs sort bugs during integration triage.</p>
+<p>Central <code>DemoParams</code> or <code>EngineToggles</code> struct prevents fifty bools scattered in globals — mirror Afire demo header patterns. Disabling HDR while leaving sprite sRGB decode on still works but changes artist tuning baseline — document flag combinations for QA test matrices. Frustum cull disable flag helps isolate popping bugs vs sort bugs during integration triage.</p>
 <h3 id="collision-vs-render-separation">Collision vs render separation</h3>
 <p>Tile <strong>render</strong> comes from visible tile instances; <strong>collision</strong> from <code>TilemapGameplayGrid</code> or physics shapes derived from tile collision flags (<code>TileCollisionShape::FullCell</code>). Player position comes from <code>TransformComponent</code> + <code>Rigidbody2DComponent</code> — single source on player entity. Coin pickup hides <code>SpriteComponent</code> or disables object — does not remove tile layer.</p>
 <p>Regenerate autotile neighbors on cell edits via <code>TilemapAutotileComponent::RebuildIfNeeded</code> before submit that frame so visuals match grid state after destructible terrain (future gameplay).</p>
@@ -1183,57 +1183,57 @@ screen UI rects/text
 <p>Profile <strong>visible sprite count, visible tile count, stable sort ms, and SSBO upload size</strong> each build week. Spikes in tile collection often mean broken chunk cull after camera refactor. Ten-minute playtest catches sort flicker and animation hitches from delta time spikes. Capture one RenderDoc frame per milestone verifying pass order: HDR composite before tonemap, HUD after. Checklist: spawn/death without sort artifacts, coin pickup layer bump, pause overlay alpha, ImGui exposure live tune.</p>
 <p>Ten-minute soak test catches memory leaks in snapshot arrays if PushBack without Clear — verify Clear at submit start each frame. Tracy or similar markers on submit subphases (cull, sort, tile collect) localize regressions after integration merges. Milestone checklist printed in chapter milestone block should be ticked literally before declaring Part XI complete in your engine fork.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="submitstandardlitscenefromworld-entry">SubmitStandardLitSceneFromWorld entry</h3>
 <p><strong>Concept:</strong> Integration snapshot model</p>
 <p><strong>Decision:</strong> SubmitStandardLitSceneFromWorld entry</p>
 <p><strong>Why:</strong> One function signature covers 2D and 3D demos — reduces duplicate submit code paths.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/SceneSubmit.cpp</code> — sprite/tilemap blocks lines 329–371.</p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/SceneSubmit.cpp</code> — sprite/tilemap blocks lines 329–371.</p>
 <h3 id="shell-demo-mode-switching">Shell demo mode switching</h3>
 <p><strong>Concept:</strong> Demo reference loops</p>
 <p><strong>Decision:</strong> Shell demo mode switching</p>
 <p><strong>Why:</strong> Isolated Load/Simulate/Render per demo — clean regression matrix.</p>
-<p><strong>In Spark:</strong> <code>SparkShellDemo.cpp</code> EnterTilemapShowcase2DDemo / EnterPlatformer2DDemo.</p>
+<p><strong>In Afire:</strong> <code>AfireShellDemo.cpp</code> EnterTilemapShowcase2DDemo / EnterPlatformer2DDemo.</p>
 <h3 id="viewprojection-from-2d-camera-helper">ViewProjection from 2D camera helper</h3>
 <p><strong>Concept:</strong> Camera and coordinate conventions</p>
 <p><strong>Decision:</strong> ViewProjection from 2D camera helper</p>
 <p><strong>Why:</strong> Centralizes ortho math — submit and cull share identical matrix.</p>
-<p><strong>In Spark:</strong> <code>TilemapShowcase2DDemo::Render</code> lines 647–677.</p>
+<p><strong>In Afire:</strong> <code>TilemapShowcase2DDemo::Render</code> lines 647–677.</p>
 <h3 id="enableparticles-param">enableParticles param</h3>
 <p><strong>Concept:</strong> Cross-part feature flags</p>
 <p><strong>Decision:</strong> enableParticles param</p>
 <p><strong>Why:</strong> Platformer2D uses particles; pure tile showcase skips collection overhead.</p>
-<p><strong>In Spark:</strong> <code>LitSceneSubmitOptions</code> + <code>WorldRendering::SubmitLitWithCamera</code> (legacy <code>FillStandardLitSceneFromWorld</code> for particle flag).</p>
+<p><strong>In Afire:</strong> <code>LitSceneSubmitOptions</code> + <code>WorldRendering::SubmitLitWithCamera</code> (legacy <code>FillStandardLitSceneFromWorld</code> for particle flag).</p>
 <h3 id="tile-definitions-own-collision-shape">Tile definitions own collision shape</h3>
 <p><strong>Concept:</strong> Collision vs render separation</p>
 <p><strong>Decision:</strong> Tile definitions own collision shape</p>
 <p><strong>Why:</strong> Art pipeline marks walls vs decor — one tileset drives both physics and UVs.</p>
-<p><strong>In Spark:</strong> <code>TilemapShowcase2DDemo</code> tileset setup lines 76–88.</p>
+<p><strong>In Afire:</strong> <code>TilemapShowcase2DDemo</code> tileset setup lines 76–88.</p>
 <h3 id="document-milestone-gates">Document milestone gates</h3>
 <p><strong>Concept:</strong> Playtest and profile checklist</p>
 <p><strong>Decision:</strong> Document milestone gates</p>
 <p><strong>Why:</strong> Prevents shipping partial 2D stack with broken sort or wrong pass target.</p>
-<p><strong>In Spark:</strong> Part XI summary milestone list.</p>
+<p><strong>In Afire:</strong> Part XI summary milestone list.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/TilemapShowcase2DDemo.cpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/TilemapShowcase2DDemo.cpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-run-tilemapshowcase2ddemo-end-to-end">Step 1 — Run TilemapShowcase2DDemo end-to-end</h3>
 <p>Pathfind, layers, animated water.</p>
 <h3 id="step-2-read-showcase-render-submit">Step 2 — Read showcase Render submit</h3>
 <p>Ortho viewProj and sort mode.</p>
 <p><em>Render submit</em></p>
-<pre><code class="language-cpp">// src/spark/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
+<pre><code class="language-cpp">// src/afire/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
 void TilemapShowcase2DDemo::Render(
-        Spark::Scene&amp; /*scene*/,
-        Spark::GameWorld&amp; world,
-        Spark::IEngineContext&amp; context) {
+        Afire::Scene&amp; /*scene*/,
+        Afire::GameWorld&amp; world,
+        Afire::IEngineContext&amp; context) {
     int fbW = 0;
     int fbH = 0;
     context.GetFramebufferSize(fbW, fbH);
@@ -1243,19 +1243,19 @@ void TilemapShowcase2DDemo::Render(
     if (fbH &lt;= 0) {
         fbH = 1;
     }
-    const Spark::Matrix4 viewProj = camera.ViewProjection(static_cast&lt;float&gt;(fbW), static_cast&lt;float&gt;(fbH));
-    Spark::Vector3 pr{};
-    Spark::Vector3 pu{};
+    const Afire::Matrix4 viewProj = camera.ViewProjection(static_cast&lt;float&gt;(fbW), static_cast&lt;float&gt;(fbH));
+    Afire::Vector3 pr{};
+    Afire::Vector3 pu{};
     camera.BillboardBasisWorld(pr, pu);
-    Spark::SubmitStandardLitSceneFromWorld(
+    Afire::SubmitStandardLitSceneFromWorld(
             world,
             context,
             viewProj,
             camera.position,
-            Spark::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
-            Spark::Vector3{0.94F, 0.97F, 1.0F},
+            Afire::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
+            Afire::Vector3{0.94F, 0.97F, 1.0F},
             0.75F,
-            Spark::Vector3{0.06F, 0.09F, 0.12F},
+            Afire::Vector3{0.06F, 0.09F, 0.12F},
             false,
             pr,
             pu,
@@ -1265,16 +1265,16 @@ void TilemapShowcase2DDemo::Render(
 <h3 id="step-3-compare-platformer2ddemo-submit">Step 3 — Compare Platformer2DDemo submit</h3>
 <p>WithCamera variant.</p>
 <p><em>Platformer Render</em></p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp (lines 485–496)
-void Platformer2DDemo::Render(Spark::Scene&amp; /*scene*/, Spark::GameWorld&amp; world, Spark::IEngineContext&amp; context)
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp (lines 485–496)
+void Platformer2DDemo::Render(Afire::Scene&amp; /*scene*/, Afire::GameWorld&amp; world, Afire::IEngineContext&amp; context)
 {
-    (void)Spark::SubmitStandardLitSceneFromWorldWithCamera(
+    (void)Afire::SubmitStandardLitSceneFromWorldWithCamera(
             world,
             context,
-            Spark::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
-            Spark::Vector3{1.0F, 1.0F, 1.0F},
+            Afire::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
+            Afire::Vector3{1.0F, 1.0F, 1.0F},
             0.9F,
-            Spark::Vector3{0.18F, 0.20F, 0.26F},
+            Afire::Vector3{0.18F, 0.20F, 0.26F},
             false,
             sceneTime);
 }
@@ -1282,7 +1282,7 @@ void Platformer2DDemo::Render(Spark::Scene&amp; /*scene*/, Spark::GameWorld&amp;
 <h3 id="step-4-trace-full-submit-spritetile-path">Step 4 — Trace full submit sprite/tile path</h3>
 <p>Cull, sort, push 2D draws.</p>
 <p><em>sprite tile submit</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 329–371)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 329–371)
 const SceneSpriteTileCull spriteTileCull(viewProjection);
 const SceneTilemapSubmitter tilemapSubmitter{};
 
@@ -1347,7 +1347,7 @@ SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
 <li><strong>Submit viewProj != cull matrix</strong> — pop-in or over-cull at screen edges.</li>
 <li><strong>Skipping tonemap when judging look</strong> — always evaluate final swapchain after post chain.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <p>Most integration bugs are empty snapshot arrays or stale sort after spawn — log at submit boundary. Never call Vulkan from gameplay update loops.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1457,7 +1457,7 @@ SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

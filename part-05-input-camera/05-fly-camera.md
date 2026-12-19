@@ -11,7 +11,7 @@
 
 ## 1. The Problem We Are Solving
 
-Editors, debug views, and early 3D demos need a **free-flying camera** — no physics, no target entity, immediate response. `FlyCamera` is Spark's minimal FPS rig: a struct with position, yaw, pitch, and speeds — not an ECS component.
+Editors, debug views, and early 3D demos need a **free-flying camera** — no physics, no target entity, immediate response. `FlyCamera` is Afire's minimal FPS rig: a struct with position, yaw, pitch, and speeds — not an ECS component.
 
 It expects:
 
@@ -19,7 +19,7 @@ It expects:
 - Cursor captured for mouse look (optional but typical)
 - `PerspectiveVulkan` applied outside the struct (Chapter 4)
 
-This chapter implements movement, look, and view matrix — the pattern most students recognize from game dev tutorials, wired through Spark's `IInput` abstraction.
+This chapter implements movement, look, and view matrix — the pattern most students recognize from game dev tutorials, wired through Afire's `IInput` abstraction.
 
 ### Fly camera controls explained (beginner)
 
@@ -53,7 +53,7 @@ Space/Shift → up/down in world space (optional)
 ### Struct, not ECS component
 
 ```cpp
-// include/spark/scene/camera/FlyCamera.hpp
+// include/afire/scene/camera/FlyCamera.hpp
 struct FlyCamera {
     Vector3 position{0.0F, 4.2F, 16.0F};
     float yaw = 0.0F;
@@ -70,7 +70,7 @@ Demos keep a `FlyCamera` on the stack or in demo state — no `GameObject` requi
 ### Yaw/pitch forward vector
 
 ```cpp
-// src/spark/scene/camera/FlyCamera.cpp
+// src/afire/scene/camera/FlyCamera.cpp
 Vector3 FlyCamera::Forward() const noexcept {
     const float cy = std::cos(yaw), sy = std::sin(yaw);
     const float cp = std::cos(pitch), sp = std::sin(pitch);
@@ -123,7 +123,7 @@ Vector3 FlyCamera::Forward() const {
 }
 ```
 
-Spark forward: **−Z** at yaw=0, pitch=0 — matches camera and glTF conventions.
+Afire forward: **−Z** at yaw=0, pitch=0 — matches camera and glTF conventions.
 
 ### AddLook — mouse integration
 
@@ -135,7 +135,7 @@ void AddLook(float deltaX, float deltaY) {
 }
 ```
 
-Pitch sign: moving mouse **up** decreases pitch in Spark's convention (look up). Tune `mouseSensitivity` per game feel.
+Pitch sign: moving mouse **up** decreases pitch in Afire's convention (look up). Tune `mouseSensitivity` per game feel.
 
 ### ProcessMovement — keyboard
 
@@ -215,17 +215,17 @@ Near/far and FOV are scene policy — not hardcoded in `FlyCamera`.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Struct not component
 
 **Concept:** FlyCamera state
 
-**Decision:** Plain struct in `spark/scene/`
+**Decision:** Plain struct in `afire/scene/`
 
 **Why:** Demos/editors use without ECS overhead; copy into scene when needed.
 
-**In Spark:** `FlyCamera.hpp`.
+**In Afire:** `FlyCamera.hpp`.
 
 ### Yaw/pitch not quaternion
 
@@ -235,7 +235,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Intuitive mouse mapping; clamp pitch explicitly.
 
-**In Spark:** `FlyCamera.cpp`.
+**In Afire:** `FlyCamera.cpp`.
 
 ### GLFW keys in ProcessMovement
 
@@ -245,7 +245,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Movement binding is implementation detail; could move to key map later.
 
-**In Spark:** Only `.cpp` includes GLFW, not header consumers.
+**In Afire:** Only `.cpp` includes GLFW, not header consumers.
 
 ### Vertical movement on world Y
 
@@ -255,7 +255,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Editor-style "elevator" fly; differs from some FPS games — document for players.
 
-**In Spark:** `ProcessMovement`.
+**In Afire:** `ProcessMovement`.
 
 ### Alternate up in LookAt
 
@@ -265,16 +265,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Prevents horizon flip when looking at ground from steep angle.
 
-**In Spark:** `ViewMatrix` comment block.
+**In Afire:** `ViewMatrix` comment block.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/FlyCamera.hpp`
-- `src/spark/scene/FlyCamera.cpp`
-- `src/spark/demo/ThreeDDemo.cpp`
-- `src/spark/demo/SceneEditor3DDemo.cpp` (orbit extensions)
+- `include/afire/scene/FlyCamera.hpp`
+- `src/afire/scene/FlyCamera.cpp`
+- `src/afire/demo/ThreeDDemo.cpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp` (orbit extensions)
 
 ### Step 1 — Static camera
 
@@ -310,7 +310,7 @@ Chapter **6** adds orbit around pivot (editor). Chapter **7** replaces fly with 
 
 - **No mouse look** — capture off or frame 0 spike not guarded.
 - **Inverted mouse Y** — flip sign in `AddLook` if preferred.
-- **Sliding diagonally faster** — normalize combined WASD input if you add vector merge (Spark moves axis separately — slight diagonal speedup possible).
+- **Sliding diagonally faster** — normalize combined WASD input if you add vector merge (Afire moves axis separately — slight diagonal speedup possible).
 - **GLFW in header** — keep keys in `.cpp` only for module boundaries.
 - **Wrong forward** — verify `Forward()` matches `LookAt` target direction.
 

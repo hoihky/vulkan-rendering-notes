@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 UV 映射 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>纹理是二维图像；网格表面是三维的。<strong>UV 映射</strong> 给每个顶点一个二维坐标 <code>(u, v)</code>，用来索引纹素。UV 错了会出现漂移、接缝或镜像材质——常常被误当成着色器或描述符的 bug。</p>
-<p>Spark 把 glTF 和程序化网格上的 UV，经固定的交错顶点布局送进片元着色器。本章把资源制作、顶点缓冲打包和着色器采样接起来——贴图的几何这一半（色彩空间是第 5 章）。</p>
+<p>Afire 把 glTF 和程序化网格上的 UV，经固定的交错顶点布局送进片元着色器。本章把资源制作、顶点缓冲打包和着色器采样接起来——贴图的几何这一半（色彩空间是第 5 章）。</p>
 <h3 id="uv">不用行话解释 UV 映射</h3>
 <p>想象用花纸包一个礼盒：</p>
 <ul>
@@ -1129,7 +1129,7 @@ Vertex C: position (1,1,0), uv (0,1)  ─┘
 <h2 id="b.uv">1b. 概念深入 — 顶点 UV 到着色器的路径</h2>
 <h3 id="cpu">权威的 CPU 字段</h3>
 <p>每张刚体网格都把 UV 存在顶点记录上：</p>
-<pre><code class="language-cpp">// include/spark/scene/mesh/Mesh.hpp
+<pre><code class="language-cpp">// include/afire/scene/mesh/Mesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -1191,7 +1191,7 @@ void main() {
     Vector2 texCoord;  // UV
 };
 </code></pre>
-<p>蒙皮的 glTF 网格还会加上切线、关节、权重——UV 不变。导出器（Blender、glTF）定义 UV 岛；Spark 按原样导入。</p>
+<p>蒙皮的 glTF 网格还会加上切线、关节、权重——UV 不变。导出器（Blender、glTF）定义 UV 岛；Afire 按原样导入。</p>
 <h3 id="gpu">GPU 交错布局</h3>
 <p><code>VulkanSceneVertexLayout</code> 把 UV 放在 20 个 float 步长里的第 6–7 个 float：</p>
 <table class="table">
@@ -1246,7 +1246,7 @@ void main() {
     // ...
 }
 </code></pre>
-<p>基础 UV 映射不在顶点着色器里做变换——缩放和偏移属于材质系统（Spark 直接用纹理；扩展引擎可以用推送常量加上 UV 变换）。</p>
+<p>基础 UV 映射不在顶点着色器里做变换——缩放和偏移属于材质系统（Afire 直接用纹理；扩展引擎可以用推送常量加上 UV 变换）。</p>
 <h3 id="section-3">片元着色器采样</h3>
 <pre><code class="language-glsl">vec2 uv = vTexCoord;
 int layer = clamp(vTextureLayer, 0, 15);
@@ -1264,7 +1264,7 @@ vec4 tex = texture(sceneTextures, vec3(uv, float(layer)));
 </thead>
 <tbody>
 <tr>
-<td>glTF / Vulkan 图像上传（Spark 内存加载）</td>
+<td>glTF / Vulkan 图像上传（Afire 内存加载）</td>
 <td>图像顶部</td>
 </tr>
 <tr>
@@ -1277,9 +1277,9 @@ vec4 tex = texture(sceneTextures, vec3(uv, float(layer)));
 </tr>
 </tbody>
 </table>
-<p>Spark 在第 1 章按加载路径写明翻转。反照率上下颠倒时，在 <strong>加载或 UV 导出</strong> 处修，不要在不理解整条管线的情况下在着色器里对 <code>v</code> 取负。</p>
+<p>Afire 在第 1 章按加载路径写明翻转。反照率上下颠倒时，在 <strong>加载或 UV 导出</strong> 处修，不要在不理解整条管线的情况下在着色器里对 <code>v</code> 取负。</p>
 <h3 id="section-4">切线空间与法线贴图</h3>
-<p>法线贴图需要 <strong>TBN 矩阵</strong>（切线、副切线、法线）。Spark 把切线存成 <code>vec4</code>，<code>w</code> 是手性（+1 或 -1）。</p>
+<p>法线贴图需要 <strong>TBN 矩阵</strong>（切线、副切线、法线）。Afire 把切线存成 <code>vec4</code>，<code>w</code> 是手性（+1 或 -1）。</p>
 <p>切线缺失时，<code>scene.frag</code> 用屏幕空间导数重建 TBN：</p>
 <pre><code class="language-glsl">vec3 dp1 = dFdx(vWorldPos);
 vec3 dp2 = dFdy(vWorldPos);
@@ -1298,40 +1298,40 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 </code></pre>
 <p>第 0 层放棋盘格纹理，接缝和缩放就一目了然。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="uv-7">UV 和位置在同一个绑定里</h3>
 <p><strong>概念：</strong> 交错布局</p>
 <p><strong>决策：</strong> 单个顶点缓冲绑定 0，步长 80 字节</p>
 <p><strong>原因：</strong> 每个网格一次 <code>vkCmdBindVertexBuffers</code>；位置在前，变换对缓存友好。</p>
-<p><strong>Spark 中：</strong> <code>VulkanGpuMeshInterleaved.cpp</code> 的打包器。</p>
+<p><strong>Afire 中：</strong> <code>VulkanGpuMeshInterleaved.cpp</code> 的打包器。</p>
 <h3 id="vec2-uv-location-2">vec2 UV 用 location 2</h3>
 <p><strong>概念：</strong> 顶点着色器直通</p>
 <p><strong>决策：</strong> 对齐 glTF 的 TEXCOORD_0 → location 2</p>
 <p><strong>原因：</strong> 刚体和蒙皮路径都稳定；六个属性统一。</p>
-<p><strong>Spark 中：</strong> <code>scene.vert</code> location 2。</p>
+<p><strong>Afire 中：</strong> <code>scene.vert</code> location 2。</p>
 <h3 id="section-6">采样器重复寻址</h3>
 <p><strong>概念：</strong> [0,1] 以外的 UV</p>
 <p><strong>决策：</strong> <code>VK_SAMPLER_ADDRESS_MODE_REPEAT</code></p>
 <p><strong>原因：</strong> 地形和墙面可以平铺，不必在 1.0 处裁 UV。</p>
-<p><strong>Spark 中：</strong> <code>CreateTextureSampler</code>。</p>
+<p><strong>Afire 中：</strong> <code>CreateTextureSampler</code>。</p>
 <h3 id="tbn">TBN 的导数回退</h3>
 <p><strong>概念：</strong> 切线重建</p>
 <p><strong>决策：</strong> 切线长度接近零时走 <code>dFdx</code> / <code>dFdy</code></p>
 <p><strong>原因：</strong> 没有切线的旧网格仍能得到近似法线贴图。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 的法线贴图块。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 的法线贴图块。</p>
 <h3 id="section-7">不同贴图用不同的层</h3>
 <p><strong>概念：</strong> 片元采样</p>
 <p><strong>决策：</strong> 反照率、法线、MR、自发光用不同的 <code>*MapLayer</code> 推送字段</p>
 <p><strong>原因：</strong> glTF 材质带的是分开的图像；同一数组，不同索引。</p>
-<p><strong>Spark 中：</strong> <code>ModelPushConstants</code> 的贴图层整数。</p>
+<p><strong>Afire 中：</strong> <code>ModelPushConstants</code> 的贴图层整数。</p>
 <h2 id="section-8">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/mesh/Mesh.hpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuMeshInterleaved.cpp</code></li>
+<li><code>include/afire/scene/mesh/Mesh.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuMeshInterleaved.cpp</code></li>
 <li><code>shaders/scene.vert</code>、<code>shaders/scene.frag</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
 </ul>
 <h3 id="uv-8">步骤 1 — 给一个四边形制作 UV</h3>
 <p>做一个单位四边形，角为 (0,0)、(1,0)、(1,1)、(0,1)。用棋盘格绘制——应当在四边形上刚好铺一次。</p>
@@ -1362,7 +1362,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
 <li>在顶点着色器里用推送常量 <code>vec2 uvScale</code> 实现 UV 缩放。</li>
 <li>在着色器里测量立方体边上的最大 UV 导数（<code>fwidth(vTexCoord)</code>）——什么时候 mip 才重要？</li>
 <li>从 Blender 用不同的 UV 展开导出同一网格——在棋盘格上比较。</li>
-<li>在 Blender 里画出 UV 线框并截图，和 Spark 的 <code>fract(vTexCoord)</code> 调试比较。</li>
+<li>在 Blender 里画出 UV 线框并截图，和 Afire 的 <code>fract(vTexCoord)</code> 调试比较。</li>
 </ol>
 <h2 id="section-15">小结</h2>
 <p>UV 从 <code>Mesh::Vertex::texCoord</code> 经交错 GPU 缓冲到 <code>vTexCoord</code>，再作为 <code>vec3</code> 的前两个分量进入 <code>texture()</code>，第三分量是层。对齐顶点属性 location 2，遵守加载时的垂直翻转约定，开 PBR 之前先用伪彩色 UV 调试。法线贴图需要切线或导数重建——两者都依赖制作良好的 UV。</p>
@@ -1480,7 +1480,7 @@ outColor = vec4(vTexCoord.x, vTexCoord.y, 0.0, 1.0);   // raw UV
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

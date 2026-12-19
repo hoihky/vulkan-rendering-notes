@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 graphics pipeline · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="graphics-pipeline-fundamentals">Graphics Pipeline Fundamentals</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can list the fixed-function and programmable stages in <code>VkGraphicsPipelineCreateInfo</code> and locate Spark's scene pipeline creation.</p>
+<p><strong>Build-Along Milestone:</strong> You can list the fixed-function and programmable stages in <code>VkGraphicsPipelineCreateInfo</code> and locate Afire's scene pipeline creation.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1069,7 +1069,7 @@
 <p>In OpenGL you changed shaders and state between draws with loose calls. In Vulkan, most <strong>graphics state is immutable</strong> inside a <code>VkPipeline</code> object created up front. A draw is:</p>
 <pre><code class="language-text">bind pipeline → bind descriptors → bind vertex buffers → vkCmdDraw*
 </code></pre>
-<p>This chapter walks through what Spark packs into <code>VulkanScenePipeline::CreateGraphicsPipeline</code> — the same structure you will use for a minimal triangle pipeline in Chapter 7.</p>
+<p>This chapter walks through what Afire packs into <code>VulkanScenePipeline::CreateGraphicsPipeline</code> — the same structure you will use for a minimal triangle pipeline in Chapter 7.</p>
 <h3 id="what-is-a-graphics-pipeline-complete-beginner">What is a graphics pipeline? (complete beginner)</h3>
 <p>In everyday terms, a <strong>graphics pipeline</strong> is a <strong>recipe</strong> the GPU follows for every draw call. The recipe includes:</p>
 <ul>
@@ -1085,7 +1085,7 @@
 <pre><code class="language-text">Analogy: OpenGL = cooking with adjustable knobs on the stove
 Vulkan   = pre-printed recipe cards; swap the whole card to change the dish
 </code></pre>
-<p>Spark creates three recipe cards for the same shaders:</p>
+<p>Afire creates three recipe cards for the same shaders:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1126,17 +1126,17 @@ Vulkan   = pre-printed recipe cards; swap the whole card to change the dish
        ↓
 [Framebuffer color attachment]
 </code></pre>
-<p><strong>Vertex shader</strong> runs once per vertex. <strong>Fragment shader</strong> runs once per pixel (roughly — GPUs optimize). Lighting and texturing happen in the fragment shader in Spark's forward renderer.</p>
+<p><strong>Vertex shader</strong> runs once per vertex. <strong>Fragment shader</strong> runs once per pixel (roughly — GPUs optimize). Lighting and texturing happen in the fragment shader in Afire's forward renderer.</p>
 <h3 id="why-pipelines-are-created-after-the-render-pass">Why pipelines are created after the render pass</h3>
 <p>Vulkan needs to know the <strong>format of the color attachment</strong> (e.g. <code>R16G16B16A16_SFLOAT</code> for HDR, <code>B8G8R8A8_UNORM</code> for swapchain) when compiling the pipeline. That format comes from the <strong>render pass</strong> definition.</p>
-<p>Spark's lit meshes render into an <strong>HDR offscreen buffer</strong>, not directly into the window. Therefore:</p>
+<p>Afire's lit meshes render into an <strong>HDR offscreen buffer</strong>, not directly into the window. Therefore:</p>
 <pre><code class="language-text">Create HDR render pass  →  Create scene pipelines compatible with HDR pass
 Create present pass     →  Create tonemap/UI pipelines compatible with swapchain
 </code></pre>
 <p>If you create a pipeline against the wrong render pass, <code>vkCreateGraphicsPipelines</code> may succeed but validation layers scream on the first draw.</p>
 <h2 id="b.concept-deep-dive-vulkanscenepipeline-internals">1b. Concept Deep Dive — VulkanScenePipeline Internals</h2>
 <h3 id="one-spir-v-pair-three-pipeline-objects">One SPIR-V pair, three pipeline objects</h3>
-<p>Spark avoids creating a pipeline per material. The same <code>scene.vert.spv</code> / <code>scene.frag.spv</code> modules feed three <code>VkPipeline</code> handles that differ only in rasterization, depth, and blend state:</p>
+<p>Afire avoids creating a pipeline per material. The same <code>scene.vert.spv</code> / <code>scene.frag.spv</code> modules feed three <code>VkPipeline</code> handles that differ only in rasterization, depth, and blend state:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1171,7 +1171,7 @@ Create present pass     →  Create tonemap/UI pipelines compatible with swapcha
 </tr>
 </tbody>
 </table>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 228–247)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 228–247)
 if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &amp;pipelineCreateInfo, nullptr, &amp;pipelineLit) !=
         VK_SUCCESS) {
     throw std::runtime_error("VulkanScenePipeline: vkCreateGraphicsPipelines failed");
@@ -1195,7 +1195,7 @@ if (vkCreateGraphicsPipelines(
 <p>Per-draw variation (model matrix, albedo, texture layer) comes from <strong>push constants</strong>, not rebinding pipelines.</p>
 <h3 id="vertex-input-eight-attributes-one-binding">Vertex input — eight attributes, one binding</h3>
 <p>The pipeline describes how the GPU reads each interleaved vertex. Every <code>location</code> must match GLSL <code>layout(location = N)</code> in <code>scene.vert</code>:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 71–86)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 71–86)
 using VL = VulkanSceneVertexLayout;
 VkVertexInputBindingDescription binding{};
 binding.binding = 0;
@@ -1214,8 +1214,8 @@ attrs[1].offset = sizeof(float) * VL::kOffNormal;
 </code></pre>
 <p>Part II demos use position, normal, and UV; joints/weights slots stay zero for rigid meshes.</p>
 <h3 id="pipeline-layout-descriptor-set-0-modelpushconstants">Pipeline layout — descriptor set 0 + ModelPushConstants</h3>
-<p>Before <code>vkCreateGraphicsPipelines</code>, Spark creates a layout referencing the scene descriptor set layout and a push constant range sized to <code>ModelPushConstants</code>:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 197–225)
+<p>Before <code>vkCreateGraphicsPipelines</code>, Afire creates a layout referencing the scene descriptor set layout and a push constant range sized to <code>ModelPushConstants</code>:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 197–225)
 VkPushConstantRange pushConstantRange{};
 pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 pushConstantRange.offset = 0;
@@ -1249,7 +1249,7 @@ RecreateSwapchain()
 <tr>
 <th>Stage</th>
 <th>Shader</th>
-<th>Spark file</th>
+<th>Afire file</th>
 </tr>
 </thead>
 <tbody>
@@ -1265,19 +1265,19 @@ RecreateSwapchain()
 </tr>
 </tbody>
 </table>
-<p>Optional stages (geometry, tessellation, mesh) are unused in Spark's forward path. Each stage is a <code>VkShaderModule</code> plus entry point name (<code>"main"</code>).</p>
+<p>Optional stages (geometry, tessellation, mesh) are unused in Afire's forward path. Each stage is a <code>VkShaderModule</code> plus entry point name (<code>"main"</code>).</p>
 <h3 id="vertex-input-state">Vertex input state</h3>
 <p><code>VkPipelineVertexInputStateCreateInfo</code> describes:</p>
 <ul>
 <li><strong>Bindings</strong> — stride and per-vertex vs per-instance rate</li>
 <li><strong>Attributes</strong> — <code>location</code>, <code>format</code>, offset into each vertex</li>
 </ul>
-<p>Spark's lit mesh layout uses <strong>one binding</strong>, stride from <code>VulkanSceneVertexLayout::kStrideBytes</code>, six attributes (position, normal, UV, tangent, joint indices, weights).</p>
+<p>Afire's lit mesh layout uses <strong>one binding</strong>, stride from <code>VulkanSceneVertexLayout::kStrideBytes</code>, six attributes (position, normal, UV, tangent, joint indices, weights).</p>
 <p>Mismatch between C++ interleaved data and shader <code>layout(location = N)</code> causes validation errors or garbage vertices.</p>
 <h3 id="vertex-layout-how-c-memory-becomes-shader-inputs">Vertex layout: how C++ memory becomes shader inputs</h3>
-<p>Every mesh vertex in Spark is a contiguous block of floats in RAM. The GPU does not understand C++ structs — you must describe the layout with <code>VkVertexInputBindingDescription</code> and <code>VkVertexInputAttributeDescription</code>.</p>
-<p>Spark's scene mesh uses <strong>one binding</strong> (binding index 0) with stride <code>VulkanSceneVertexLayout::kStrideBytes</code>:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 71–110)
+<p>Every mesh vertex in Afire is a contiguous block of floats in RAM. The GPU does not understand C++ structs — you must describe the layout with <code>VkVertexInputBindingDescription</code> and <code>VkVertexInputAttributeDescription</code>.</p>
+<p>Afire's scene mesh uses <strong>one binding</strong> (binding index 0) with stride <code>VulkanSceneVertexLayout::kStrideBytes</code>:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 71–110)
 using VL = VulkanSceneVertexLayout;
 VkVertexInputBindingDescription binding{};
 binding.binding = 0;
@@ -1316,14 +1316,14 @@ attrs[2].offset = sizeof(float) * VL::kOffTexCoord0;
 </tr>
 <tr>
 <td><code>binding</code></td>
-<td>Which vertex buffer stream (Spark uses only 0)</td>
+<td>Which vertex buffer stream (Afire uses only 0)</td>
 </tr>
 </tbody>
 </table>
 <p>At draw time you bind a <code>VkBuffer</code> and tell Vulkan "binding 0 starts at offset 0." The pipeline's vertex input state tells the GPU how to interpret each 80-byte (or whatever stride) chunk as position, normal, UV, etc.</p>
-<p><strong>Common beginner mistake:</strong> <code>sizeof(Vertex)</code> in C++ does not match <code>stride</code> because of padding. Spark centralizes offsets in <code>VulkanSceneVertexLayout</code> so pipeline creation, mesh upload, and glTF import all agree.</p>
-<h3 id="step-by-step-creating-pipelinelit-in-spark">Step-by-step: creating pipelineLit in Spark</h3>
-<p>When <code>RecreateSwapchain</code> runs after a window resize, Spark calls <code>VulkanScenePipeline::CreateGraphicsPipeline</code>. The function performs these steps in order:</p>
+<p><strong>Common beginner mistake:</strong> <code>sizeof(Vertex)</code> in C++ does not match <code>stride</code> because of padding. Afire centralizes offsets in <code>VulkanSceneVertexLayout</code> so pipeline creation, mesh upload, and glTF import all agree.</p>
+<h3 id="step-by-step-creating-pipelinelit-in-afire">Step-by-step: creating pipelineLit in Afire</h3>
+<p>When <code>RecreateSwapchain</code> runs after a window resize, Afire calls <code>VulkanScenePipeline::CreateGraphicsPipeline</code>. The function performs these steps in order:</p>
 <ol>
 <li><strong>Load SPIR-V</strong> from disk (<code>scene.vert.spv</code>, <code>scene.frag.spv</code>).</li>
 <li><strong>Create shader modules</strong> (<code>vkCreateShaderModule</code>).</li>
@@ -1339,7 +1339,7 @@ attrs[2].offset = sizeof(float) * VL::kOffTexCoord0;
 </ol>
 <p>Steps 9–10 are why you cannot draw until descriptors exist (Part II Chapter 6) even though shaders compiled successfully.</p>
 <h3 id="building-a-vulkan-renderer-pipeline-from-scratch">Building a Vulkan renderer pipeline from scratch</h3>
-<p>Spark does not create a single "mega pipeline" at startup. The <strong>bootstrap sequence</strong> in <code>VulkanRenderer</code>'s constructor shows the dependency order every engine must respect:</p>
+<p>Afire does not create a single "mega pipeline" at startup. The <strong>bootstrap sequence</strong> in <code>VulkanRenderer</code>'s constructor shows the dependency order every engine must respect:</p>
 <pre><code class="language-text">VulkanDeviceContext (instance → surface → device → queues)
 → CreateCommandPool
 → CreatePersistentSceneResources (descriptors, static meshes, shadow resources)
@@ -1347,7 +1347,7 @@ attrs[2].offset = sizeof(float) * VL::kOffTexCoord0;
 → frameSync.Create (fences + semaphores)
 </code></pre>
 <p>The constructor wires this explicitly:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 43–54)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 43–54)
 VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWindow), boundWindow(&amp;inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -1390,8 +1390,8 @@ VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWin
 </tr>
 </tbody>
 </table>
-<p>Graphics pipelines cannot be created until you know the <strong>render pass handle</strong> and <strong>attachment formats</strong>. Spark's scene pipelines target <code>hdrTonemapPass.HdrRenderPass()</code> — not the swapchain present pass. That is why pipeline creation lives inside <code>RecreateSwapchain</code>, not in the constructor's first line.</p>
-<p>Inside <code>RecreateSwapchain</code>, Spark creates <strong>three</strong> scene pipelines from one shader pair (<code>scene.vert</code> / <code>scene.frag</code>):</p>
+<p>Graphics pipelines cannot be created until you know the <strong>render pass handle</strong> and <strong>attachment formats</strong>. Afire's scene pipelines target <code>hdrTonemapPass.HdrRenderPass()</code> — not the swapchain present pass. That is why pipeline creation lives inside <code>RecreateSwapchain</code>, not in the constructor's first line.</p>
+<p>Inside <code>RecreateSwapchain</code>, Afire creates <strong>three</strong> scene pipelines from one shader pair (<code>scene.vert</code> / <code>scene.frag</code>):</p>
 <pre><code class="language-text">pipelineLit           — depth write ON,  blend OFF  (opaque meshes)
 pipelineSky           — depth write OFF, cull NONE   (infinite sky shell)
 pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
@@ -1399,7 +1399,7 @@ pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
 <p>All three share one <code>VkPipelineLayout</code> (descriptor set 0 + <code>ModelPushConstants</code> push range). Per-draw variation comes from push constants — metallic, texture layers, shading model — not from rebinding pipelines unless the draw is sky or transparent.</p>
 <p>When you build your own engine from scratch, replicate this layering:</p>
 <ol>
-<li><strong>Device bootstrap</strong> — isolate in a <code>DeviceContext</code> class (Spark: <code>VulkanDeviceContext</code>).</li>
+<li><strong>Device bootstrap</strong> — isolate in a <code>DeviceContext</code> class (Afire: <code>VulkanDeviceContext</code>).</li>
 <li><strong>Swapchain-dependent resources</strong> — isolate in <code>RecreateSwapchain</code> so resize only rebuilds what must change.</li>
 <li><strong>Pipeline triple</strong> — opaque / sky / transparent from one SPIR-V pair; avoid N pipelines per material.</li>
 <li><strong>Record pass</strong> — delegate mesh draws to <code>VulkanSceneOpaquePass::Record</code> so <code>VulkanRenderer</code> stays an orchestrator.</li>
@@ -1407,13 +1407,13 @@ pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
 <h3 id="input-assembly">Input assembly</h3>
 <p><code>topology</code> — <code>VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST</code> for meshes. <code>primitiveRestartEnable</code> — false for standard indexed triangles.</p>
 <h3 id="viewport-and-scissor">Viewport and scissor</h3>
-<p>Vulkan allows dynamic viewport/scissor (Spark sets them in <code>VulkanSceneOpaquePass::Record</code>). Fixed viewport in pipeline creation is optional when dynamic state is enabled.</p>
+<p>Vulkan allows dynamic viewport/scissor (Afire sets them in <code>VulkanSceneOpaquePass::Record</code>). Fixed viewport in pipeline creation is optional when dynamic state is enabled.</p>
 <h3 id="rasterization">Rasterization</h3>
 <table class="table">
 <thead>
 <tr>
 <th>Field</th>
-<th>Spark typical value</th>
+<th>Afire typical value</th>
 <th>Effect</th>
 </tr>
 </thead>
@@ -1444,37 +1444,37 @@ pipelineLitTransparent — depth write OFF, alpha blend ON (glass, fade)
 <h3 id="pipeline-layout">Pipeline layout</h3>
 <p><code>VkPipelineLayout</code> lists descriptor set layouts and push constant ranges. Scene draws use <strong>set 0</strong> (UBO, textures, lights) and <strong>push constants</strong> for per-draw <code>model</code> matrix — created before the graphics pipeline because the pipeline references the layout handle.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkanscenepipeline-owns-modules-and-pipelines">VulkanScenePipeline owns modules and pipelines</h3>
 <p><strong>Concept:</strong> Immutable pipeline state</p>
 <p><strong>Decision:</strong> One class loads SPIR-V, creates modules, builds lit/sky/transparent pipelines</p>
 <p><strong>Why:</strong> Destroy order is modules → pipelines → layout. Colocating creation avoids leaking <code>VkShaderModule</code> when reloading shaders.</p>
-<p><strong>In Spark:</strong> <code>VulkanScenePipeline::CreateGraphicsPipeline</code> / <code>DestroyGraphicsPipeline</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanScenePipeline::CreateGraphicsPipeline</code> / <code>DestroyGraphicsPipeline</code>.</p>
 <h3 id="multiple-pipelines-one-layout">Multiple pipelines, one layout</h3>
 <p><strong>Concept:</strong> Depth and blend</p>
 <p><strong>Decision:</strong> <code>pipelineLit</code>, <code>pipelineLitTransparent</code>, <code>pipelineSky</code> share <code>pipelineLayout</code></p>
 <p><strong>Why:</strong> Same descriptor bindings; only blend and depth write differ. Fewer layout objects means fewer descriptor set compatibility rules to debug.</p>
-<p><strong>In Spark:</strong> <code>VulkanScenePipeline.cpp</code> — three <code>vkCreateGraphicsPipelines</code> calls.</p>
+<p><strong>In Afire:</strong> <code>VulkanScenePipeline.cpp</code> — three <code>vkCreateGraphicsPipelines</code> calls.</p>
 <h3 id="vertex-layout-in-dedicated-header">Vertex layout in dedicated header</h3>
 <p><strong>Concept:</strong> Vertex input state</p>
 <p><strong>Decision:</strong> <code>VulkanSceneVertexLayout</code> centralizes stride and attribute offsets</p>
 <p><strong>Why:</strong> <code>CreateSceneGeometry</code>, custom mesh upload, and pipeline creation all read the same constants — one source of truth.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code>.</p>
 <h3 id="pipelines-tied-to-hdr-render-pass">Pipelines tied to HDR render pass</h3>
 <p><strong>Concept:</strong> Pipeline compatibility</p>
 <p><strong>Decision:</strong> Pass <code>hdrRenderPass</code> handle into <code>vkCreateGraphicsPipelines</code></p>
 <p><strong>Why:</strong> Vulkan validates attachment formats and sample counts at pipeline creation time.</p>
-<p><strong>In Spark:</strong> <code>VulkanScenePipeline::CreateGraphicsPipeline(device, hdrRenderPass, ...)</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanScenePipeline::CreateGraphicsPipeline(device, hdrRenderPass, ...)</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanScenePipeline.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneVertexLayout.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanScenePipeline.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneVertexLayout.hpp</code></li>
 </ul>
 <h3 id="step-1-load-shader-modules">Step 1 — Load shader modules</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 52–67)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 52–67)
 const Array&lt;char&gt; vertCode = shaders.ReadSpvFile("scene.vert.spv");
 const Array&lt;char&gt; fragCode = shaders.ReadSpvFile("scene.frag.spv");
 vertModule = shaders.CreateShaderModule(vertCode);
@@ -1520,7 +1520,7 @@ attrs[0].format = VK_FORMAT_R32G32B32_SFLOAT;
 ├── layout (pipelineLayout)
 └── renderPass (hdrRenderPass)
 </code></pre>
-<p>Read Spark's file for exact <code>VkPipelineDepthStencilStateCreateInfo</code> — depth test enabled, write on for opaque.</p>
+<p>Read Afire's file for exact <code>VkPipelineDepthStencilStateCreateInfo</code> — depth test enabled, write on for opaque.</p>
 <h3 id="step-4-bind-pipeline-before-draw">Step 4 — Bind pipeline before draw</h3>
 <pre><code class="language-cpp">// VulkanSceneOpaquePass.cpp
 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLit);
@@ -1553,7 +1553,7 @@ vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLi
 <li>Compare <code>triangle.vert</code> (no vertex input) vs <code>scene.vert</code> (six attributes).</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>A Vulkan graphics pipeline bundles shader stages and fixed-function state for a specific render pass. Spark's scene pipeline loads <code>scene.vert</code>/<code>scene.frag</code>, describes interleaved vertex layout, and creates separate pipelines for opaque and transparent blending. Bind pipeline, then descriptors, then buffers, then draw.</p>
+<p>A Vulkan graphics pipeline bundles shader stages and fixed-function state for a specific render pass. Afire's scene pipeline loads <code>scene.vert</code>/<code>scene.frag</code>, describes interleaved vertex layout, and creates separate pipelines for opaque and transparent blending. Bind pipeline, then descriptors, then buffers, then draw.</p>
 <hr>
 <p>Next: <a href="04-spirv-loading.html">SPIR-V Shader Loading</a>.</p>
 </div>
@@ -1624,7 +1624,7 @@ vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLi
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#step-by-step-creating-pipelinelit-in-spark">Step-by-step: creating pipelineLit in Spark</a>
+                          <a href="#step-by-step-creating-pipelinelit-in-afire">Step-by-step: creating pipelineLit in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1676,7 +1676,7 @@ vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLi
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

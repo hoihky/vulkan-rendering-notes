@@ -1,12 +1,12 @@
 # Part 1: Vulkan Setup
 
-Bootstrap Vulkan alongside Spark: window, instance, device, swapchain, and per-frame synchronization. By the end of this part you understand how Spark gets pixels on screen — even before drawing meshes in Part II.
+Bootstrap Vulkan alongside Afire: window, instance, device, swapchain, and per-frame synchronization. By the end of this part you understand how Afire gets pixels on screen — even before drawing meshes in Part II.
 
 | # | Chapter |
 |---|---------|
 | 1 | [What Is a Real-Time Rendering Engine?](01-what-is-a-renderer.md) |
 | 2 | [Engine Architecture at a Glance](02-engine-architecture.md) |
-| 3 | [Building the Reference Project](03-building-spark.md) |
+| 3 | [Building the Reference Project](03-building-afire.md) |
 | 4 | [The Engine Loop](04-engine-loop.md) |
 | 5 | [Window Creation with GLFW](05-window-glfw.md) |
 | 6 | [Vulkan Instance and Validation Layers](06-vulkan-instance.md) |

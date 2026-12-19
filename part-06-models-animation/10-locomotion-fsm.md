@@ -37,18 +37,18 @@ Measure horizontal speed from velocity
 
 **Crossfade on transition:** FSM calls `SetClipIndexWithCrossfade` — Animator blends poses over ~0.15s so feet don't pop.
 
-**Clip name heuristics:** Spark searches clip names like `"Walk"`, `"Run"`, `"Idle"` on the skeleton — Khronos samples often match; custom rigs may need explicit indices.
+**Clip name heuristics:** Afire searches clip names like `"Walk"`, `"Run"`, `"Idle"` on the skeleton — Khronos samples often match; custom rigs may need explicit indices.
 
 **Component order:** `Character3DAnimFsmComponent` updates **before** `AnimatorComponent` on same entity — FSM sets desired clip, Animator advances time.
 
 Part VI complete: mesh → glTF → skeleton → animator → GPU skinning → locomotion FSM.
 
-## 1b. Concept Deep Dive — FSM Logic in Spark
+## 1b. Concept Deep Dive — FSM Logic in Afire
 
 ### LocomotionClipSet — resolved from skeleton clip names
 
 ```cpp
-// include/spark/animation/LocomotionClipSet.hpp
+// include/afire/animation/LocomotionClipSet.hpp
 constexpr std::uint32_t kInvalidAnimClipIndex = 0xFFFFFFFFu;
 
 struct LocomotionClipSet {
@@ -64,7 +64,7 @@ struct LocomotionClipSet {
 ### Full OnUpdate decision tree
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 123–179)
     const bool holdingAttack = attackOk && cur == attackClip && !anim->IsClipFinished();
     if (holdingAttack) {
         want = attackClip;
@@ -135,7 +135,7 @@ FSM uses `ComponentUpdatePriority::AnimationDriver`; Animator uses `AnimatorPlay
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Character3DAnimFsmComponent
 
@@ -145,7 +145,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** ApplyClip_ calls SetClipIndexWithCrossfade on sibling Animator — no duplicate playback state.
 
-**In Spark:** `include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp`
+**In Afire:** `include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp`
 
 ### MeasureLocomotionSpeed_
 
@@ -155,7 +155,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Uses Rigidbody3D velocity when present; else differentiates transform translation.
 
-**In Spark:** `Character3DAnimFsmComponent.cpp` — MeasureLocomotionSpeed_
+**In Afire:** `Character3DAnimFsmComponent.cpp` — MeasureLocomotionSpeed_
 
 ### LocomotionClipSet helper
 
@@ -165,7 +165,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Centralizes name heuristics so demos and games share the same clip resolution rules.
 
-**In Spark:** `src/spark/animation/LocomotionClipSet.cpp`
+**In Afire:** `src/afire/animation/LocomotionClipSet.cpp`
 
 ### AnimationDriver before AnimatorPlayback
 
@@ -175,26 +175,26 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Documented in component header — add FSM before Animator on the GameObject.
 
-**In Spark:** `Character3DAnimFsmComponent.hpp` comment lines 20–21
+**In Afire:** `Character3DAnimFsmComponent.hpp` comment lines 20–21
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp`
-- `src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp`
-- `src/spark/animation/LocomotionClipSet.cpp`
-- `src/spark/demo/CharacterCameraDemo.cpp`
+- `include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp`
+- `src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp`
+- `src/afire/animation/LocomotionClipSet.cpp`
+- `src/afire/demo/CharacterCameraDemo.cpp`
 
 ### Step 1 — Read FSM public API
 
 *ConfigureLocomotionFromSkeleton, thresholds, SetLocomotionInput.*
 
 ```cpp
-// include/spark/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
+// include/afire/ecs/components/animation/Character3DAnimFsmComponent.hpp (lines 16–48)
 /**
  * Selects <c>AnimatorComponent</c> locomotion clips from horizontal speed (XZ plane).
  * Optional one-shot attack clip uses <c>AnimLoopMode::Once</c>. Locomotion changes crossfade.
@@ -235,7 +235,7 @@ public:
 *idle/walk/run/attack name heuristics.*
 
 ```cpp
-// src/spark/animation/LocomotionClipSet.cpp (lines 25–51)
+// src/afire/animation/LocomotionClipSet.cpp (lines 25–51)
 LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
         const Skeleton& skeleton,
         const std::uint32_t walkFallback) noexcept {
@@ -270,7 +270,7 @@ LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
 *ConfigureLocomotionFromSkeleton + walk/run thresholds.*
 
 ```cpp
-// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
     if (charAnimFsm != nullptr) {
         charAnimFsm->ClearManualClip();
         charAnimFsm->ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);
@@ -284,7 +284,7 @@ LocomotionClipSet ResolveLocomotionClipsFromSkeleton(
 *Attack overlay, manual clip, speed/input → want clip → ApplyClip_.*
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 114–179)
 void Character3DAnimFsmComponent::OnUpdate(
         const FrameTiming& timing,
         GameObject& owner,
@@ -358,7 +358,7 @@ void Character3DAnimFsmComponent::OnUpdate(
 *Rigidbody3D velocity XZ length or position delta.*
 
 ```cpp
-// src/spark/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
+// src/afire/ecs/components/animation/Character3DAnimFsmComponent.cpp (lines 93–111)
 float Character3DAnimFsmComponent::MeasureLocomotionSpeed_(
         const GameObject& owner,
         const FrameTiming& timing) noexcept {

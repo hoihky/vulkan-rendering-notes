@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 heightfield · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 <li>Route terrain geometry through SceneMeshSlot::Custom and the custom mesh pool.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Open outdoor scenes need large ground surfaces. A <strong>heightfield</strong> extrudes an XZ grid using height samples — procedural fBM for demos, brushes or imported maps later. Spark implements generation in <strong><code>TerrainMeshGenerator</code></strong> as pure CPU code; GPU sees only the resulting custom mesh like any other prop.</p>
+<p>Open outdoor scenes need large ground surfaces. A <strong>heightfield</strong> extrudes an XZ grid using height samples — procedural fBM for demos, brushes or imported maps later. Afire implements generation in <strong><code>TerrainMeshGenerator</code></strong> as pure CPU code; GPU sees only the resulting custom mesh like any other prop.</p>
 <p>Milestone: run <code>TerrainDemo</code> and verify lit hills with correct normals and visible winding under back-face cull.</p>
 <h3 id="terrain-as-a-heightfield-beginner">Terrain as a heightfield (beginner)</h3>
 <p><strong>Terrain</strong> is ground that stretches far into the distance. Instead of modeling every hill as a separate mesh file, engines often use a <strong>heightfield</strong>:</p>
@@ -1082,12 +1082,12 @@
 │ / │ \ │
 ●───●───●
 </code></pre>
-<p>Spark's <code>TerrainMeshGenerator</code> runs on <strong>CPU</strong> at load or when brushes edit height — same <code>Mesh</code> + <code>Custom</code> slot path as glTF props. The fragment shader does not know "this is terrain"; it only sees normals and albedo like any mesh.</p>
+<p>Afire's <code>TerrainMeshGenerator</code> runs on <strong>CPU</strong> at load or when brushes edit height — same <code>Mesh</code> + <code>Custom</code> slot path as glTF props. The fragment shader does not know "this is terrain"; it only sees normals and albedo like any mesh.</p>
 <p><strong>Normals from height:</strong> for each vertex, sample neighboring heights to estimate slope — steeper slope → normal tilts → grass looks darker on hillsides under directional sun.</p>
 <h2 id="b.concept-deep-dive-cpu-heightfield-to-custom-mesh-slot">1b. Concept Deep Dive — CPU Heightfield to Custom Mesh Slot</h2>
 <h3 id="fbm-fills-height-samples-buildintofromheights-emits-topology">fBM fills height samples; BuildIntoFromHeights emits topology</h3>
-<p>Spark generates outdoor ground as a regular XZ grid. <code>FillProceduralHeights</code> evaluates layered smooth noise; <code>BuildIntoFromHeights</code> places vertices, indexes triangles, then derives normals from neighbor height differences:</p>
-<pre><code class="language-cpp">// src/spark/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
+<p>Afire generates outdoor ground as a regular XZ grid. <code>FillProceduralHeights</code> evaluates layered smooth noise; <code>BuildIntoFromHeights</code> places vertices, indexes triangles, then derives normals from neighbor height differences:</p>
+<pre><code class="language-cpp">// src/afire/scene/mesh/TerrainMeshGenerator.cpp (lines 86–89, 137–156)
             const float h = (Fbm(nxw, nzw, settings) * 2.0F - 1.0F) * settings.heightScale;
             outHeights.PushBack(h);
 // ...
@@ -1103,7 +1103,7 @@
 <p>Triangle winding in <code>BuildIntoFromHeights</code> matches unit cube / Vulkan back-face culling — TerrainDemo hills should remain visible under default cull mode. Wrong winding shows invisible terrain with depth-only shadow silhouettes.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="heightfield-grid-topology">Heightfield grid topology</h3>
-<p>Outdoor ground is commonly a <strong>heightfield</strong>: a regular XZ grid where each vertex height comes from a scalar sample. Spark derives counts from <code>TerrainGeneratorSettings</code>:</p>
+<p>Outdoor ground is commonly a <strong>heightfield</strong>: a regular XZ grid where each vertex height comes from a scalar sample. Afire derives counts from <code>TerrainGeneratorSettings</code>:</p>
 <pre><code class="language-text">vertexCountX = max(2, subdivX) + 1
 vertexCountZ = max(2, subdivZ) + 1
 heightSamples = vertexCountX × vertexCountZ
@@ -1131,50 +1131,50 @@ mesh.AddTriangle(i1, i3, i2);
 <h3 id="custom-mesh-slot-upload-path">Custom mesh slot upload path</h3>
 <p><code>TerrainComponent::RegenerateMesh</code> assigns <strong><code>SceneMeshSlot::Custom</code></strong> — same dynamic pool path as glTF props (Part VI).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="terrainmeshgenerator-static-api">TerrainMeshGenerator static API</h3>
 <p><strong>Concept:</strong> Heightfield grid topology</p>
 <p><strong>Decision:</strong> TerrainMeshGenerator static API</p>
 <p><strong>Why:</strong> Pure CPU functions without Vulkan — testable unit for height → mesh conversion.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/TerrainMeshGenerator.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/TerrainMeshGenerator.hpp</code>.</p>
 <h3 id="terraingeneratorsettings-tunables">TerrainGeneratorSettings tunables</h3>
 <p><strong>Concept:</strong> Procedural fBM height fill</p>
 <p><strong>Decision:</strong> TerrainGeneratorSettings tunables</p>
 <p><strong>Why:</strong> Octaves/persistence/seed live on component — designers iterate in demo without code edits.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/TerrainGeneratorSettings.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/TerrainGeneratorSettings.hpp</code>.</p>
 <h3 id="document-winding-in-generator-comment">Document winding in generator comment</h3>
 <p><strong>Concept:</strong> Triangle winding and indices</p>
 <p><strong>Decision:</strong> Document winding in generator comment</p>
 <p><strong>Why:</strong> Future importers copy same order — single convention across procedural and authored meshes.</p>
-<p><strong>In Spark:</strong> <code>TerrainMeshGenerator.cpp</code> lines 130–132.</p>
+<p><strong>In Afire:</strong> <code>TerrainMeshGenerator.cpp</code> lines 130–132.</p>
 <h3 id="worldunitspertexturerepeat-on-settings">worldUnitsPerTextureRepeat on settings</h3>
 <p><strong>Concept:</strong> Planar UV tiling</p>
 <p><strong>Decision:</strong> worldUnitsPerTextureRepeat on settings</p>
 <p><strong>Why:</strong> UV scale is authoring param, not shader magic number.</p>
-<p><strong>In Spark:</strong> <code>TerrainMeshGenerator.cpp</code> lines 116–117.</p>
+<p><strong>In Afire:</strong> <code>TerrainMeshGenerator.cpp</code> lines 116–117.</p>
 <h3 id="second-pass-over-vertex-grid">Second pass over vertex grid</h3>
 <p><strong>Concept:</strong> Normal reconstruction pass</p>
 <p><strong>Decision:</strong> Second pass over vertex grid</p>
 <p><strong>Why:</strong> Keeps BuildIntoFromHeights usable for imported heights and procedural fills alike.</p>
-<p><strong>In Spark:</strong> <code>TerrainMeshGenerator.cpp</code> lines 136–158.</p>
+<p><strong>In Afire:</strong> <code>TerrainMeshGenerator.cpp</code> lines 136–158.</p>
 <h3 id="meshcomponent-custom-slot">MeshComponent Custom slot</h3>
 <p><strong>Concept:</strong> Custom mesh slot upload path</p>
 <p><strong>Decision:</strong> MeshComponent Custom slot</p>
 <p><strong>Why:</strong> Terrain participates in standard opaque scene pass without special terrain renderer.</p>
-<p><strong>In Spark:</strong> <code>TerrainComponent::RegenerateMesh</code> in component cpp.</p>
+<p><strong>In Afire:</strong> <code>TerrainComponent::RegenerateMesh</code> in component cpp.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/TerrainMeshGenerator.cpp</code></li>
-<li><code>include/spark/scene/TerrainMeshGenerator.hpp</code></li>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/TerrainMeshGenerator.cpp</code></li>
+<li><code>include/afire/scene/TerrainMeshGenerator.hpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
 </ul>
 <h3 id="step-1-read-grid-count-helpers">Step 1 — Read grid count helpers</h3>
 <p>Vertex and height sample counts.</p>
 <p><em>grid counts</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings&amp; settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -1192,7 +1192,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <h3 id="step-2-study-fillproceduralheights">Step 2 — Study FillProceduralHeights</h3>
 <p>fBM height fill loop.</p>
 <p><em>FillProceduralHeights</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 72–92)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 72–92)
 void TerrainMeshGenerator::FillProceduralHeights(const TerrainGeneratorSettings&amp; settings, Array&lt;float&gt;&amp; outHeights) {
     const std::int32_t nx = GridVertexCountX(settings);
     const std::int32_t nz = GridVertexCountZ(settings);
@@ -1218,7 +1218,7 @@ void TerrainMeshGenerator::FillProceduralHeights(const TerrainGeneratorSettings&
 <h3 id="step-3-walk-vertex-and-index-build">Step 3 — Walk vertex and index build</h3>
 <p>Positions, UVs, indices.</p>
 <p><em>mesh build</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 106–134)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 106–134)
 mesh.GetVertices().Reserve(need);
 for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
     const float tz = static_cast&lt;float&gt;(iz) / static_cast&lt;float&gt;(nz - 1);
@@ -1252,7 +1252,7 @@ for (std::int32_t iz = 0; iz &lt; nz - 1; ++iz) {
 <h3 id="step-4-read-normal-pass">Step 4 — Read normal pass</h3>
 <p>Neighbor cross product normals.</p>
 <p><em>normals</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 136–158)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 136–158)
 auto&amp; verts = mesh.GetVertices();
 for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
     for (std::int32_t ix = 0; ix &lt; nx; ++ix) {
@@ -1297,7 +1297,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
 <li><strong>subdiv too high for real-time full regenerate</strong> — brush path rebuilds whole mesh; budget subdiv for demo (Chapter 5 streaming roadmap).</li>
 <li><strong>UV repeat too small</strong> — grass stretches; increase <code>worldUnitsPerTextureRepeat</code>.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <p>Inverted winding culls entire terrain — verify with known light direction. Height count mismatch in BuildIntoFromHeights returns silently — assert sizes in debug during brush iteration.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1308,7 +1308,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
 <li>Verify triangle count equals <code>subdivX * subdivZ * 2</code>.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Heightfields extrude a regular XZ grid from height samples with computed normals and planar UVs. Spark implements generation in TerrainMeshGenerator and uploads via Custom mesh slot.</p>
+<p>Heightfields extrude a regular XZ grid from height samples with computed normals and planar UVs. Afire implements generation in TerrainMeshGenerator and uploads via Custom mesh slot.</p>
 <hr>
 <p>Next: <a href="02-terrain-component.html">TerrainComponent</a>.</p>
 </div>
@@ -1411,7 +1411,7 @@ for (std::int32_t iz = 0; iz &lt; nz; ++iz) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

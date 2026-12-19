@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Explain diffuse and specular IBL terms in Spark's ibl.glsl.
+- Explain diffuse and specular IBL terms in Afire's ibl.glsl.
 - Wire iblEnvironmentLayer from sky submit to scene UBO iblParams.
 - Toggle IBL and observe metal vs dielectric response.
 
@@ -16,11 +16,11 @@ environment — ideally the same equirect visible as the sky — so specular ref
 Build along: assign an equirect to sky MaterialComponent, let submit resolve `iblEnvironmentLayer`, and enable
 `ubo.iblParams.w` on a metallic test sphere.
 
-## 1b. Concept Deep Dive — Split-Sum IBL in Spark
+## 1b. Concept Deep Dive — Split-Sum IBL in Afire
 
 ### What IBL approximates
 
-**Image-based lighting** replaces flat ambient with radiance sampled from an environment map. Spark implements the **split-sum approximation**:
+**Image-based lighting** replaces flat ambient with radiance sampled from an environment map. Afire implements the **split-sum approximation**:
 
 ```text
 Specular IBL ≈ prefiltered_env(N, R, roughness) × (F0 × brdf_lut.x + brdf_lut.y)
@@ -33,7 +33,7 @@ Diffuse samples the environment along the **surface normal**; specular along the
 
 ```glsl
 // shaders/ibl.glsl (concept)
-vec3 sparkEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
+vec3 afireEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
         vec3 n, vec3 v, vec3 baseColor, float metallic, float roughness, float occlusion) {
     if (ubo.iblParams.w < 0.5) return vec3(0.0);  // IBL disabled
     int layer = int(round(ubo.iblParams.x));
@@ -42,8 +42,8 @@ vec3 sparkEvalSpecularIbl(sampler2DArray ldrTex, sampler2DArray hdrTex,
     return prefiltered * (f0 * brdf.x + brdf.y) * intensity * occlusion;
 }
 
-vec3 sparkEvalDiffuseIbl(...) {
-    vec3 irradiance = sparkSampleEnvironment(ldrTex, hdrTex, n, layer, ...);
+vec3 afireEvalDiffuseIbl(...) {
+    vec3 irradiance = afireSampleEnvironment(ldrTex, hdrTex, n, layer, ...);
     return irradiance * baseColor * (1.0 - metallic) * intensity * occlusion;
 }
 ```
@@ -51,7 +51,7 @@ vec3 sparkEvalDiffuseIbl(...) {
 ### Auto-resolve environment from sky draw
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 126–147)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 126–147)
 void ResolveIblEnvironmentLayer(SceneRenderParams& params) noexcept {
     if (params.iblEnvironmentLayer >= 0) return;  // explicit override
     for (each draw d in params.draws) {
@@ -71,7 +71,7 @@ Assign equirect once on sky `MaterialComponent` — metals on props automaticall
 ### UBO packing each frame
 
 ```cpp
-// src/spark/render/scene/VulkanSceneUniformWriter.cpp (concept)
+// src/afire/render/scene/VulkanSceneUniformWriter.cpp (concept)
 u.iblParams[0] = (float)scene.iblEnvironmentLayer;
 u.iblParams[1] = scene.iblIntensity * (scene.iblEnvironmentIsHdr ? 0.4f : 1.0f);
 u.iblParams[2] = scene.iblEnvironmentIsHdr ? 1.0f : 0.0f;
@@ -86,17 +86,17 @@ u.iblParams[3] = scene.iblEnabled ? 1.0f : 0.0f;
 
 ### Split-sum IBL preview
 
-**Image-based lighting** approximates infinite environment radiance from a texture. Spark's `ibl.glsl` implements diffuse irradiance via environment lookup along **N**, and specular via importance-sample prefilter + analytic BRDF approximation (split-sum).
+**Image-based lighting** approximates infinite environment radiance from a texture. Afire's `ibl.glsl` implements diffuse irradiance via environment lookup along **N**, and specular via importance-sample prefilter + analytic BRDF approximation (split-sum).
 
 
 ### Equirect in texture array
 
-Environment maps live in the same `sceneTextures` array as albedo. `sparkSampleEquirect` maps direction to `(phi, vEq)` — identical math to the sky equirect branch in `scene.frag`.
+Environment maps live in the same `sceneTextures` array as albedo. `afireSampleEquirect` maps direction to `(phi, vEq)` — identical math to the sky equirect branch in `scene.frag`.
 
 
 ### Procedural fallback
 
-When `layer < 0`, `sparkSampleProceduralEnv` mixes `ubo.ambientColor` and `ubo.ambientSky` by direction Y — scenes without HDR files still get directionally varying indirect light.
+When `layer < 0`, `afireSampleProceduralEnv` mixes `ubo.ambientColor` and `ubo.ambientSky` by direction Y — scenes without HDR files still get directionally varying indirect light.
 
 
 ### iblParams UBO gate
@@ -105,7 +105,7 @@ When `layer < 0`, `sparkSampleProceduralEnv` mixes `ubo.ambientColor` and `ubo.a
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Shared functions in scene.frag
 
@@ -115,7 +115,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One implementation for sky sampling and material IBL; reduces drift between visible sky and lighting.
 
-**In Spark:** `shaders/ibl.glsl`
+**In Afire:** `shaders/ibl.glsl`
 
 ### Auto-bind sky equirect for IBL
 
@@ -125,7 +125,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Artists assign texture once on sky MaterialComponent; metals pick up matching reflections.
 
-**In Spark:** `src/spark/scene/SceneSubmitMaterial.cpp`
+**In Afire:** `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### mix(ambient, iblDiffuse, met) when IBL on
 
@@ -135,7 +135,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoid double-counting flat ambient and environment — metallic surfaces lean on IBL.
 
-**In Spark:** `scene.frag` IBL integration (~569–574)
+**In Afire:** `scene.frag` IBL integration (~569–574)
 
 ### kIblSampleCount importance GGX loop
 
@@ -145,18 +145,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Runtime prefilter without offline mip chain — trade GPU for simpler asset pipeline early on.
 
-**In Spark:** `ibl.glsl` sparkPrefilterEnvironment
+**In Afire:** `ibl.glsl` afirePrefilterEnvironment
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/ibl.glsl`
 - `shaders/scene.frag`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### Step 1 — Read ibl.glsl entry points
 
@@ -164,35 +164,35 @@ Spark is the reference implementation you can build, run, and diff against.
 
 ```glsl
 // shaders/ibl.glsl (lines 10–30)
-vec3 sparkSampleEquirect(sampler2DArray tex, vec3 dir, int layer) {
-    float phi = atan(dir.z, dir.x) / (2.0 * SPARK_PI) + 0.5;
+vec3 afireSampleEquirect(sampler2DArray tex, vec3 dir, int layer) {
+    float phi = atan(dir.z, dir.x) / (2.0 * AFIRE_PI) + 0.5;
     phi = fract(phi);
-    float mu = acos(clamp(dir.y, -1.0, 1.0)) / SPARK_PI;
+    float mu = acos(clamp(dir.y, -1.0, 1.0)) / AFIRE_PI;
     float vEq = 1.0 - mu;
-    return sparkSrgbToLinear(textureLod(tex, vec3(phi, vEq, float(layer)), 0.0).rgb);
+    return afireSrgbToLinear(textureLod(tex, vec3(phi, vEq, float(layer)), 0.0).rgb);
 }
 
-vec3 sparkSampleProceduralEnv(vec3 dir) {
+vec3 afireSampleProceduralEnv(vec3 dir) {
     vec3 horizon = ubo.ambientColor.rgb;
     vec3 zenith = ubo.ambientSky.rgb;
     float t = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
     return mix(horizon, zenith, pow(t, 0.65));
 }
 
-vec3 sparkSampleEnvironment(sampler2DArray tex, vec3 dir, int layer) {
+vec3 afireSampleEnvironment(sampler2DArray tex, vec3 dir, int layer) {
     if (layer >= 0) {
-        return sparkSampleEquirect(tex, dir, layer);
+        return afireSampleEquirect(tex, dir, layer);
     }
-    return sparkSampleProceduralEnv(dir);
+    return afireSampleProceduralEnv(dir);
 }
 ```
 
 
-*sparkEvalSpecularIbl and sparkEvalDiffuseIbl gated by ubo.iblParams.w.*
+*afireEvalSpecularIbl and afireEvalDiffuseIbl gated by ubo.iblParams.w.*
 
 ```glsl
 // shaders/ibl.glsl (lines 78–112)
-vec3 sparkEvalSpecularIbl(
+vec3 afireEvalSpecularIbl(
         sampler2DArray tex,
         vec3 n,
         vec3 v,
@@ -208,12 +208,12 @@ vec3 sparkEvalSpecularIbl(
     vec3 f0 = mix(vec3(0.04), baseColor, metallic);
     vec3 r = reflect(-v, n);
     float nDotV = max(dot(n, v), 0.001);
-    vec3 prefiltered = sparkPrefilterEnvironment(tex, r, roughness, layer);
-    vec2 brdf = sparkEnvBrdfApprox(roughness, nDotV);
+    vec3 prefiltered = afirePrefilterEnvironment(tex, r, roughness, layer);
+    vec2 brdf = afireEnvBrdfApprox(roughness, nDotV);
     return prefiltered * (f0 * brdf.x + brdf.y) * intensity * occlusion;
 }
 
-vec3 sparkEvalDiffuseIbl(
+vec3 afireEvalDiffuseIbl(
         sampler2DArray tex,
         vec3 n,
         vec3 baseColor,
@@ -224,7 +224,7 @@ vec3 sparkEvalDiffuseIbl(
     }
     int layer = int(round(ubo.iblParams.x));
     float intensity = ubo.iblParams.y;
-    vec3 irradiance = sparkSampleEnvironment(tex, n, layer);
+    vec3 irradiance = afireSampleEnvironment(tex, n, layer);
     return irradiance * baseColor * (1.0 - metallic) * intensity * occlusion;
 }
 ```
@@ -234,7 +234,7 @@ vec3 sparkEvalDiffuseIbl(
 *ResolveIblEnvironmentLayer — first sky draw with textureLayer wins.*
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp (lines 59–70)
+// src/afire/scene/SceneSubmitMaterial.cpp (lines 59–70)
 void ResolveIblEnvironmentLayer(SceneRenderParams& params) noexcept {
     if (params.iblEnvironmentLayer >= 0) {
         return;
@@ -255,8 +255,8 @@ void ResolveIblEnvironmentLayer(SceneRenderParams& params) noexcept {
 
 ```glsl
 // shaders/scene.frag (lines 569–574)
-    vec3 iblSpecular = sparkEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
-    vec3 iblDiffuse = sparkEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
+    vec3 iblSpecular = afireEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
+    vec3 iblDiffuse = afireEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
     if (ubo.iblParams.w > 0.5) {
         ambient = mix(ambient, iblDiffuse, mix(0.55, 0.92, met));
         ambient *= mix(1.0, 0.12, met);
@@ -286,7 +286,7 @@ feeds split-sum specular. Part **VI** ambient UBO fields become procedural env w
 
 ## 6. Pitfalls and Debugging
 
-- **sRGB environment without linearize** — dull metals; Spark uses sparkSrgbToLinear on sample.
+- **sRGB environment without linearize** — dull metals; Afire uses afireSrgbToLinear on sample.
 - **IBL on + full ambient** — blown HDR; scene.frag mixes down ambient when IBL active.
 - **Layer index mismatch** — iblParams.x must match sceneTextures index; rely on ResolveIblEnvironmentLayer.
 - **No environment texture** — procedural env still works; verify gradient matches sky tint art direction.

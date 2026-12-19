@@ -22,7 +22,7 @@ Build along: spawn a fire-style emitter with upward direction, warm start color,
 Each alive slot stores simulation-only fields the renderer never sees:
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 60–70)
 struct SimParticle {
     bool alive = false;
     Vector3 position{};
@@ -41,7 +41,7 @@ At spawn, `size0`/`size1` and `color0`/`color1` are copied from emitter paramete
 ### spawnDebt — fractional emission at any frame rate
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 108–112)
 spawnDebt += emissionRate * dt;
 while (spawnDebt >= 1.0F) {
     spawnDebt -= 1.0F;
@@ -86,7 +86,7 @@ Each SimParticle stores start/end size and color. CollectInstances lerps by `age
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Fixed SimParticle slots
 
@@ -96,7 +96,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** O(maxParticles) update regardless of live count; predictable memory for mobile and editor tuning.
 
-**In Spark:** `ParticleEmitterComponent::slots` private array
+**In Afire:** `ParticleEmitterComponent::slots` private array
 
 ### Fractional spawn accumulator
 
@@ -106,7 +106,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** 48 particles/sec at 144 Hz spawns evenly — no burst-on-frame-boundary artifacts.
 
-**In Spark:** `spawnDebt` in OnUpdate
+**In Afire:** `spawnDebt` in OnUpdate
 
 ### Direction + spread angle
 
@@ -116,7 +116,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Fire rises (+Y), snow falls (-Y), magic bursts omnidirectional — one API covers all presets.
 
-**In Spark:** `SetEmissionDirection`, `SetSpreadAngleRadians`
+**In Afire:** `SetEmissionDirection`, `SetSpreadAngleRadians`
 
 ### CPU-side color/size lerp
 
@@ -126,25 +126,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** GPU receives final per-frame values; shader stays simple disc + alpha.
 
-**In Spark:** `CollectInstances` t = age / maxAge
+**In Afire:** `CollectInstances` t = age / maxAge
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp`
-- `include/spark/demo/ParticleDemoDetail.hpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp`
+- `include/afire/demo/ParticleDemoDetail.hpp`
 
 ### Step 1 — Read public tuning API
 
 *Rate, lifetime, size, color, gravity, direction, spread, speed setters.*
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp (lines 24–43)
     [[nodiscard]] bool IsEmitterEnabled() const noexcept { return enabled; }
     void SetEmitterEnabled(bool e) noexcept { enabled = e; }
 
@@ -172,7 +172,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *Find dead slot, random lifetime, cone direction, assign velocity.*
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 66–92)
 void ParticleEmitterComponent::SpawnOne(const Vector3& origin) {
     EnsureSlotCapacity();
     const std::uint32_t cap = static_cast<std::uint32_t>(slots.GetSize());
@@ -207,7 +207,7 @@ void ParticleEmitterComponent::SpawnOne(const Vector3& origin) {
 *Emission debt loop, gravity integration, age kill.*
 
 ```cpp
-// src/spark/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
+// src/afire/ecs/components/rendering/ParticleEmitterComponent.cpp (lines 95–127)
 void ParticleEmitterComponent::OnUpdate(const FrameTiming& timing, GameObject& owner, IEngineContext&) {
     if (!enabled) {
         return;
@@ -259,7 +259,7 @@ pe->SetStartEndColor({1, 0.6F, 0.1F, 1}, {0.8F, 0.05F, 0, 0});
 *Fire preset — rate, gravity, spread tuned for upward burst.*
 
 ```cpp
-// include/spark/demo/ParticleDemoDetail.hpp (lines 12–25)
+// include/afire/demo/ParticleDemoDetail.hpp (lines 12–25)
 inline void ApplyParticlePreset(const int presetIndex, ParticleEmitterComponent& pe) {
     pe.SetEmitterEnabled(true);
     switch (presetIndex) {

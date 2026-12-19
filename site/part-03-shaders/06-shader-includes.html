@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 shader includes · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Real shaders outgrow single files quickly. Shadow passes need the same UBO layout as the scene pass. Fragment lighting shares BRDF helpers with post-processing color transforms. Copy-pasting <code>struct Light</code> into five files guarantees drift within a week.</p>
-<p>Spark uses <strong>GLSL includes</strong> with a flat <code>shaders/</code> directory and CMake dependency tracking. This chapter covers the include mechanism, Spark's file roles, and build hygiene — the glue that keeps a multi-pass renderer maintainable.</p>
+<p>Afire uses <strong>GLSL includes</strong> with a flat <code>shaders/</code> directory and CMake dependency tracking. This chapter covers the include mechanism, Afire's file roles, and build hygiene — the glue that keeps a multi-pass renderer maintainable.</p>
 <h3 id="why-split-shaders-into-multiple-files-beginner">Why split shaders into multiple files? (beginner)</h3>
 <p>Imagine <code>scene.frag</code> grew to 5,000 lines — lighting, shadows, sky, glTF extensions, fog, all in one file. Changing sun color would mean scrolling past particle math. <strong>Includes</strong> let you organize like C++ headers:</p>
 <pre><code class="language-text">scene.frag
@@ -1091,7 +1091,7 @@
 ├── scene_ubo.glsl      → layout(set=0,binding=0) SceneUBO ubo
 └── scene_push.glsl     → layout(push_constant) Push push
 </code></pre>
-<p>Both files use include guards (<code>SPARK_SCENE_UBO_GLSL</code>, <code>SPARK_SCENE_PUSH_GLSL</code>) so double-inclusion from nested headers cannot redefine bindings.</p>
+<p>Both files use include guards (<code>AFIRE_SCENE_UBO_GLSL</code>, <code>AFIRE_SCENE_PUSH_GLSL</code>) so double-inclusion from nested headers cannot redefine bindings.</p>
 <h3 id="scene.frag-layered-include-stack">scene.frag — layered include stack</h3>
 <p>The fragment stage pulls shared layouts first, then feature modules:</p>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 19–29)
@@ -1104,7 +1104,7 @@
 </code></pre>
 <p>Nested includes expand further — <code>clustered_lights.glsl</code> expects <code>ubo.clusterGrid</code> from the UBO header; <code>ibl.glsl</code> reads <code>ubo.iblParams</code> and samplers declared in the main file. Order matters: UBO and push must precede any file that references <code>ubo</code> or <code>push</code>.</p>
 <h3 id="cmake-depends-mirrors-the-transitive-graph">CMake DEPENDS mirrors the transitive graph</h3>
-<p>Spark lists shared headers on every custom command so any edit invalidates dependent SPIR-V:</p>
+<p>Afire lists shared headers on every custom command so any edit invalidates dependent SPIR-V:</p>
 <pre><code class="language-cmake"># CMakeLists.txt (line 436)
 DEPENDS ${SHADER}
         ${SHADER_DIR}/clustered_lights.glsl
@@ -1127,19 +1127,19 @@ DEPENDS ${SHADER}
 
 #include "scene_ubo.glsl"
 </code></pre>
-<p><code>glslangValidator</code> resolves paths relative to <code>-I</code> directories. Spark passes <code>-Ishaders</code> in CMake:</p>
+<p><code>glslangValidator</code> resolves paths relative to <code>-I</code> directories. Afire passes <code>-Ishaders</code> in CMake:</p>
 <pre><code class="language-cmake">${GLSLANG_VALIDATOR} -V --target-env vulkan1.0 -I${SHADER_DIR} ${SHADER} -o ${SPV}
 </code></pre>
 <p>Without the extension and <code>-I</code>, <code>#include</code> fails at compile time with "cannot open include file."</p>
 <h3 id="include-guards">Include guards</h3>
 <p>Shared headers use ifndef guards:</p>
-<pre><code class="language-glsl">#ifndef SPARK_SCENE_UBO_GLSL
-#define SPARK_SCENE_UBO_GLSL
+<pre><code class="language-glsl">#ifndef AFIRE_SCENE_UBO_GLSL
+#define AFIRE_SCENE_UBO_GLSL
 layout(std140, set = 0, binding = 0) uniform SceneUBO { ... } ubo;
 #endif
 </code></pre>
 <p>Double-including the same UBO in one translation unit would be a redefinition error. Guards make include order forgiving.</p>
-<h3 id="spark-include-graph-scene-pass">Spark include graph (scene pass)</h3>
+<h3 id="afire-include-graph-scene-pass">Afire include graph (scene pass)</h3>
 <pre><code class="language-text">scene.vert
   └── scene_ubo.glsl
 
@@ -1198,9 +1198,9 @@ tonemap.frag
 <p>When <code>shadow_depth.vert</code> includes <code>scene_ubo.glsl</code>, it <strong>must</strong> use the same <code>set</code> and <code>binding</code> numbers as <code>scene.vert</code> for descriptor set 0. The shadow pass descriptor layout only needs binding 0 (UBO), not binding 1 (textures) — but the UBO block definition must match byte-for-byte.</p>
 <p>Mismatch symptom: shadow map depth wrong while color pass looks fine — <code>viewProj</code> or <code>worldToShadowClip</code> read at wrong offsets in shadow shader only if it used a different header copy.</p>
 <h3 id="functions-vs-inline-code-in-includes">Functions vs inline code in includes</h3>
-<p>Spark puts <strong>reusable functions</strong> in includes:</p>
+<p>Afire puts <strong>reusable functions</strong> in includes:</p>
 <pre><code class="language-glsl">// color_space.glsl (conceptual)
-vec3 sparkSrgbToLinear(vec3 c) { ... }
+vec3 afireSrgbToLinear(vec3 c) { ... }
 </code></pre>
 <p>Main shader files keep <strong>orchestration</strong> — <code>main()</code> calls <code>evaluateClusteredLights()</code>, <code>sampleIbl()</code>, etc. Rule of thumb: if two <code>.frag</code> files need it, move to <code>.glsl</code> include.</p>
 <h3 id="cmake-depends-and-stale-spir-v">CMake DEPENDS and stale SPIR-V</h3>
@@ -1213,36 +1213,36 @@ vec3 sparkSrgbToLinear(vec3 c) { ... }
 <pre><code class="language-text">a.glsl includes b.glsl
 b.glsl includes a.glsl  // error
 </code></pre>
-<p>Spark keeps a <strong>DAG</strong>: leaf headers (<code>scene_ubo.glsl</code>) have no includes; mid-tier (<code>clustered_lights.glsl</code>) may include UBO; top-level <code>.frag</code> includes mid-tier.</p>
+<p>Afire keeps a <strong>DAG</strong>: leaf headers (<code>scene_ubo.glsl</code>) have no includes; mid-tier (<code>clustered_lights.glsl</code>) may include UBO; top-level <code>.frag</code> includes mid-tier.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="flat-shaders-directory">Flat shaders/ directory</h3>
 <p><strong>Concept:</strong> <code>-Ishaders</code> resolution</p>
 <p><strong>Decision:</strong> All includes live beside stage files, no nested <code>shaders/common/</code></p>
 <p><strong>Why:</strong> Simple CMake DEPENDS globs; short include paths <code>"scene_ubo.glsl"</code>.</p>
-<p><strong>In Spark:</strong> Repository <code>shaders/</code> root.</p>
+<p><strong>In Afire:</strong> Repository <code>shaders/</code> root.</p>
 <h3 id="scene_ubo.glsl-as-single-ubo-source">scene_ubo.glsl as single UBO source</h3>
 <p><strong>Concept:</strong> Sharing bindings across passes</p>
 <p><strong>Decision:</strong> Never redeclare <code>SceneUBO</code> inline in a stage file</p>
 <p><strong>Why:</strong> One place to update 656-byte layout; all passes stay aligned.</p>
-<p><strong>In Spark:</strong> Included by scene, shadow, and related stages.</p>
+<p><strong>In Afire:</strong> Included by scene, shadow, and related stages.</p>
 <h3 id="split-lighting-into-clustered-ibl-shadows">Split lighting into clustered + ibl + shadows</h3>
 <p><strong>Concept:</strong> Functions vs inline</p>
 <p><strong>Decision:</strong> Separate files by feature domain, not by shader stage</p>
 <p><strong>Why:</strong> IBL changes do not require editing cluster iteration; reviewers find code faster.</p>
-<p><strong>In Spark:</strong> <code>clustered_lights.glsl</code>, <code>ibl.glsl</code>, <code>punctual_shadows.glsl</code>.</p>
+<p><strong>In Afire:</strong> <code>clustered_lights.glsl</code>, <code>ibl.glsl</code>, <code>punctual_shadows.glsl</code>.</p>
 <h3 id="explicit-depends-list-over-glob">Explicit DEPENDS list over glob</h3>
 <p><strong>Concept:</strong> CMake DEPENDS</p>
 <p><strong>Decision:</strong> Hand-list includes in CMake foreach loop</p>
 <p><strong>Why:</strong> <code>file(GLOB)</code> misses new files until reconfigure; explicit list fails review when adding includes.</p>
-<p><strong>In Spark:</strong> <code>CMakeLists.txt</code> shader custom command block.</p>
+<p><strong>In Afire:</strong> <code>CMakeLists.txt</code> shader custom command block.</p>
 <h3 id="sprite_instance.glsl-for-2d-passes">sprite_instance.glsl for 2D passes</h3>
 <p><strong>Concept:</strong> Include graph</p>
 <p><strong>Decision:</strong> 2D sprite shaders include instance layout header separate from scene UBO</p>
 <p><strong>Why:</strong> Different pipeline layout — mixing layouts in one mega-header creates binding confusion.</p>
-<p><strong>In Spark:</strong> <code>sprite_instance.glsl</code> used by sprite vert/frag only.</p>
+<p><strong>In Afire:</strong> <code>sprite_instance.glsl</code> used by sprite vert/frag only.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/*.glsl</code> (all include headers)</li>
 <li><code>shaders/scene.frag</code> (top of include chain)</li>
@@ -1251,8 +1251,8 @@ b.glsl includes a.glsl  // error
 </ul>
 <h3 id="step-1-extract-a-helper">Step 1 — Extract a helper</h3>
 <p>Move a function from <code>scene.frag</code> to new <code>my_debug.glsl</code>:</p>
-<pre><code class="language-glsl">#ifndef SPARK_MY_DEBUG_GLSL
-#define SPARK_MY_DEBUG_GLSL
+<pre><code class="language-glsl">#ifndef AFIRE_MY_DEBUG_GLSL
+#define AFIRE_MY_DEBUG_GLSL
 vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
 #endif
 </code></pre>
@@ -1273,19 +1273,19 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
 <li><strong>Include not found</strong> — wrong <code>-I</code> path; run glslang manually with <code>-Ishaders</code>.</li>
 <li><strong>Stale SPIR-V</strong> — missing CMake DEPENDS; <code>touch scene.frag</code> forces rebuild workaround.</li>
 <li><strong>Different UBO in two headers</strong> — never fork <code>scene_ubo.glsl</code>; extend the original.</li>
-<li><strong>Macro leakage</strong> — define <code>#define</code> in include without guard namespace; prefer prefixed names <code>SPARK_*</code>.</li>
+<li><strong>Macro leakage</strong> — define <code>#define</code> in include without guard namespace; prefer prefixed names <code>AFIRE_*</code>.</li>
 <li><strong>MoltenVK include paths</strong> — spaces in path break some toolchains; keep shader dir simple.</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>List all files that include <code>scene_ubo.glsl</code> (grep Spark repo).</li>
+<li>List all files that include <code>scene_ubo.glsl</code> (grep Afire repo).</li>
 <li>Add a shared <code>constants.glsl</code> with <code>const float PI</code> — remove duplicate from <code>scene.frag</code>.</li>
 <li>Remove one DEPENDS entry, change header, confirm stale behavior, then fix.</li>
 <li>Create minimal <code>debug_flat.frag</code> that includes only <code>color_space.glsl</code> and outputs linear gray.</li>
 <li>Compare compile time: monolithic <code>scene.frag</code> vs current include structure (expect similar; includes are compile-time only).</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark shares UBO layouts, lighting, color space, and IBL through guarded <code>.glsl</code> headers included from stage files. Enable <code>GL_GOOGLE_include_directive</code>, pass <code>-Ishaders</code> to glslang, and list every header in CMake DEPENDS. Treat the include graph as part of your API contract — same discipline as C++ headers.</p>
+<p>Afire shares UBO layouts, lighting, color space, and IBL through guarded <code>.glsl</code> headers included from stage files. Enable <code>GL_GOOGLE_include_directive</code>, pass <code>-Ishaders</code> to glslang, and list every header in CMake DEPENDS. Treat the include graph as part of your API contract — same discipline as C++ headers.</p>
 <hr>
 <p>Next: <a href="07-depth-culling.html">Depth Testing and Face Culling</a>.</p>
 </div>
@@ -1344,7 +1344,7 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-include-graph-scene-pass">Spark include graph (scene pass)</a>
+                          <a href="#afire-include-graph-scene-pass">Afire include graph (scene pass)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1392,7 +1392,7 @@ vec3 heatmap(float t) { return vec3(t, 1.0 - t, 0.0); }
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

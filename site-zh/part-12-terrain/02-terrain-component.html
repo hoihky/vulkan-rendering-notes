@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 TerrainComponent · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1070,7 +1070,7 @@
 <h2 id="b">1b. 概念深挖 — 运行时持有高度并重建</h2>
 <h3 id="terraincomponent-materialcomponent">TerrainComponent 持有采样；MaterialComponent 管着色</h3>
 <p>这个组件包三件事：生成器设置（细分、范围、噪声）、可变的 <code>heightSamples[]</code>，以及兜底反照率染色。着色贴图放在同级的 <code>MaterialComponent</code> 上，和静态网格同一套分法：</p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
 void TerrainComponent::RegenerateMesh(GameObject&amp; owner) {
     EnsureHeightBuffer(owner);
     SharedPtr&lt;Mesh&gt; mesh = MakeShared&lt;Mesh&gt;(Utf8String("ProceduralTerrain"));
@@ -1125,49 +1125,49 @@ MaterialComponent* m = terrainObject-&gt;AddComponent&lt;MaterialComponent&gt;(.
 </code></pre>
 <p>生成器提供位置、法线和平面 UV；材质提供纹理层、金属度/粗糙度和法线强度。阴影投射/接收来自绘制项默认值，打开接收后道具才能把影子投到地上（第 3 章）。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="terraincomponent-onattach">TerrainComponent 在 OnAttach 时重建</h3>
 <p><strong>概念：</strong> 组件所有权</p>
 <p><strong>决策：</strong> TerrainComponent 在 OnAttach 时重建</p>
 <p><strong>原因：</strong> 实体激活的第一帧就有合法网格，演示里不会踩到惰性初始化的坑。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainComponent.cpp</code> 第 20–22 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainComponent.cpp</code> 第 20–22 行。</p>
 <h3 id="section-8">单一重建函数</h3>
 <p><strong>概念：</strong> RegenerateMesh 流水线</p>
 <p><strong>决策：</strong> 只用一个重建函数</p>
 <p><strong>原因：</strong> 笔刷、重置和挂载共用上传路径，自定义池行为一致。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainComponent::RegenerateMesh</code> 第 37–49 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainComponent::RegenerateMesh</code> 第 37–49 行。</p>
 <h3 id="section-9">局部与世界两套变体</h3>
 <p><strong>概念：</strong> 高度笔刷 API</p>
 <p><strong>决策：</strong> 局部与世界两套变体</p>
 <p><strong>原因：</strong> 世界 API 对得上编辑器相机拾取；局部 API 对得上物体空间里的程序化工具。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainComponent.hpp</code> 第 47–51 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainComponent.hpp</code> 第 47–51 行。</p>
 <h3 id="section-10">在高度网格上走三角形</h3>
 <p><strong>概念：</strong> 给工具用的射线</p>
 <p><strong>决策：</strong> 在高度网格上走三角形</p>
 <p><strong>原因：</strong> 坡面上准确，不必用解析高度场的射线步进近似。</p>
-<p><strong>在 Spark 里：</strong> cpp 中的 <code>TerrainComponent::TryRaycastWorld</code>。</p>
+<p><strong>在 Afire 里：</strong> cpp 中的 <code>TerrainComponent::TryRaycastWorld</code>。</p>
 <h3 id="resetheightstoprocedural">ResetHeightsToProcedural</h3>
 <p><strong>概念：</strong> 重置与程序化回退</p>
 <p><strong>决策：</strong> ResetHeightsToProcedural</p>
 <p><strong>原因：</strong> 一次调用就能从雕刻试验回到演示基线。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainComponent.hpp</code> 第 31 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainComponent.hpp</code> 第 31 行。</p>
 <h3 id="materialcomponent">材质单独用 MaterialComponent</h3>
 <p><strong>概念：</strong> 实体上配对材质</p>
 <p><strong>决策：</strong> 材质单独用 MaterialComponent</p>
 <p><strong>原因：</strong> 和所有网格同一套拆分，地形不是特殊着色情况。</p>
-<p><strong>在 Spark 里：</strong> TerrainDemo 的实体搭建。</p>
+<p><strong>在 Afire 里：</strong> TerrainDemo 的实体搭建。</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/TerrainComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/rendering/TerrainComponent.cpp</code></li>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/TerrainComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/rendering/TerrainComponent.cpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
 </ul>
 <h3 id="terraincomponent-api">步骤 1 — 读 TerrainComponent 的公开 API</h3>
 <p>笔刷、射线、重置。</p>
 <p><em>TerrainComponent API</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
 class TerrainComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Terrain;
@@ -1207,7 +1207,7 @@ public:
 <h3 id="onattach-regeneratemesh">步骤 2 — 看 OnAttach 和 RegenerateMesh</h3>
 <p>保证高度缓冲，再重建网格。</p>
 <p><em>RegenerateMesh</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
 void TerrainComponent::OnAttach(GameObject&amp; owner) {
     RegenerateMesh(owner);
 }
@@ -1242,7 +1242,7 @@ void TerrainComponent::RegenerateMesh(GameObject&amp; owner) {
 <h3 id="section-12">步骤 3 — 看笔刷衰减</h3>
 <p>局部笔刷里的 smoothstep 核。</p>
 <p><em>ApplyHeightBrushLocal</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
+<pre><code class="language-cpp">// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
 void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 centerXZ, float radiusXZ, float deltaY) {
   // ...
             const float t = 1.0F - dist / radiusXZ;
@@ -1268,7 +1268,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
 <h2 id="section-17">5. 和引擎其余部分怎么接上</h2>
 <p>第七篇的材质用在地形绘制上。第十三篇的编辑器可以从视口调用笔刷和射线。第九篇的阴影要求地形实体带投射/接收。第 3 章把地形接进标准受光不透明通道。</p>
 <p><strong>帧图提醒：</strong> 模拟和组件更新发生在 <code>OnUpdate</code>；快照填充发生在 <code>OnRender</code> 或专门的提交阶段；GPU 工作在 <code>PresentFrame</code>。第十一篇和第十二篇都不会从玩法代码里新增 Vulkan 调用，只是往快照上加数组，并在 <code>VulkanRenderer</code> 里增加录制槽。每增加一种绘制，都对照第十篇的 HDR 顺序：世界内容进 HDR 子通道，屏幕 UI 放在色调映射之后。</p>
-<p><code>RegenerateMesh</code> 走的上传路径和第 1 章初次构建相同，都是 Custom 槽。最终样子由第七篇的材质决定，光有几何时场景通道里是灰的。Spark 基线里笔刷雕刻是同步的。规划编辑器功能时，把 <code>RegenerateMesh</code> 的毫秒数当成硬性体验预算。</p>
+<p><code>RegenerateMesh</code> 走的上传路径和第 1 章初次构建相同，都是 Custom 槽。最终样子由第七篇的材质决定，光有几何时场景通道里是灰的。Afire 基线里笔刷雕刻是同步的。规划编辑器功能时，把 <code>RegenerateMesh</code> 的毫秒数当成硬性体验预算。</p>
 <h2 id="section-18">6. 坑与调试</h2>
 <ul>
 <li><strong>重建了却没更新 MeshComponent</strong> — CPU 网格会一直是旧的，直到 RegenerateMesh 做完。</li>
@@ -1277,7 +1277,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
 <li><strong>高细分下每一笔都整网重建</strong> — 会卡帧；正式项目要规划分块。</li>
 <li><strong>射线 maxDistance 太短</strong> — 掠射角下会打不中远处地形。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
 <p>开发时每次松开笔刷都对比 <code>heightSamples.GetSize()</code> 和 <code>HeightSampleCount(settings)</code>。数量分叉时，尺寸不匹配的提前返回看起来像笔刷坏了，代码其实是对的。</p>
 <h2 id="section-19">7. 练习</h2>
 <ol>
@@ -1383,7 +1383,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject&amp; owner, Vector2 cent
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

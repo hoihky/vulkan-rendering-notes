@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 碰撞体 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,13 +1066,13 @@
 <li>用物理查询做玩法上的着地检测和重叠检测。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>物理模拟吃的是<strong>扁平的碰撞体数组</strong>，不直接读 ECS 组件。Spark 每次 Simulate 都用一条<strong>烘焙管线</strong>重建这些数组：盒子、圆、瓦片网格、三维图元。材质调节接触响应；查询回答玩法问题（着地了吗？捡到了吗？），不必把整套动力学再推进一步。</p>
+<p>物理模拟吃的是<strong>扁平的碰撞体数组</strong>，不直接读 ECS 组件。Afire 每次 Simulate 都用一条<strong>烘焙管线</strong>重建这些数组：盒子、圆、瓦片网格、三维图元。材质调节接触响应；查询回答玩法问题（着地了吗？捡到了吗？），不必把整套动力学再推进一步。</p>
 <p>你会给角色和瓦片地图挂上碰撞体，调材质，再用调试绘制核对它和精灵是否对齐。</p>
 <p>里程碑：角色盒子碰撞体的脚底对齐瓦片地面；地面射线能稳定地控制跳跃。</p>
 <h2 id="b">1b. 概念深挖 — 碰撞体烘焙策略</h2>
 <h3 id="ecs">从 ECS 组件到扁平碰撞体数组</h3>
 <p>模拟从不直接读 <code>BoxCollider2DComponent</code>。每一帧，<code>ColliderBakePipeline2D::Rebuild</code> 遍历活动实体，跑已注册的策略：</p>
-<pre><code class="language-cpp">// src/spark/physics/colliders/ColliderBakePipeline2D.cpp
+<pre><code class="language-cpp">// src/afire/physics/colliders/ColliderBakePipeline2D.cpp
 void ColliderBakePipeline2D::Rebuild(
         GameWorld&amp; world, const float cellWorldSize,
         Array&lt;Collider2D&gt;&amp; outColliders, SpatialHashGrid2D&amp; outGrid) {
@@ -1137,50 +1137,50 @@ void ColliderBakePipeline2D::Rebuild(
 <h3 id="section-8">传感器和实体</h3>
 <p>触发碰撞体参与重叠查询和触发信号，但默认不该挡住运动，除非设计上故意用实体触发器。<code>PhysicsQueryFilter2D::hitTriggers</code> 和 <code>hitSolids</code> 把着地检测和拾取扫描分开。</p>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="colliderbakepipeline2d3d">ColliderBakePipeline2D/3D 的策略注册表</h3>
 <p><strong>概念：</strong> 碰撞体组件和烘焙后的碰撞体</p>
 <p><strong>决策：</strong> ColliderBakePipeline2D/3D 的策略注册表</p>
 <p><strong>原因：</strong> 每种形状注册一个 IColliderBakeStrategy；Rebuild 遍历所有活动对象。</p>
-<p><strong>在 Spark 中：</strong> <code>ColliderBakePipeline2D::Rebuild</code></p>
+<p><strong>在 Afire 中：</strong> <code>ColliderBakePipeline2D::Rebuild</code></p>
 <h3 id="section-10">组件局部偏移加半长</h3>
 <p><strong>概念：</strong> 二维基本形状</p>
 <p><strong>决策：</strong> 组件局部偏移加半长</p>
 <p><strong>原因：</strong> 方便美术制作；烘焙时再套世界矩阵。</p>
-<p><strong>在 Spark 中：</strong> <code>BoxCollider2DComponent</code> / <code>CircleCollider2DComponent</code> 头文件</p>
+<p><strong>在 Afire 中：</strong> <code>BoxCollider2DComponent</code> / <code>CircleCollider2DComponent</code> 头文件</p>
 <h3 id="tilemapcollisionbake">TilemapCollisionBake 模块</h3>
 <p><strong>概念：</strong> 瓦片碰撞烘焙</p>
 <p><strong>决策：</strong> TilemapCollisionBake 模块</p>
 <p><strong>原因：</strong> 从瓦片层生成静态网格，大地图上对宽相友好。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/physics/TilemapCollisionBake.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/physics/TilemapCollisionBake.cpp</code></p>
 <h3 id="physicsmaterial2d3d">PhysicsMaterial2D/3D 组件</h3>
 <p><strong>概念：</strong> 物理材质</p>
 <p><strong>决策：</strong> PhysicsMaterial2D/3D 组件</p>
 <p><strong>原因：</strong> 按实体调节；求解器在接触时读取。</p>
-<p><strong>在 Spark 中：</strong> 投球演示里地面上的 <code>PhysicsMaterial3DComponent</code></p>
+<p><strong>在 Afire 中：</strong> 投球演示里地面上的 <code>PhysicsMaterial3DComponent</code></p>
 <h3 id="physicssubsystem-physicsqueryworld2d">PhysicsSubsystem 上的 PhysicsQueryWorld2D</h3>
 <p><strong>概念：</strong> 物理查询</p>
 <p><strong>决策：</strong> PhysicsQueryWorld2D 挂在 PhysicsSubsystem 上</p>
 <p><strong>原因：</strong> 和模拟宽相共用格子尺寸。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/physics/PhysicsQueries2D.hpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/physics/PhysicsQueries2D.hpp</code></p>
 <h3 id="section-11">烘焙输出里的碰撞体触发标志</h3>
 <p><strong>概念：</strong> 传感器和实体</p>
 <p><strong>决策：</strong> 烘焙输出里带碰撞体触发标志</p>
 <p><strong>原因：</strong> 模拟和查询对过滤位的理解一致。</p>
-<p><strong>在 Spark 中：</strong> <code>PhysicsQueryFilter2D</code> 结构体</p>
+<p><strong>在 Afire 中：</strong> <code>PhysicsQueryFilter2D</code> 结构体</p>
 <h2 id="section-12">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/physics/colliders/ColliderBakePipeline2D.cpp</code></li>
-<li><code>src/spark/physics/TilemapCollisionBake.cpp</code></li>
-<li><code>include/spark/physics/PhysicsQueries2D.hpp</code></li>
-<li><code>include/spark/ecs/components/physics/2d/TilemapCollider2DComponent.hpp</code></li>
+<li><code>src/afire/physics/colliders/ColliderBakePipeline2D.cpp</code></li>
+<li><code>src/afire/physics/TilemapCollisionBake.cpp</code></li>
+<li><code>include/afire/physics/PhysicsQueries2D.hpp</code></li>
+<li><code>include/afire/ecs/components/physics/2d/TilemapCollider2DComponent.hpp</code></li>
 </ul>
 <h3 id="rebuild">第 1 步 — 读烘焙管线的 Rebuild</h3>
 <p>策略遍历活动对象；每个 Contributes 加 Bake 都会追加碰撞体。</p>
 <p><em>ColliderBakePipeline2D::Rebuild</em></p>
-<pre><code class="language-cpp">// src/spark/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
+<pre><code class="language-cpp">// src/afire/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
 void ColliderBakePipeline2D::Rebuild(
         GameWorld&amp; world, const float cellWorldSize,
         Array&lt;Collider2D&gt;&amp; outColliders, SpatialHashGrid2D&amp; outGrid) {
@@ -1201,7 +1201,7 @@ void ColliderBakePipeline2D::Rebuild(
 <h3 id="aabb">第 2 步 — 看瓦片角点如何变成世界 AABB</h3>
 <p>格子角点经世界矩阵变换，得到碰撞盒子。</p>
 <p><em>局部瓦片点到世界 AABB</em></p>
-<pre><code class="language-cpp">// src/spark/physics/TilemapCollisionBake.cpp (lines 28–58)
+<pre><code class="language-cpp">// src/afire/physics/TilemapCollisionBake.cpp (lines 28–58)
 void LocalTilePointToWorld(
         const Matrix4&amp; worldMatrix, const float tileWorldSize,
         const std::uint32_t tileX, const std::uint32_t tileY,
@@ -1228,10 +1228,10 @@ filter.hitTriggers = false;
 <p>可选的线段遍叠出 AABB。关卡几何定稿之前，先比较脚底是否对齐。</p>
 <h3 id="section-17">第 8 步 — 三维球的材质</h3>
 <p><em>地面物理材质的恢复系数</em></p>
-<pre><code class="language-cpp">// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
-ground-&gt;AddComponent&lt;Spark::BoxCollider3DComponent&gt;(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-ground-&gt;AddComponent&lt;Spark::Rigidbody3DComponent&gt;(Spark::RigidbodyBodyType3D::Static, 1.0F);
-ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0.58F);
+<pre><code class="language-cpp">// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 48–51)
+ground-&gt;AddComponent&lt;Afire::BoxCollider3DComponent&gt;(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+ground-&gt;AddComponent&lt;Afire::Rigidbody3DComponent&gt;(Afire::RigidbodyBodyType3D::Static, 1.0F);
+ground-&gt;AddComponent&lt;Afire::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0.58F);
 </code></pre>
 <h2 id="section-18">5. 和引擎其余部分的关系</h2>
 <p><strong>第十一部分</strong>的瓦片地图提供渲染网格；同一个实体上挂 TilemapCollider2D。<strong>第十三部分</strong>在场景快照里序列化碰撞体尺寸。<strong>第十五部分</strong>的脚本可以通过互操作暴露射线辅助函数。BroadPhase2DDemo 用烘焙输出压测大量静态碰撞体。</p>
@@ -1254,7 +1254,7 @@ ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0
 <li>放一枚触发器金币，确认重叠信号会触发，同时不挡住角色的水平移动。</li>
 </ol>
 <h2 id="section-21">小结</h2>
-<p>碰撞体是 ECS 组件，每个物理步烘焙成运行时数组。Spark 支持基本形状、瓦片网格、材质，以及和模拟共用宽相设置的查询 API。</p>
+<p>碰撞体是 ECS 组件，每个物理步烘焙成运行时数组。Afire 支持基本形状、瓦片网格、材质，以及和模拟共用宽相设置的查询 API。</p>
 <hr>
 <p>下一章：<a href="04-physics-render.html">同步变换</a>。</p>
 </div>
@@ -1349,7 +1349,7 @@ ground-&gt;AddComponent&lt;Spark::PhysicsMaterial3DComponent&gt;(0.62F, 0.48F, 0
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

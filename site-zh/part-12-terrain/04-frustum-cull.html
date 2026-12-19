@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 视锥剔除 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,12 +1066,12 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>户外地形和道具很多时，如果每张网格都送到 GPU，绘制数会爆。<strong>视锥剔除</strong> 在 <strong>SceneSubmit</strong> 期间用轴对齐包围盒对相机视锥做测试，让 GPU 工作量和可见内容成正比，而不是和摆放总数成正比。</p>
-<p>Spark 用渲染时同一份列主序视图-投影矩阵建一次视锥，再在填 <code>SceneRenderParams</code> 之前测试每个可绘制 AABB。精灵和瓦片地图经 <code>SceneSpriteTileCull</code> 复用这个视锥，这样网格和 2D 在屏幕边缘的可见性保持一致。</p>
+<p>Afire 用渲染时同一份列主序视图-投影矩阵建一次视锥，再在填 <code>SceneRenderParams</code> 之前测试每个可绘制 AABB。精灵和瓦片地图经 <code>SceneSpriteTileCull</code> 复用这个视锥，这样网格和 2D 在屏幕边缘的可见性保持一致。</p>
 <p>里程碑：在 TerrainDemo 上打可见绘制数。相机朝天、背对地形时数量下降；把地图平移出屏幕时，瓦片地图的可见瓦片数也下降。</p>
 <h2 id="b.gpu">1b. 概念深挖 — 剔除发生在提交时，不在 GPU 上</h2>
 <h3 id="viewproj">一份视锥，和渲染用的是同一个 viewProj</h3>
-<p>Spark 每个提交周期调用一次 <code>Frustum::FromColumnMajorViewProjection(viewProjection)</code>，然后在填 <code>SceneRenderParams</code> 之前测试轴对齐包围盒。屏幕外的网格到不了 <code>vkCmdDraw</code>：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSpatialCull.cpp (concept)
+<p>Afire 每个提交周期调用一次 <code>Frustum::FromColumnMajorViewProjection(viewProjection)</code>，然后在填 <code>SceneRenderParams</code> 之前测试轴对齐包围盒。屏幕外的网格到不了 <code>vkCmdDraw</code>：</p>
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSpatialCull.cpp (concept)
 const Frustum fr = Frustum::FromColumnMajorViewProjection(viewProjection);
 if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
     sink.OnDrawable(r.object, *r.mesh, r.material, r.world);
@@ -1084,7 +1084,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 <p>地形绘制记录带的世界 AABB 盖住整张高度场。看天空时，这块保守盒子若落在视锥外，整片都可以剔掉，省下不透明通道的工作。只要任一角和视锥平面相交，部分可见的山丘仍会提交。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="section-2">由视图-投影得到视锥</h3>
-<p><strong>视锥剔除</strong> 在快照填充之前丢掉包围盒落在相机视野外的绘制项。Spark 每个提交周期建一次 <code>Frustum::FromColumnMajorViewProjection(viewProjection)</code>，再用六个裁剪平面测试轴对齐盒子。</p>
+<p><strong>视锥剔除</strong> 在快照填充之前丢掉包围盒落在相机视野外的绘制项。Afire 每个提交周期建一次 <code>Frustum::FromColumnMajorViewProjection(viewProjection)</code>，再用六个裁剪平面测试轴对齐盒子。</p>
 <p>CPU 开销按物体封顶（一次 AABB 测试），不用为屏幕外网格付 GPU 顶点变换。高细分地形在看天空时把整张地形 AABB 剔掉，能省不透明通道的工作。包围盒偏保守时，部分可见的大山仍可能留在里面。</p>
 <p>近平面和远平面丢掉相机背后和远裁剪之外的物体。正交 2D 相机同样有近远平面，相机背后的瓦片地图不该提交。</p>
 <h3 id="section-3">可绘制记录与汇</h3>
@@ -1099,7 +1099,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 </code></pre>
 <p>先搞懂暴力，再开 BVH。物体不到几百个时，加速结构的构建成本可能划不来。道具不多的 TerrainDemo 常常留在暴力路径上。实现 BVH 时用暴力结果当金标准：可见集必须相同，或者是超集，不能漏掉可见物体。</p>
 <h3 id="section-5">空间加速选项</h3>
-<p><strong>SceneSpatialCull</strong>（<code>src/spark/scene/submit/SceneSpatialCull.cpp</code>）实现多种 <strong><code>ScenePartitionKind</code></strong>，由 <strong><code>SceneSpatialPolicyComponent</code></strong> 选择：</p>
+<p><strong>SceneSpatialCull</strong>（<code>src/afire/scene/submit/SceneSpatialCull.cpp</code>）实现多种 <strong><code>ScenePartitionKind</code></strong>，由 <strong><code>SceneSpatialPolicyComponent</code></strong> 选择：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1141,7 +1141,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 </tr>
 </tbody>
 </table>
-<p>可复用的树类型在 <code>include/spark/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp</code>。<strong><code>DispatchDrawableFrustumCull</code></strong> 保持统一 API，收集方不用知道树的种类。</p>
+<p>可复用的树类型在 <code>include/afire/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp</code>。<strong><code>DispatchDrawableFrustumCull</code></strong> 保持统一 API，收集方不用知道树的种类。</p>
 <p><strong>蒙皮网格：</strong> 刚体策略用 BVH 时，受光提交仍可能对蒙皮走 <strong><code>BruteForce</code></strong> 剔除。调英雄人群和静态道具时，看 <code>LitSceneSubmitter::CollectMeshDraws</code>。</p>
 <p>假阴性（物体还露着一角就突然消失）说明 <strong>AABB 太紧</strong>。扩大包围盒，或暂时关掉激进剔除。蒙皮网格需要 <strong>保守</strong> 包围盒，盖住姿态极值，不能只用静止姿势。</p>
 <h3 id="section-6">精灵和瓦片地图复用剔除</h3>
@@ -1151,49 +1151,49 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 <p>视锥剔除在 <strong>SceneSubmit 期间</strong>、数组拷进渲染器之前运行。不在 GPU 录制时，也不在 <code>SetSceneRenderParams</code> 之后。晚一帧剔除，GPU 仍会画上一帧的屏幕外物体。</p>
 <p>在动画更新之后剔除，包围盒才反映当前姿势；在排序之前剔除，可以省掉不可见精灵的排序成本。阴影通道可能需要来自光源视角的另一份剔除视锥。除非故意对齐，不要拿相机视锥去剔阴影投射体。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="frustumfromcolumnmajorviewprojection">Frustum::FromColumnMajorViewProjection</h3>
 <p><strong>概念：</strong> 由视图-投影得到视锥</p>
 <p><strong>决策：</strong> Frustum::FromColumnMajorViewProjection</p>
 <p><strong>原因：</strong> 网格、精灵和瓦片剔除共用一个矩阵来源，弹出行为一致。</p>
-<p><strong>在 Spark 里：</strong> SceneSpriteTileCull 和 SceneSpatialCull 都用它。</p>
+<p><strong>在 Afire 里：</strong> SceneSpriteTileCull 和 SceneSpatialCull 都用它。</p>
 <h3 id="section-9">提交打包用汇模式</h3>
 <p><strong>概念：</strong> 可绘制记录与汇</p>
 <p><strong>决策：</strong> 提交打包用汇模式</p>
 <p><strong>原因：</strong> 剔除路径和未剔除路径共用 SceneDrawItem 构建器，提交逻辑不写两份。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneSubmit.cpp</code> 第 245–260 行，rigidSink 加 DispatchDrawableFrustumCull。</p>
+<p><strong>在 Afire 里：</strong> <code>SceneSubmit.cpp</code> 第 245–260 行，rigidSink 加 DispatchDrawableFrustumCull。</p>
 <h3 id="scenespatialcull.cpp-bruteforcecull">SceneSpatialCull.cpp 里的 BruteForceCull</h3>
 <p><strong>概念：</strong> 暴力基线</p>
 <p><strong>决策：</strong> BruteForceCull 放在 SceneSpatialCull.cpp</p>
 <p><strong>原因：</strong> 给校验和小场景当参考实现。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneSpatialCull.cpp</code> 第 125–132 行。</p>
+<p><strong>在 Afire 里：</strong> <code>SceneSpatialCull.cpp</code> 第 125–132 行。</p>
 <h3 id="scenepartitionkind">按 ScenePartitionKind 分发</h3>
 <p><strong>概念：</strong> 空间加速选项</p>
 <p><strong>决策：</strong> 按 ScenePartitionKind 分发</p>
 <p><strong>原因：</strong> 场景通过策略组件选用 BVH，提交调用点不用改。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/scene/SceneSpatialCull.cpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/scene/SceneSpatialCull.cpp</code>。</p>
 <h3 id="scenespritetilecull">SceneSpriteTileCull 共享辅助对象</h3>
 <p><strong>概念：</strong> 精灵和瓦片地图复用剔除</p>
 <p><strong>决策：</strong> SceneSpriteTileCull 共享辅助对象</p>
 <p><strong>原因：</strong> 每次提交一份视锥管全部 2D 可见性，和第十一篇的分块配对。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/scene/SceneSpriteTileCull.cpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/scene/SceneSpriteTileCull.cpp</code>。</p>
 <h3 id="section-10">在参数交给渲染器之前</h3>
 <p><strong>概念：</strong> 剔除发生在提交的哪一刻</p>
 <p><strong>决策：</strong> 在参数交给渲染器之前</p>
 <p><strong>原因：</strong> GPU 看不到被剔除的项，录制成本和可见数量成正比。</p>
-<p><strong>在 Spark 里：</strong> SceneSubmit 第 247 行对 <code>DispatchDrawableFrustumCull</code> 的调用。</p>
+<p><strong>在 Afire 里：</strong> SceneSubmit 第 247 行对 <code>DispatchDrawableFrustumCull</code> 的调用。</p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/scene/SceneSpatialCull.cpp</code></li>
-<li><code>src/spark/scene/SceneSpriteTileCull.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/scene/SceneSpatialCull.cpp</code></li>
+<li><code>src/afire/scene/SceneSpriteTileCull.cpp</code></li>
 </ul>
 <h3 id="dispatchdrawablefrustumcull">步骤 1 — 找到 DispatchDrawableFrustumCull 的调用</h3>
 <p>提交里的视锥剔除：看刚体绘制在打成 <code>SceneDrawItem</code> 之前从哪里进入剔除分发。注意 <code>sceneForCulling</code> 守卫：场景为空时跳过剔除，遍历全部可绘制物，方便调试对照。</p>
 <p><em>DispatchDrawableFrustumCull</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 245–260)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 245–260)
 RigidDrawableSubmitSink rigidSink{drawList, params, findOrAddTexture, defaultShadowFlags};
 if (sceneForCulling != nullptr) {
     DispatchDrawableFrustumCull(
@@ -1214,7 +1214,7 @@ if (sceneForCulling != nullptr) {
 <h3 id="bruteforcecull">步骤 2 — 看 BruteForceCull</h3>
 <p>AABB 对视锥的循环，这是教学基线。</p>
 <p><em>BruteForceCull</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSpatialCull.cpp (lines 125–132)
+<pre><code class="language-cpp">// src/afire/scene/SceneSpatialCull.cpp (lines 125–132)
 void BruteForceCull(const Array&lt;DrawableRecord&gt;&amp; records, const Frustum&amp; frustum, DrawableFrustumSink&amp; sink) {
     for (std::size_t i = 0; i &lt; records.GetSize(); ++i) {
         const DrawableRecord&amp; r = records[i];
@@ -1227,7 +1227,7 @@ void BruteForceCull(const Array&lt;DrawableRecord&gt;&amp; records, const Frustu
 <h3 id="section-12">步骤 3 — 读精灵视锥辅助对象</h3>
 <p>SceneSpriteTileCull 的构造函数，viewProj 和网格剔除相同。</p>
 <p><em>SceneSpriteTileCull</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSpriteTileCull.cpp (lines 10–28)
+<pre><code class="language-cpp">// src/afire/scene/SceneSpriteTileCull.cpp (lines 10–28)
 SceneSpriteTileCull::SceneSpriteTileCull(const Matrix4&amp; viewProjection) noexcept
     : frustum(Frustum::FromColumnMajorViewProjection(viewProjection)) {}
 
@@ -1374,7 +1374,7 @@ bool SceneSpriteTileCull::IsSpriteVisible(const Matrix4&amp; spriteModel) const 
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

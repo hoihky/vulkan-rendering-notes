@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 physical logical device · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="physical-and-logical-device">Physical and Logical Device</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can explain how Spark picks a GPU, finds queue families, and creates a logical device with the swapchain extension.</p>
+<p><strong>Build-Along Milestone:</strong> You can explain how Afire picks a GPU, finds queue families, and creates a logical device with the swapchain extension.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1080,8 +1080,8 @@
 <pre><code class="language-text">Graphics queue  → vkCmdDraw, render passes, compute shaders tied to graphics
 Present queue   → vkQueuePresentKHR (show image on monitor)
 </code></pre>
-<p>Often both live in the <strong>same queue family</strong> (same index). Spark checks <code>vkGetPhysicalDeviceSurfaceSupportKHR</code> to ensure the chosen family can present to your GLFW window.</p>
-<p><strong>Step-by-step what Spark does:</strong></p>
+<p>Often both live in the <strong>same queue family</strong> (same index). Afire checks <code>vkGetPhysicalDeviceSurfaceSupportKHR</code> to ensure the chosen family can present to your GLFW window.</p>
+<p><strong>Step-by-step what Afire does:</strong></p>
 <ol>
 <li><code>vkEnumeratePhysicalDevices</code> — list all GPUs.</li>
 <li>Score each GPU (discrete preferred, must support required extensions).</li>
@@ -1094,9 +1094,9 @@ Present queue   → vkQueuePresentKHR (show image on monitor)
 <p>Until step 6 succeeds, you cannot create a swapchain. Until the swapchain exists, you cannot draw to the screen.</p>
 <h2 id="b.concept-deep-dive-selecting-and-opening-a-gpu">1b. Concept Deep Dive — Selecting and Opening a GPU</h2>
 <h3 id="physical-query-logical-ownership">Physical query, logical ownership</h3>
-<p>Vulkan splits GPU access into two handles deliberately. <code>VkPhysicalDevice</code> is <strong>read-only</strong>: you query properties, memory heaps, queue families, and surface capabilities, but you never destroy it. <code>VkDevice</code> is your <strong>logical</strong> GPU — the handle you pass to <code>vkCreateBuffer</code>, <code>vkCreateSwapchainKHR</code>, and <code>vkQueueSubmit</code>. One physical device may be opened once per process (typically); Spark opens the first device that passes <code>IsDeviceSuitable</code>.</p>
-<p>Suitability is stricter than "has Vulkan support." Spark requires complete graphics <strong>and</strong> present queue families for the window surface, non-empty swapchain format and present-mode lists, and <code>VK_KHR_swapchain</code> at the <strong>device</strong> extension level (instance extensions are not enough). On Apple, <code>VK_KHR_portability_subset</code> must also be present for MoltenVK compliance.</p>
-<p>Queue family indices drive logical device creation: when graphics and present share a family, one <code>VkDeviceQueueCreateInfo</code> suffices; when they differ (some laptops), Spark submits two create infos with <code>VK_SHARING_MODE_CONCURRENT</code> on the swapchain later so both queues can touch the same image without explicit ownership transfers every frame.</p>
+<p>Vulkan splits GPU access into two handles deliberately. <code>VkPhysicalDevice</code> is <strong>read-only</strong>: you query properties, memory heaps, queue families, and surface capabilities, but you never destroy it. <code>VkDevice</code> is your <strong>logical</strong> GPU — the handle you pass to <code>vkCreateBuffer</code>, <code>vkCreateSwapchainKHR</code>, and <code>vkQueueSubmit</code>. One physical device may be opened once per process (typically); Afire opens the first device that passes <code>IsDeviceSuitable</code>.</p>
+<p>Suitability is stricter than "has Vulkan support." Afire requires complete graphics <strong>and</strong> present queue families for the window surface, non-empty swapchain format and present-mode lists, and <code>VK_KHR_swapchain</code> at the <strong>device</strong> extension level (instance extensions are not enough). On Apple, <code>VK_KHR_portability_subset</code> must also be present for MoltenVK compliance.</p>
+<p>Queue family indices drive logical device creation: when graphics and present share a family, one <code>VkDeviceQueueCreateInfo</code> suffices; when they differ (some laptops), Afire submits two create infos with <code>VK_SHARING_MODE_CONCURRENT</code> on the swapchain later so both queues can touch the same image without explicit ownership transfers every frame.</p>
 <h3 id="enumeration-device-open">Enumeration → device open</h3>
 <pre><code class="language-text">vkEnumeratePhysicalDevices
         │
@@ -1139,7 +1139,7 @@ vkGetDeviceQueue(graphics) , vkGetDeviceQueue(present)
 </tbody>
 </table>
 <h3 id="queue-family-search-graphics-and-present-on-same-loop">Queue family search — graphics and present on same loop</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 21–35)
 for (std::uint32_t i = 0; i &lt; count; ++i) {
     if (props[i].queueFlags &amp; VK_QUEUE_GRAPHICS_BIT) {
         indices.graphicsFamily = i;
@@ -1157,7 +1157,7 @@ for (std::uint32_t i = 0; i &lt; count; ++i) {
 }
 </code></pre>
 <h3 id="suitability-ties-queues-to-swapchain-support">Suitability ties queues to swapchain support</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp (lines 55–72)
 bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, VkSurfaceKHR surface) {
     const QueueFamilyIndices queueFamilies = FindQueueFamilies(physicalDevice, surface);
     if (!queueFamilies.Complete()) {
@@ -1174,7 +1174,7 @@ bool VulkanGpuPhysicalDevice::IsDeviceSuitable(VkPhysicalDevice physicalDevice, 
 }
 </code></pre>
 <h3 id="logical-device-one-or-two-queue-create-infos">Logical device — one or two queue create infos</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanDeviceContext.cpp (lines 164–187)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanDeviceContext.cpp (lines 164–187)
 void VulkanDeviceContext::CreateLogicalDevice() {
     Array&lt;VkDeviceQueueCreateInfo&gt; queueCreateInfos;
     constexpr float queuePriority = 1.0F;
@@ -1189,7 +1189,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
         // separate qGraphics and qPresent create infos ...
     }
 </code></pre>
-<p>After <code>vkCreateDevice</code>, Spark stores both queue handles — acquire/submit uses graphics; present may use a different queue when families differ.</p>
+<p>After <code>vkCreateDevice</code>, Afire stores both queue handles — acquire/submit uses graphics; present may use a different queue when families differ.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="physical-vs-logical-device">Physical vs logical device</h3>
 <table class="table">
@@ -1220,55 +1220,55 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 </ol>
 <p>They may be the same index (common on discrete GPUs) or different (some laptops).</p>
 <h3 id="device-suitability">Device suitability</h3>
-<p>Spark's <code>IsDeviceSuitable</code> checks:</p>
+<p>Afire's <code>IsDeviceSuitable</code> checks:</p>
 <ul>
 <li>Complete graphics + present queue families</li>
 <li>Non-empty swapchain formats and present modes</li>
 <li><code>VK_KHR_swapchain</code> extension available</li>
 <li>On Apple: <code>VK_KHR_portability_subset</code></li>
 </ul>
-<p>Production engines also score VRAM, discrete vs integrated, and ray-tracing features. Spark picks the <strong>first</strong> suitable device — fine for learning; you may add GPU preference later.</p>
+<p>Production engines also score VRAM, discrete vs integrated, and ray-tracing features. Afire picks the <strong>first</strong> suitable device — fine for learning; you may add GPU preference later.</p>
 <h3 id="logical-device-creation">Logical device creation</h3>
 <p><code>vkCreateDevice</code> takes:</p>
 <ul>
 <li>One or two <code>VkDeviceQueueCreateInfo</code> (same family → one create info; different → two)</li>
 <li>Enabled device extensions (<code>VK_KHR_swapchain</code>)</li>
 <li>Optional enabled layers (validation, mirroring instance)</li>
-<li><code>VkPhysicalDeviceFeatures</code> / feature chains (Spark enables extended dynamic state)</li>
+<li><code>VkPhysicalDeviceFeatures</code> / feature chains (Afire enables extended dynamic state)</li>
 </ul>
 <p>After creation:</p>
 <pre><code class="language-cpp">vkGetDeviceQueue(device, graphicsFamily, 0, &amp;graphicsQueue);
 vkGetDeviceQueue(device, presentFamily, 0, &amp;presentQueue);
 </code></pre>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="first-suitable-device-wins">First suitable device wins</h3>
 <p><strong>Concept:</strong> Device suitability</p>
 <p><strong>Decision:</strong> Loop enumerated physical devices; break on first <code>IsDeviceSuitable</code></p>
 <p><strong>Why:</strong> Predictable on dev machines with one GPU; avoids complex scoring until you need multi-GPU (Part XVI).</p>
-<p><strong>In Spark:</strong> <code>VulkanDeviceContext::SelectPhysicalDevice</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanDeviceContext::SelectPhysicalDevice</code>.</p>
 <h3 id="queue-family-helper-struct">Queue family helper struct</h3>
 <p><strong>Concept:</strong> Queue families</p>
 <p><strong>Decision:</strong> <code>QueueFamilyIndices</code> with <code>Complete()</code> predicate</p>
 <p><strong>Why:</strong> Centralizes the graphics+present check; swapchain creation reuses the same indices.</p>
-<p><strong>In Spark:</strong> <code>VulkanGpuPhysicalDevice.hpp</code> — <code>FindQueueFamilies</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanGpuPhysicalDevice.hpp</code> — <code>FindQueueFamilies</code>.</p>
 <h3 id="swapchain-extension-required-at-device-level">Swapchain extension required at device level</h3>
 <p><strong>Concept:</strong> Logical device creation</p>
 <p><strong>Decision:</strong> Always enable <code>VK_KHR_SWAPCHAIN_EXTENSION_NAME</code></p>
 <p><strong>Why:</strong> Without it, <code>vkCreateSwapchainKHR</code> is unavailable even if instance created successfully.</p>
-<p><strong>In Spark:</strong> <code>VulkanDeviceContext::CreateLogicalDevice</code> — <code>deviceExtensions</code> array.</p>
+<p><strong>In Afire:</strong> <code>VulkanDeviceContext::CreateLogicalDevice</code> — <code>deviceExtensions</code> array.</p>
 <h3 id="duplicate-queue-create-infos-when-families-differ">Duplicate queue create infos when families differ</h3>
 <p><strong>Concept:</strong> Queue families</p>
 <p><strong>Decision:</strong> Two <code>VkDeviceQueueCreateInfo</code> when graphics ≠ present family</p>
 <p><strong>Why:</strong> Vulkan requires explicit queue creation per family used; <code>VK_SHARING_MODE_CONCURRENT</code> on swapchain handles cross-family images later.</p>
-<p><strong>In Spark:</strong> <code>CreateLogicalDevice</code> branches on <code>graphicsFamily == presentFamily</code>.</p>
+<p><strong>In Afire:</strong> <code>CreateLogicalDevice</code> branches on <code>graphicsFamily == presentFamily</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/gpu/VulkanGpuPhysicalDevice.hpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuPhysicalDevice.cpp</code></li>
-<li><code>src/spark/render/core/VulkanDeviceContext.cpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuPhysicalDevice.hpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuPhysicalDevice.cpp</code></li>
+<li><code>src/afire/render/core/VulkanDeviceContext.cpp</code></li>
 </ul>
 <h3 id="step-1-enumerate-physical-devices">Step 1 — Enumerate physical devices</h3>
 <pre><code class="language-cpp">// VulkanDeviceContext.cpp (lines 140–159)
@@ -1344,9 +1344,9 @@ void VulkanDeviceContext::CreateLogicalDevice() {
     vkGetDeviceQueue(device, queueFamilies.presentFamily, 0, &amp;presentQueue);
 }
 </code></pre>
-<p>Spark also chains <code>VkPhysicalDeviceExtendedDynamicStateFeaturesEXT</code> for pipeline state flexibility in later parts.</p>
+<p>Afire also chains <code>VkPhysicalDeviceExtendedDynamicStateFeaturesEXT</code> for pipeline state flexibility in later parts.</p>
 <h3 id="step-5-verify-queues">Step 5 — Verify queues</h3>
-<p>After SparkDemo runs, you have a valid <code>VkDevice</code> even if you never see draws yet. Validation should stay silent through device creation on a supported GPU.</p>
+<p>After AfireDemo runs, you have a valid <code>VkDevice</code> even if you never see draws yet. Validation should stay silent through device creation on a supported GPU.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
 <p>Chapter <strong>8</strong> creates the swapchain on this device using <code>queueFamilies</code> and swapchain support queries introduced here. All buffer and image creation in Part II calls <code>device</code> from <code>VulkanDeviceContext</code>.</p>
 <p>If device creation fails, fix suitability before debugging swapchain code.</p>
@@ -1359,13 +1359,13 @@ void VulkanDeviceContext::CreateLogicalDevice() {
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Print all physical device names before selection in a local Spark build.</li>
+<li>Print all physical device names before selection in a local Afire build.</li>
 <li>On your machine, are graphics and present the same family index?</li>
 <li>List swapchain formats with <code>vkGetPhysicalDeviceSurfaceFormatsKHR</code> in a test harness.</li>
 <li>What happens if you skip <code>VK_KHR_swapchain</code> in device extensions?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Pick a physical device that can render and present, record queue family indices, and create a logical device with swapchain support. Spark wraps enumeration and suitability in <code>VulkanGpuPhysicalDevice</code> and sequences creation in <code>VulkanDeviceContext</code> — the pattern every Vulkan app follows after instance and surface setup.</p>
+<p>Pick a physical device that can render and present, record queue family indices, and create a logical device with swapchain support. Afire wraps enumeration and suitability in <code>VulkanGpuPhysicalDevice</code> and sequences creation in <code>VulkanDeviceContext</code> — the pattern every Vulkan app follows after instance and surface setup.</p>
 <hr>
 <p>Next: <a href="08-swapchain.html">Swapchain and Presentation</a>.</p>
 </div>
@@ -1460,7 +1460,7 @@ void VulkanDeviceContext::CreateLogicalDevice() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

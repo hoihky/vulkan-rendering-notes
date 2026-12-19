@@ -12,7 +12,7 @@
 
 One orthographic shadow map covering an entire open level blurs distant shadows and wastes resolution near the camera. **Cascaded shadow maps** render multiple light-space depth maps tuned to frustum slices, packed into a single atlas.
 
-You will follow Spark's CPU cascade math, then confirm the GPU receives matching `worldToShadowClip` and `cascadeAtlas` arrays each frame.
+You will follow Afire's CPU cascade math, then confirm the GPU receives matching `worldToShadowClip` and `cascadeAtlas` arrays each frame.
 
 ### Why one shadow map is not enough (beginner)
 
@@ -30,7 +30,7 @@ Camera frustum side view:
 
 The fragment shader picks which cascade to sample based on how far the pixel is from the camera.
 
-### Step-by-step cascade flow in Spark
+### Step-by-step cascade flow in Afire
 
 1. **CPU:** Compute camera frustum corner distances → split distances λ-blended near/far.
 2. **CPU:** For each cascade, build orthographic light matrix enclosing that frustum slice.
@@ -39,14 +39,14 @@ The fragment shader picks which cascade to sample based on how far the pixel is 
 5. **CPU:** Upload `worldToShadowClip[cascade]` + atlas UV rects to scene UBO.
 6. **GPU:** Main pass fragment shader selects cascade, samples depth, applies PCF.
 
-Beginners should visualize cascade **false-color debug** (Spark demo / RenderDoc) before tuning bias — confirms index 0 is near camera.
+Beginners should visualize cascade **false-color debug** (Afire demo / RenderDoc) before tuning bias — confirms index 0 is near camera.
 
 ## 1b. Concept Deep Dive — VulkanDirectionalShadowCascadeMath
 
 ### λ-blended split distances
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
+// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
 float ComputeSplitDistance(float nearDist, float farDist, int splitIndex,
                            int splitCount, float lambda) {
     const float p = static_cast<float>(splitIndex) / static_cast<float>(splitCount);
@@ -56,7 +56,7 @@ float ComputeSplitDistance(float nearDist, float farDist, int splitIndex,
 }
 ```
 
-λ = 0.5 mixes logarithmic (more resolution near camera) with uniform splits. Spark uses four cascades; split distances feed both shadow pass viewport scissor and `ubo.cascadeSplits` for fragment shader selection.
+λ = 0.5 mixes logarithmic (more resolution near camera) with uniform splits. Afire uses four cascades; split distances feed both shadow pass viewport scissor and `ubo.cascadeSplits` for fragment shader selection.
 
 ### Ortho light fit with texel snapping
 
@@ -128,7 +128,7 @@ The fragment shader maps light UV to atlas coordinates with per-cascade scale/bi
 
 ### Z-flip convention
 
-Vulkan depth range and your engine's projection conventions must match between shadow pass output and scene compare. Spark applies a linear Z-flip matrix when building `worldToShadowClip` — keep CPU and GPU on the same convention.
+Vulkan depth range and your engine's projection conventions must match between shadow pass output and scene compare. Afire applies a linear Z-flip matrix when building `worldToShadowClip` — keep CPU and GPU on the same convention.
 
 
 ### Build-along verification checklist
@@ -142,20 +142,20 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Practical split tuning
@@ -164,7 +164,7 @@ Outdoor scenes typically use **λ = 0.5** between logarithmic and uniform splits
 
 ```text
 i = cascade index (0 = nearest)
-C = cascade count (Spark: 4)
+C = cascade count (Afire: 4)
 n, f = practical near/far for split math (not always clip planes)
 split[i] = λ * n * (f/n)^(i/C) + (1-λ) * (n + (f-n)*i/C)
 ```
@@ -187,7 +187,7 @@ Snap in **light space** after fitting the frustum slice AABB. The stable texel g
 
 ### Cascade blend in scene.frag
 
-Spark soft-blends between adjacent cascades near split distances using `smoothstep` on camera distance — see `blendSunShadowCascades` in `scene.frag`. The UBO field `timeGlobal.w` stores blend fraction; `cascadeBlendFraction` on the lighting profile sets artist-controlled overlap.
+Afire soft-blends between adjacent cascades near split distances using `smoothstep` on camera distance — see `blendSunShadowCascades` in `scene.frag`. The UBO field `timeGlobal.w` stores blend fraction; `cascadeBlendFraction` on the lighting profile sets artist-controlled overlap.
 
 Without blend, texel resolution jumps at splits look like a **sharp quality line** on terrain. Blend weights two PCF results — costs extra texture taps only in a narrow band around each split.
 
@@ -209,27 +209,27 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
 
 ### ComputeWorldToShadowClip walkthrough
 
-Spark unprojects NDC frustum corners through **inverse view-projection**, interpolates near/far slice bounds, transforms world points to light space, accumulates axis-aligned min/max, applies texel snap, builds orthographic projection, then multiplies by `ShadowClipLinearZFlip()` and light view matrix. The output `worldToShadowClip` is what **both** shadow pass push constants and scene UBO must share for cascade index *i*.
+Afire unprojects NDC frustum corners through **inverse view-projection**, interpolates near/far slice bounds, transforms world points to light space, accumulates axis-aligned min/max, applies texel snap, builds orthographic projection, then multiplies by `ShadowClipLinearZFlip()` and light view matrix. The output `worldToShadowClip` is what **both** shadow pass push constants and scene UBO must share for cascade index *i*.
 
 Ground extent hooks optionally expand bounds using scene ground AABB — prevents shadow casters near the frustum edge from clipping out of the ortho box on terrain scenes. When debugging missing terrain shadows, inspect whether ground extent expansion is active for your level.
 
 
 ### Atlas viewport record loop
 
-Each cascade calls `vkCmdSetViewport` with origin offset into the atlas image — tile size typically 1024 within 2048 atlas. Clear depth once per cascade sub-rect or once per full atlas depending on implementation — Spark clears per cascade render pass begin. Scissor must match viewport to avoid bleeding draws into neighboring tiles.
+Each cascade calls `vkCmdSetViewport` with origin offset into the atlas image — tile size typically 1024 within 2048 atlas. Clear depth once per cascade sub-rect or once per full atlas depending on implementation — Afire clears per cascade render pass begin. Scissor must match viewport to avoid bleeding draws into neighboring tiles.
 
 In RenderDoc, verify four viewport regions fill distinct quadrants of the depth texture when four cascades are enabled.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### CPU cascade math module
 
@@ -239,7 +239,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Pure functions for splits, light view, ortho projection, and atlas rects can be unit-tested without Vulkan.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath` in `src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`.
+**In Afire:** `VulkanDirectionalShadowCascadeMath` in `src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`.
 
 ### Frustum corner unprojection
 
@@ -249,7 +249,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Invert the camera view-projection, unproject NDC frustum corners, transform to light space, and fit an ortho box around the slice.
 
-**In Spark:** `ComputeWorldToShadowClip` accumulates light-space bounds from eight NDC corners.
+**In Afire:** `ComputeWorldToShadowClip` accumulates light-space bounds from eight NDC corners.
 
 ### One depth image, multiple viewports
 
@@ -259,7 +259,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Cheaper than separate images on many drivers — each cascade renders into a sub-rectangle with `vkCmdSetViewport`.
 
-**In Spark:** `VulkanDirectionalShadowPass::Record` loops cascades with atlas viewport offsets.
+**In Afire:** `VulkanDirectionalShadowPass::Record` loops cascades with atlas viewport offsets.
 
 ### Shared Z-flip matrix
 
@@ -269,7 +269,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Apply the same flip when writing shadow pass matrices and when uploading `worldToShadowClip` to the scene UBO.
 
-**In Spark:** `ShadowClipLinearZFlip()` returns a static matrix used in cascade math.
+**In Afire:** `ShadowClipLinearZFlip()` returns a static matrix used in cascade math.
 
 ### RenderDoc-first debugging
 
@@ -279,7 +279,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -287,29 +287,29 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
-- `src/spark/render/shadow/VulkanDirectionalShadowPass.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowPass.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
 
 ### Step 1 — Read the cascade math trace comment
 
-Spark documents the full pipeline from light direction → CPU matrix → shadow push constants → scene fragment compare. Read this comment before editing splits.
+Afire documents the full pipeline from light direction → CPU matrix → shadow push constants → scene fragment compare. Read this comment before editing splits.
 
 *Shadow pipeline trace and Z-flip*
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–29)
+// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–29)
 /*
  * Shadow pipeline trace (single directional cascade):
  * 1) VulkanSceneUniformWriter: lightDir = normalize(scene.lightDirectionWorld) — toward sun.
@@ -336,7 +336,7 @@ The lambda mix between logarithmic and uniform splits is the default starting po
 *ComputeSplitDistance*
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
+// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 31–41)
 float VulkanDirectionalShadowCascadeMath::ComputeSplitDistance(
         const float nearDist,
         const float farDist,
@@ -357,7 +357,7 @@ float VulkanDirectionalShadowCascadeMath::ComputeSplitDistance(
 *Light view from frustum center*
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 43–86)
+// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 43–86)
 bool VulkanDirectionalShadowCascadeMath::ComputeWorldToShadowClip(
         const Matrix4& viewProj,
         const Vector3& lightDirectionWorldTowardLight,
@@ -411,7 +411,7 @@ Cascade matrices flow through `sceneUniformWriter.Write` after `directionalShado
 *Uniform write includes shadow state*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 649–668)
+// src/afire/render/core/VulkanRenderer.cpp (lines 649–668)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -442,7 +442,7 @@ Start with **two cascades** in a 1024² atlas before enabling four.
 
 ### Step 6 — Validate on TerrainDemo
 
-Outdoor terrain shows cascade seams and texel density problems quickly. Run Spark **TerrainDemo**, capture RenderDoc, and measure world-space texel size at 10 m vs 200 m from the camera.
+Outdoor terrain shows cascade seams and texel density problems quickly. Run Afire **TerrainDemo**, capture RenderDoc, and measure world-space texel size at 10 m vs 200 m from the camera.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -470,7 +470,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-CSM renders multiple light-space depth maps for frustum slices, packed in one atlas. Spark computes splits and ortho boxes on CPU in `VulkanDirectionalShadowCascadeMath` and uploads matrices before the scene pass.
+CSM renders multiple light-space depth maps for frustum slices, packed in one atlas. Afire computes splits and ortho boxes on CPU in `VulkanDirectionalShadowCascadeMath` and uploads matrices before the scene pass.
 
 ---
 

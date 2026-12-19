@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 用 GLFW 创建窗口 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>05 用 GLFW 创建窗口</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你明白 Spark 为什么用 <code>GLFW_NO_API</code>，surface 扩展是怎么查出来的，以及尺寸回调怎样到达渲染器。</p>
+<p><strong>同步动手里程碑：</strong> 你明白 Afire 为什么用 <code>GLFW_NO_API</code>，surface 扩展是怎么查出来的，以及尺寸回调怎样到达渲染器。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1065,7 +1065,7 @@
 <li>创建与原生窗口句柄绑在一起的 <code>VkSurfaceKHR</code>。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>Vulkan 不创建窗口——它渲染到操作系统提供的 <strong>surface</strong> 上。GLFW 是 Spark 的跨平台桥：它打开原生窗口、转发输入，并在你创建 <code>VkInstance</code> 之后暴露 <code>glfwCreateWindowSurface</code>。</p>
+<p>Vulkan 不创建窗口——它渲染到操作系统提供的 <strong>surface</strong> 上。GLFW 是 Afire 的跨平台桥：它打开原生窗口、转发输入，并在你创建 <code>VkInstance</code> 之后暴露 <code>glfwCreateWindowSurface</code>。</p>
 <p>这一章只讲<strong>平台层</strong>。还没有 <code>VkDevice</code>。里程碑是一个以后能挂上交换链的窗口，提示和扩展查询都正确，这样第 6 章的实例创建才能成功。</p>
 <h3 id="surface">什么是 surface？（初学者）</h3>
 <p>Vulkan 不能直接画到“那个窗口”上。它画到 <strong>VkSurfaceKHR</strong>——一个随操作系统而异的对象，代表原生窗口上可绘制的区域（macOS 上的 Cocoa 视图、Windows 上的 HWND、Linux 上的 Wayland / X11）。</p>
@@ -1091,9 +1091,9 @@
 <h2 id="b.vksurfacekhr">1b. 概念深挖 —— 从原生窗口到 <code>VkSurfaceKHR</code></h2>
 <h3 id="glfw">GLFW 是一层薄的平台适配</h3>
 <p>Vulkan 在 API 层面与操作系统无关，在窗口层面则不是——每个平台通过不同扩展暴露 surface（<code>VK_KHR_win32_surface</code>、<code>VK_MVK_macos_surface</code>、<code>VK_KHR_wayland_surface</code> 等）。GLFW 把这张矩阵藏起来：它创建原生窗口，经 <code>glfwGetRequiredInstanceExtensions</code> 返回必需的实例扩展列表，并在你有了 <code>VkInstance</code> 之后用 <code>glfwCreateWindowSurface</code> 建出 <code>VkSurfaceKHR</code>。</p>
-<p>Spark 的 <code>Window</code> 类拥有 GLFW 的生命周期（构造函数里 <code>glfwInit</code>，析构函数里 <code>glfwTerminate</code>），并强制 <code>GLFW_NO_API</code>，这样 GLFW 不会去分配一个你根本不用的 OpenGL 上下文。在 macOS 上，<code>GLFW_COCOA_RETINA_FRAMEBUFFER</code> 让帧缓冲尺寸与物理像素一致——交换链范围必须用 <code>glfwGetFramebufferSize</code>，不能用逻辑窗口尺寸，否则在 Retina 显示器上画面会发虚。</p>
+<p>Afire 的 <code>Window</code> 类拥有 GLFW 的生命周期（构造函数里 <code>glfwInit</code>，析构函数里 <code>glfwTerminate</code>），并强制 <code>GLFW_NO_API</code>，这样 GLFW 不会去分配一个你根本不用的 OpenGL 上下文。在 macOS 上，<code>GLFW_COCOA_RETINA_FRAMEBUFFER</code> 让帧缓冲尺寸与物理像素一致——交换链范围必须用 <code>glfwGetFramebufferSize</code>，不能用逻辑窗口尺寸，否则在 Retina 显示器上画面会发虚。</p>
 <p>用户指针模式把 <code>this</code> 存在 GLFW 窗口句柄上，这样静态的 C 回调能分发到成员函数（<code>HandleFramebufferResize</code>、光标转发）。<code>Engine</code> 注册一个 <code>std::function</code> 尺寸回调，它调用 <code>NotifySwapchainResize</code>，而不必把 GLFW 类型拉进 <code>Engine.hpp</code>。</p>
-<h3 id="spark">Spark 使用的平台链</h3>
+<h3 id="afire">Afire 使用的平台链</h3>
 <pre><code class="language-text">glfwInit + GLFW_NO_API
        │
        ▼
@@ -1110,7 +1110,7 @@ glfwCreateWindow ──► native handle (HWND / NSView / wl_surface)
 <thead>
 <tr>
 <th>职责</th>
-<th>Spark API</th>
+<th>Afire API</th>
 <th>GLFW 调用</th>
 </tr>
 </thead>
@@ -1138,7 +1138,7 @@ glfwCreateWindow ──► native handle (HWND / NSView / wl_surface)
 </tbody>
 </table>
 <h3 id="section-1">构造函数 —— 提示、窗口、尺寸跳板</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 11–34)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 11–34)
 Window::Window() {
     if (!glfwInit()) {
         throw std::runtime_error("glfwInit failed");
@@ -1149,7 +1149,7 @@ Window::Window() {
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE);
 #endif
 
-    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Spark", nullptr, nullptr);
+    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Afire", nullptr, nullptr);
     // ...
     glfwSetWindowUserPointer(glfwWindow, this);
     glfwSetFramebufferSizeCallback(
@@ -1163,7 +1163,7 @@ Window::Window() {
 }
 </code></pre>
 <h3 id="section-2">扩展查询 —— 喂给实例创建（第 6 章）</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 95–107)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 95–107)
 Array&lt;const char*&gt; Window::RequiredVulkanInstanceExtensions() const {
     std::uint32_t count = 0;
     const char** names = glfwGetRequiredInstanceExtensions(&amp;count);
@@ -1179,7 +1179,7 @@ Array&lt;const char*&gt; Window::RequiredVulkanInstanceExtensions() const {
 }
 </code></pre>
 <h3 id="surface-1">实例存在之后再创建 surface</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 109–115)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 109–115)
 void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
     const auto vkInstance = static_cast&lt;VkInstance&gt;(instancePtr);
     auto* surfaceOut = static_cast&lt;VkSurfaceKHR*&gt;(outSurface);
@@ -1199,15 +1199,15 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
 <p>在 Retina 显示器上，<strong>窗口尺寸</strong>（逻辑点）和<strong>帧缓冲尺寸</strong>（像素）不一样。Vulkan 交换链范围用的是帧缓冲像素：</p>
 <pre><code class="language-cpp">glfwGetFramebufferSize(window, &amp;width, &amp;height);
 </code></pre>
-<p>Spark 的 <code>Window::GetFramebufferSize</code> 包了这一步。UI 命中测试和投影矩阵必须使用与交换链相同的像素尺寸。</p>
+<p>Afire 的 <code>Window::GetFramebufferSize</code> 包了这一步。UI 命中测试和投影矩阵必须使用与交换链相同的像素尺寸。</p>
 <h3 id="section-5">必需的实例扩展</h3>
 <p>GLFW 会告诉你，在当前平台上创建 surface 必须有哪些实例扩展——通常是 <code>VK_KHR_surface</code> 再加上一个平台专用扩展（<code>VK_KHR_win32_surface</code>、<code>VK_MVK_macos_surface</code>、<code>VK_KHR_xcb_surface</code> 等）：</p>
 <pre><code class="language-cpp">uint32_t count;
 const char** ext = glfwGetRequiredInstanceExtensions(&amp;count);
 </code></pre>
-<p>Spark 在 <code>VulkanGpuInstance::GetRequiredInstanceExtensions</code> 里把这些和可选的调试扩展合并。</p>
+<p>Afire 在 <code>VulkanGpuInstance::GetRequiredInstanceExtensions</code> 里把这些和可选的调试扩展合并。</p>
 <h3 id="section-6">用户指针模式</h3>
-<p>GLFW 回调是 C 函数指针。Spark 把 <code>this</code> 存在窗口上：</p>
+<p>GLFW 回调是 C 函数指针。Afire 把 <code>this</code> 存在窗口上：</p>
 <pre><code class="language-cpp">glfwSetWindowUserPointer(glfwWindow, this);
 // static callback → cast user pointer → member function
 </code></pre>
@@ -1218,37 +1218,37 @@ const char** ext = glfwGetRequiredInstanceExtensions(&amp;count);
 </code></pre>
 <p>surface 把 Vulkan 实例绑到可绘制区域上。它必须在实例之前销毁（<code>vkDestroySurfaceKHR</code> 先于 <code>vkDestroyInstance</code>）。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="window-glfw">Window 类拥有 GLFW 的生命周期</h3>
 <p><strong>对应概念：</strong> GLFW_NO_API</p>
 <p><strong>决策：</strong> <code>Window</code> 构造函数调用 <code>glfwInit</code>；析构函数销毁窗口并 <code>glfwTerminate</code></p>
 <p><strong>原因：</strong> 单一主人能防止重复初始化，也能防止多个子系统各自去调 GLFW 时在 terminate 之后还继续使用。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/render/platform/Window.cpp</code> —— 构造函数 / 析构函数。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/render/platform/Window.cpp</code> —— 构造函数 / 析构函数。</p>
 <h3 id="section-8">默认 1280×720、可调整大小的窗口</h3>
 <p><strong>对应概念：</strong> 帧缓冲尺寸与窗口尺寸</p>
 <p><strong>决策：</strong> <code>DefaultWidth</code> / <code>DefaultHeight</code> 常量；<code>GLFW_RESIZABLE</code> 为真</p>
 <p><strong>原因：</strong> 对示例来说够大；调整大小会走第 4 章的交换链重建路径。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/render/platform/Window.hpp</code> —— <code>DefaultWidth = 1280</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/render/platform/Window.hpp</code> —— <code>DefaultWidth = 1280</code>。</p>
 <h3 id="requiredvulkaninstanceextensions-window">RequiredVulkanInstanceExtensions 放在 Window 上</h3>
 <p><strong>对应概念：</strong> 必需的实例扩展</p>
 <p><strong>决策：</strong> <code>Window</code> 上的方法包住 <code>glfwGetRequiredInstanceExtensions</code></p>
 <p><strong>原因：</strong> 创建实例需要窗口的平台扩展；把查询放在 <code>Window</code> 上，平台知识就留在平台模块里。</p>
-<p><strong>在 Spark 里：</strong> <code>Window.cpp</code> 中的 <code>Window::RequiredVulkanInstanceExtensions()</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>Window.cpp</code> 中的 <code>Window::RequiredVulkanInstanceExtensions()</code>。</p>
 <h3 id="section-9">尺寸回调再转一层</h3>
 <p><strong>对应概念：</strong> 用户指针模式</p>
 <p><strong>决策：</strong> <code>SetFramebufferResizeCallback</code> 保存 <code>std::function</code>；GLFW 跳板调用 <code>HandleFramebufferResize</code></p>
 <p><strong>原因：</strong> <code>Engine</code> 注册 <code>NotifySwapchainResize</code> 时，<code>Engine.hpp</code> 里不必出现 GLFW 类型。</p>
-<p><strong>在 Spark 里：</strong> <code>Window::SetFramebufferResizeCallback</code> 加上 <code>Engine::Impl</code> 构造函数。</p>
+<p><strong>在 Afire 里：</strong> <code>Window::SetFramebufferResizeCallback</code> 加上 <code>Engine::Impl</code> 构造函数。</p>
 <h2 id="section-10">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/platform/Window.hpp</code></li>
-<li><code>src/spark/render/platform/Window.cpp</code></li>
-<li><code>src/spark/render/gpu/VulkanGpuInstance.cpp</code></li>
+<li><code>include/afire/render/platform/Window.hpp</code></li>
+<li><code>src/afire/render/platform/Window.cpp</code></li>
+<li><code>src/afire/render/gpu/VulkanGpuInstance.cpp</code></li>
 </ul>
 <h3 id="section-11">第 1 步 —— 构造函数提示与窗口创建</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 11–34)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 11–34)
 Window::Window() {
     if (!glfwInit()) {
         throw std::runtime_error("glfwInit failed");
@@ -1259,7 +1259,7 @@ Window::Window() {
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE);
 #endif
 
-    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Spark", nullptr, nullptr);
+    glfwWindow = glfwCreateWindow(DefaultWidth, DefaultHeight, "Afire", nullptr, nullptr);
     if (glfwWindow == nullptr) {
         glfwTerminate();
         throw std::runtime_error("glfwCreateWindow failed");
@@ -1283,7 +1283,7 @@ bool Window::ShouldClose() const { return glfwWindowShouldClose(glfwWindow) != 0
 </code></pre>
 <p>第 4 章的主循环每一轮都会调用它们。</p>
 <h3 id="section-13">第 3 步 —— 扩展查询</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 95–107)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 95–107)
 Array&lt;const char*&gt; Window::RequiredVulkanInstanceExtensions() const {
     std::uint32_t count = 0;
     const char** names = glfwGetRequiredInstanceExtensions(&amp;count);
@@ -1300,7 +1300,7 @@ Array&lt;const char*&gt; Window::RequiredVulkanInstanceExtensions() const {
 </code></pre>
 <p>开发时把 <code>count</code> 和扩展名打一次日志——换一个操作系统、实例创建失败时，能省下好几个小时。</p>
 <h3 id="surface-3">第 4 步 —— 创建 surface</h3>
-<pre><code class="language-cpp">// src/spark/render/platform/Window.cpp (lines 109–115)
+<pre><code class="language-cpp">// src/afire/render/platform/Window.cpp (lines 109–115)
 void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
     const auto vkInstance = static_cast&lt;VkInstance&gt;(instancePtr);
     auto* surfaceOut = static_cast&lt;VkSurfaceKHR*&gt;(outSurface);
@@ -1311,7 +1311,7 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
 </code></pre>
 <p><code>VulkanDeviceContext::CreateSurface</code> 在实例创建之后立刻调用它（第 9 章）。</p>
 <h3 id="section-14">第 5 步 —— 在你的机器上验证</h3>
-<p>跑 SparkDemo，改变窗口大小，最小化再恢复。不崩溃，就说明回调和 <code>PollEvents</code> 与延迟重建路径配合正常。</p>
+<p>跑 AfireDemo，改变窗口大小，最小化再恢复。不崩溃，就说明回调和 <code>PollEvents</code> 与延迟重建路径配合正常。</p>
 <h2 id="section-15">5. 它和引擎其余部分如何衔接</h2>
 <p>第 <strong>6</strong> 章把 <code>GetRequiredInstanceExtensions(window)</code> 传进 <code>vkCreateInstance</code>。第 <strong>8</strong> 章用帧缓冲尺寸作为交换链范围。第 V 部分的第 <strong>5</strong> 章把 <code>GlfwInput</code> 接到同一个 <code>GLFWwindow*</code> 上。</p>
 <p>窗口是第 2 章那张初始化图的根。</p>
@@ -1325,12 +1325,12 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
 <h2 id="section-17">7. 练习</h2>
 <ol>
 <li>在你的操作系统上打印必需扩展——有几个，平台 surface 扩展是哪一个？</li>
-<li>把 SparkDemo 最大化——记录前后的帧缓冲尺寸。</li>
+<li>把 AfireDemo 最大化——记录前后的帧缓冲尺寸。</li>
 <li>草绘销毁顺序：窗口、surface、实例、GLFW terminate。</li>
 <li>读 <code>VulkanGpuInstance::GetRequiredInstanceExtensions</code> —— 它在 GLFW 的列表之外还加了什么？</li>
 </ol>
 <h2 id="section-18">小结</h2>
-<p>Spark 的 <code>Window</code> 用适合 Vulkan 的提示、扩展查询、surface 创建和尺寸回调包住 GLFW。先把这个文件吃透，再去创建实例——下游每一个 Vulkan 对象都假定有一个有效的 surface，绑在一个还活着的原生窗口上。</p>
+<p>Afire 的 <code>Window</code> 用适合 Vulkan 的提示、扩展查询、surface 创建和尺寸回调包住 GLFW。先把这个文件吃透，再去创建实例——下游每一个 Vulkan 对象都假定有一个有效的 surface，绑在一个还活着的原生窗口上。</p>
 <hr>
 <p>下一章：<a href="06-vulkan-instance.html">Vulkan 实例与验证层</a>。</p>
 </div>
@@ -1365,7 +1365,7 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 使用的平台链</a>
+                          <a href="#afire">Afire 使用的平台链</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1429,7 +1429,7 @@ void Window::CreateVulkanSurface(void* instancePtr, void* outSurface) const {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

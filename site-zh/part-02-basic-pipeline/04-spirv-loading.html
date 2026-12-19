@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 SPIR-V 着色器加载 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,7 +1056,7 @@
             <h1>04 SPIR-V 着色器加载</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你能顺着 GLSL 源码 → CMake <code>SparkShaders</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code> 走通。</p>
+<p><strong>跟着做的里程碑：</strong> 你能顺着 GLSL 源码 → CMake <code>AfireShaders</code> → <code>VulkanSpvShaderLoader</code> → <code>VkShaderModule</code> 走通。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
@@ -1068,10 +1068,10 @@
 <p>第 2 部分需要 GPU 程序。Vulkan 消费的是 <strong>SPIR-V</strong>——一种二进制中间表示——而不是运行时的 GLSL 源字符串。工作流是：</p>
 <pre><code class="language-text">Author GLSL → compile offline (glslangValidator) → load bytes → vkCreateShaderModule
 </code></pre>
-<p>这条管线如果又慢又手工，你就会回避改着色器。Spark 用 CMake 自动编译，并从 <code>SPARK_SHADER_SPV_DIR</code> 加载。本章把这条路径写清楚，让着色器修改能可靠地出现在 SparkDemo 里。</p>
+<p>这条管线如果又慢又手工，你就会回避改着色器。Afire 用 CMake 自动编译，并从 <code>AFIRE_SHADER_SPV_DIR</code> 加载。本章把这条路径写清楚，让着色器修改能可靠地出现在 AfireDemo 里。</p>
 <h2 id="b.glsl-vkshadermodule">1b. 概念深入——从 GLSL 到 VkShaderModule</h2>
-<h3 id="spark.spv">离线编译、运行时加载——为什么 Spark 随构建产出 .spv</h3>
-<p>Vulkan 驱动消费 SPIR-V，不消费 GLSL 源码。Spark 的 CMake 目标 <code>SparkShaders</code> 在构建时对每个着色器跑 <code>glslangValidator -V</code>；引擎在启动时读二进制字节。这样运行时很快，CI 也能在任何绘制之前因语法错误失败：</p>
+<h3 id="afire.spv">离线编译、运行时加载——为什么 Afire 随构建产出 .spv</h3>
+<p>Vulkan 驱动消费 SPIR-V，不消费 GLSL 源码。Afire 的 CMake 目标 <code>AfireShaders</code> 在构建时对每个着色器跑 <code>glslangValidator -V</code>；引擎在启动时读二进制字节。这样运行时很快，CI 也能在任何绘制之前因语法错误失败：</p>
 <pre><code class="language-text">shaders/scene.vert  ──glslangValidator──►  cmake-build/shaders/scene.vert.spv
 shaders/scene.frag ──glslangValidator──►  cmake-build/shaders/scene.frag.spv
                                               │
@@ -1084,12 +1084,12 @@ shaders/scene.frag ──glslangValidator──►  cmake-build/shaders/scene.fr
                                               ▼
                               VkPipelineShaderStageCreateInfo (stage + "main")
 </code></pre>
-<p><code>SparkEngine</code> 目标依赖 <code>SparkShaders</code>——一次干净构建总会在链接之前产出新的 SPIR-V。</p>
+<p><code>AfireEngine</code> 目标依赖 <code>AfireShaders</code>——一次干净构建总会在链接之前产出新的 SPIR-V。</p>
 <h3 id="readspvfile">ReadSpvFile——由编译期定义拼出的绝对路径</h3>
-<p><code>SPARK_SHADER_SPV_DIR</code> 在编译时写死，加载器找 <code>.spv</code> 时不依赖工作目录：</p>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
+<p><code>AFIRE_SHADER_SPV_DIR</code> 在编译时写死，加载器找 <code>.spv</code> 时不依赖工作目录：</p>
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
 Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -1103,7 +1103,7 @@ Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const
 <p>抛出 <code>failed to open shader</code> 几乎总是因为改了 GLSL 之后没有跑 <code>cmake --build</code>。</p>
 <h3 id="createshadermodule-spir-v-uint32">CreateShaderModule——把 SPIR-V 当作 uint32 字流</h3>
 <p>Vulkan 要求 <code>codeSize</code> 能被 4 整除，<code>pCode</code> 指向 SPIR-V 魔数头（<code>0x07230203</code>）：</p>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 44–53)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 44–53)
 VkShaderModule VulkanSpvShaderLoader::CreateShaderModule(const Array&lt;char&gt;&amp; code) const {
     VkShaderModuleCreateInfo shaderModuleCreateInfo{};
     shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -1119,7 +1119,7 @@ VkShaderModule VulkanSpvShaderLoader::CreateShaderModule(const Array&lt;char&gt;
 <p>文件损坏导致的非法 SPIR-V 会在这里失败；glslang 没通过的 GLSL 根本到不了运行时。</p>
 <h3 id="section-1">模块接到管线创建上</h3>
 <p><code>VulkanScenePipeline::CreateGraphicsPipeline</code> 加载两个阶段、创建模块，再交给 <code>vkCreateGraphicsPipelines</code>。销毁顺序是先管线、后模块——写在 <code>DestroyGraphicsPipeline</code> 里：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanScenePipeline.cpp (lines 52–67)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanScenePipeline.cpp (lines 52–67)
 const Array&lt;char&gt; vertCode = shaders.ReadSpvFile("scene.vert.spv");
 const Array&lt;char&gt; fragCode = shaders.ReadSpvFile("scene.frag.spv");
 vertModule = shaders.CreateShaderModule(vertCode);
@@ -1161,11 +1161,11 @@ vertShaderStage.pName = "main";
 </table>
 <p>发布 <code>.spv</code> 文件（或把字节嵌进程序）是正式 Vulkan 引擎的常规做法。</p>
 <h3 id="glslangvalidator">glslangValidator 的调用</h3>
-<p>Spark 的 CMake 大致运行：</p>
+<p>Afire 的 CMake 大致运行：</p>
 <pre><code class="language-bash">glslangValidator -V shaders/scene.vert -o cmake-build-debug/shaders/scene.vert.spv \
 --target-env vulkan1.0 -Ishaders
 </code></pre>
-<p><code>-Ishaders</code> 用来解析 <code>#include "scene_ubo.glsl"</code>。自定义目标 <code>SparkShaders</code> 列出每一个 <code>.spv</code> 输出；引擎目标依赖它。</p>
+<p><code>-Ishaders</code> 用来解析 <code>#include "scene_ubo.glsl"</code>。自定义目标 <code>AfireShaders</code> 列出每一个 <code>.spv</code> 输出；引擎目标依赖它。</p>
 <h3 id="vkshadermodulecreateinfo">VkShaderModuleCreateInfo</h3>
 <p>SPIR-V 是 <code>uint32_t</code> 字流：</p>
 <pre><code class="language-cpp">VkShaderModuleCreateInfo info{};
@@ -1175,42 +1175,42 @@ vkCreateShaderModule(device, &amp;info, nullptr, &amp;module);
 </code></pre>
 <p><code>codeSize</code> 必须是 4 的倍数。引用这些模块的管线销毁时（或关机时）再销毁模块。</p>
 <h3 id="section-3">着色器入口点</h3>
-<p><code>VkPipelineShaderStageCreateInfo::pName</code> 是 GLSL 的 <code>main</code>，除非你用了别的 <code>OpEntryPoint</code> 名字。Spark 一律使用 <code>"main"</code>。</p>
+<p><code>VkPipelineShaderStageCreateInfo::pName</code> 是 GLSL 的 <code>main</code>，除非你用了别的 <code>OpEntryPoint</code> 名字。Afire 一律使用 <code>"main"</code>。</p>
 <h3 id="section-4">包含依赖</h3>
 <p>改了 <code>scene_ubo.glsl</code> 这类共享头时，CMake 必须把它列进 <code>DEPENDS</code>，依赖它的 <code>.vert</code> / <code>.frag</code> 才会重编。漏掉 DEPENDS 会留下过期的 SPIR-V——这是最难察觉的一类 bug，因为往往只有部分 uniform 变了。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="vulkanspvshaderloader">每个设备一个 VulkanSpvShaderLoader</h3>
 <p><strong>概念：</strong> VkShaderModule 的生命周期</p>
 <p><strong>决策：</strong> 小类持有 <code>VkDevice</code>，方法是 <code>ReadSpvFile</code> 和 <code>CreateShaderModule</code></p>
-<p><strong>原因：</strong> 把 <code>SPARK_SHADER_SPV_DIR</code> 的路径拼接和缺文件时的错误信息集中在一处。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/render/gpu/VulkanSpvShaderLoader.hpp</code>。</p>
+<p><strong>原因：</strong> 把 <code>AFIRE_SHADER_SPV_DIR</code> 的路径拼接和缺文件时的错误信息集中在一处。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/render/gpu/VulkanSpvShaderLoader.hpp</code>。</p>
 <h3 id="section-6">路径来自编译期定义</h3>
 <p><strong>概念：</strong> 离线 SPIR-V</p>
-<p><strong>决策：</strong> 宏 <code>SPARK_SHADER_SPV_DIR</code> 指向构建输出的 <code>shaders/</code></p>
+<p><strong>决策：</strong> 宏 <code>AFIRE_SHADER_SPV_DIR</code> 指向构建输出的 <code>shaders/</code></p>
 <p><strong>原因：</strong> 从 IDE 或命令行运行都能找到同一套相对布局，不必手工拷贝 <code>.spv</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>spark/config.hpp</code> 加上 <code>VulkanSpvShaderLoader::ReadSpvFile</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>afire/config.hpp</code> 加上 <code>VulkanSpvShaderLoader::ReadSpvFile</code>。</p>
 <h3 id="section-7">模块由管线类拥有</h3>
 <p><strong>概念：</strong> 销毁顺序</p>
 <p><strong>决策：</strong> <code>VulkanScenePipeline</code> 保存 <code>vertModule</code> 和 <code>fragModule</code>，在 <code>DestroyGraphicsPipeline</code> 里销毁</p>
 <p><strong>原因：</strong> 管线引用模块；先毁管线再毁模块——顺序写在同一条析构路径里。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanScenePipeline::DestroyGraphicsPipeline</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanScenePipeline::DestroyGraphicsPipeline</code>。</p>
 <h3 id="section-8">引导阶段用单独的三角形着色器</h3>
 <p><strong>概念：</strong> 迭代工作流</p>
 <p><strong>决策：</strong> <code>shaders/</code> 里放 <code>triangle.vert</code> / <code>triangle.frag</code>，供最小绘制使用</p>
 <p><strong>原因：</strong> 学习时小着色器编译更快；场景着色器很大，还带包含文件。</p>
-<p><strong>在 Spark 中：</strong> <code>shaders/triangle.vert</code>、<code>shaders/triangle.frag</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>shaders/triangle.vert</code>、<code>shaders/triangle.frag</code>。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>CMakeLists.txt</code> — <code>SparkShaders</code> 目标</li>
-<li><code>src/spark/render/gpu/VulkanSpvShaderLoader.cpp</code></li>
+<li><code>CMakeLists.txt</code> — <code>AfireShaders</code> 目标</li>
+<li><code>src/afire/render/gpu/VulkanSpvShaderLoader.cpp</code></li>
 <li><code>shaders/triangle.vert</code>、<code>shaders/triangle.frag</code></li>
 <li><code>shaders/scene.vert</code>、<code>shaders/scene.frag</code></li>
 </ul>
 <h3 id="section-10">步骤 1——最小三角形顶点着色器</h3>
-<p>Spark 的教程三角形<strong>不需要</strong>顶点缓冲——位置来自 <code>gl_VertexIndex</code>：</p>
+<p>Afire 的教程三角形<strong>不需要</strong>顶点缓冲——位置来自 <code>gl_VertexIndex</code>：</p>
 <pre><code class="language-glsl">// shaders/triangle.vert
 #version 450
 
@@ -1232,9 +1232,9 @@ void main() {
 }
 </code></pre>
 <h3 id="spir-v-1">步骤 2——从磁盘读取 SPIR-V</h3>
-<pre><code class="language-cpp">// src/spark/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
+<pre><code class="language-cpp">// src/afire/render/gpu/VulkanSpvShaderLoader.cpp (lines 12–41)
 Array&lt;char&gt; VulkanSpvShaderLoader::ReadSpvFile(const char* filename) const {
-    Utf8String pathUtf(SPARK_SHADER_SPV_DIR);
+    Utf8String pathUtf(AFIRE_SHADER_SPV_DIR);
     pathUtf.AppendUtf8("/");
     pathUtf.AppendUtf8(filename);
     FILE* file = std::fopen(pathUtf.CStr(), "rb");
@@ -1268,8 +1268,8 @@ fragModule = shaders.CreateShaderModule(fragCode);
 <ol>
 <li>改 <code>triangle.frag</code> 的颜色</li>
 <li><code>cmake --build cmake-build-debug -j</code></li>
-<li>运行 SparkDemo</li>
-<li>确认颜色变了——没变就说明 <code>SparkShaders</code> 没重编；碰一下 CMake 或做一次干净构建。</li>
+<li>运行 AfireDemo</li>
+<li>确认颜色变了——没变就说明 <code>AfireShaders</code> 没重编；碰一下 CMake 或做一次干净构建。</li>
 </ol>
 <h2 id="section-14">5. 与引擎其余部分的关系</h2>
 <p><strong>第 3</strong> 章在 <code>vkCreateGraphicsPipelines</code> 里消费这些模块。<strong>第 3 部分</strong>解释 <code>scene.vert</code> 和 <code>scene.frag</code> 里的 GLSL 细节。<strong>第 7 部分</strong>用 <code>triangle.*.spv</code> 做第一次绘制。</p>
@@ -1277,19 +1277,19 @@ fragModule = shaders.CreateShaderModule(fragCode);
 <h2 id="section-15">6. 陷阱与调试</h2>
 <ul>
 <li><strong>拉取之后没有 .spv</strong>——跑构建；SPIR-V 常常被 git 忽略。</li>
-<li><strong>工作目录不对</strong>——<code>SPARK_SHADER_SPV_DIR</code> 在编译时就是绝对路径；从构建输出路径运行。</li>
+<li><strong>工作目录不对</strong>——<code>AFIRE_SHADER_SPV_DIR</code> 在编译时就是绝对路径；从构建输出路径运行。</li>
 <li><strong>包含文件过期</strong>——把 <code>.glsl</code> 加进 CMake DEPENDS。</li>
 <li><strong>非法 SPIR-V</strong>——glslang 在编译期报错；运行之前先修好。</li>
 </ul>
 <h2 id="section-16">7. 练习</h2>
 <ol>
-<li>在根目录 <code>CMakeLists.txt</code> 里找到 <code>SparkShaders</code>——列出了多少个着色器输出？</li>
+<li>在根目录 <code>CMakeLists.txt</code> 里找到 <code>AfireShaders</code>——列出了多少个着色器输出？</li>
 <li>把 <code>scene.vert.spv</code> 的前 16 字节用十六进制打出来——认出 SPIR-V 魔数 <code>0x07230203</code>。</li>
 <li>故意弄坏 GLSL 语法——确认构建在编译期失败，而不是在 <code>vkCreateShaderModule</code> 失败。</li>
 <li>给 <code>triangle.frag</code> 加一行注释——量一下重编时间，给迭代预算一个数。</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>Vulkan 把 SPIR-V 字节装进 <code>VkShaderModule</code>。Spark 用 CMake 离线编译 GLSL，从 <code>SPARK_SHADER_SPV_DIR</code> 读取 <code>.spv</code>，再把模块挂到图形管线上。先把编译—运行循环做快，再去画网格。</p>
+<p>Vulkan 把 SPIR-V 字节装进 <code>VkShaderModule</code>。Afire 用 CMake 离线编译 GLSL，从 <code>AFIRE_SHADER_SPV_DIR</code> 读取 <code>.spv</code>，再把模块挂到图形管线上。先把编译—运行循环做快，再去画网格。</p>
 <hr>
 <p>下一章：<a href="05-vertex-index-buffers.html">顶点缓冲与索引缓冲</a>。</p>
 </div>
@@ -1312,7 +1312,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-spv">离线编译、运行时加载——为什么 Spark 随构建产出 .spv</a>
+                          <a href="#afire-spv">离线编译、运行时加载——为什么 Afire 随构建产出 .spv</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1376,7 +1376,7 @@ fragModule = shaders.CreateShaderModule(fragCode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

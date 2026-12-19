@@ -13,7 +13,7 @@
 
 森林里每棵树都复制一个 `MeshComponent`，会浪费 CPU 提交和 GPU 绘制调用。**实例化** 共享一份网格 / 材质模板，再配很多逐实例变换。
 
-主角道具需要 **距离 LOD**：相机近处用高模，远处用低模或直接剔除，而且不必为每一档单独生成实体。Spark 在 **光照提交期间** 应用 LOD，不是 GPU 变形通道。
+主角道具需要 **距离 LOD**：相机近处用高模，远处用低模或直接剔除，而且不必为每一档单独生成实体。Afire 在 **光照提交期间** 应用 LOD，不是 GPU 变形通道。
 
 跟着做：看 `FoliageWindDemo` 里 `MeshLodComponent` 和植被实例化的写法；看 `MeshInstancedSubmitTest` 里刚性批次怎么收集。
 
@@ -22,7 +22,7 @@
 ### MeshLodComponent
 
 ```cpp
-// include/spark/ecs/components/rendering/MeshLodComponent.hpp (concept)
+// include/afire/ecs/components/rendering/MeshLodComponent.hpp (concept)
 // levels[]: MeshLodLevel { minDistance, meshSlot, rigidMesh, skinnedMesh, culled, paletteUpdateStride }
 ```
 
@@ -31,7 +31,7 @@
 ### 收集时解析
 
 ```cpp
-// src/spark/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
+// src/afire/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
 MeshLodResolvedDraw resolved = MeshLodResolveRigidDraw(mesh, lod, camera, objectWorld);
 if (resolved.culled) return;  // skip draw
 baseItem.mesh = resolved.slot;
@@ -45,7 +45,7 @@ baseItem.customMesh = resolved.rigidMesh;
 ### 网格 LOD 的限制
 
 - 档位应按 `minDistance` 升序排列；第 0 档距离为 0。
-- `RigidMeshInstancedBatchComponent`：批次 **拥有者** 上的 LOD 会剔除或保留 **整个批次**。还没有逐实例的 GPU LOD 桶（见 Spark 的 `docs/FOLIAGE_ROADMAP.md`）。
+- `RigidMeshInstancedBatchComponent`：批次 **拥有者** 上的 LOD 会剔除或保留 **整个批次**。还没有逐实例的 GPU LOD 桶（见 Afire 的 `docs/FOLIAGE_ROADMAP.md`）。
 
 ## 1c. 概念深挖 — 刚性网格实例化
 
@@ -56,7 +56,7 @@ baseItem.customMesh = resolved.rigidMesh;
 ### 快照数组
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (excerpt)
+// include/afire/engine/SceneRenderParams.hpp (excerpt)
 Array<SceneMeshInstancedBatch> meshInstancedBatches;
 Array<MeshInstanceRecord> meshInstances;  // each: Matrix4 transform
 static constexpr std::uint32_t MaxRigidMeshInstances = 4096;
@@ -108,14 +108,14 @@ push.instanceBase offsets into SSBO
 
 ## 4. 实现走读
 
-### Spark 文件
+### Afire 文件
 
-- `include/spark/scene/lod/MeshLodLevel.hpp`、`MeshLodSubmit.hpp`
-- `include/spark/ecs/components/rendering/MeshLodComponent.hpp`
-- `include/spark/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp`
-- `src/spark/scene/submit/MeshInstancedSceneCollector.cpp`
+- `include/afire/scene/lod/MeshLodLevel.hpp`、`MeshLodSubmit.hpp`
+- `include/afire/ecs/components/rendering/MeshLodComponent.hpp`
+- `include/afire/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp`
+- `src/afire/scene/submit/MeshInstancedSceneCollector.cpp`
 - `shaders/scene_instanced.vert`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp` — `RecordRigidInstancedBatches`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp` — `RecordRigidInstancedBatches`
 - `tests/scene/MeshInstancedSubmitTest.cpp`、`MeshLodSubmitTest.cpp`
 
 ### 里程碑检查

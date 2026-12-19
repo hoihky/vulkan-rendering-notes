@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 流式加载路线图 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <p>里程碑：写好分块 / LOD 方案，并从 TerrainDemo 记下基线顶点数和 RegenerateMesh 耗时。</p>
 <h2 id="b">1b. 概念深挖 — 从单块到流式设计</h2>
 <h3 id="terraindemo">TerrainDemo 是不流式的回归基线</h3>
-<p>Spark 只带一块 <code>TerrainMeshGenerator</code>，够第九到第十二篇做集成。内存和顶点成本随细分的平方增长；一张 2048² 的网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 <strong>固定大小的块</strong>，每块有自己的高度数组和绘制项：</p>
+<p>Afire 只带一块 <code>TerrainMeshGenerator</code>，够第九到第十二篇做集成。内存和顶点成本随细分的平方增长；一张 2048² 的网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 <strong>固定大小的块</strong>，每块有自己的高度数组和绘制项：</p>
 <pre><code class="language-text">Per chunk (production extension):
 heightSamples[] for cell resolution
 MeshHandle / Custom slot registration
@@ -1083,7 +1083,7 @@ lastUsed frame for LRU eviction
 <p>工作线程解码高度瓦片 → 主线程把网格登记进 Custom 池 → 下一帧 GPU 看到新的绘制项。物理碰撞体必须和流进来的高度对齐。相机离出生点很远时重定世界原点，避免大坐标下的浮点抖动。</p>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="section-2">单块与开放世界</h3>
-<p>Spark 的 <strong>TerrainDemo</strong> 是一块 <strong>TerrainMeshGenerator</strong>，够用来学第九到第十二篇的集成。要发布的开放世界没法把整片大陆的全分辨率高度场都放在内存里。<strong>流式加载</strong> 在内存预算内加载玩家附近的高度 <strong>瓦片</strong>，卸掉远处的。</p>
+<p>Afire 的 <strong>TerrainDemo</strong> 是一块 <strong>TerrainMeshGenerator</strong>，够用来学第九到第十二篇的集成。要发布的开放世界没法把整片大陆的全分辨率高度场都放在内存里。<strong>流式加载</strong> 在内存预算内加载玩家附近的高度 <strong>瓦片</strong>，卸掉远处的。</p>
 <p>单块的内存和顶点成本随细分的平方增长。一张 2048² 网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 <strong>固定大小的块</strong>，每块有独立的高度数组和绘制项。第 1 章的生成器代码按块跑，设置共享，世界原点偏移不同。</p>
 <p>这一章是 <strong>路线图</strong>：先在纸上设计，并用 TerrainDemo 量出基线性能，再实现 clipmap 或分块 IO。先掌握单块的笔刷、重建和剔除；流式加载会把调试面积翻倍。</p>
 <h3 id="section-3">分块网格的世界划分</h3>
@@ -1100,7 +1100,7 @@ lastUsed frame for LRU eviction
 <p><strong>LOD 缝合</strong> 需要 <strong>裙边几何</strong>，或在边顶点数量对不上的地方加竖直条带。没有裙边，<strong>T 型接缝裂缝</strong> 会在环带边界漏阳光。相邻格子 LOD 不同时，在网格构建器里给裙边索引留预算。</p>
 <p>LOD 切换时如果不做几何变形，会出现跳变。更进一步的实现会随时间混合高度。Clipmap 的环形缓冲每帧平移，对飞行模拟很强；分块 LOD 环对 RPG 尺度的世界更简单。</p>
 <h3 id="io-1">异步 IO 与主线程</h3>
-<p>在 <strong>工作线程</strong> 上解码高度瓦片（第十六篇的异步模式）；网格就绪后由主线程登记，<strong><code>PresentFrame</code> 里不卡</strong>。<code>SceneManager::BeginLoadSceneAsync</code> 演示了异步场景加载，Spark 可以按这个模式扩展到地形瓦片。</p>
+<p>在 <strong>工作线程</strong> 上解码高度瓦片（第十六篇的异步模式）；网格就绪后由主线程登记，<strong><code>PresentFrame</code> 里不卡</strong>。<code>SceneManager::BeginLoadSceneAsync</code> 演示了异步场景加载，Afire 可以按这个模式扩展到地形瓦片。</p>
 <p>工作线程返回字节缓冲；主线程解析并调用 <code>RegenerateMesh</code>，这样 Vulkan 提交保持线程安全。在途加载限制在队列深度 2–3，避免相机传送时内存尖峰。加载失败应留下挡住路的碰撞，或一块平坦的占位块。没有玩法处理时，不能出现能走过去的洞。</p>
 <p>主线程不能读写到一半的高度缓冲。解码完成后用就绪标志，或做一次不可变交换。</p>
 <h3 id="section-4">物理对齐</h3>
@@ -1116,49 +1116,49 @@ Opaque draw GPU ms with SSAO/shadows
 </code></pre>
 <p>用 <strong>TerrainMeshGenerator::HeightSampleCount</strong> 和网格辅助函数做预算。单块已经超帧预算时，流式 LOD 是必须的。设计评审之前记下基线：不透明通道毫秒、阴影通道毫秒、可见可绘制比例。数字能把范围讨论锚住。</p>
 <h2 id="section-5">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="terraindemo-2">把 TerrainDemo 留成教学基线</h3>
 <p><strong>概念：</strong> 单块与开放世界</p>
 <p><strong>决策：</strong> 把 TerrainDemo 留成教学基线</p>
 <p><strong>原因：</strong> 流式加载在开关后面开发时，不流式路径仍是回归目标。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/demo/TerrainDemo.hpp</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/demo/TerrainDemo.hpp</code>。</p>
 <h3 id="section-6">固定的世界格子尺寸</h3>
 <p><strong>概念：</strong> 分块网格的世界划分</p>
 <p><strong>决策：</strong> 固定的世界格子尺寸</p>
 <p><strong>原因：</strong> 内存可预期：峰值加载量 = (2×loadRadius+1)² 个格子 × 每个高度的字节数。</p>
-<p><strong>在 Spark 里：</strong> 路线图扩展，基线 Spark 不要求实现。</p>
+<p><strong>在 Afire 里：</strong> 路线图扩展，基线 Afire 不要求实现。</p>
 <h3 id="clipmap">业界 clipmap 参考</h3>
 <p><strong>概念：</strong> LOD 环带与 clipmap</p>
 <p><strong>决策：</strong> 以业界 clipmap 为参考</p>
 <p><strong>原因：</strong> 同心网格以相机 XZ 为中心，是成熟的户外引擎模式。</p>
-<p><strong>在 Spark 里：</strong> GPU Gems 地形 clipmap 一章（参考阅读）。</p>
+<p><strong>在 Afire 里：</strong> GPU Gems 地形 clipmap 一章（参考阅读）。</p>
 <h3 id="section-7">第十六篇的工作线程解码</h3>
 <p><strong>概念：</strong> 异步 IO 与主线程</p>
 <p><strong>决策：</strong> 用第十六篇的工作线程解码</p>
 <p><strong>原因：</strong> 地形瓦片加载配对现有的异步资源基础设施。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneManager</code> 的异步加载模式。</p>
+<p><strong>在 Afire 里：</strong> <code>SceneManager</code> 的异步加载模式。</p>
 <h3 id="section-8">近场全分辨率碰撞体</h3>
 <p><strong>概念：</strong> 物理对齐</p>
 <p><strong>决策：</strong> 近场用全分辨率碰撞体</p>
 <p><strong>原因：</strong> 玩法真相只和最高 LOD 环对齐，远处简化可以接受。</p>
-<p><strong>在 Spark 里：</strong> 第十四篇加上 PhysicsWorld3D 高度场时。</p>
+<p><strong>在 Afire 里：</strong> 第十四篇加上 PhysicsWorld3D 高度场时。</p>
 <h3 id="gridvertexcount">用 GridVertexCount 辅助函数做预算</h3>
 <p><strong>概念：</strong> 来自 TerrainDemo 的基线性能</p>
 <p><strong>决策：</strong> 用 GridVertexCount 辅助函数做预算</p>
 <p><strong>原因：</strong> 设计块尺寸之前，先量化顶点数和三角形数。</p>
-<p><strong>在 Spark 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 58–70 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TerrainMeshGenerator.cpp</code> 第 58–70 行。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/demo/TerrainDemo.hpp</code></li>
-<li><code>src/spark/scene/TerrainMeshGenerator.cpp</code></li>
-<li><code>include/spark/scene/TerrainGeneratorSettings.hpp</code></li>
+<li><code>include/afire/demo/TerrainDemo.hpp</code></li>
+<li><code>src/afire/scene/TerrainMeshGenerator.cpp</code></li>
+<li><code>include/afire/scene/TerrainGeneratorSettings.hpp</code></li>
 </ul>
 <h3 id="section-10">步骤 1 — 量当前地形成本</h3>
 <p>网格顶点计数辅助函数。</p>
 <p><em>预算辅助函数</em></p>
-<pre><code class="language-cpp">// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+<pre><code class="language-cpp">// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings&amp; settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -1199,7 +1199,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <li><strong>在主线程上加载</strong> — <code>PresentFrame</code> 卡顿；解码放到线程外。</li>
 <li><strong>卸载半径等于加载半径</strong> — 边界抖动；必须留滞回间隔。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），经常能在进 GPU 调试之前发现提交是空的。</p>
 <h2 id="section-18">7. 练习</h2>
 <ol>
 <li>为一个 4×4 公里、格子 256 米的世界草绘分块网格。</li>
@@ -1209,7 +1209,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 <li>写下裙边几何在 LOD 边界上的用途。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>Spark 的单块 TerrainDemo 是教学基线。正式开放世界再加上分块流式、LOD 环、异步 IO 和物理对齐。先在纸上规划，再动手实现。</p>
+<p>Afire 的单块 TerrainDemo 是教学基线。正式开放世界再加上分块流式、LOD 环、异步 IO 和物理对齐。先在纸上规划，再动手实现。</p>
 <hr>
 <p>继续阅读 <a href="../part-13-scene-editor/index.html">第十三篇 — 场景与编辑器</a>。</p>
 </div>
@@ -1304,7 +1304,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

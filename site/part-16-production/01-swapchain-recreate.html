@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 swapchain recreate · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1062,12 +1062,12 @@
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Handle <code>OUT_OF_DATE</code> from acquire and present without leaks.</li>
-<li>Rebuild extent-dependent resources in Spark's deterministic order.</li>
+<li>Rebuild extent-dependent resources in Afire's deterministic order.</li>
 <li>Debounce resize callbacks through the <code>framebufferResized</code> flag.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Production apps live with <strong>window resize</strong> for years — not just once at launch. Treating swapchain images as immortal guarantees validation spam and black frames when the user drags a corner.</p>
-<p><strong>Swapchain recreation</strong> is a protocol: idle the GPU, tear down dependents sized to the old extent, recreate the swapchain, rebuild pipelines and framebuffers. Spark implements the full chain in <code>VulkanRenderer::RecreateSwapchain</code>. You will mirror that checklist and wire the same acquire/present error handling.</p>
+<p><strong>Swapchain recreation</strong> is a protocol: idle the GPU, tear down dependents sized to the old extent, recreate the swapchain, rebuild pipelines and framebuffers. Afire implements the full chain in <code>VulkanRenderer::RecreateSwapchain</code>. You will mirror that checklist and wire the same acquire/present error handling.</p>
 <p>Milestone: drag-resize ThreeDDemo for 30 seconds with validation layers on — zero errors, image fills client area after release.</p>
 <h3 id="why-resize-breaks-things-beginner">Why resize breaks things (beginner)</h3>
 <p>Swapchain images are allocated at a <strong>fixed width and height</strong>. When you drag a window corner:</p>
@@ -1083,7 +1083,7 @@ Old images are wrong size → VK_ERROR_OUT_OF_DATE_KHR
 <li>Viewport-dependent pipelines (sometimes)</li>
 <li>Command buffer recording assumptions</li>
 </ul>
-<p>Spark centralizes this in <code>VulkanRenderer::RecreateSwapchain</code>. <strong>Do not</strong> recreate <code>VkInstance</code> or <code>VkDevice</code> on resize — only swapchain-dependent resources.</p>
+<p>Afire centralizes this in <code>VulkanRenderer::RecreateSwapchain</code>. <strong>Do not</strong> recreate <code>VkInstance</code> or <code>VkDevice</code> on resize — only swapchain-dependent resources.</p>
 <h3 id="safe-recreate-checklist">Safe recreate checklist</h3>
 <pre><code class="language-text">1. vkDeviceWaitIdle (or wait fences) — GPU finished using old images
 2. Destroy framebuffers, HDR targets, depth images tied to old extent
@@ -1098,7 +1098,7 @@ Old images are wrong size → VK_ERROR_OUT_OF_DATE_KHR
 <h2 id="b.concept-deep-dive-recreateswapchain-chain">1b. Concept Deep Dive — RecreateSwapchain Chain</h2>
 <h3 id="debounced-resize-flag-full-rebuild">Debounced resize flag → full rebuild</h3>
 <p>Window callbacks set <code>framebufferResized</code>; <code>DrawFrame</code> consumes it before acquire:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1135,7 +1135,7 @@ void VulkanRenderer::DrawFrame() {
 </code></pre>
 <p><strong>Do not</strong> destroy <code>VkDevice</code> or <code>VkInstance</code> on resize — only extent-dependent resources. Skipping <code>WaitDeviceIdle</code> causes validation errors writing to destroyed images.</p>
 <h3 id="out_of_date-is-normal-not-fatal">OUT_OF_DATE is normal, not fatal</h3>
-<p>Both acquire and present can return <code>VK_ERROR_OUT_OF_DATE_KHR</code>. Spark recreates and skips the rest of the frame — next frame acquires fresh images at the new extent.</p>
+<p>Both acquire and present can return <code>VK_ERROR_OUT_OF_DATE_KHR</code>. Afire recreates and skips the rest of the frame — next frame acquires fresh images at the new extent.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="when-swapchains-go-stale">When swapchains go stale</h3>
 <p>The <strong>swapchain</strong> is a contract between your <code>VkSurfaceKHR</code> and the display compositor: image count, format, extent, present mode. It breaks when:</p>
@@ -1167,7 +1167,7 @@ void VulkanRenderer::DrawFrame() {
 </table>
 <p><code>vkAcquireNextImageKHR</code> and <code>vkQueuePresentKHR</code> return <code>VK_ERROR_OUT_OF_DATE_KHR</code> when images no longer match the surface. Ignoring this produces validation errors, black frames, or <code>VK_ERROR_DEVICE_LOST</code> on some drivers.</p>
 <h3 id="recreateswapchain-protocol">RecreateSwapchain protocol</h3>
-<p>Spark centralizes rebuild in <code>VulkanRenderer::RecreateSwapchain</code>:</p>
+<p>Afire centralizes rebuild in <code>VulkanRenderer::RecreateSwapchain</code>:</p>
 <pre><code class="language-text">WaitDeviceIdle
 → free command buffers tied to old swapchain
 → CleanupSwapchain (framebuffers, depth, HDR flights, passes...)
@@ -1175,17 +1175,17 @@ void VulkanRenderer::DrawFrame() {
 → rebuild depth, render passes, HDR targets, pipelines, framebuffers
 → reallocate command buffers + swapchain sync + ImGui backend
 </code></pre>
-<p><strong>Never</strong> record draws at the previous extent after recreate. Skip or retry the frame — Spark returns early from <code>DrawFrame</code> when acquire reports <code>OUT_OF_DATE</code>.</p>
+<p><strong>Never</strong> record draws at the previous extent after recreate. Skip or retry the frame — Afire returns early from <code>DrawFrame</code> when acquire reports <code>OUT_OF_DATE</code>.</p>
 <h3 id="zero-extent-guard">Zero-extent guard</h3>
 <p>Minimized or hidden windows often report <strong>0×0</strong> framebuffer size. Creating swapchain images at zero violates validation and wastes work.</p>
 <p><code>VulkanDeviceContext::TryGetDrawableSize</code> returns <code>false</code> when extent is zero — defer recreate and keep <code>framebufferResized</code> set until a non-zero size arrives. During 0×0, skip present; do not spin acquire in a tight loop.</p>
 <h3 id="debouncing-resize-storms">Debouncing resize storms</h3>
 <p>Dragging a window edge can fire <strong>dozens</strong> of resize callbacks per second. Recreating full HDR + SSAO + sprite pipelines on every callback stalls the UI thread.</p>
-<p>Spark sets <code>framebufferResized</code> from <code>NotifySwapchainResize</code> (GLFW callback) and recreates <strong>once per DrawFrame</strong> when the flag is set — not inside the OS callback directly. The callback thread must not call <code>vkDeviceWaitIdle</code>.</p>
+<p>Afire sets <code>framebufferResized</code> from <code>NotifySwapchainResize</code> (GLFW callback) and recreates <strong>once per DrawFrame</strong> when the flag is set — not inside the OS callback directly. The callback thread must not call <code>vkDeviceWaitIdle</code>.</p>
 <p>The same path serves Part XIII editor dock splits — viewport resize is not a special case.</p>
 <h3 id="suboptimal-vs-out_of_date">SUBOPTIMAL vs OUT_OF_DATE</h3>
-<p><code>VK_SUBOPTIMAL_KHR</code> means images are still presentable but not ideal (often compositor scaling changed). Spark treats present <code>SUBOPTIMAL</code> like resize pending — schedule recreate next frame.</p>
-<p>Distinguish from hard <code>OUT_OF_DATE</code> on acquire — Spark calls <code>RecreateSwapchain()</code> immediately and <strong>returns</strong> without submit to avoid recording at stale indices.</p>
+<p><code>VK_SUBOPTIMAL_KHR</code> means images are still presentable but not ideal (often compositor scaling changed). Afire treats present <code>SUBOPTIMAL</code> like resize pending — schedule recreate next frame.</p>
+<p>Distinguish from hard <code>OUT_OF_DATE</code> on acquire — Afire calls <code>RecreateSwapchain()</code> immediately and <strong>returns</strong> without submit to avoid recording at stale indices.</p>
 <h3 id="dependent-resource-checklist">Dependent resource checklist</h3>
 <p>Anything sized to <code>swapchain.extent</code> or swapchain image views must rebuild:</p>
 <table class="table">
@@ -1257,50 +1257,50 @@ void VulkanRenderer::DrawFrame() {
 </table>
 <p>Log <code>RecreateSwapchain</code> duration each run — regression above 2× baseline signals accidental full pipeline rebuild.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="recreateswapchain-single-entry-point">RecreateSwapchain single entry point</h3>
 <p><strong>Concept:</strong> When swapchains go stale</p>
 <p><strong>Decision:</strong> One function lists the full dependency chain.</p>
 <p><strong>Why:</strong> Scattered half-rebuilds caused demo bugs — one place to audit when adding new extent-sized passes.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::RecreateSwapchain</code> in <code>VulkanRenderer.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::RecreateSwapchain</code> in <code>VulkanRenderer.cpp</code>.</p>
 <h3 id="waitdeviceidle-before-destroy">WaitDeviceIdle before destroy</h3>
 <p><strong>Concept:</strong> RecreateSwapchain protocol</p>
 <p><strong>Decision:</strong> <code>deviceContext.WaitDeviceIdle()</code> as the first line.</p>
 <p><strong>Why:</strong> Pending command buffers may still reference swapchain image views — idle first.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::RecreateSwapchain</code> line 97.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::RecreateSwapchain</code> line 97.</p>
 <h3 id="framebufferresized-flag-notifyswapchainresize">framebufferResized flag + NotifySwapchainResize</h3>
 <p><strong>Concept:</strong> Debouncing resize storms</p>
 <p><strong>Decision:</strong> OS callback only sets a bool; GPU work stays on the render thread.</p>
 <p><strong>Why:</strong> Calling <code>vkDeviceWaitIdle</code> from a GLFW callback can deadlock on some drivers.</p>
-<p><strong>In Spark:</strong> <code>Engine.cpp</code> framebuffer callback → <code>renderer-&gt;NotifySwapchainResize()</code>.</p>
+<p><strong>In Afire:</strong> <code>Engine.cpp</code> framebuffer callback → <code>renderer-&gt;NotifySwapchainResize()</code>.</p>
 <h3 id="rebuild-hdr-post-2d-pipelines-after-swapchain">Rebuild HDR, post, 2D pipelines after swapchain</h3>
 <p><strong>Concept:</strong> Dependent resource checklist</p>
 <p><strong>Decision:</strong> Recreate pipelines after <code>RecreateHdrFlightTargets</code>.</p>
 <p><strong>Why:</strong> Render pass compatibility depends on extent and formats — pipelines are not freely resizeable.</p>
-<p><strong>In Spark:</strong> <code>RecreateSwapchain</code> lines 118–133.</p>
+<p><strong>In Afire:</strong> <code>RecreateSwapchain</code> lines 118–133.</p>
 <h3 id="trygetdrawablesize-before-recreate">TryGetDrawableSize before recreate</h3>
 <p><strong>Concept:</strong> Zero-extent guard</p>
 <p><strong>Decision:</strong> Query drawable size; defer when zero.</p>
 <p><strong>Why:</strong> Prevents validation spam when the window is minimized.</p>
-<p><strong>In Spark:</strong> <code>VulkanDeviceContext::TryGetDrawableSize</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanDeviceContext::TryGetDrawableSize</code>.</p>
 <h3 id="early-return-on-acquire-out_of_date">Early return on acquire OUT_OF_DATE</h3>
 <p><strong>Concept:</strong> SUBOPTIMAL vs OUT_OF_DATE</p>
 <p><strong>Decision:</strong> Recreate and return without submit when acquire fails hard.</p>
 <p><strong>Why:</strong> Avoids recording command buffers against stale image indices.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::DrawFrame</code> lines 417–419.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::DrawFrame</code> lines 417–419.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/core/VulkanDeviceContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanDeviceContext.hpp</code></li>
 <li><code>src/Engine.cpp</code></li>
 </ul>
 <h3 id="step-1-read-full-recreateswapchain">Step 1 — Read full RecreateSwapchain</h3>
 <p>Walk the destroy → recreate → pipeline list. Compare against your engine checklist — add missing passes as you grow beyond Part X.</p>
 <p><em>Swapchain recreation chain</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 96–133)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 96–133)
 void VulkanRenderer::RecreateSwapchain() {
     deviceContext.WaitDeviceIdle();
 
@@ -1342,9 +1342,9 @@ void VulkanRenderer::RecreateSwapchain() {
 </code></pre>
 <p>Note the function continues with descriptor updates, command buffer reallocation, <code>frameSync.RecreateSwapchainSync</code>, and <code>InitImGuiBackend</code>.</p>
 <h3 id="step-2-wire-glfw-resize-callback">Step 2 — Wire GLFW resize callback</h3>
-<p>Spark sets the callback in the Engine constructor — callback only sets a flag; GPU work happens in DrawFrame.</p>
+<p>Afire sets the callback in the Engine constructor — callback only sets a flag; GPU work happens in DrawFrame.</p>
 <p><em>NotifySwapchainResize and DrawFrame resize branch</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 394–402)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 394–402)
 void VulkanRenderer::NotifySwapchainResize() {
     framebufferResized = true;
 }
@@ -1364,7 +1364,7 @@ window.SetFramebufferResizeCallback([this](int /*width*/, int /*height*/) {
 <h3 id="step-3-handle-acquire-out_of_date">Step 3 — Handle acquire OUT_OF_DATE</h3>
 <p>Study DrawFrame early-out after fence wait and retire queues:</p>
 <p><em>Acquire OUT_OF_DATE → RecreateSwapchain</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 413–420)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 413–420)
 std::uint32_t imageIndex = 0;
 const VkResult acquireResult =
         frameSync.AcquireNextImage(device(), presentSwapchain().khr, imageIndex);
@@ -1375,9 +1375,9 @@ if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
 }
 </code></pre>
 <h3 id="step-4-handle-present-suboptimal-out_of_date">Step 4 — Handle present SUBOPTIMAL / OUT_OF_DATE</h3>
-<p>After present, Spark checks <code>presentResult</code> and <code>framebufferResized</code> together:</p>
+<p>After present, Afire checks <code>presentResult</code> and <code>framebufferResized</code> together:</p>
 <p><em>Present result handling</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 462–469)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 462–469)
 const VkResult presentResult =
         frameSync.PresentFrame(presentQueue(), presentSwapchain().khr, imageIndex);
 if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR || framebufferResized) {
@@ -1409,7 +1409,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
 <li><strong>Recreate inside GLFW callback</strong> — deadlock risk with driver on some platforms.</li>
 <li><strong>Forgetting ImGui display size</strong> — UI hit boxes drift after resize until <code>DisplaySize</code> updated.</li>
 <li><strong>Skipping editor dock in resize matrix</strong> — viewport-only bug class in Part XIII forks.</li>
-<li><strong>Recreate in loop on SUBOPTIMAL every frame</strong> — debounce; Spark schedules once per frame start.</li>
+<li><strong>Recreate in loop on SUBOPTIMAL every frame</strong> — debounce; Afire schedules once per frame start.</li>
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
@@ -1420,7 +1420,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
 <li>List every resource in your fork that depends on <code>swapchain.extent</code> and confirm each appears in <code>RecreateSwapchain</code>.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Swapchain recreation idles the GPU, rebuilds swapchain dependents, and recreates HDR/post/2D pipelines. Spark debounces resize via <code>framebufferResized</code> and handles <code>OUT_OF_DATE</code> on acquire and present.</p>
+<p>Swapchain recreation idles the GPU, rebuilds swapchain dependents, and recreates HDR/post/2D pipelines. Afire debounces resize via <code>framebufferResized</code> and handles <code>OUT_OF_DATE</code> on acquire and present.</p>
 <hr>
 <p>Next: <a href="02-memory.html">GPU Memory Strategy</a>.</p>
 </div>
@@ -1531,7 +1531,7 @@ if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

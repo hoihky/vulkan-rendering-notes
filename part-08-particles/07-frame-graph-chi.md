@@ -19,7 +19,7 @@
 ### 粒子是 HDR 子通道里的最后一项
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
+// src/afire/render/core/VulkanRenderer.cpp (lines 320–365, simplified)
 sceneOpaquePass.Record(commandBuffer, opaqueCtx);       // sky + opaque meshes
 // optional transparent resume pass
 composite2DPass.Record(... tilemapPass, spritePass ...); // 2D layers
@@ -63,7 +63,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 粒子在精灵之后
 
@@ -73,7 +73,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 
 **原因：** 加法辉光应叠在 alpha 混合的精灵上面；不透明世界已经写好深度。
 
-**Spark 中：** `VulkanRenderer.cpp` 的 Record 顺序
+**Afire 中：** `VulkanRenderer.cpp` 的 Record 顺序
 
 ### 与场景通道同一帧缓冲
 
@@ -83,7 +83,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 
 **原因：** 不必再搭一条渲染通道；粒子搭 HDR 帧缓冲的深度附件。
 
-**Spark 中：** `hdrTonemapPass.Flight(frameIndex).framebuffer`
+**Afire 中：** `hdrTonemapPass.Flight(frameIndex).framebuffer`
 
 ### 先 EndRenderPass 再色调映射
 
@@ -93,7 +93,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 
 **原因：** 粒子和场景光照一起留在线性 HDR 空间，曝光之前。
 
-**Spark 中：** `EndRenderPass` 之后的 `hdrTonemapPass.RecordTonemap`
+**Afire 中：** `EndRenderPass` 之后的 `hdrTonemapPass.RecordTonemap`
 
 ### particlePass 成员
 
@@ -103,30 +103,30 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 
 **原因：** 初始化时 `CreateGpuResources`；HDR 渲染通道已知后再 `CreateGraphicsPipeline`；拆卸时销毁。
 
-**Spark 中：** `VulkanRenderer.hpp` 的 `particlePass` 字段
+**Afire 中：** `VulkanRenderer.hpp` 的 `particlePass` 字段
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1——在渲染器里找到 particlePass
 
 *注释里把 particlePass 列在帧通道之中。*
 
 ```cpp
-// include/spark/render/core/VulkanRenderer.hpp (lines 62–62)
+// include/afire/render/core/VulkanRenderer.hpp (lines 62–62)
  * `VulkanHdrTonemapPass`, `VulkanScreenSpaceEffectsPass` (SSAO), `VulkanParticlePass`,
 ```
 
 *particlePass 成员。*
 
 ```cpp
-// include/spark/render/core/VulkanRenderer.hpp (lines 135–135)
+// include/afire/render/core/VulkanRenderer.hpp (lines 135–135)
     VulkanParticlePass particlePass;
 ```
 
@@ -135,14 +135,14 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 *渲染器初始化时 CreateGpuResources。*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 621–621)
+// src/afire/render/core/VulkanRenderer.cpp (lines 621–621)
     particlePass.CreateGpuResources(physicalDevice(), device(), VulkanFrameSync::kMaxFramesInFlight, shaderLoader);
 ```
 
 *CreateGraphicsPipeline 绑到 HDR 渲染通道。*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 125–125)
+// src/afire/render/core/VulkanRenderer.cpp (lines 125–125)
     particlePass.CreateGraphicsPipeline(device(), hdrTonemapPass.HdrRenderPass());
 ```
 
@@ -151,7 +151,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 *不透明 → 瓦片图 / 精灵合成 → particlePass.Record。*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 299–328)
+// src/afire/render/core/VulkanRenderer.cpp (lines 299–328)
         sceneOpaquePass.Record(commandBuffer, opaqueCtx);
         sceneOpaquePass.RecordTransparent(commandBuffer, opaqueCtx, customDrawPackedTransparent);
     }
@@ -189,7 +189,7 @@ RecordShadowMapPass(commandBuffer, frameIndex);
 *vkCmdEndRenderPass，HDR 转移，色调映射到交换链。*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 330–359)
+// src/afire/render/core/VulkanRenderer.cpp (lines 330–359)
     vkCmdEndRenderPass(commandBuffer);
 
     hdrTonemapPass.TransitionColorToShaderRead(commandBuffer, frameIndex);
@@ -243,7 +243,7 @@ End HDR RP → SSAO? → tonemap → UI → present
 - **粒子在深度预通道之前**——深度缓冲是空的；遮挡错误。
 - **粒子单独一条渲染通道**——除非你需要不同分辨率，否则多一笔带宽。
 - **缩放后忘了 CreateGraphicsPipeline**——HDR 渲染通道句柄变了；管线过期。
-- **同一子通道里 UI 在粒子之前**——少见；Spark 在交换链通道上、色调映射之后画 UI。
+- **同一子通道里 UI 在粒子之前**——少见；Afire 在交换链通道上、色调映射之后画 UI。
 
 ## 7. 练习
 

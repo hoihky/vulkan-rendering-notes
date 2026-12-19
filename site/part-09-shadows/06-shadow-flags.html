@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 shadow flags · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> A mesh can cast a shadow on the floor without receiving shadows on itself.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Shadow flags are stamped during <strong><code>LitSceneSubmitter</code></strong> mesh gather — production demos reach that path via <strong><code>world.Rendering().SubmitLit</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for the same submit step.</p>
+<p><strong>Afire API note:</strong> Shadow flags are stamped during <strong><code>LitSceneSubmitter</code></strong> mesh gather — production demos reach that path via <strong><code>world.Rendering().SubmitLit</code></strong>. <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for the same submit step.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Add per-draw cast and receive shadow flags to the render snapshot.</li>
@@ -1068,20 +1068,20 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Not every mesh should <strong>cast</strong> shadows (particles, invisible proxies). Not every surface should <strong>receive</strong> them (skies, emissive billboards). Without explicit flags you waste shadow pass fill rate and darken glowing surfaces incorrectly.</p>
-<p>Spark stores these flags on scene draw items and filters at submit and record time.</p>
+<p>Afire stores these flags on scene draw items and filters at submit and record time.</p>
 <h2 id="b.concept-deep-dive-ksceneshadowcast-and-ksceneshadowreceive">1b. Concept Deep Dive — kSceneShadowCast and kSceneShadowReceive</h2>
 <h3 id="bit-flags-on-scenedrawitem">Bit flags on SceneDrawItem</h3>
-<pre><code class="language-cpp">// include/spark/render/lighting/SceneLightingProfile.hpp (lines 9–12)
+<pre><code class="language-cpp">// include/afire/render/lighting/SceneLightingProfile.hpp (lines 9–12)
 inline constexpr std::int32_t kSceneShadowCast = 1;
 inline constexpr std::int32_t kSceneShadowReceive = 2;
 inline constexpr std::int32_t kSceneShadowCastAndReceive = kSceneShadowCast | kSceneShadowReceive;
 </code></pre>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (line 213)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (line 213)
 std::int32_t shadowFlags = kSceneShadowCastAndReceive;
 </code></pre>
 <p>Default is both cast and receive. Per-draw override via submit or material path.</p>
 <h3 id="shadow-pass-filters-casters-only">Shadow pass filters casters only</h3>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanShadowCastDraw.cpp (line 48)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanShadowCastDraw.cpp (line 48)
 if ((d.shadowFlags &amp; kSceneShadowCast) == 0) continue;
 </code></pre>
 <p>Non-casters skip the depth pass entirely — saving fill rate for particles, skies, and invisible collision proxies.</p>
@@ -1094,7 +1094,7 @@ if (ubo.shadowParams.w &gt; 0.5 &amp;&amp; (push.shadowFlags &amp; 2) != 0) {
 </code></pre>
 <p>Cast-only meshes (e.g. a small prop) still appear in the shadow map but skip shadow multiplication on their own surface — useful for thin foliage cards that should cast but not self-darken.</p>
 <h3 id="default-flags-from-lighting-profile">Default flags from lighting profile</h3>
-<pre><code class="language-cpp">// src/spark/render/lighting/SceneLightingProfile.cpp (lines 114–122)
+<pre><code class="language-cpp">// src/afire/render/lighting/SceneLightingProfile.cpp (lines 114–122)
 std::int32_t DefaultShadowFlagsFor(const ResolvedSceneLighting&amp; resolved) {
     std::int32_t flags = 0;
     if (resolved.defaultShadowCast)   flags |= kSceneShadowCast;
@@ -1166,13 +1166,13 @@ std::int32_t DefaultShadowFlagsFor(const ResolvedSceneLighting&amp; resolved) {
 </tr>
 </tbody>
 </table>
-<p>When output disagrees with Spark, diff <strong>data paths</strong> (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.</p>
+<p>When output disagrees with Afire, diff <strong>data paths</strong> (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.</p>
 <h3 id="matrix-and-space-conventions">Matrix and space conventions</h3>
-<p>Spark uses <strong>column-major</strong> <code>mat4</code> in GLSL matching C++ <code>Matrix4</code> storage. World-to-shadow transforms apply as:</p>
+<p>Afire uses <strong>column-major</strong> <code>mat4</code> in GLSL matching C++ <code>Matrix4</code> storage. World-to-shadow transforms apply as:</p>
 <pre><code class="language-text">clip = worldToShadowClip * vec4(P_world, 1)
 </code></pre>
-<p>Normal vectors for bias use world-space <strong>N</strong> dotted with light direction <strong>L</strong> — not tangent space. Cascade selection in Spark uses <strong>camera distance</strong> from <code>length(vWorldPos - cameraPos)</code>, not clip-space Z, so split thresholds stay intuitive when the camera tilts.</p>
-<p>Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.</p>
+<p>Normal vectors for bias use world-space <strong>N</strong> dotted with light direction <strong>L</strong> — not tangent space. Cascade selection in Afire uses <strong>camera distance</strong> from <code>length(vWorldPos - cameraPos)</code>, not clip-space Z, so split thresholds stay intuitive when the camera tilts.</p>
+<p>Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.</p>
 <h3 id="shadow-flag-bitfield">Shadow flag bitfield</h3>
 <pre><code class="language-cpp">kSceneShadowCast    = 1
 kSceneShadowReceive = 2
@@ -1192,7 +1192,7 @@ kSceneShadowCastAndReceive = 3
 <p>Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512² tiles plus two point cube faces add punctual memory on top. Budget:</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.</p>
+<p>PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.</p>
 <p>Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.</p>
 <h3 id="scenelightingprofile-defaults">SceneLightingProfile defaults</h3>
 <p><code>DefaultShadowFlagsFor</code> reads <code>resolved.defaultShadowCast</code> and <code>defaultReceive</code> from outdoor/night/interior profiles. Outdoor preset enables both; particles and UI proxies should override at submit. Document defaults in your game's mesh import pipeline so glTF assets do not accidentally cast from invisible collision shells.</p>
@@ -1277,7 +1277,7 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 <p>During development, draw ImGui text above selected entity showing cast/receive bits pulled from live SceneDrawItem snapshot. When artist reports wrong shadow, compare overlay to RenderDoc draw push constants — catches submit bugs vs GPU bugs in under five minutes.</p>
 <h3 id="worked-example">Worked example</h3>
 <h3 id="castreceive-worked-example">Cast/receive worked example</h3>
-<p>Walk through Spark <strong>ThreeDDemo</strong> with RenderDoc:</p>
+<p>Walk through Afire <strong>ThreeDDemo</strong> with RenderDoc:</p>
 <ol>
 <li>Select ground draw — push constants show <code>shadowFlags = 3</code> (cast+receive).</li>
 <li>Select character — same default unless overridden.</li>
@@ -1290,54 +1290,54 @@ inline constexpr std::int32_t kSceneShadowCastAndReceive = 3;
 <h3 id="summary-checkpoint">Summary checkpoint</h3>
 <p>Milestone for this chapter: one mesh casts shadow on floor without receiving on itself — verify in RenderDoc that shadow pass includes caster draw and scene pass skips PCF multiply on caster pixels while ground still darkens.</p>
 <h3 id="engine-porting-note">Engine porting note</h3>
-<p>When porting from Unity/Unreal terminology: Cast Shadows maps to kSceneShadowCast; Receive Shadows maps to kSceneShadowReceive. Unity Light layers do not exist in Spark — use light castsShadow plus mesh flags together for equivalent control.</p>
+<p>When porting from Unity/Unreal terminology: Cast Shadows maps to kSceneShadowCast; Receive Shadows maps to kSceneShadowReceive. Unity Light layers do not exist in Afire — use light castsShadow plus mesh flags together for equivalent control.</p>
 <h3 id="closing-note">Closing note</h3>
 <p>Extend exercises: document three game-specific draw types and their intended cast/receive defaults in your design doc.</p>
 <h3 id="quick-reference">Quick reference</h3>
 <p>Cast bit → shadow pass draw list. Receive bit → scene.frag PCF multiply. Both independent — four combinations possible; only cast+receive is typical for world geometry.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="fields-on-scenedrawitem">Fields on SceneDrawItem</h3>
 <p><strong>Concept:</strong> Cast vs receive</p>
 <p><strong>Decision:</strong> Fields on SceneDrawItem</p>
-<p><strong>Why:</strong> Spark stores shadow flags on scene draw items gathered at submit — not hardcoded in Vulkan record code.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams</code> draw items include cast/receive booleans.</p>
+<p><strong>Why:</strong> Afire stores shadow flags on scene draw items gathered at submit — not hardcoded in Vulkan record code.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams</code> draw items include cast/receive booleans.</p>
 <h3 id="filter-in-shadow-cast-loop">Filter in shadow cast loop</h3>
 <p><strong>Concept:</strong> CPU filtering</p>
 <p><strong>Decision:</strong> Filter in shadow cast loop</p>
 <p><strong>Why:</strong> <code>VulkanShadowCastDraw</code> skips draws with cast disabled before issuing indexed draws.</p>
-<p><strong>In Spark:</strong> Shadow record context iterates packed draw list with flag check.</p>
+<p><strong>In Afire:</strong> Shadow record context iterates packed draw list with flag check.</p>
 <h3 id="component-level-authoring">Component-level authoring</h3>
 <p><strong>Concept:</strong> Defaults by draw type</p>
 <p><strong>Decision:</strong> Component-level authoring</p>
 <p><strong>Why:</strong> <code>MeshRenderer</code> or material components expose toggles that map to draw flags at submit.</p>
-<p><strong>In Spark:</strong> ECS components → <code>SceneSubmit</code> → draw item flags.</p>
+<p><strong>In Afire:</strong> ECS components → <code>SceneSubmit</code> → draw item flags.</p>
 <h3 id="branch-before-shadow-sample">Branch before shadow sample</h3>
 <p><strong>Concept:</strong> CPU filtering</p>
 <p><strong>Decision:</strong> Branch before shadow sample</p>
 <p><strong>Why:</strong> When receive is false, skip PCF texture fetches in the fragment shader — saves bandwidth on emissive and debug geometry.</p>
-<p><strong>In Spark:</strong> Push constant or per-draw flag gating in <code>scene.frag</code>.</p>
+<p><strong>In Afire:</strong> Push constant or per-draw flag gating in <code>scene.frag</code>.</p>
 <h3 id="renderdoc-first-debugging">RenderDoc-first debugging</h3>
 <p><strong>Concept:</strong> Build-along verification checklist</p>
 <p><strong>Decision:</strong> RenderDoc-first debugging</p>
 <p><strong>Why:</strong> Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.</p>
-<p><strong>In Spark:</strong> Demo README capture instructions; compare against Spark reference captures.</p>
+<p><strong>In Afire:</strong> Demo README capture instructions; compare against Afire reference captures.</p>
 <h3 id="trace-comment-in-cascade-math">Trace comment in cascade math</h3>
 <p><strong>Concept:</strong> Matrix and space conventions</p>
 <p><strong>Decision:</strong> Trace comment in cascade math</p>
-<p><strong>Why:</strong> Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.</p>
-<p><strong>In Spark:</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> lines 13–20 pipeline trace.</p>
+<p><strong>Why:</strong> Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.</p>
+<p><strong>In Afire:</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> lines 13–20 pipeline trace.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/render/shadow/VulkanShadowCastDraw.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/render/shadow/VulkanShadowCastDraw.cpp</code></li>
 </ul>
 <h3 id="step-1-find-flag-fields-in-scenerenderparams">Step 1 — Find flag fields in SceneRenderParams</h3>
-<p>Grep Spark for <code>castsShadow</code> and <code>receivesShadow</code> on draw item structs. Note default values when spawning demo entities.</p>
+<p>Grep Afire for <code>castsShadow</code> and <code>receivesShadow</code> on draw item structs. Note default values when spawning demo entities.</p>
 <h3 id="step-2-trace-submit-path">Step 2 — Trace submit path</h3>
 <p>Flags are set during <code>world.Rendering().SubmitLit</code> / <code>FillLit</code> (legacy <code>FillStandardLitSceneFromWorld</code>) when mesh components are gathered — not in the renderer.</p>
 <h3 id="step-3-filter-shadow-pass-draws">Step 3 — Filter shadow pass draws</h3>
@@ -1354,9 +1354,9 @@ Spark is the reference implementation you can build, run, and diff against.</p>
 <h3 id="step-6-particles-and-sprites">Step 6 — Particles and sprites</h3>
 <p>Confirm Part VIII particles and Part XI sprites default both flags false unless explicitly enabled.</p>
 <h3 id="step-9-read-shadow-cast-filter-in-c">Step 9 — Read shadow cast filter in C++</h3>
-<p>CPU-side cast filter before draw issue — canonical Spark pattern.</p>
+<p>CPU-side cast filter before draw issue — canonical Afire pattern.</p>
 <p><em>Cast flag and sky filter</em></p>
-<pre><code class="language-cpp">// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 43–50)
+<pre><code class="language-cpp">// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 43–50)
 for (std::size_t di = 0; di &lt; ctx.scene-&gt;draws.GetSize(); ++di) {
     const SceneDrawItem&amp; d = ctx.scene-&gt;draws[di];
     if (d.skyMode != SceneSkyMode::None) {
@@ -1590,7 +1590,7 @@ for (std::size_t di = 0; di &lt; ctx.scene-&gt;draws.GetSize(); ++di) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

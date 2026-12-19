@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 first triangle · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="drawing-your-first-triangle">Drawing Your First Triangle</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can explain a minimal Vulkan draw with <code>triangle.vert</code>/<code>triangle.frag</code> — or recognize the same steps inside Spark's full scene path.</p>
+<p><strong>Build-Along Milestone:</strong> You can explain a minimal Vulkan draw with <code>triangle.vert</code>/<code>triangle.frag</code> — or recognize the same steps inside Afire's full scene path.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1093,12 +1093,12 @@
 <p>Everything in Part II converges on one API call:</p>
 <pre><code class="language-cpp">vkCmdDraw(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
 </code></pre>
-<p>Before cubes, textures, and ECS, you need <strong>one successful draw</strong> — proof that shaders, render pass, pipeline, and sync from Part I work together. Spark's <code>triangle.vert</code> / <code>triangle.frag</code> are the smallest programs that produce colored fragments on screen.</p>
-<p>You may not run a separate triangle binary in Spark — the engine jumps to scene shaders quickly — but the <strong>steps are identical</strong> with fewer bindings. This chapter is the checklist you debug against when the screen stays black.</p>
-<h2 id="b.concept-deep-dive-minimal-draw-vs-spark-scene-path">1b. Concept Deep Dive — Minimal Draw vs Spark Scene Path</h2>
+<p>Before cubes, textures, and ECS, you need <strong>one successful draw</strong> — proof that shaders, render pass, pipeline, and sync from Part I work together. Afire's <code>triangle.vert</code> / <code>triangle.frag</code> are the smallest programs that produce colored fragments on screen.</p>
+<p>You may not run a separate triangle binary in Afire — the engine jumps to scene shaders quickly — but the <strong>steps are identical</strong> with fewer bindings. This chapter is the checklist you debug against when the screen stays black.</p>
+<h2 id="b.concept-deep-dive-minimal-draw-vs-afire-scene-path">1b. Concept Deep Dive — Minimal Draw vs Afire Scene Path</h2>
 <h3 id="vkcmddraw3-vs-vkcmddrawindexed-same-gpu-stages">vkCmdDraw(3) vs vkCmdDrawIndexed — same GPU stages</h3>
-<p>A tutorial triangle uses <code>vkCmdDraw</code> with positions hard-coded in the vertex shader via <code>gl_VertexIndex</code>. Spark's production path binds real geometry and calls <code>vkCmdDrawIndexed</code>:</p>
-<pre><code class="language-text">Triangle bootstrap                    Spark scene path
+<p>A tutorial triangle uses <code>vkCmdDraw</code> with positions hard-coded in the vertex shader via <code>gl_VertexIndex</code>. Afire's production path binds real geometry and calls <code>vkCmdDrawIndexed</code>:</p>
+<pre><code class="language-text">Triangle bootstrap                    Afire scene path
 ──────────────────                    ────────────────
 triangle.vert (gl_VertexIndex)        scene.vert (vertex attributes)
 empty vertex input state              8-attribute interleaved layout
@@ -1109,7 +1109,7 @@ present render pass                   HDR render pass → tonemap → present
 <p>Both paths require: active render pass, bound pipeline, correct sync semaphores, and a submitted command buffer.</p>
 <h3 id="drawframe-where-the-draw-actually-executes">DrawFrame — where the draw actually executes</h3>
 <p>The triangle appears only after <code>DrawFrame</code> completes the full Part I shell — wait fence, acquire image, write UBO, record, submit, present:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 488–508)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 488–508)
 frameSync.ResetCurrentFrameFence(device());
 
 WriteUniformBuffer(currentFrame);
@@ -1127,8 +1127,8 @@ frameSync.AdvanceFrame();
 </code></pre>
 <p>If the screen stays the swapchain clear color, the problem is before <code>vkCmdDraw*</code> — sync, render pass, or pipeline bind.</p>
 <h3 id="inside-the-render-pass-bind-optional-bind-draw">Inside the render pass — bind, optional bind, draw</h3>
-<p>Spark's opaque pass follows the canonical order. For Part II with builtin meshes, the chain is pipeline → descriptors → vertex/index buffers → push constants → indexed draw:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
+<p>Afire's opaque pass follows the canonical order. For Part II with builtin meshes, the chain is pipeline → descriptors → vertex/index buffers → push constants → indexed draw:</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLit);
 vkCmdBindVertexBuffers(commandBuffer, 0, 1, &amp;ctx.meshBindings.staticVertexBuffer, &amp;vbOffset);
 vkCmdBindIndexBuffer(commandBuffer, ctx.meshBindings.staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -1137,12 +1137,12 @@ vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipe
 vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
 </code></pre>
 <p>Reduce mentally to triangle complexity: if scene draws fail, temporarily strip descriptors and custom meshes to isolate infrastructure.</p>
-<h3 id="debugging-checklist-mapped-to-spark-files">Debugging checklist mapped to Spark files</h3>
+<h3 id="debugging-checklist-mapped-to-afire-files">Debugging checklist mapped to Afire files</h3>
 <table class="table">
 <thead>
 <tr>
 <th>Symptom</th>
-<th>Check in Spark</th>
+<th>Check in Afire</th>
 </tr>
 </thead>
 <tbody>
@@ -1156,7 +1156,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 </tr>
 <tr>
 <td>Wrong colors</td>
-<td>SPIR-V stale — rebuild <code>SparkShaders</code></td>
+<td>SPIR-V stale — rebuild <code>AfireShaders</code></td>
 </tr>
 <tr>
 <td>Flickering</td>
@@ -1195,13 +1195,13 @@ void main() {
 vkCmdEndRenderPass
 </code></pre>
 <p>Submit command buffer with semaphores from Part I. Present. Triangle appears.</p>
-<h3 id="sparks-equivalent-path">Spark's equivalent path</h3>
-<p>Spark's production path uses <code>vkCmdDrawIndexed</code> with scene geometry inside <code>VulkanSceneOpaquePass</code>. The triangle lesson maps as:</p>
+<h3 id="afires-equivalent-path">Afire's equivalent path</h3>
+<p>Afire's production path uses <code>vkCmdDrawIndexed</code> with scene geometry inside <code>VulkanSceneOpaquePass</code>. The triangle lesson maps as:</p>
 <table class="table">
 <thead>
 <tr>
 <th>Triangle tutorial</th>
-<th>Spark scene path</th>
+<th>Afire scene path</th>
 </tr>
 </thead>
 <tbody>
@@ -1232,7 +1232,7 @@ vkCmdEndRenderPass
 <th>Step</th>
 <th>Object</th>
 <th>Plain English</th>
-<th>Spark / your engine</th>
+<th>Afire / your engine</th>
 </tr>
 </thead>
 <tbody>
@@ -1323,7 +1323,7 @@ vkCmdEndRenderPass
 </code></pre>
 <p>Part I built steps 1–7 and 12. This chapter completes steps 8–11 for the smallest possible geometry.</p>
 <h3 id="what-gl_vertexindex-does-line-by-line">What gl_VertexIndex does (line by line)</h3>
-<p>In <code>triangle.vert</code>, Spark (and Vulkan tutorials) often avoid vertex buffers at first:</p>
+<p>In <code>triangle.vert</code>, Afire (and Vulkan tutorials) often avoid vertex buffers at first:</p>
 <pre><code class="language-glsl">// shaders/triangle.vert (concept)
 void main() {
     vec2 positions[3] = vec2[](
@@ -1344,34 +1344,34 @@ void main() {
 <h3 id="clip-space-in-one-paragraph">Clip space in one paragraph</h3>
 <p>The GPU ends vertex processing with coordinates where <strong>visible screen</strong> maps to a cube from (-1,-1,-1) to (+1,+1,+1) before perspective divide. You do not need to understand projection matrices yet — the triangle tutorial uses positions already in that range. When you add a camera in Part V, the vertex shader multiplies by <code>viewProj</code> to move world objects into clip space.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="keep-triangle-shaders-in-repo">Keep triangle shaders in repo</h3>
 <p><strong>Concept:</strong> Hard-coded vertices</p>
-<p><strong>Decision:</strong> <code>shaders/triangle.vert</code> and <code>triangle.frag</code> remain in <code>SparkShaders</code> target</p>
+<p><strong>Decision:</strong> <code>shaders/triangle.vert</code> and <code>triangle.frag</code> remain in <code>AfireShaders</code> target</p>
 <p><strong>Why:</strong> Fast regression test when porting to new hardware; minimal repro for shader toolchain bugs.</p>
-<p><strong>In Spark:</strong> <code>shaders/triangle.vert</code>, <code>shaders/triangle.frag</code>.</p>
+<p><strong>In Afire:</strong> <code>shaders/triangle.vert</code>, <code>shaders/triangle.frag</code>.</p>
 <h3 id="ndc-coordinates-directly">NDC coordinates directly</h3>
 <p><strong>Concept:</strong> Triangle list topology</p>
 <p><strong>Decision:</strong> Positions already in clip space (-1..1) with <code>w = 1</code></p>
 <p><strong>Why:</strong> No MVP matrix needed for first pixel — removes UBO from critical path.</p>
-<p><strong>In Spark:</strong> Triangle vertex shader positions array.</p>
+<p><strong>In Afire:</strong> Triangle vertex shader positions array.</p>
 <h3 id="solid-color-fragment-shader">Solid color fragment shader</h3>
 <p><strong>Concept:</strong> Minimal pipeline layout</p>
 <p><strong>Decision:</strong> <code>outColor = vec4(0.15, 0.55, 0.95, 1.0)</code></p>
 <p><strong>Why:</strong> Confirms fragment stage runs; lighting bugs isolated later.</p>
-<p><strong>In Spark:</strong> <code>triangle.frag</code>.</p>
+<p><strong>In Afire:</strong> <code>triangle.frag</code>.</p>
 <h3 id="inline-render-pass-contents">Inline render pass contents</h3>
 <p><strong>Concept:</strong> Command buffer order</p>
 <p><strong>Decision:</strong> <code>VK_SUBPASS_CONTENTS_INLINE</code> — all commands in primary buffer</p>
-<p><strong>Why:</strong> Spark records draws directly in <code>RecordSceneCommandBuffer</code>; secondary buffers unused in Part II.</p>
-<p><strong>In Spark:</strong> <code>vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)</code>.</p>
+<p><strong>Why:</strong> Afire records draws directly in <code>RecordSceneCommandBuffer</code>; secondary buffers unused in Part II.</p>
+<p><strong>In Afire:</strong> <code>vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/triangle.vert</code></li>
 <li><code>shaders/triangle.frag</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — command buffer record (compare)</li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — command buffer record (compare)</li>
 <li>Part I — <code>VulkanFrameSync</code> submit/present</li>
 </ul>
 <h3 id="step-1-study-triangle-shaders">Step 1 — Study triangle shaders</h3>
@@ -1392,7 +1392,7 @@ vkCreateGraphicsPipelines(device, ..., &amp;pipeline);
 
 // Per swapchain image: allocate command buffer
 </code></pre>
-<p>Match color attachment format to your render pass (HDR in Spark, or swapchain for simplest test harness).</p>
+<p>Match color attachment format to your render pass (HDR in Afire, or swapchain for simplest test harness).</p>
 <h3 id="step-3-record-one-frame">Step 3 — Record one frame</h3>
 <pre><code class="language-cpp">vkBeginCommandBuffer(cmd, &amp;beginInfo);
 vkCmdBeginRenderPass(cmd, &amp;renderPassBegin, VK_SUBPASS_CONTENTS_INLINE);
@@ -1402,8 +1402,8 @@ vkCmdEndRenderPass(cmd);
 vkEndCommandBuffer(cmd);
 // Submit + Present (Part I frame sync)
 </code></pre>
-<h3 id="step-4-compare-sparks-indexed-draw">Step 4 — Compare Spark's indexed draw</h3>
-<p>When scene params are empty, opaque pass returns early. Add one <code>SceneDrawItem</code> with <code>UnitCube</code> (Chapter 8) — Spark uses:</p>
+<h3 id="step-4-compare-afires-indexed-draw">Step 4 — Compare Afire's indexed draw</h3>
+<p>When scene params are empty, opaque pass returns early. Add one <code>SceneDrawItem</code> with <code>UnitCube</code> (Chapter 8) — Afire uses:</p>
 <pre><code class="language-cpp">vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
 </code></pre>
 <p>Same bind pipeline → draw pattern, different draw command.</p>
@@ -1456,7 +1456,7 @@ vkEndCommandBuffer(cmd);
 <li>List five Vulkan objects that must exist before <code>vkCmdDraw</code> succeeds.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Your first draw is <code>vkCmdDraw(3)</code> with triangle shaders and no vertex buffer, inside a begun render pass, after Part I sync. Spark's production path uses indexed scene draws with the same record-submit-present skeleton. Prove the skeleton with a triangle before debugging lit meshes.</p>
+<p>Your first draw is <code>vkCmdDraw(3)</code> with triangle shaders and no vertex buffer, inside a begun render pass, after Part I sync. Afire's production path uses indexed scene draws with the same record-submit-present skeleton. Prove the skeleton with a triangle before debugging lit meshes.</p>
 <hr>
 <p>Next: <a href="08-indexed-cube.html">Indexed Drawing — Cube and Ground</a>.</p>
 </div>
@@ -1487,7 +1487,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-minimal-draw-vs-spark-scene-path">1b. Concept Deep Dive — Minimal Draw vs Spark Scene Path</a>
+                          <a href="#1b-concept-deep-dive-minimal-draw-vs-afire-scene-path">1b. Concept Deep Dive — Minimal Draw vs Afire Scene Path</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1503,7 +1503,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#debugging-checklist-mapped-to-spark-files">Debugging checklist mapped to Spark files</a>
+                          <a href="#debugging-checklist-mapped-to-afire-files">Debugging checklist mapped to Afire files</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1527,7 +1527,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparks-equivalent-path">Spark's equivalent path</a>
+                          <a href="#afires-equivalent-path">Afire's equivalent path</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1567,7 +1567,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1583,7 +1583,7 @@ vkEndCommandBuffer(cmd);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#step-4-compare-sparks-indexed-draw">Step 4 — Compare Spark's indexed draw</a>
+                          <a href="#step-4-compare-afires-indexed-draw">Step 4 — Compare Afire's indexed draw</a>
                         </li>
                         
                         <li class="toc-h3">

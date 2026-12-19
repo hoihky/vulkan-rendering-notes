@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 声音引擎 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1060,18 +1060,18 @@
 </blockquote>
 <p><strong>本节你会学到：</strong></p>
 <ul>
-<li>把 Spark 的 SoundEngine 和 VulkanRenderer 分开初始化。</li>
+<li>把 Afire 的 SoundEngine 和 VulkanRenderer 分开初始化。</li>
 <li>在关卡加载时载入 SoundClip，播放一次性音效时不挡住 PresentFrame。</li>
 <li>在 Engine.cpp 里跟上 Startup → PumpFrame → Shutdown。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
-<p>第一到第十四部分搭好了 Vulkan 渲染器和模拟栈，但没有声音的游戏会显得坏掉。<strong>音频</strong>走的是操作系统驱动和 PCM 缓冲，不是命令缓冲。Spark 用 <strong>SoundEngine</strong> 把解码、混音和输出包起来，它是和 <code>IFramePresenter</code> 平行的门面。</p>
+<p>第一到第十四部分搭好了 Vulkan 渲染器和模拟栈，但没有声音的游戏会显得坏掉。<strong>音频</strong>走的是操作系统驱动和 PCM 缓冲，不是命令缓冲。Afire 用 <strong>SoundEngine</strong> 把解码、混音和输出包起来，它是和 <code>IFramePresenter</code> 平行的门面。</p>
 <p>你会接上主循环里已经熟悉的生命周期：挂上之后初始化，更新之后泵一帧，退出之前关闭。音频<strong>不是</strong>渲染遍。它既不读也不写 <code>SceneRenderParams</code>。</p>
 <p>里程碑：关卡加载时预载脚步 WAV；按键播放一次性音效，背景音乐在下面循环，帧不卡。</p>
 <h2 id="b.soundengine">1b. 概念深挖 — SoundEngine 的生命周期</h2>
 <h3 id="iframepresenter">和 IFramePresenter 平行的门面</h3>
 <p>音频是子系统门面。游戏跟 <code>SoundEngine</code> 说话，不直接碰平台驱动：</p>
-<pre><code class="language-cpp">// include/spark/audio/SoundEngine.hpp
+<pre><code class="language-cpp">// include/afire/audio/SoundEngine.hpp
 class SoundEngine {
     [[nodiscard]] bool Startup();
     void Shutdown() noexcept;
@@ -1133,13 +1133,13 @@ OnDetach  → SoundEngine::Shutdown()
         → SharedPtr&lt;SoundClip&gt;  (asset, shared)
 PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 </code></pre>
-<p>Spark 在启动时预先留出 <strong>48 个声部</strong>。池满时，<code>PlayOneShot</code> 抢走最老的活动声部。丢掉一步脚步声，也好过永远没声音。</p>
+<p>Afire 在启动时预先留出 <strong>48 个声部</strong>。池满时，<code>PlayOneShot</code> 抢走最老的活动声部。丢掉一步脚步声，也好过永远没声音。</p>
 <h3 id="pumpframe">PumpFrame 的时间模型</h3>
 <pre><code class="language-text">OnUpdate(gameplay) → PumpFrame(dt) → OnRender → PresentFrame
 </code></pre>
 <p><code>PumpFrame</code> 把帧间隔换成采样帧数（48 kHz 下钳在 1 到 4096），把暂存缓冲填零，调用 <code>mixer.MixAdd</code>，再 <code>output-&gt;SubmitInterleavedFloat</code>。不要在 Vulkan 录制或呈现里面调用 <code>PumpFrame</code>。</p>
 <h3 id="section-4">平台输出抽象</h3>
-<p><code>CreatePlatformSoundOutput()</code> 返回 Win32、CoreAudio，或者一个桩。工厂返回空，或者 <code>Start(48000, 2)</code> 失败时，Spark 退回到 <strong>NullSoundOutput</strong>。无头 CI 和坏掉的驱动都能继续跑，演示里不必到处写 <code>#ifdef</code>。</p>
+<p><code>CreatePlatformSoundOutput()</code> 返回 Win32、CoreAudio，或者一个桩。工厂返回空，或者 <code>Start(48000, 2)</code> 失败时，Afire 退回到 <strong>NullSoundOutput</strong>。无头 CI 和坏掉的驱动都能继续跑，演示里不必到处写 <code>#ifdef</code>。</p>
 <h3 id="section-5">背景音乐和一次性音效</h3>
 <table class="table">
 <thead>
@@ -1164,53 +1164,53 @@ PlayOneShot(clip, 0.8f)       → borrows Voice slot until clip ends
 </table>
 <p>Platformer2DDemo 载入循环的背景音乐，枪声用一次性音效。<code>ClearBackgroundMusic</code> 停掉铺底音乐，不动音效声部。</p>
 <h3 id="section-6">加载路径和打包资源</h3>
-<p><code>TryLoadSoundClipFromBundledAsset</code> 先相对 <code>SPARK_ASSETS_DIR</code> 解析 <code>assets/...</code>，再试 <code>SPARK_BUILD_ASSETS_DIR</code>，和第十三部分的纹理、场景路径规则一致。在<strong>关卡切换</strong>时加载，不要等第一次按键。主线程上同步解码会让 <code>PresentFrame</code> 卡一下。</p>
+<p><code>TryLoadSoundClipFromBundledAsset</code> 先相对 <code>AFIRE_ASSETS_DIR</code> 解析 <code>assets/...</code>，再试 <code>AFIRE_BUILD_ASSETS_DIR</code>，和第十三部分的纹理、场景路径规则一致。在<strong>关卡切换</strong>时加载，不要等第一次按键。主线程上同步解码会让 <code>PresentFrame</code> 卡一下。</p>
 <p>文件缺失时，优先用 <code>SoundClip::CreateToneBlip</code> 做界面反馈，不要直接崩溃。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="soundengine-1">引擎拥有 SoundEngine</h3>
 <p><strong>概念：</strong> SoundEngine 作为子系统门面</p>
 <p><strong>决策：</strong> 引擎拥有 SoundEngine；玩法通过 IEngineContext::TryGetSoundEngine 使用</p>
 <p><strong>原因：</strong> 音频集中在 <code>Engine::Impl</code> 里，启动顺序才有保证：窗口已在，游戏已挂上，然后 <code>audio.Startup()</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>src/Engine.cpp</code> 里的 <code>SoundEngine audio{}</code> 成员。</p>
+<p><strong>在 Afire 中：</strong> <code>src/Engine.cpp</code> 里的 <code>SoundEngine audio{}</code> 成员。</p>
 <h3 id="createplatformsoundoutput-nullsoundoutput">CreatePlatformSoundOutput 加 NullSoundOutput 回退</h3>
 <p><strong>概念：</strong> 平台输出抽象</p>
 <p><strong>决策：</strong> CreatePlatformSoundOutput 加 NullSoundOutput 回退</p>
-<p><strong>原因：</strong> 硬件初始化失败不能把引擎掐掉。学生会在各种环境里跑 Spark。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/audio/SoundEngine.cpp</code> 第 43–52 行。</p>
+<p><strong>原因：</strong> 硬件初始化失败不能把引擎掐掉。学生会在各种环境里跑 Afire。</p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/audio/SoundEngine.cpp</code> 第 43–52 行。</p>
 <h3 id="sharedptr">SharedPtr<soundclip> 加固定声部池</soundclip></h3>
 <p><strong>概念：</strong> 资源和声部</p>
 <p><strong>决策：</strong> SharedPtr<soundclip> 加固定声部池</soundclip></p>
 <p><strong>原因：</strong> 共享所有权让背景音乐和音效能引用同一次解码。池的上限把每次 PumpFrame 最坏的混音 CPU 框住。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/audio/SoundMixer.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/audio/SoundMixer.hpp</code>。</p>
 <h3 id="deltatime">跟引擎 deltaTime 绑定的拉取模型</h3>
 <p><strong>概念：</strong> PumpFrame 的时间模型</p>
 <p><strong>决策：</strong> 跟引擎 deltaTime 绑定的拉取模型</p>
 <p><strong>原因：</strong> 音频和模拟锁在同一相位，又不必为 ECS 再开一条带互斥锁的线程。</p>
-<p><strong>在 Spark 中：</strong> SoundEngine.cpp 里的 <code>SoundEngine::PumpFrame</code>。</p>
+<p><strong>在 Afire 中：</strong> SoundEngine.cpp 里的 <code>SoundEngine::PumpFrame</code>。</p>
 <h3 id="tryloadsoundclipfrombundledasset">TryLoadSoundClipFromBundledAsset</h3>
 <p><strong>概念：</strong> 加载路径和打包资源</p>
 <p><strong>决策：</strong> TryLoadSoundClipFromBundledAsset</p>
 <p><strong>原因：</strong> 和 <code>assets/textures/...</code> 是同一套心智模型。相对路径在打包之后仍然成立。</p>
-<p><strong>在 Spark 中：</strong> <code>src/spark/audio/SoundFileLoader.cpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>src/afire/audio/SoundFileLoader.cpp</code>。</p>
 <h3 id="section-8">专用音乐声部，不进抢占池</h3>
 <p><strong>概念：</strong> 背景音乐和一次性音效</p>
 <p><strong>决策：</strong> 专用音乐声部放在抢占池外面</p>
 <p><strong>原因：</strong> 音效池满时，背景音乐不能被挤掉。</p>
-<p><strong>在 Spark 中：</strong> SoundEngine.cpp 里的 <code>SoundEngine::SetBackgroundMusic</code>。</p>
+<p><strong>在 Afire 中：</strong> SoundEngine.cpp 里的 <code>SoundEngine::SetBackgroundMusic</code>。</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/audio/SoundEngine.cpp</code></li>
-<li><code>include/spark/audio/SoundEngine.hpp</code></li>
-<li><code>src/spark/audio/SoundFileLoader.cpp</code></li>
+<li><code>src/afire/audio/SoundEngine.cpp</code></li>
+<li><code>include/afire/audio/SoundEngine.hpp</code></li>
+<li><code>src/afire/audio/SoundFileLoader.cpp</code></li>
 <li><code>src/Engine.cpp</code></li>
 </ul>
 <h3 id="soundenginestartup">第 1 步 — 读 SoundEngine::Startup 和回退</h3>
 <p>注意有<strong>两层</strong>回退：工厂返回空，然后是 <code>Start</code> 失败。</p>
 <p><em>启动：平台输出、空回退、配置混音器</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundEngine.cpp (lines 39–58)
+<pre><code class="language-cpp">// src/afire/audio/SoundEngine.cpp (lines 39–58)
 bool SoundEngine::Startup() {
     if (running) {
         return true;
@@ -1248,7 +1248,7 @@ audio.Shutdown();
 <h3 id="pumpframe-1">第 3 步 — 看 PumpFrame 如何生成采样</h3>
 <p>dt → 帧数 → 暂存缓冲 → MixAdd → Submit。</p>
 <p><em>PumpFrame：dt 换成采样、混音、输出</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundEngine.cpp (lines 74–96)
+<pre><code class="language-cpp">// src/afire/audio/SoundEngine.cpp (lines 74–96)
 void SoundEngine::PumpFrame(const float deltaTimeSeconds) noexcept {
     if (!running || !output) {
         return;
@@ -1279,7 +1279,7 @@ if (footstep &amp;&amp; SoundEngine* audio = context.TryGetSoundEngine()) {
 </code></pre>
 <h3 id="soundfileloader">第 6 步 — 看 SoundFileLoader 的分发</h3>
 <p><em>按扩展名分发：wav、ogg、mp3</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundFileLoader.cpp (lines 105–123)
+<pre><code class="language-cpp">// src/afire/audio/SoundFileLoader.cpp (lines 105–123)
 SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
     const char* ext = FileExtensionDot(utf8Path);
     if (ExtEqualsIgnoreCase(ext, ".wav") || ExtEqualsIgnoreCase(ext, ".wave")) {
@@ -1318,7 +1318,7 @@ SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
 <li>列出三条理由：音频启动失败时，NullSoundOutput 比中止引擎启动更合适。</li>
 </ol>
 <h2 id="section-17">小结</h2>
-<p>SoundEngine 拥有混音器和平台输出，经 SoundFileLoader 解码片段，并在 Update 之后每帧泵出交错立体声。硬件初始化失败时，Spark 退回到 NullSoundOutput。</p>
+<p>SoundEngine 拥有混音器和平台输出，经 SoundFileLoader 解码片段，并在 Update 之后每帧泵出交错立体声。硬件初始化失败时，Afire 退回到 NullSoundOutput。</p>
 <hr>
 <p>下一章：<a href="02-spatial-audio.html">空间音频</a>。</p>
 </div>
@@ -1413,7 +1413,7 @@ SharedPtr&lt;SoundClip&gt; TryLoadSoundClipFromFile(const char* utf8Path) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

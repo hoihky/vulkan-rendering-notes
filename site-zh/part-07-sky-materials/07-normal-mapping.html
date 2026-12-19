@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 法线贴图 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <p>跟着做：在 <code>MaterialComponent</code> 上指定法线纹理，在 <code>MaterialShowcase3DDemo</code> 里用 <strong>2</strong> 键开关，比较高分段球上的高光脚印。</p>
 <h2 id="b.scene.frag-tbn">1b. 概念深挖 — scene.frag 里的 TBN 构建</h2>
 <h3 id="section-1">提交登记法线贴图层</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 if (mat-&gt;GetNormalTexture()) {
     item.normalMapLayer = FindOrAddSceneTexture(params, mat-&gt;GetNormalTexture(), ...);
     item.normalScale = mat-&gt;GetNormalScale();
@@ -1080,7 +1080,7 @@ if (mat-&gt;GetNormalTexture()) {
 <h3 id="section-2">片元着色器扰动法线</h3>
 <pre><code class="language-glsl">// shaders/scene.frag (concept — normal map block)
 if (push.normalMapLayer &gt;= 0) {
-    vec3 tN = texture(sceneTextures, vec3(sparkMapUv(1), float(push.normalMapLayer))).xyz;
+    vec3 tN = texture(sceneTextures, vec3(afireMapUv(1), float(push.normalMapLayer))).xyz;
     tN = tN * 2.0 - 1.0;
     tN.y = -tN.y;  // OpenGL-style green channel convention
     tN.xy *= max(push.normalScale, 0.0);
@@ -1102,7 +1102,7 @@ if (push.normalMapLayer &gt;= 0) {
 </code></pre>
 <p>来自 glTF 的 <strong>MikkTSpace 切线</strong> 落在 <code>vTangent</code>（location 3），<code>w</code> 是副切线符号。导数回退多花一点 ALU，但能救下坏掉的导入。</p>
 <h3 id="materialshowcase3ddemo">MaterialShowcase3DDemo 里的程序法线</h3>
-<pre><code class="language-cpp">// src/spark/demo/MaterialShowcase3DDemo.cpp (concept)
+<pre><code class="language-cpp">// src/afire/demo/MaterialShowcase3DDemo.cpp (concept)
 Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
     // encode unit normals to RGB: (n * 0.5 + 0.5)
     // ripple pattern in XY, Z always positive (pointing out)
@@ -1112,7 +1112,7 @@ Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
 </code></pre>
 <p>按 <strong>2</strong> 开关。高光跟着波纹凸起走，不必增加几何细分。</p>
 <h3 id="section-3">法线影响所有着色分支</h3>
-<p>扰动后的 <code>N</code> 喂给 <code>evalBRDF</code>、卡通的阶梯 N·L、IBL 的 <code>sparkEvalSpecularIbl</code>，以及阴影偏移计算。TBN 块在着色模型分支之前只做一次。</p>
+<p>扰动后的 <code>N</code> 喂给 <code>evalBRDF</code>、卡通的阶梯 N·L、IBL 的 <code>afireEvalSpecularIbl</code>，以及阴影偏移计算。TBN 块在着色模型分支之前只做一次。</p>
 <h2 id="section-4">2. 核心概念</h2>
 <h3 id="section-5">切线空间扰动</h3>
 <p>法线贴图把表面细节存成切线空间里的 RGB 偏移（贴图空间里通常 Z 朝上）。着色器建一张 <strong>TBN</strong> 矩阵，在任何光照点积之前，把采样到的扰动变到世界空间的 <strong>N</strong>。</p>
@@ -1143,42 +1143,42 @@ Texture2D BuildTangentNormalRipples(uint32_t size, Utf8String name) {
 <h3 id="normalmaplayer">normalMapLayer 下标</h3>
 <p><code>push.normalMapLayer &gt;= 0</code> 时，片元着色器采样 <code>sceneTextures</code> 数组的那一层。<code>−1</code> 跳过贴图，只用插值后的顶点法线。</p>
 <h3 id="section-6">手性修正</h3>
-<p>Spark 在 <code>* 2 - 1</code> 解码之后做 <code>tN.y = -tN.y</code>。这是 OpenGL 和 DirectX 法线贴图绿通道约定常见的不一致。从 Substance 导入后光照反了，先拨这一行。</p>
+<p>Afire 在 <code>* 2 - 1</code> 解码之后做 <code>tN.y = -tN.y</code>。这是 OpenGL 和 DirectX 法线贴图绿通道约定常见的不一致。从 Substance 导入后光照反了，先拨这一行。</p>
 <h3 id="tbn">导数 TBN 回退</h3>
 <p>顶点切线退化（<code>dot(vTangent, vTangent) &lt; ε</code>）时，用世界位置和 UV 的 <code>dFdx</code> / <code>dFdy</code> 重建 <strong>T</strong> 和 <strong>B</strong>。片元带宽更贵，但能救下缺切线的坏 glTF。</p>
 <h3 id="mikktspace-gltf">MikkTSpace 和 glTF</h3>
-<p>用 MikkTSpace 烘焙的 glTF 资源，切线和标准法线贴图对得上。Spark 的 glTF 加载器（第六部分）在顶点上保留 tangent vec4。<code>CreateSkySphere</code> 这类程序网格可能靠导数回退。</p>
+<p>用 MikkTSpace 烘焙的 glTF 资源，切线和标准法线贴图对得上。Afire 的 glTF 加载器（第六部分）在顶点上保留 tangent vec4。<code>CreateSkySphere</code> 这类程序网格可能靠导数回退。</p>
 <h3 id="section-7">数据纹理和颜色纹理</h3>
-<p>法线贴图是 <strong>线性数据</strong>，采样时不做 <code>sparkSrgbToLinear</code>。按 <code>VK_FORMAT_R8G8B8A8_UNORM</code>（或类似格式）上传，不要用 sRGB。</p>
+<p>法线贴图是 <strong>线性数据</strong>，采样时不做 <code>afireSrgbToLinear</code>。按 <code>VK_FORMAT_R8G8B8A8_UNORM</code>（或类似格式）上传，不要用 sRGB。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="findoraddscenetexture">法线贴图走 FindOrAddSceneTexture</h3>
 <p><strong>概念：</strong> 提交时登记层</p>
 <p><strong>决策：</strong> 按 <code>SharedPtr</code> 身份去重</p>
 <p><strong>原因：</strong> 规则和反照率一样，绘制之间层下标稳定。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmitMaterial.cpp</code> 的 <code>ApplyMaterialComponentToSceneDrawItem</code></p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmitMaterial.cpp</code> 的 <code>ApplyMaterialComponentToSceneDrawItem</code></p>
 <h3 id="srgb">法线采样不做 sRGB 解码</h3>
 <p><strong>概念：</strong> 线性法线数据</p>
 <p><strong>决策：</strong> 直接取纹理的 <code>.xyz</code></p>
-<p><strong>原因：</strong> 只有反照率用 <code>sparkSrgbToLinear</code>。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 法线贴图块</p>
+<p><strong>原因：</strong> 只有反照率用 <code>afireSrgbToLinear</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 法线贴图块</p>
 <h3 id="w-vtangent-vec4">带 w 手性的 vTangent vec4</h3>
 <p><strong>概念：</strong> 顶点携带切线</p>
 <p><strong>决策：</strong> 顶点布局的 location 3</p>
 <p><strong>原因：</strong> 标准 MikkTSpace 的 <strong>w</strong> 符号，给副切线叉积用。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.vert</code> 的切线输出</p>
+<p><strong>在 Afire 中：</strong> <code>scene.vert</code> 的切线输出</p>
 <h3 id="cpu-buildtangentnormalripples">CPU 纹理 BuildTangentNormalRipples</h3>
 <p><strong>概念：</strong> 展示里的程序法线</p>
 <p><strong>决策：</strong> 没有资源文件时，示例自己生成波纹</p>
 <p><strong>原因：</strong> 不靠外部 glTF 也能验证映射。</p>
-<p><strong>在 Spark 中：</strong> <code>MaterialShowcase3DDemo.cpp</code> 的 <code>BuildTangentNormalRipples</code></p>
+<p><strong>在 Afire 中：</strong> <code>MaterialShowcase3DDemo.cpp</code> 的 <code>BuildTangentNormalRipples</code></p>
 <h2 id="section-9">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/scene.vert</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
-<li><code>src/spark/demo/MaterialShowcase3DDemo.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>src/afire/demo/MaterialShowcase3DDemo.cpp</code></li>
 </ul>
 <h3 id="section-10">步骤 1 — 读法线贴图块</h3>
 <p><em>先取 ORM，再构建 TBN 并扰动法线。</em></p>
@@ -1220,7 +1220,7 @@ if (push.normalMapLayer &gt;= 0) {
 </code></pre>
 <p>提交通过带 <code>&amp;params</code> 的 <code>ApplyMaterialComponentToSceneDrawItem</code> 重载设置 <code>item.normalMapLayer</code>。</p>
 <h3 id="section-12">步骤 3 — 追提交登记</h3>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitMaterial.cpp
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitMaterial.cpp
 if (mat-&gt;GetNormalTexture()) {
     item.normalMapLayer = SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat-&gt;GetNormalTexture());
 }
@@ -1253,7 +1253,7 @@ if (mat-&gt;GetNormalTexture()) {
 <li>法线、ORM、反照率都绑上时，数每个片元多出来的纹理采样。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>法线贴图通过 <code>normalMapLayer</code> 的 TBN 扰动 <strong>N</strong>。Spark 把切线数据按线性解码，做 Y 翻转；切线缺失时用导数回退。</p>
+<p>法线贴图通过 <code>normalMapLayer</code> 的 TBN 扰动 <strong>N</strong>。Afire 把切线数据按线性解码，做 Y 翻转；切线缺失时用导数回退。</p>
 <hr>
 <p>下一章：<a href="08-orm-textures.html">ORM 贴图</a>。</p>
 </div>
@@ -1344,7 +1344,7 @@ if (mat-&gt;GetNormalTexture()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

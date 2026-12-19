@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** SceneEditor3DDemo save/load restores five edited entities with matching viewport appearance.
 
-**Spark API note:** SceneEditor3DDemo viewport rendering goes through **`world.Rendering().SubmitLit`** like other lit demos. Mentions of **`FillStandardLitSceneFromWorld`** below mean the same **`LitSceneSubmitter`** gather.
+**Afire API note:** SceneEditor3DDemo viewport rendering goes through **`world.Rendering().SubmitLit`** like other lit demos. Mentions of **`FillStandardLitSceneFromWorld`** below mean the same **`LitSceneSubmitter`** gather.
 
 **You will learn:**
 
@@ -26,8 +26,8 @@ Milestone: place five props, save, reload async, verify transforms and mesh path
 Not every bootstrap entity belongs in a level file. `SceneEditorContentModel` supplies the capture predicate and path context:
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp
-void SceneEditor3DDemo::SaveSceneToFile(Spark::GameWorld& w) {
+// src/afire/demo/SceneEditor3DDemo.cpp
+void SceneEditor3DDemo::SaveSceneToFile(Afire::GameWorld& w) {
     SceneCaptureContext ctx = contentModel.BuildCaptureContext();
     const auto includeEntity = [this](const GameObject* go) -> bool {
         return contentModel.ShouldCapture(go);
@@ -47,7 +47,7 @@ Placed props and user lights save; editor gizmo shells and bootstrap scaffolding
 Load clears stale placed arrays, begins async apply, then finalizes when assets register:
 
 ```cpp
-void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Spark::GameWorld& w) {
+void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Afire::GameWorld& w) {
     contentModel.IntegrateLoadedInstance(w, loadedSceneId, pendingLoadDocument, hooks);
     instanceTracker.Register(loadedSceneId);
     selectedObject = nullptr;  // rebind selection after graph swap
@@ -110,7 +110,7 @@ Create → transform in inspector → save → reload → visual match proves se
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### SceneEditor3DDemo target
 
@@ -120,7 +120,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Single binary exercises full Part XIII stack; CI smoke test candidate.
 
-**In Spark:** `include/spark/demo/SceneEditor3DDemo.hpp`
+**In Afire:** `include/afire/demo/SceneEditor3DDemo.hpp`
 
 ### SceneEditorMenuAction enum + handler lambda
 
@@ -130,7 +130,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** SaveScene / LoadScene menu items map to member functions.
 
-**In Spark:** `SceneEditor3DDemo.cpp` menu switch
+**In Afire:** `SceneEditor3DDemo.cpp` menu switch
 
 ### placed / placedRel arrays + includeEntity lambda
 
@@ -140,7 +140,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Editor-specific path mapping without changing core serializer.
 
-**In Spark:** `SaveSceneToFile` capture callbacks
+**In Afire:** `SaveSceneToFile` capture callbacks
 
 ### FinalizeAsyncSceneLoad after IsSceneReady
 
@@ -150,7 +150,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Rebinds editor tracking arrays to loaded entities.
 
-**In Spark:** `SceneEditor3DDemo::LoadSceneFromFile`
+**In Afire:** `SceneEditor3DDemo::LoadSceneFromFile`
 
 ### Optional simulate gate in Update
 
@@ -160,7 +160,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Skip physics while authoring; enable for physics-placement tests.
 
-**In Spark:** Editor Update simulate flag
+**In Afire:** Editor Update simulate flag
 
 ### Same renderer as ThreeDDemo
 
@@ -170,22 +170,22 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No editor-specific shaders — validates architecture separation.
 
-**In Spark:** `world.Rendering().SubmitLit` (legacy `FillStandardLitSceneFromWorld` delegates to same gather)
+**In Afire:** `world.Rendering().SubmitLit` (legacy `FillStandardLitSceneFromWorld` delegates to same gather)
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/demo/SceneEditor3DDemo.cpp`
-- `include/spark/demo/SceneEditor3DDemo.hpp`
-- `src/spark/scene/SceneManager.cpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
+- `include/afire/demo/SceneEditor3DDemo.hpp`
+- `src/afire/scene/SceneManager.cpp`
 
 ### Step 1 — Launch SceneEditor3DDemo
 
-Run Spark scene editor demo — baseline viewport with placement UI, hierarchy, and file menu.
+Run Afire scene editor demo — baseline viewport with placement UI, hierarchy, and file menu.
 
 ### Step 2 — Place mesh from project browser
 
@@ -193,20 +193,20 @@ Spawn glTF or unit cube prop; move via inspector; verify shadow + HDR in viewpor
 
 ### Step 3 — Save to disk
 
-File → Save — inspect `scene_editor/scene.txt` for `spark_scene_v4`, entity count, transform/mesh lines.
+File → Save — inspect `scene_editor/scene.txt` for `afire_scene_v4`, entity count, transform/mesh lines.
 
 *SaveSceneToFile Capture + WriteToFile*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 925–934)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 925–934)
 SceneSerializer serializer;
 const SceneDocument document = serializer.Capture(w, ctx, includeEntity);
 if (!serializer.WriteToFile(document, path)) {
-    SetStatusMessage(Spark::Utf8String("Save failed (could not open file)."));
+    SetStatusMessage(Afire::Utf8String("Save failed (could not open file)."));
     return;
 }
-SetStatusMessage(Spark::Utf8String(
-        std::format("Saved {} entities (spark_scene_v4) → scene_editor/scene.txt",
+SetStatusMessage(Afire::Utf8String(
+        std::format("Saved {} entities (afire_scene_v4) → scene_editor/scene.txt",
                 document.entities.GetSize()).c_str()));
 ```
 
@@ -217,12 +217,12 @@ File → Load — trace BeginLoadSceneAsync, sceneLoadInProgress, status message
 *LoadSceneFromFile async branch*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 1064–1084)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 1064–1084)
 ClearPlaced(w);
 ClearUserLights(w);
 pendingLoadDocument = document;
-Spark::SceneLoadOptions options{};
-options.assetsRoot = SPARK_ASSETS_DIR;
+Afire::SceneLoadOptions options{};
+options.assetsRoot = AFIRE_ASSETS_DIR;
 options.additive = true;
 loadedSceneId = sceneManager->BeginLoadSceneAsync(document, path, options);
 sceneLoadInProgress = true;
@@ -230,7 +230,7 @@ if (sceneManager->IsSceneReady(loadedSceneId)) {
     FinalizeAsyncSceneLoad(w);
     sceneLoadInProgress = false;
 } else {
-    SetStatusMessage(Spark::Utf8String("Loading scene (async assets)…"));
+    SetStatusMessage(Afire::Utf8String("Loading scene (async assets)…"));
 }
 ```
 
@@ -241,10 +241,10 @@ Poll IsSceneReady in Update; FinalizeAsyncSceneLoad repopulates placed tracking 
 *FinalizeAsyncSceneLoad — scan instance entities*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 956–980)
-void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Spark::GameWorld& w) {
-    Spark::Array<Spark::GameObject*> instanceObjects;
-    w.ForEachGameObject([&](Spark::GameObject* object) {
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 956–980)
+void SceneEditor3DDemo::FinalizeAsyncSceneLoad(Afire::GameWorld& w) {
+    Afire::Array<Afire::GameObject*> instanceObjects;
+    w.ForEachGameObject([&](Afire::GameObject* object) {
         if (object != nullptr && object->GetSceneInstanceId() == loadedSceneId) {
             instanceObjects.PushBack(object);
         }
@@ -292,7 +292,7 @@ Legacy v1/v2 loaders in same file teach migration — read only to understand hi
 
 ## Summary
 
-SceneEditor3DDemo integrates editor shell, panels, serialization, and SceneManager async load into one vertical slice. Use it as the regression target for all Part XIII work. New coursework should standardize on spark_scene_v4.
+SceneEditor3DDemo integrates editor shell, panels, serialization, and SceneManager async load into one vertical slice. Use it as the regression target for all Part XIII work. New coursework should standardize on afire_scene_v4.
 
 ---
 

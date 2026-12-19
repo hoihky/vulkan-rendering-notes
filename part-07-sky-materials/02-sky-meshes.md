@@ -15,14 +15,14 @@ The art is choosing topology and transform rules so coverage is complete while p
 
 Build along: create `CreateSkySphere`, parent it under a sky entity, and follow the camera like `SkyDemo::UpdateSkyTransform`.
 
-## 1b. Concept Deep Dive — Sky Mesh Geometry in Spark
+## 1b. Concept Deep Dive — Sky Mesh Geometry in Afire
 
 ### CreateSkySphere — UV sphere tessellation
 
-Spark generates a latitude/longitude sphere with outward normals and equirect-friendly UVs:
+Afire generates a latitude/longitude sphere with outward normals and equirect-friendly UVs:
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 329–371, concept)
+// src/afire/scene/mesh/Mesh.cpp (lines 329–371, concept)
 Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegments) {
     Mesh m(Utf8String("SkySphere"));
     for (int iy = 0; iy <= latitudeSegments; ++iy) {
@@ -46,7 +46,7 @@ Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegm
 ### CreateSkyBillboardPlane — procedural Plane mode
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 374–387)
+// src/afire/scene/mesh/Mesh.cpp (lines 374–387)
 Mesh Mesh::CreateSkyBillboardPlane(float halfWidth, float halfHeight) {
     Mesh m(Utf8String("SkyPlane"));
     m.vertices.PushBack({ {-hw, -hh, 0}, {0,0,1}, {0,0} });
@@ -82,7 +82,7 @@ if (push.skyMode != 0) {
 
 ### Rasterization still needs geometry
 
-Even when the fragment shader reconstructs view rays, the GPU must **rasterize triangles**. Spark uses a low-poly **sky sphere** (`Mesh::CreateSkySphere`) uploaded through the **custom mesh pool**, or a **billboard plane** for procedural Plane mode.
+Even when the fragment shader reconstructs view rays, the GPU must **rasterize triangles**. Afire uses a low-poly **sky sphere** (`Mesh::CreateSkySphere`) uploaded through the **custom mesh pool**, or a **billboard plane** for procedural Plane mode.
 
 
 ### Camera-centered transform
@@ -101,7 +101,7 @@ Textured HDR uses a **full sphere** for all three modes (Dome math is per-pixel,
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Lat/long UV sphere generator
 
@@ -111,7 +111,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One function produces sky env mesh; demos share topology without asset files.
 
-**In Spark:** `src/spark/scene/Mesh.cpp` CreateSkySphere
+**In Afire:** `src/afire/scene/Mesh.cpp` CreateSkySphere
 
 ### Unit quad in XY at z=0
 
@@ -121,7 +121,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** CCW winding from +Z for camera-facing billboards in procedural Plane fallback.
 
-**In Spark:** `Mesh.cpp` CreateSkyBillboardPlane
+**In Afire:** `Mesh.cpp` CreateSkyBillboardPlane
 
 ### Reposition + scale sky shell
 
@@ -131,7 +131,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Box/Dome/HDR Plane follow camera; procedural Plane billboards overshoot frustum slice.
 
-**In Spark:** `SkyDemo::UpdateSkyTransform`
+**In Afire:** `SkyDemo::UpdateSkyTransform`
 
 ### Implicit Custom slot for imported/sphere meshes
 
@@ -141,25 +141,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sky entities always route through dynamic GPU buffers.
 
-**In Spark:** `MeshComponent.hpp` constructors
+**In Afire:** `MeshComponent.hpp` constructors
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/Mesh.cpp`
-- `src/spark/demo/SkyDemo.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/Mesh.cpp`
+- `src/afire/demo/SkyDemo.cpp`
 
 ### Step 1 — Read mesh generators
 
 *CreateSkySphere lat/long indices; CreateSkyBillboardPlane quad winding.*
 
 ```cpp
-// src/spark/scene/Mesh.cpp (lines 250–307)
+// src/afire/scene/Mesh.cpp (lines 250–307)
 Mesh Mesh::CreateSkySphere(float radius, int latitudeSegments, int longitudeSegments) {
     Mesh m(Utf8String("SkySphere"));
     if (latitudeSegments < 2) {
@@ -225,11 +225,11 @@ Mesh Mesh::CreateSkyBillboardPlane(float halfWidth, float halfHeight) {
 *SkyDemo allocates skyBoxMesh and skyPlaneMesh from generators.*
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (lines 10–13)
-        skyBoxMesh = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("SkyEnvSphere"));
-        *skyBoxMesh = Spark::Mesh::CreateSkySphere(1.0F, 20, 40);
-        skyPlaneMesh = Spark::MakeShared<Spark::Mesh>(Spark::Utf8String("SkyPlaneMesh"));
-        *skyPlaneMesh = Spark::Mesh::CreateSkyBillboardPlane(1.0F, 1.0F);
+// src/afire/demo/SkyDemo.cpp (lines 10–13)
+        skyBoxMesh = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("SkyEnvSphere"));
+        *skyBoxMesh = Afire::Mesh::CreateSkySphere(1.0F, 20, 40);
+        skyPlaneMesh = Afire::MakeShared<Afire::Mesh>(Afire::Utf8String("SkyPlaneMesh"));
+        *skyPlaneMesh = Afire::Mesh::CreateSkyBillboardPlane(1.0F, 1.0F);
 ```
 
 ### Step 3 — Attach MeshComponent on sky entity
@@ -245,7 +245,7 @@ Custom slot is implicit when passing a SharedPtr mesh.
 *UpdateSkyTransform — camera position, large scale, billboard math for Plane.*
 
 ```cpp
-// src/spark/demo/SkyDemo.cpp (lines 315–351)
+// src/afire/demo/SkyDemo.cpp (lines 315–351)
 void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
 {
         if (skyTransform == nullptr) {
@@ -253,7 +253,7 @@ void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
         }
         if (skyModeIndex < 2 || (skyModeIndex == 2 && skyHasEquirect)) {
             skyTransform->SetTranslation(camera.position);
-            skyTransform->SetRotation(Spark::Quaternion::Identity);
+            skyTransform->SetRotation(Afire::Quaternion::Identity);
             // Large enough that clip-space z stays inside (0,w) after sky vertex offset; sphere avoids cube seams.
             const float sc = (skyModeIndex == 1) ? 92.0F : 98.0F;
             skyTransform->SetUniformScale(sc);
@@ -263,22 +263,22 @@ void SkyDemo::UpdateSkyTransform(int fbW, int fbH)
             // when yaw/pitch (HDR uses per-pixel rays, but fragments only exist under the mesh).
             constexpr float kBackDist = 40.0F;
             constexpr float kFovMargin = 1.72F;
-            const Spark::Vector3 f = camera.Forward().Normalized();
-            const Spark::Vector3 center = camera.position - f * kBackDist;
+            const Afire::Vector3 f = camera.Forward().Normalized();
+            const Afire::Vector3 center = camera.position - f * kBackDist;
             // Same handedness as FlyCamera / Matrix4::LookAt: right = f × worldUp, up = right × f.
-            Spark::Vector3 r = Spark::Vector3::Cross(f, Spark::Vector3::UnitY);
+            Afire::Vector3 r = Afire::Vector3::Cross(f, Afire::Vector3::UnitY);
             if (r.LengthSquared() < 1.0e-10F) {
-                r = Spark::Vector3::Cross(f, Spark::Vector3::UnitX);
+                r = Afire::Vector3::Cross(f, Afire::Vector3::UnitX);
                 if (r.LengthSquared() < 1.0e-10F) {
-                    r = Spark::Vector3::UnitX;
+                    r = Afire::Vector3::UnitX;
                 }
             }
             r = r.Normalized();
-            const Spark::Vector3 u = Spark::Vector3::Cross(r, f).Normalized();
-            const Spark::Quaternion q = QuaternionFromRotationColumns(r, u, f).Normalized();
+            const Afire::Vector3 u = Afire::Vector3::Cross(r, f).Normalized();
+            const Afire::Quaternion q = QuaternionFromRotationColumns(r, u, f).Normalized();
             skyTransform->SetTranslation(center);
             skyTransform->SetRotation(q);
-            const float tanHalf = std::tan(Spark::DegreesToRadians(kSkyDemoFovYDeg) * 0.5F);
+            const float tanHalf = std::tan(Afire::DegreesToRadians(kSkyDemoFovYDeg) * 0.5F);
             const float halfH = tanHalf * kBackDist * kFovMargin;
             const float halfW = halfH * aspect;
             skyTransform->SetScale({halfW, halfH, 1.0F});
@@ -302,7 +302,7 @@ whether fragments use equirect rays or UV gradients. Part **VIII** custom mesh p
 
 - **Sphere too small** — parallax against terrain; scale to ~90+ units or push clip z in vertex shader.
 - **Tight billboard quad** — clear-color gaps at screen edges when rotating; overshoot frustum (see `kFovMargin`).
-- **Dome mesh as hemisphere** — raster holes toward zenith; Spark uses full sphere for Dome mode too.
+- **Dome mesh as hemisphere** — raster holes toward zenith; Afire uses full sphere for Dome mode too.
 - **Forgetting to update transform** — sky lags one frame behind camera; call UpdateSkyTransform before submit.
 
 ## 7. Exercises

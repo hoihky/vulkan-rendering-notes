@@ -12,17 +12,17 @@
 
 第 1 部分给你一个能清屏、同步也跑通的窗口。第 2 部分要回答：**GPU 到底画什么？**
 
-玩法层知道实体、网格和灯光。Vulkan 知道缓冲、管线和描述符集。你需要一份**契约**——普通的 C++ 结构体——游戏填进去，渲染器读出来。Spark 把这份契约叫做 `SceneRenderParams`。
+玩法层知道实体、网格和灯光。Vulkan 知道缓冲、管线和描述符集。你需要一份**契约**——普通的 C++ 结构体——游戏填进去，渲染器读出来。Afire 把这份契约叫做 `SceneRenderParams`。
 
 没有这条边界，每个新功能都会把 `VkBuffer` 漏进演示程序的头文件。有了它，你可以单测快照的构建、更换渲染后端，并把一帧数据看成交给 GPU 的一份文档。
 
-阅读时请打开 `include/spark/engine/SceneRenderParams.hpp`。
+阅读时请打开 `include/afire/engine/SceneRenderParams.hpp`。
 
 ## 1b. 概念深入——SceneRenderParams 契约
 
 ### 三层，每帧一次交接
 
-Spark 把模拟、快照和 GPU 后端严格分开。游戏代码看不到 `VkBuffer`；渲染器也不会直接读 `TransformComponent`：
+Afire 把模拟、快照和 GPU 后端严格分开。游戏代码看不到 `VkBuffer`；渲染器也不会直接读 `TransformComponent`：
 
 ```text
 Simulation (mutable ECS)     Snapshot (immutable copy)      GPU backend
@@ -37,10 +37,10 @@ Camera                       viewProjection                 SceneUBO write
 
 ### SceneDrawItem——扁平结构，没有 Vulkan 句柄
 
-每一次网格绘制都是 `draws` 或 `transparentDraws` 里的一行。Spark 保存指向**资源**的指针（`SharedPtr<Mesh>`），从不保存指向 GPU 对象的指针：
+每一次网格绘制都是 `draws` 或 `transparentDraws` 里的一行。Afire 保存指向**资源**的指针（`SharedPtr<Mesh>`），从不保存指向 GPU 对象的指针：
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 174–180)
+// include/afire/engine/SceneRenderParams.hpp (lines 174–180)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -62,7 +62,7 @@ struct SceneDrawItem {
 渲染器不只是盲赋值：它会合并纹理数组（让快照里的指针保持稳定），在没有自定义绘制时清空自定义网格池，并预先解析光照以便写入统一缓冲：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 579–591)
+// src/afire/render/core/VulkanRenderer.cpp (lines 579–591)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -147,7 +147,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
 
 ### 内置网格槽位
 
-Spark 在启动时把单位立方体和地面放进同一份共享顶点/索引缓冲（`CreateSceneGeometry`）。绘制项用槽位引用它们：
+Afire 在启动时把单位立方体和地面放进同一份共享顶点/索引缓冲（`CreateSceneGeometry`）。绘制项用槽位引用它们：
 
 ```cpp
 enum class SceneMeshSlot : std::uint8_t {
@@ -165,17 +165,17 @@ enum class SceneMeshSlot : std::uint8_t {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 引擎头文件里用普通结构体
 
 **概念：** 快照与模拟
 
-**决策：** `SceneRenderParams` 放在 `include/spark/engine/`，不包含 Vulkan 头文件
+**决策：** `SceneRenderParams` 放在 `include/afire/engine/`，不包含 Vulkan 头文件
 
 **原因：** 游戏代码和测试不必链接 Vulkan 加载器就能编译。这个结构本身就是一帧的可序列化说明。
 
-**在 Spark 中：** `SceneRenderParams.hpp`——只有数学、数组和场景资源类型。
+**在 Afire 中：** `SceneRenderParams.hpp`——只有数学、数组和场景资源类型。
 
 ### 拷进 pendingScene，不持有指针
 
@@ -185,7 +185,7 @@ enum class SceneMeshSlot : std::uint8_t {
 
 **原因：** 如果渲染器拿着游戏拥有的内存指针，GPU 执行期间一次 `draws.Clear()` 就会变成释放后使用。拷贝用内存换安全——一帧几百次绘制可以接受。
 
-**在 Spark 中：** `VulkanRenderer.cpp` 里的 `SetSceneRenderParams`。
+**在 Afire 中：** `VulkanRenderer.cpp` 里的 `SetSceneRenderParams`。
 
 ### 不透明与透明分成两个数组
 
@@ -195,7 +195,7 @@ enum class SceneMeshSlot : std::uint8_t {
 
 **原因：** 不透明通道写深度；透明通道改混合状态和排序。拆开数组让第 2 部分的不透明循环保持简单。
 
-**在 Spark 中：** `SceneSubmit.hpp` 里的 `PartitionSortedDrawItemsIntoSceneParams`。
+**在 Afire 中：** `SceneSubmit.hpp` 里的 `PartitionSortedDrawItemsIntoSceneParams`。
 
 ### 用网格槽位枚举，不用原始缓冲句柄
 
@@ -205,23 +205,23 @@ enum class SceneMeshSlot : std::uint8_t {
 
 **原因：** 演示画立方体时不必知道顶点缓冲偏移。只有 `mesh == Custom` 时，绘制项才带 `SharedPtr<Mesh>`。
 
-**在 Spark 中：** `VulkanSceneOpaquePass`——`cubeIndexCount`、`planeFirstIndex` 绑定。
+**在 Afire 中：** `VulkanSceneOpaquePass`——`cubeIndexCount`、`planeFirstIndex` 绑定。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
 
 ### 步骤 1——阅读 SceneDrawItem
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
+// include/afire/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -238,7 +238,7 @@ struct SceneDrawItem {
 ### 步骤 2——阅读 SceneRenderParams 核心字段
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 299–315)
+// include/afire/engine/SceneRenderParams.hpp (lines 299–315)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
 
@@ -272,7 +272,7 @@ context.SetSceneRenderParams(params);
 ### 步骤 4——看渲染器如何存放
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp
+// src/afire/render/core/VulkanRenderer.cpp
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     pendingScene = params;
     sceneParamsValid = true;
@@ -329,7 +329,7 @@ OnRender → SceneRenderParams → SetSceneRenderParams → RecordSceneCommandBu
 
 ## 小结
 
-`SceneRenderParams` 就是渲染快照：视图/投影、绘制列表、灯光和纹理下标，全是普通数据。Spark 每帧把它拷进渲染器，让 Vulkan 留在游戏头文件之外。第 2 部分后面每一章，都是把这份快照变成像素的一步。
+`SceneRenderParams` 就是渲染快照：视图/投影、绘制列表、灯光和纹理下标，全是普通数据。Afire 每帧把它拷进渲染器，让 Vulkan 留在游戏头文件之外。第 2 部分后面每一章，都是把这份快照变成像素的一步。
 
 ---
 

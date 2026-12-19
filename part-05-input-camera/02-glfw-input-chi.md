@@ -18,7 +18,7 @@
 3. 比较 `curr` 与 `prev` 得到边沿
 4. 计算鼠标增量——捕获光标时尤其麻烦
 
-顺序错了就会粘键、连跳，或摄像机猛地一跳。本章实现 Spark 每个演示都带的桌面路径。
+顺序错了就会粘键、连跳，或摄像机猛地一跳。本章实现 Afire 每个演示都带的桌面路径。
 
 ### GlfwInput 如何每帧做快照（入门）
 
@@ -46,7 +46,7 @@ WasKeyPressed(key):
 ### 平行的 curr/prev 数组
 
 ```cpp
-// include/spark/engine/GlfwInput.hpp
+// include/afire/engine/GlfwInput.hpp
 class GlfwInput final : public IInput {
     void BeginFrame();
 private:
@@ -63,7 +63,7 @@ private:
 `BeginFrame` 推移键盘和鼠标按钮状态，然后轮询 GLFW：
 
 ```cpp
-// src/spark/engine/GlfwInput.cpp
+// src/afire/engine/GlfwInput.cpp
 for (int k = 0; k <= GLFW_KEY_LAST; ++k) {
     prev[k] = curr[k];
     curr[k] = (glfwGetKey(window, k) == GLFW_PRESS || glfwGetKey(...) == GLFW_REPEAT);
@@ -84,7 +84,7 @@ scrollAccumY = 0.0;
 
 ### 平台光标回调的拆分
 
-在 Apple 构建上，`SPARK_GLFW_USE_CURSOR_CALLBACK` 为 0——光标位置在 `BeginFrame` 里轮询，而不是走回调，以避免源码里记载的 MoltenVK/GLFW 交互怪癖。
+在 Apple 构建上，`AFIRE_GLFW_USE_CURSOR_CALLBACK` 为 0——光标位置在 `BeginFrame` 里轮询，而不是走回调，以避免源码里记载的 MoltenVK/GLFW 交互怪癖。
 
 ## 2. 核心概念
 
@@ -95,7 +95,7 @@ GlfwInput input(window.Handle());
 input.WireToWindow(window);  // scroll callback; cursor callback on non-Apple
 ```
 
-`WireToWindow` 在 Spark 的 `Window` 包装上注册 GLFW 回调。滚轮在帧与帧之间累积进 `scrollAccumY`。
+`WireToWindow` 在 Afire 的 `Window` 包装上注册 GLFW 回调。滚轮在帧与帧之间累积进 `scrollAccumY`。
 
 ### BeginFrame 生命周期
 
@@ -167,7 +167,7 @@ if (glfwRawMouseMotionSupported())
 
 ### 平台：Apple 与其他
 
-`SPARK_GLFW_USE_CURSOR_CALLBACK` 在 **Apple 上为 0**，**其他地方为 1**：
+`AFIRE_GLFW_USE_CURSOR_CALLBACK` 在 **Apple 上为 0**，**其他地方为 1**：
 
 - **Apple：** 在 `BeginFrame` 里轮询光标（MoltenVK / Cocoa 的怪癖）
 - **其他：** 光标位置回调更新增量
@@ -194,7 +194,7 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 全键数组快照
 
@@ -204,7 +204,7 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 **原因：** 简单，足够快；每次查询的边沿检测是 O(1)。
 
-**Spark 中：** `GlfwInput.cpp` 的 `BeginFrame`。
+**Afire 中：** `GlfwInput.cpp` 的 `BeginFrame`。
 
 ### REPEAT 算作按下
 
@@ -214,7 +214,7 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 **原因：** 按住的键对文本输入持续触发；移动保持活动。
 
-**Spark 中：** 按键快照循环。
+**Afire 中：** 按键快照循环。
 
 ### 捕获时重新居中
 
@@ -224,7 +224,7 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 **原因：** 标准 FPS 模式；偏航无限，光标不会撞边。
 
-**Spark 中：** `SetCursorCaptured`，`BeginFrame` 的捕获分支。
+**Afire 中：** `SetCursorCaptured`，`BeginFrame` 的捕获分支。
 
 ### 每帧一批滚轮
 
@@ -234,7 +234,7 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 **原因：** 帧与帧之间的多次滚动事件会正确相加。
 
-**Spark 中：** `WireToWindow` 的滚动回调。
+**Afire 中：** `WireToWindow` 的滚动回调。
 
 ### Apple 轮询路径
 
@@ -244,16 +244,16 @@ fbX = (windowX - windowOriginX) * (drawableWidth / windowWidth)
 
 **原因：** 避开历史上隐藏光标时 GLFW/Cocoa 的问题。
 
-**Spark 中：** `#if SPARK_GLFW_USE_CURSOR_CALLBACK`。
+**Afire 中：** `#if AFIRE_GLFW_USE_CURSOR_CALLBACK`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/GlfwInput.hpp`
-- `src/spark/engine/GlfwInput.cpp`
+- `include/afire/engine/GlfwInput.hpp`
+- `src/afire/engine/GlfwInput.cpp`
 - `src/Engine.cpp`（构造、`WireToWindow`）
-- `include/spark/render/platform/Window.hpp`
+- `include/afire/render/platform/Window.hpp`
 
 ### 步骤 1 — 核对循环顺序
 

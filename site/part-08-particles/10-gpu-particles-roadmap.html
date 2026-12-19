@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 gpu particles roadmap · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1061,13 +1061,13 @@
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Contrast Spark CPU slot sim with GPU compute simulation architecture.</li>
+<li>Contrast Afire CPU slot sim with GPU compute simulation architecture.</li>
 <li>Explain indirect draw and procedural VS as replacements for <code>scratchVertices</code> expansion.</li>
 <li>Plan incremental migration from current <code>ParticleEmitterComponent</code> without breaking demos.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>CPU particles cap around a few thousand with acceptable frame time on mid-range hardware. Shipping titles need <strong>GPU sim, indirect draw, and texture flipbooks</strong> — plan the migration now while Part VIII CPU path remains the learning baseline.</p>
-<p>Build along: document a two-milestone roadmap from current Spark code to GPU-driven particles.</p>
+<p>Build along: document a two-milestone roadmap from current Afire code to GPU-driven particles.</p>
 <h2 id="b.concept-deep-dive-what-the-cpu-path-does-today">1b. Concept Deep Dive — What the CPU Path Does Today</h2>
 <h3 id="current-bottleneck-scratchvertices-expansion-on-cpu">Current bottleneck: scratchVertices expansion on CPU</h3>
 <pre><code class="language-cpp">// VulkanParticlePass::Record — every frame, every particle, six verts
@@ -1152,33 +1152,33 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 </tbody>
 </table>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="compute-pass-before-graphics">Compute pass before graphics</h3>
 <p><strong>Concept:</strong> GPU simulation</p>
 <p><strong>Decision:</strong> <code>ParticleComputePass</code> before HDR subpass</p>
 <p><strong>Why:</strong> Scales particle count; CPU path stays teaching baseline.</p>
-<p><strong>In Spark:</strong> Future addition to <code>VulkanRenderer</code></p>
+<p><strong>In Afire:</strong> Future addition to <code>VulkanRenderer</code></p>
 <h3 id="vkcmddrawindirect">vkCmdDrawIndirect</h3>
 <p><strong>Concept:</strong> Indirect draw</p>
 <p><strong>Decision:</strong> Alive count from GPU atomic</p>
 <p><strong>Why:</strong> No readback of particle count to CPU each frame.</p>
-<p><strong>In Spark:</strong> Future: indirect buffer from compute</p>
+<p><strong>In Afire:</strong> Future: indirect buffer from compute</p>
 <h3 id="ssbo-sceneparticleinstance">SSBO SceneParticleInstance[]</h3>
 <p><strong>Concept:</strong> Procedural vertex shader</p>
 <p><strong>Decision:</strong> Record binds buffer once; VS reads by instance</p>
 <p><strong>Why:</strong> Drop <code>scratchVertices</code> and host VB <code>memcpy</code>.</p>
-<p><strong>In Spark:</strong> Evolution of <code>VulkanParticlePass::Record</code></p>
+<p><strong>In Afire:</strong> Evolution of <code>VulkanParticlePass::Record</code></p>
 <h3 id="extend-snapshot-struct-optionally">Extend snapshot struct optionally</h3>
 <p><strong>Concept:</strong> Texture sheet animation</p>
 <p><strong>Decision:</strong> Add fields without breaking CPU path</p>
 <p><strong>Why:</strong> Frag samples <code>sceneTextures</code> like sprites when <code>frameIndex &gt;= 0</code>.</p>
-<p><strong>In Spark:</strong> Extend <code>SceneParticleInstance</code></p>
+<p><strong>In Afire:</strong> Extend <code>SceneParticleInstance</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
-<li><code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
 </ul>
 <h3 id="step-1-audit-current-cpu-hot-paths">Step 1 — Audit current CPU hot paths</h3>
 <p>List: <code>OnUpdate</code> slot loop, <code>CollectInstances</code> lerp, <code>Record</code> <code>scratchVertices</code> expansion, <code>memcpy</code> VB.</p>
@@ -1188,7 +1188,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 </code></pre>
 <h3 id="step-3-identify-what-stays-on-cpu">Step 3 — Identify what stays on CPU</h3>
 <p>Gameplay still owns emitter placement via <code>TransformComponent</code>; only sim moves GPU. <code>enableParticles</code> gate and camera basis remain on snapshot.</p>
-<h3 id="step-4-compare-with-spark-sprite-ssbo-path">Step 4 — Compare with Spark sprite SSBO path</h3>
+<h3 id="step-4-compare-with-afire-sprite-ssbo-path">Step 4 — Compare with Afire sprite SSBO path</h3>
 <p>Review how 2D sprite pass batches draws — particle GPU roadmap can mirror descriptor patterns and texture array binding.</p>
 <h3 id="step-5-migration-milestone-1">Step 5 — Migration milestone 1</h3>
 <p>Move <code>CollectInstances</code> data to SSBO without compute — CPU fills SSBO, VS expands quad from <code>gl_InstanceIndex</code>. Validate ParticleDemo parity.</p>
@@ -1212,7 +1212,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <li>Identify which <code>VulkanParticlePass</code> resources become obsolete in milestone 2.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>GPU roadmap: compute sim + SSBO + procedural VS + indirect draw; Spark CPU emitter remains the teaching path; migrate in two milestones without breaking existing demos.</p>
+<p>GPU roadmap: compute sim + SSBO + procedural VS + indirect draw; Afire CPU emitter remains the teaching path; migrate in two milestones without breaking existing demos.</p>
 <hr>
 <p>Continue to <a href="../part-09-shadows/index.html">Part IX — Shadows</a>.</p>
 </div>
@@ -1299,7 +1299,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1315,7 +1315,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#step-4-compare-with-spark-sprite-ssbo-path">Step 4 — Compare with Spark sprite SSBO path</a>
+                          <a href="#step-4-compare-with-afire-sprite-ssbo-path">Step 4 — Compare with Afire sprite SSBO path</a>
                         </li>
                         
                         <li class="toc-h3">

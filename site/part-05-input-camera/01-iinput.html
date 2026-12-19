@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 iinput · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,7 +1068,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Camera controllers, character movement, and UI all need to know what the player pressed this frame. Calling <code>glfwGetKey</code> directly from every system couples gameplay to GLFW, blocks headless unit tests, and makes console ports painful.</p>
-<p>Spark inverts the dependency with <strong><code>IInput</code></strong> — a small virtual interface games depend on. Desktop builds use <strong><code>GlfwInput</code></strong>; tests can stub keys; future platforms swap implementations without touching <code>FlyCamera</code> or demos.</p>
+<p>Afire inverts the dependency with <strong><code>IInput</code></strong> — a small virtual interface games depend on. Desktop builds use <strong><code>GlfwInput</code></strong>; tests can stub keys; future platforms swap implementations without touching <code>FlyCamera</code> or demos.</p>
 <p>This chapter defines the contract: what queries exist, what "this frame" means, and how context exposes input to <code>IGame::OnUpdate</code>.</p>
 <h3 id="input-abstraction-for-beginners">Input abstraction for beginners</h3>
 <p><strong>Problem:</strong> if every system calls GLFW directly, you cannot:</p>
@@ -1114,7 +1114,7 @@ Engine provides:
 <p>You never <code>#include &lt;GLFW/glfw3.h&gt;</code> in <code>FlyCamera</code> — only in <code>GlfwInput.cpp</code>.</p>
 <h2 id="b.concept-deep-dive-iinput-virtual-contract">1b. Concept Deep Dive — IInput Virtual Contract</h2>
 <h3 id="minimal-surface-area-for-gameplay">Minimal surface area for gameplay</h3>
-<pre><code class="language-cpp">// include/spark/engine/IInput.hpp
+<pre><code class="language-cpp">// include/afire/engine/IInput.hpp
 class IInput {
 public:
     virtual ~IInput() = default;
@@ -1137,7 +1137,7 @@ public:
 <h3 id="adapter-pattern-for-input">Adapter pattern for input</h3>
 <pre><code class="language-text">OS / GLFW  →  GlfwInput (concrete)  →  IInput (interface)  →  FlyCamera, UI, demos
 </code></pre>
-<p>Gameplay includes <code>spark/engine/IInput.hpp</code> only — never <code>GLFW/glfw3.h</code>. Key codes are documented as GLFW values when using <code>GlfwInput</code>, but the interface itself is integer codes with no GLFW type in the signature.</p>
+<p>Gameplay includes <code>afire/engine/IInput.hpp</code> only — never <code>GLFW/glfw3.h</code>. Key codes are documented as GLFW values when using <code>GlfwInput</code>, but the interface itself is integer codes with no GLFW type in the signature.</p>
 <h3 id="level-vs-edge-queries">Level vs edge queries</h3>
 <table class="table">
 <thead>
@@ -1223,39 +1223,39 @@ public:
 <h3 id="key-code-convention">Key code convention</h3>
 <p>When using GLFW backend, key codes are <code>GLFW_KEY_*</code> constants (e.g. <code>GLFW_KEY_W = 87</code>). Document this in your game layer — do not magic-number unless you wrap constants in an enum.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="virtual-interface-not-callbacks">Virtual interface, not callbacks</h3>
 <p><strong>Concept:</strong> Adapter pattern</p>
 <p><strong>Decision:</strong> Poll-based <code>IInput</code> queries each frame</p>
-<p><strong>Why:</strong> Matches Spark's single-threaded update loop; simpler than event queues for teaching engine.</p>
-<p><strong>In Spark:</strong> <code>IInput.hpp</code>; games poll in <code>OnUpdate</code>.</p>
+<p><strong>Why:</strong> Matches Afire's single-threaded update loop; simpler than event queues for teaching engine.</p>
+<p><strong>In Afire:</strong> <code>IInput.hpp</code>; games poll in <code>OnUpdate</code>.</p>
 <h3 id="defaults-for-optional-features">Defaults for optional features</h3>
 <p><strong>Concept:</strong> IInput surface</p>
 <p><strong>Decision:</strong> Mouse/scroll/clipboard default to zero/false</p>
 <p><strong>Why:</strong> Headless test doubles implement only <code>IsKeyDown</code> / <code>IsKeyPressedThisFrame</code>.</p>
-<p><strong>In Spark:</strong> Inline defaults in <code>IInput.hpp</code>.</p>
+<p><strong>In Afire:</strong> Inline defaults in <code>IInput.hpp</code>.</p>
 <h3 id="context-facade-not-global-input">Context facade, not global input</h3>
 <p><strong>Concept:</strong> Injection via context</p>
 <p><strong>Decision:</strong> <code>context.GetInput()</code> not singleton</p>
 <p><strong>Why:</strong> Multiple engine instances in tests; explicit dependency in <code>OnUpdate</code> signature.</p>
-<p><strong>In Spark:</strong> <code>IEngineContext</code>, <code>EngineContext.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>IEngineContext</code>, <code>EngineContext.hpp</code>.</p>
 <h3 id="framebuffer-pixel-cursor-api">Framebuffer pixel cursor API</h3>
 <p><strong>Concept:</strong> HiDPI cursor</p>
 <p><strong>Decision:</strong> Separate from raw GLFW window coords</p>
 <p><strong>Why:</strong> UI and Vulkan viewport use drawable size; mismatches cause offset clicks on Mac.</p>
-<p><strong>In Spark:</strong> <code>GetCursorFramebufferPixels</code> doc comment.</p>
+<p><strong>In Afire:</strong> <code>GetCursorFramebufferPixels</code> doc comment.</p>
 <h3 id="glfw-codes-as-lingua-franca">GLFW codes as lingua franca</h3>
 <p><strong>Concept:</strong> Key code convention</p>
 <p><strong>Decision:</strong> Document GLFW values for desktop; no parallel enum yet</p>
 <p><strong>Why:</strong> Zero translation layer in <code>GlfwInput</code>; demos copy GLFW constants.</p>
-<p><strong>In Spark:</strong> <code>IInput.hpp</code> header comment.</p>
+<p><strong>In Afire:</strong> <code>IInput.hpp</code> header comment.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/IInput.hpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>include/spark/engine/EngineContext.hpp</code></li>
-<li><code>src/spark/demo/ThreeDDemo.cpp</code> (consumer example)</li>
+<li><code>include/afire/engine/IInput.hpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/engine/EngineContext.hpp</code></li>
+<li><code>src/afire/demo/ThreeDDemo.cpp</code> (consumer example)</li>
 </ul>
 <h3 id="step-1-define-a-test-double">Step 1 — Define a test double</h3>
 <pre><code class="language-cpp">class StubInput : public IInput {
@@ -1289,7 +1289,7 @@ public:
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Implement <code>RecordingInput</code> that wraps <code>IInput</code> and logs all edge events.</li>
-<li>List which <code>IInput</code> methods <code>FlyCamera</code> uses (grep Spark).</li>
+<li>List which <code>IInput</code> methods <code>FlyCamera</code> uses (grep Afire).</li>
 <li>Design a gamepad extension to <code>IInput</code> without breaking existing games.</li>
 <li>Why are mouse methods optional with defaults but keyboard pure virtual?</li>
 <li>Write a one-paragraph argument for poll vs event-driven input in game loops.</li>
@@ -1402,7 +1402,7 @@ public:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

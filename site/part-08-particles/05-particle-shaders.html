@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 particle shaders · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1111,37 +1111,37 @@ struct ParticleUniformGpu {
 <h3 id="ubo-layout-std140">UBO layout std140</h3>
 <p>ParticleUBO: mat4 viewProj, vec4 cameraPos, vec4 cameraRight, vec4 cameraUp — binding 0, vertex stage only.</p>
 <h3 id="no-texture-sampling">No texture sampling</h3>
-<p>Spark particles are procedural colored discs — color comes from interpolated per-vertex inColor.</p>
+<p>Afire particles are procedural colored discs — color comes from interpolated per-vertex inColor.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="expand-in-vs-not-geometry-shader">Expand in VS not geometry shader</h3>
 <p><strong>Concept:</strong> Billboard vertex math</p>
 <p><strong>Decision:</strong> Expand in VS not geometry shader</p>
 <p><strong>Why:</strong> Geometry shaders are absent on some mobile paths; explicit triangles are portable.</p>
-<p><strong>In Spark:</strong> <code>shaders/particle.vert</code> main</p>
+<p><strong>In Afire:</strong> <code>shaders/particle.vert</code> main</p>
 <h3 id="smoothstep-discard">smoothstep + discard</h3>
 <p><strong>Concept:</strong> Soft disc fragment</p>
 <p><strong>Decision:</strong> smoothstep + discard</p>
 <p><strong>Why:</strong> Square quads become round glow without alpha texture — one less sampler in the pass.</p>
-<p><strong>In Spark:</strong> <code>shaders/particle.frag</code> edge fade</p>
+<p><strong>In Afire:</strong> <code>shaders/particle.frag</code> edge fade</p>
 <h3 id="single-uniform-buffer-binding">Single uniform buffer binding</h3>
 <p><strong>Concept:</strong> UBO layout std140</p>
 <p><strong>Decision:</strong> Single uniform buffer binding</p>
 <p><strong>Why:</strong> viewProj and camera basis updated once per frame for all particles.</p>
-<p><strong>In Spark:</strong> <code>ParticleUniformGpu</code> matches GLSL block</p>
+<p><strong>In Afire:</strong> <code>ParticleUniformGpu</code> matches GLSL block</p>
 <h3 id="vertex-color-only">Vertex color only</h3>
 <p><strong>Concept:</strong> No texture sampling</p>
 <p><strong>Decision:</strong> Vertex color only</p>
 <p><strong>Why:</strong> Presets tune start/end Vector4; GPU multiplies alpha by radial edge.</p>
-<p><strong>In Spark:</strong> <code>SceneParticleInstance::color</code></p>
+<p><strong>In Afire:</strong> <code>SceneParticleInstance::color</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/particle.vert</code></li>
 <li><code>shaders/particle.frag</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="step-1-read-vertex-shader-inputs-and-ubo">Step 1 — Read vertex shader inputs and UBO</h3>
 <p><em>Attributes, ParticleUBO, billboard world position.</em></p>
@@ -1193,7 +1193,7 @@ void main() {
 </code></pre>
 <h3 id="step-3-match-c-ubo-pack">Step 3 — Match C++ UBO pack</h3>
 <p><em>Memcpy viewProj and camera basis into ParticleUniformGpu.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
 ParticleUniformGpu ubo{};
 std::memcpy(ubo.viewProj, scene.viewProjection.m, sizeof(ubo.viewProj));
 ubo.cameraPos[0] = scene.cameraPositionWorld.x;
@@ -1212,7 +1212,7 @@ std::memcpy(uniformBuffersMapped[frameIndex], &amp;ubo, sizeof(ParticleUniformGp
 </code></pre>
 <h3 id="step-4-match-vertex-attributes-to-glsl-locations">Step 4 — Match vertex attributes to GLSL locations</h3>
 <p><em>VkVertexInputAttributeDescription — pos, color, size, corner.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
 constexpr std::uint32_t kStride = sizeof(float) * kParticleFloatsPerVertex;
 VkVertexInputBindingDescription bind{};
 bind.binding = 0;
@@ -1343,7 +1343,7 @@ fragment alpha with additive blend. Future <strong>GPU Particles Roadmap</strong
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

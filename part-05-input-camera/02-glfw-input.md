@@ -18,7 +18,7 @@
 3. Compare `curr` vs `prev` for edges
 4. Compute mouse delta — especially tricky with captured cursor
 
-Getting ordering wrong produces sticky keys, double jumps, or camera spikes. This chapter implements the desktop path Spark ships in every demo.
+Getting ordering wrong produces sticky keys, double jumps, or camera spikes. This chapter implements the desktop path Afire ships in every demo.
 
 ### How GlfwInput snapshots each frame (beginner)
 
@@ -46,7 +46,7 @@ WasKeyPressed(key):
 ### Parallel curr/prev arrays
 
 ```cpp
-// include/spark/engine/GlfwInput.hpp
+// include/afire/engine/GlfwInput.hpp
 class GlfwInput final : public IInput {
     void BeginFrame();
 private:
@@ -63,7 +63,7 @@ private:
 `BeginFrame` shifts keyboard and mouse button state, then polls GLFW:
 
 ```cpp
-// src/spark/engine/GlfwInput.cpp
+// src/afire/engine/GlfwInput.cpp
 for (int k = 0; k <= GLFW_KEY_LAST; ++k) {
     prev[k] = curr[k];
     curr[k] = (glfwGetKey(window, k) == GLFW_PRESS || glfwGetKey(...) == GLFW_REPEAT);
@@ -84,7 +84,7 @@ When `cursorCaptured` is true, delta comes from position change, then the cursor
 
 ### Platform cursor callback split
 
-On Apple builds, `SPARK_GLFW_USE_CURSOR_CALLBACK` is 0 — cursor position is polled in `BeginFrame` instead of a callback, avoiding MoltenVK/GLFW interaction quirks documented in the source.
+On Apple builds, `AFIRE_GLFW_USE_CURSOR_CALLBACK` is 0 — cursor position is polled in `BeginFrame` instead of a callback, avoiding MoltenVK/GLFW interaction quirks documented in the source.
 
 ## 2. Core Concepts
 
@@ -95,7 +95,7 @@ GlfwInput input(window.Handle());
 input.WireToWindow(window);  // scroll callback; cursor callback on non-Apple
 ```
 
-`WireToWindow` registers GLFW callbacks on Spark's `Window` wrapper. Scroll accumulates into `scrollAccumY` between frames.
+`WireToWindow` registers GLFW callbacks on Afire's `Window` wrapper. Scroll accumulates into `scrollAccumY` between frames.
 
 ### BeginFrame lifecycle
 
@@ -167,7 +167,7 @@ Bypasses OS acceleration — preferred for FPS camera feel on Windows/Linux.
 
 ### Platform: Apple vs others
 
-`SPARK_GLFW_USE_CURSOR_CALLBACK` is **0 on Apple**, **1 elsewhere**:
+`AFIRE_GLFW_USE_CURSOR_CALLBACK` is **0 on Apple**, **1 elsewhere**:
 
 - **Apple:** poll cursor in `BeginFrame` (MoltenVK / Cocoa quirks)
 - **Others:** cursor position callback updates delta
@@ -194,7 +194,7 @@ When `drawableWidth/Height` arguments are zero, uses `glfwGetFramebufferSize` in
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Full key array snapshot
 
@@ -204,7 +204,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simple, fast enough; edge detection O(1) per query.
 
-**In Spark:** `GlfwInput.cpp` `BeginFrame`.
+**In Afire:** `GlfwInput.cpp` `BeginFrame`.
 
 ### REPEAT counts as down
 
@@ -214,7 +214,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Held key continues firing for text entry; movement stays active.
 
-**In Spark:** Key snapshot loop.
+**In Afire:** Key snapshot loop.
 
 ### Capture re-center pattern
 
@@ -224,7 +224,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Standard FPS pattern; infinite yaw without cursor hit edge.
 
-**In Spark:** `SetCursorCaptured`, `BeginFrame` captured branch.
+**In Afire:** `SetCursorCaptured`, `BeginFrame` captured branch.
 
 ### Scroll batch per frame
 
@@ -234,7 +234,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Multiple scroll events between frames sum correctly.
 
-**In Spark:** `WireToWindow` scroll callback.
+**In Afire:** `WireToWindow` scroll callback.
 
 ### Apple polling path
 
@@ -244,16 +244,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoided historical GLFW/Cocoa issues with hidden cursor.
 
-**In Spark:** `#if SPARK_GLFW_USE_CURSOR_CALLBACK`.
+**In Afire:** `#if AFIRE_GLFW_USE_CURSOR_CALLBACK`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/GlfwInput.hpp`
-- `src/spark/engine/GlfwInput.cpp`
+- `include/afire/engine/GlfwInput.hpp`
+- `src/afire/engine/GlfwInput.cpp`
 - `src/Engine.cpp` (construction, `WireToWindow`)
-- `include/spark/render/platform/Window.hpp`
+- `include/afire/render/platform/Window.hpp`
 
 ### Step 1 — Verify loop order
 

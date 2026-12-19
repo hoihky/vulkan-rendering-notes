@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 VulkanRenderer 帧图 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1060,7 +1060,7 @@
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
-<li>把 Spark 每帧的 GPU 顺序读成一张帧图。</li>
+<li>把 Afire 每帧的 GPU 顺序读成一张帧图。</li>
 <li>认出上传、场景通道、后处理、二维和 UI 各在哪里。</li>
 <li>知道哪些步骤是第 2 部分必需的，哪些是后面才加的。</li>
 </ul>
@@ -1084,14 +1084,14 @@
 [Draw UI on top]
 [Show on screen]
 </code></pre>
-<p>顺序有意义。场景还没画就不能做色调映射。阴影贴图还没渲染就不能采样。Spark 把这个顺序编码在一个函数里：<code>VulkanRenderer::RecordSceneCommandBuffer</code>——不是花哨的图编辑器，但和 AAA 引擎用更多工具做的是同一件事。</p>
+<p>顺序有意义。场景还没画就不能做色调映射。阴影贴图还没渲染就不能采样。Afire 把这个顺序编码在一个函数里：<code>VulkanRenderer::RecordSceneCommandBuffer</code>——不是花哨的图编辑器，但和 AAA 引擎用更多工具做的是同一件事。</p>
 <h3 id="cpu-gpu">CPU 与 GPU：每一帧谁做什么</h3>
 <table class="table">
 <thead>
 <tr>
 <th>阶段</th>
 <th>跑在</th>
-<th>Spark 入口</th>
+<th>Afire 入口</th>
 <th>做什么</th>
 </tr>
 </thead>
@@ -1135,7 +1135,7 @@
 </tbody>
 </table>
 <p>初学者常常只分析 GPU，却奇怪为什么掉帧——CPU 可能还在截止时间之后拼 <code>SceneRenderParams</code>。垂直同步之前两边都得做完。</p>
-<h3 id="spark">完整的 Spark 帧（展开）</h3>
+<h3 id="afire">完整的 Afire 帧（展开）</h3>
 <pre><code class="language-text">Engine::Run loop (every frame):
 │
 ├─ OnUpdate()                    ← simulation (CPU)
@@ -1165,7 +1165,7 @@
 <p>学习时挑<strong>一条水平切片</strong>（例如“HDR 场景不透明通道”），在它工作之前先忽略其余部分。用这张图看你的切片坐在哪里。</p>
 <h2 id="b.recordscenecommandbuffer">1b. 概念深入——RecordSceneCommandBuffer 的顺序</h2>
 <h3 id="gpu">一份命令缓冲里的完整 GPU 时间线</h3>
-<p><code>RecordSceneCommandBuffer</code> 是写成命令式 C++ 的 Spark 帧图。顺序固定——后面的通道依赖前面的输出：</p>
+<p><code>RecordSceneCommandBuffer</code> 是写成命令式 C++ 的 Afire 帧图。顺序固定——后面的通道依赖前面的输出：</p>
 <pre><code class="language-text">vkBeginCommandBuffer
   ├─ deferredUploadBatch.Record          (textures, UI atlases)
   ├─ customMeshPool.RecordUploads        (dynamic mesh staging)
@@ -1186,7 +1186,7 @@ vkEndCommandBuffer
 <p>第 2 部分只需要上传 + HDR 开始 + 不透明通道 + 结束 + 色调映射这一片；参数里没有阴影投射体或精灵时，阴影和二维层可以空跑。</p>
 <h3 id="section-2">入口——任何渲染通道之前先上传</h3>
 <p>函数开头做资源上传和阴影录制，再转换深度并开始 HDR 通道：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 217–290)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 217–290)
 void VulkanRenderer::RecordSceneCommandBuffer(
         VkCommandBuffer commandBuffer, std::uint32_t imageIndex, std::uint32_t frameIndex) {
     vkBeginCommandBuffer(commandBuffer, &amp;beginInfo);
@@ -1201,8 +1201,8 @@ void VulkanRenderer::RecordSceneCommandBuffer(
 </code></pre>
 <p>纹理必须在片元着色器采样<strong>之前</strong>上传。阴影贴图必须在受光着色读取<strong>之前</strong>渲染——和“场景之后再色调映射”是同一条依赖规则。</p>
 <h3 id="section-3">不透明通道上下文——第 2 部分接在一起的一切</h3>
-<p>HDR 渲染通道内部，Spark 组装一个结构，带着场景快照、管线、描述符和网格绑定：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 292–320)
+<p>HDR 渲染通道内部，Afire 组装一个结构，带着场景快照、管线、描述符和网格绑定：</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 292–320)
 const VulkanSceneOpaqueRecordContext opaqueCtx{
         .scene = &amp;pendingScene,
         .sceneParamsValid = sceneParamsValid,
@@ -1216,7 +1216,7 @@ sceneOpaquePass.Record(commandBuffer, opaqueCtx);
 <p>如果 <code>sceneParamsValid</code> 为假或 <code>draws</code> 为空，<code>Record</code> 立刻返回——你得到一块清过的 HDR 缓冲，没有几何。</p>
 <h3 id="drawframe-cpu">DrawFrame 外壳——录制之前的 CPU 工作</h3>
 <p>帧图的 CPU 一半在调用 <code>RecordSceneCommandBuffer</code> 之前的 <code>DrawFrame</code> 里跑：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 460–495)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 460–495)
 frameSync.WaitForSwapchainImageFence(device(), imageIndex);
 deferredUploadBatch.Prepare(/* texture upload scheduling */);
 customMeshPool.UpdateFromScene(pendingScene, submittedFrameCounter, kMaxFramesInFlight);
@@ -1233,7 +1233,7 @@ frameSync.SubmitFrame(graphicsQueue(), commandBuffers[imageIndex], imageIndex);
 </code></pre>
 <p>帧图住在录制<strong>里面</strong>。</p>
 <h3 id="recordscenecommandbuffer">RecordSceneCommandBuffer 的高层顺序</h3>
-<p>Spark 的场景命令缓冲大致如下：</p>
+<p>Afire 的场景命令缓冲大致如下：</p>
 <pre><code class="language-text">1. Begin command buffer
 2. Deferred texture / mesh uploads (barriers)
 3. Shadow map passes (Part IX)
@@ -1248,7 +1248,7 @@ frameSync.SubmitFrame(graphicsQueue(), commandBuffers[imageIndex], imageIndex);
 </code></pre>
 <p>第 2 部分：仔细看步骤 6–8；其余当成“预留槽位”。</p>
 <h3 id="section-5">每张交换链图像一份主命令缓冲</h3>
-<p>Spark 每帧重置并录制 <code>commandBuffers[imageIndex]</code>。那一帧的所有通道都追加到同一份缓冲里，图个简单——不是 AAA 引擎那种完整 DAG 调度器，但是你可以自上而下读的<strong>显式顺序</strong>。</p>
+<p>Afire 每帧重置并录制 <code>commandBuffers[imageIndex]</code>。那一帧的所有通道都追加到同一份缓冲里，图个简单——不是 AAA 引擎那种完整 DAG 调度器，但是你可以自上而下读的<strong>显式顺序</strong>。</p>
 <h3 id="section-6">绘制之前的上传批次</h3>
 <p><code>deferredUploadBatch.Record</code> 在引用它们的绘制<strong>之前</strong>，把暂存数据拷到 GPU 图像和缓冲。同一帧的绘制不能在上传中途、没有屏障的情况下采样纹理——批次先收集工作，再先录传输。</p>
 <h3 id="section-7">为什么阴影在场景之前</h3>
@@ -1256,8 +1256,8 @@ frameSync.SubmitFrame(graphicsQueue(), commandBuffers[imageIndex], imageIndex);
 <h3 id="pendingscene">消费 pendingScene</h3>
 <p><code>RecordSceneCommandBuffer</code> 读取游戏在 <code>PresentFrame</code> <strong>之前</strong>调用 <code>SetSceneRenderParams</code> 时捕获的 <code>pendingScene</code> 和 <code>sceneParamsValid</code>。这份快照在该帧的整段录制/提交期间保持稳定。</p>
 <h3 id="section-8">引导：第一次绘制之前已经存在什么</h3>
-<p>Spark 的渲染器构造函数按固定顺序搭建 GPU 基础设施。自己实现 Vulkan 引擎时，把这当成清单：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 43–54)
+<p>Afire 的渲染器构造函数按固定顺序搭建 GPU 基础设施。自己实现 Vulkan 引擎时，把这当成清单：</p>
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 43–54)
 VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWindow), boundWindow(&amp;inAppWindow) {
     shaderLoader.SetDevice(device());
     CreateCommandPool();
@@ -1270,7 +1270,7 @@ VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWin
 <p><code>CreatePersistentSceneResources</code> 分配<strong>不</strong>依赖交换链范围的资源：场景描述符布局和池、统一缓冲、蒙皮 SSBO、静态单位立方体顶点/索引缓冲、阴影贴图图集。缩放时这些不用重建。</p>
 <p><code>RecreateSwapchain</code> 是缩放的枢纽：深度缓冲、HDR + 呈现渲染通道、HDR 飞帧帧缓冲、场景/精灵/粒子/色调映射管线、呈现帧缓冲，以及每张交换链图像一份的命令缓冲。</p>
 <h3 id="hdr">透明绘制与 HDR 恢复通道</h3>
-<p><code>pendingScene.transparentDraws</code> 非空时，Spark <strong>提前结束</strong> HDR 渲染通道，把不透明 HDR 颜色拷到 <code>opaqueBackground</code>，再用 <code>LOAD</code>（不是 <code>CLEAR</code>）<strong>恢复</strong> HDR，从而保留不透明几何的深度：</p>
+<p><code>pendingScene.transparentDraws</code> 非空时，Afire <strong>提前结束</strong> HDR 渲染通道，把不透明 HDR 颜色拷到 <code>opaqueBackground</code>，再用 <code>LOAD</code>（不是 <code>CLEAR</code>）<strong>恢复</strong> HDR，从而保留不透明几何的深度：</p>
 <pre><code class="language-text">vkCmdBeginRenderPass (HDR, CLEAR)
   → sceneOpaquePass.Record (opaque + sky)
   → vkCmdEndRenderPass
@@ -1290,34 +1290,34 @@ binding 13 — sceneOpaqueColor (transmission background)
 </code></pre>
 <p>每次绘制的材质选择<strong>不</strong>改描述符——推送常量携带 <code>textureLayer</code>、<code>normalMapLayer</code>、<code>metallicRoughnessMapLayer</code> 和 glTF 扩展字段。见第 4 部分的绑定章节和第 7 部分的材质提交。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="recordscenecommandbuffer-1">RecordSceneCommandBuffer 集中排序</h3>
 <p><strong>概念：</strong> 帧图</p>
 <p><strong>决策：</strong> 一个方法按顺序安排上传、阴影、HDR 场景、后处理——由 <code>DrawFrame</code> 调用</p>
 <p><strong>原因：</strong> 避免 <code>vkCmd*</code> 散落在各个演示里；顺序 bug 在一个文件里修。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer::RecordSceneCommandBuffer</code>。</p>
 <h3 id="vulkansceneopaquepass">VulkanSceneOpaquePass 作为子录制器</h3>
 <p><strong>概念：</strong> HDR 场景子通道</p>
 <p><strong>决策：</strong> 场景网格绘制委托给 <code>sceneOpaquePass.Record</code></p>
 <p><strong>原因：</strong> 让上千行的渲染器文件还能管；场景通道可以用模拟上下文测试。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass::Record</code> / <code>RecordTransparent</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass::Record</code> / <code>RecordTransparent</code>。</p>
 <h3 id="hdr-1">HDR 在呈现通道之前</h3>
 <p><strong>概念：</strong> 后处理顺序</p>
 <p><strong>决策：</strong> 受光场景渲染到 HDR 浮点目标；色调映射写入交换链</p>
 <p><strong>原因：</strong> 第 10 部分的线性光照和曝光需要屏幕外的 HDR 缓冲。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanHdrTonemapPass</code> 夹在场景和呈现之间。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanHdrTonemapPass</code> 夹在场景和呈现之间。</p>
 <h3 id="section-11">每张图像一份命令缓冲</h3>
 <p><strong>概念：</strong> 每张图像一份主缓冲</p>
 <p><strong>决策：</strong> <code>commandBuffers</code> 的大小等于交换链图像数量</p>
 <p><strong>原因：</strong> 获取到的 <code>imageIndex</code> 决定录哪一份缓冲——与图像寿命一致。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanRenderer</code> 成员 <code>commandBuffers</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanRenderer</code> 成员 <code>commandBuffers</code>。</p>
 <h2 id="section-12">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark-1">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire-1">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>DrawFrame</code>、<code>RecordSceneCommandBuffer</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>include/spark/render/post/VulkanHdrTonemapPass.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>DrawFrame</code>、<code>RecordSceneCommandBuffer</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>include/afire/render/post/VulkanHdrTonemapPass.hpp</code></li>
 </ul>
 <h3 id="drawframe">步骤 1——从 DrawFrame 进入</h3>
 <pre><code class="language-cpp">// VulkanRenderer.cpp (lines 451–458, abbreviated)
@@ -1360,7 +1360,7 @@ vkCmdEndRenderPass(commandBuffer);
 </code></pre>
 <p>后面的部分做完之后，再加阴影、SSAO、精灵节点。</p>
 <h3 id="section-14">步骤 5——追踪一帧演示</h3>
-<p>在 <code>sceneOpaquePass.Record</code> 上打断点。跑 SparkDemo 三维模式。断点命中时确认 <code>pendingScene.draws</code> 非空。</p>
+<p>在 <code>sceneOpaquePass.Record</code> 上打断点。跑 AfireDemo 三维模式。断点命中时确认 <code>pendingScene.draws</code> 非空。</p>
 <h2 id="section-15">5. 与引擎其余部分的关系</h2>
 <table class="table">
 <thead>
@@ -1401,7 +1401,7 @@ vkCmdEndRenderPass(commandBuffer);
 <li>打印 <code>RecordSceneCommandBuffer</code> 里每个主要段落的行号。</li>
 <li><code>pendingScene.draws</code> 为空但 UI 仍活动时，哪些通道会跑？</li>
 <li>为什么 <code>WriteUniformBuffer</code> 在录制之前调用，而不是之后？</li>
-<li>把 Spark 帧图和第 1 部分的三层图对照——GPU 落在哪里？</li>
+<li>把 Afire 帧图和第 1 部分的三层图对照——GPU 落在哪里？</li>
 </ol>
 <h2 id="section-18">小结</h2>
 <p><code>VulkanRenderer</code> 每帧在一份命令缓冲里录制有序的一串通道。第 2 部分关心 HDR 渲染通道和 <code>VulkanSceneOpaquePass</code>——前面是上传，后面是后处理。后面的部分加上阴影、色调映射和二维时，用完整的图当地图。</p>
@@ -1431,7 +1431,7 @@ vkCmdEndRenderPass(commandBuffer);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">完整的 Spark 帧（展开）</a>
+                          <a href="#afire">完整的 Afire 帧（展开）</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1519,7 +1519,7 @@ vkCmdEndRenderPass(commandBuffer);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

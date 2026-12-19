@@ -1,6 +1,6 @@
 # 循环中的输入
 
-> **跟着做的里程碑：** 你能画出 Spark 从 `PollEvents` 经 `OnUpdate` 到 `PresentFrame` 的帧顺序，并标出输入在哪里被快照。
+> **跟着做的里程碑：** 你能画出 Afire 从 `PollEvents` 经 `OnUpdate` 到 `PresentFrame` 的帧顺序，并标出输入在哪里被快照。
 
 **本章你会学会：**
 
@@ -13,7 +13,7 @@
 
 输入不是后台服务——它 **与帧同步**。在轮询事件之前读键，你看到的是过期状态。UI 在游戏消费捕获之前读输入，焦点就会打架。渲染跑在更新之前，你会用这一帧的摄像机去显示上一帧的世界。
 
-Spark 的 `Engine::Run` 循环固定了一套所有演示都用的规范顺序。本章是第五部分每个摄像机和控制器都假定的 **时间契约**。
+Afire 的 `Engine::Run` 循环固定了一套所有演示都用的规范顺序。本章是第五部分每个摄像机和控制器都假定的 **时间契约**。
 
 ### 帧顺序速查（入门）
 
@@ -46,7 +46,7 @@ while (running) {
 
 ### Engine.cpp 里的规范循环
 
-Spark 的生产循环为每个演示固定输入时序：
+Afire 的生产循环为每个演示固定输入时序：
 
 ```cpp
 // src/Engine.cpp (simplified)
@@ -178,7 +178,7 @@ lastTime = now;
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 严格先 Poll 再 BeginFrame
 
@@ -188,7 +188,7 @@ lastTime = now;
 
 **原因：** 边沿检测和鼠标增量依赖新鲜的轮询。
 
-**Spark 中：** `Engine.cpp` 的 while 循环顶部。
+**Afire 中：** `Engine.cpp` 的 while 循环顶部。
 
 ### 先更新再渲染
 
@@ -198,7 +198,7 @@ lastTime = now;
 
 **原因：** 渲染快照反映模拟之后的变换和摄像机。
 
-**Spark 中：** 全部演示。
+**Afire 中：** 全部演示。
 
 ### UI 在游戏更新之后
 
@@ -208,7 +208,7 @@ lastTime = now;
 
 **原因：** 玩法捕获优先；未捕获时 UI 仍收到事件。
 
-**Spark 中：** `UiSystem.cpp` 钩子。
+**Afire 中：** `UiSystem.cpp` 钩子。
 
 ### 上下文捆住输入
 
@@ -218,7 +218,7 @@ lastTime = now;
 
 **原因：** 游戏的单一注入点；没有全局。
 
-**Spark 中：** `EngineContext.hpp`。
+**Afire 中：** `EngineContext.hpp`。
 
 ### 用 frameIndex 做第一帧守卫
 
@@ -228,17 +228,17 @@ lastTime = now;
 
 **原因：** 跳过启用捕获那一帧的虚假鼠标增量。
 
-**Spark 中：** `ThreeDDemo`、`CharacterCameraDemo`。
+**Afire 中：** `ThreeDDemo`、`CharacterCameraDemo`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `src/Engine.cpp`
-- `include/spark/engine/Engine.hpp`
-- `include/spark/engine/IGame.hpp`
-- `include/spark/engine/FrameTiming.hpp`
-- `src/spark/ui/runtime/UiSystem.cpp`
+- `include/afire/engine/Engine.hpp`
+- `include/afire/engine/IGame.hpp`
+- `include/afire/engine/FrameTiming.hpp`
+- `src/afire/ui/runtime/UiSystem.cpp`
 
 ### 步骤 1 — 跟踪一次迭代
 
@@ -276,7 +276,7 @@ lastTime = now;
 
 ## 7. 练习
 
-1. 画出 Spark 帧的 ASCII 时间线，并加上你的游戏额外系统。
+1. 画出 Afire 帧的 ASCII 时间线，并加上你的游戏额外系统。
 2. 加引擎热键 F5 重载着色器——它该放在循环的哪里？
 3. 为什么音频 `PumpFrame` 在更新之后，而不是之前？
 4. 只用 `FrameTiming`、只在更新里实现帧时间图。
@@ -284,7 +284,7 @@ lastTime = now;
 
 ## 小结
 
-Spark 的主循环轮询 GLFW 事件，用 `BeginFrame` 快照输入，跑引擎热键，带着 `FrameTiming` 和 `IEngineContext` 更新游戏，泵音频，处理 UI 输入，渲染，然后呈现。游戏只在 `BeginFrame` 之后的 `OnUpdate` 里读输入。加摄像机、物理或网络时，保持这个顺序。
+Afire 的主循环轮询 GLFW 事件，用 `BeginFrame` 快照输入，跑引擎热键，带着 `FrameTiming` 和 `IEngineContext` 更新游戏，泵音频，处理 UI 输入，渲染，然后呈现。游戏只在 `BeginFrame` 之后的 `OnUpdate` 里读输入。加摄像机、物理或网络时，保持这个顺序。
 
 ---
 

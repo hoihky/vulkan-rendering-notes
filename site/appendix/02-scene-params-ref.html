@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 scene params ref · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,8 +1067,8 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p><code>SceneRenderParams</code> is the <strong>lingua franca</strong> between simulation and GPU from Part II onward. During bug hunts you need a map: which array feeds which pass, which component fills which field — without rereading every prior part.</p>
-<p>Spark's header is source of truth; your engine may rename types but should preserve <strong>roles</strong> documented here.</p>
-<p>Appendix chapter 02 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.</p>
+<p>Afire's header is source of truth; your engine may rename types but should preserve <strong>roles</strong> documented here.</p>
+<p>Appendix chapter 02 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.</p>
 <p>Schedule 30-minute appendix refresh after any PR touching <code>SceneSubmit</code>, descriptor layouts, or <code>RecreateSwapchain</code>.</p>
 <p>Keep <code>SceneRenderParams.hpp</code> open beside this appendix while debugging missing draws — field reference table maps header names to gather functions without re-grepping entire SceneSubmit.cpp.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1146,7 +1146,7 @@
 </tbody>
 </table>
 <p>Sort policies (<code>SceneSpriteSortMode</code>, <code>SceneTransparentSortMode</code>, per-draw <code>drawableSort</code> / <code>SceneRenderQueue</code>) live on params — submit sorts before record.</p>
-<h3 id="lit-submit-api-spark-main">Lit submit API (Spark main)</h3>
+<h3 id="lit-submit-api-afire-main">Lit submit API (Afire main)</h3>
 <table class="table">
 <thead>
 <tr>
@@ -1173,7 +1173,7 @@
 </tr>
 </tbody>
 </table>
-<p>See Part II Chapter 11 and Spark <code>docs/LIT_RENDER_API.md</code>.</p>
+<p>See Part II Chapter 11 and Afire <code>docs/LIT_RENDER_API.md</code>.</p>
 <h3 id="texture-array-packing">Texture array packing</h3>
 <p><code>sceneTextures</code> — max 16 <code>SharedPtr&lt;Texture2D&gt;</code>. Each draw item carries <code>textureLayer</code> index into array. <code>FindOrAddSceneTexture</code> deduplicates during submit — same texture pointer → same layer.</p>
 <p>Normal/ORM/emissive layers optional per <code>SceneDrawItem</code> — glTF PBR path from Part IV/VII.</p>
@@ -1403,50 +1403,50 @@ kSceneTransparent  = 1 &lt;&lt; 2
 <p><code>useTimeOfDay</code> flag on params enables arc — disabling does not zero sun; explicit direction still applies. Grep resolve function when lighting "ignores" editor TOD slider — often explicit directional on camera rig entity.</p>
 <p>Ambient scales separately from sun — indoor profile lowers ambientColor without changing shadow direction. SSAO strength interacts with ambient — dark ambient + strong SSAO crushes midtones; tune together in demo 17.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="scenerenderparams.hpp-single-header">SceneRenderParams.hpp single header</h3>
 <p><strong>Concept:</strong> CPU→GPU frame contract</p>
 <p><strong>Decision:</strong> SceneRenderParams.hpp single header</p>
 <p><strong>Why:</strong> One grep target for all snapshot types — SceneDrawItem, SceneSpriteDraw, lights.</p>
-<p><strong>In Spark:</strong> <code>include/spark/engine/SceneRenderParams.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/engine/SceneRenderParams.hpp</code>.</p>
 <h3 id="scenesubmit-fill-module">SceneSubmit Fill* module</h3>
 <p><strong>Concept:</strong> Draw list arrays</p>
 <p><strong>Decision:</strong> SceneSubmit Fill* module</p>
 <p><strong>Why:</strong> Each subsystem gathers into params — renderer stays O(draws) not O(entities).</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/SceneSubmit.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/SceneSubmit.cpp</code>.</p>
 <h3 id="tryfillscenecamerafromworld">TryFillSceneCameraFromWorld</h3>
 <p><strong>Concept:</strong> Camera and sun block</p>
 <p><strong>Decision:</strong> TryFillSceneCameraFromWorld</p>
 <p><strong>Why:</strong> Central camera resolution — avoids each demo duplicating view/proj math.</p>
-<p><strong>In Spark:</strong> Called at start of standard lit fill.</p>
+<p><strong>In Afire:</strong> Called at start of standard lit fill.</p>
 <h3 id="findoraddscenetexture">FindOrAddSceneTexture</h3>
 <p><strong>Concept:</strong> Texture array packing</p>
 <p><strong>Decision:</strong> FindOrAddSceneTexture</p>
 <p><strong>Why:</strong> Stable layer indices across draws in one frame — required for bindless-style array.</p>
-<p><strong>In Spark:</strong> SceneSubmit.cpp lambda <code>findOrAddTexture</code>.</p>
+<p><strong>In Afire:</strong> SceneSubmit.cpp lambda <code>findOrAddTexture</code>.</p>
 <h3 id="no-gpu-handles-in-snapshot">No GPU handles in snapshot</h3>
 <p><strong>Concept:</strong> Extension policy</p>
 <p><strong>Decision:</strong> No GPU handles in snapshot</p>
 <p><strong>Why:</strong> Keeps params serializable for replay debugging and future network snapshot experiments.</p>
-<p><strong>In Spark:</strong> Part XIII serializes components, not params.</p>
+<p><strong>In Afire:</strong> Part XIII serializes components, not params.</p>
 <h3 id="pr-rule-update-table-when-adding-params-field">PR rule: update table when adding params field</h3>
 <p><strong>Concept:</strong> SceneRenderParams field reference table</p>
 <p><strong>Decision:</strong> PR rule: update table when adding params field</p>
 <p><strong>Why:</strong> Stale appendix worse than none — field table in same PR as SceneSubmit.</p>
-<p><strong>In Spark:</strong> include/spark/scene/SceneRenderParams.hpp.</p>
+<p><strong>In Afire:</strong> include/afire/scene/SceneRenderParams.hpp.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 </ul>
 <h3 id="step-1-skim-scenerenderparams-top-struct">Step 1 — Skim SceneRenderParams top struct</h3>
 <p>Read fields from viewProjection through fog — note defaults.</p>
 <p><em>SceneRenderParams core fields and shadow/SSAO toggles</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 299–340)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 299–340)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
     /** Must match GPU clustered lights SSBO capacity. */
@@ -1493,7 +1493,7 @@ struct SceneRenderParams {
 <h3 id="step-2-read-nested-draw-types">Step 2 — Read nested draw types</h3>
 <p>Understand SceneDrawItem PBR fields and SceneSpriteDraw sort keys.</p>
 <p><em>Lights, particles, sprite draw structs</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 62–128)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 62–128)
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -1565,7 +1565,7 @@ struct SceneSpriteDraw {
 <h3 id="step-3-trace-rigid-mesh-gather">Step 3 — Trace rigid mesh gather</h3>
 <p>Follow frustum cull path into drawList push.</p>
 <p><em>Mesh gather and frustum cull region</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 242–260)
 Array&lt;SceneDrawItem&gt; drawList;
 drawList.Reserve(48);
 
@@ -1652,7 +1652,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
 <li>Grep ResolveSceneLighting when timeOfDay and manual sun both set.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>SceneRenderParams holds camera, draws, lights, particles, 2D, UI, and post toggles each frame. Extend here first, then SceneSubmit, then GPU — use Spark header as reference. SceneDrawItem and lighting precedence tables complete the params reference alongside draw arrays and texture packing rules.</p>
+<p>SceneRenderParams holds camera, draws, lights, particles, 2D, UI, and post toggles each frame. Extend here first, then SceneSubmit, then GPU — use Afire header as reference. SceneDrawItem and lighting precedence tables complete the params reference alongside draw arrays and texture packing rules.</p>
 <hr>
 <p>Next: <a href="03-descriptor-map.html">Descriptor Binding Map</a>.</p>
 </div>
@@ -1691,7 +1691,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#lit-submit-api-spark-main">Lit submit API (Spark main)</a>
+                          <a href="#lit-submit-api-afire-main">Lit submit API (Afire main)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1767,7 +1767,7 @@ p.draws.size(), p.sprites.size(), p.pointLights.size());
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

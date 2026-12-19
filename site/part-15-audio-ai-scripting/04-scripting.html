@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 scripting · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,38 +1057,38 @@
           </header>
           <div class="doc-body"><h1 id="c-scripting">C# Scripting</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can document safe interop call order and locate component glue in SparkInteropComponents.cpp.</p>
+<p><strong>Build-Along Milestone:</strong> You can document safe interop call order and locate component glue in AfireInteropComponents.cpp.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Explain SparkInterop C ABI and opaque handle discipline.</li>
+<li>Explain AfireInterop C ABI and opaque handle discipline.</li>
 <li>Map managed OnUpdate to native subsystem call order.</li>
 <li>Identify safe facades vs forbidden Vulkan exposure.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>Recompiling C++ for every gameplay tweak slows iteration. <strong>Scripting</strong> hosts managed code behind Spark's <strong>C interop</strong> — the same facades native demos use (<code>ProcessSoundCues</code>, physics simulate, component mutation) without exporting ECS memory layouts or GPU handles.</p>
-<p>You may not ship C# in your fork yet — understanding the boundary prevents accidental <code>vk*</code> calls from gameplay and prepares you to enable <code>spark_script_host_run</code> when ready.</p>
+<p>Recompiling C++ for every gameplay tweak slows iteration. <strong>Scripting</strong> hosts managed code behind Afire's <strong>C interop</strong> — the same facades native demos use (<code>ProcessSoundCues</code>, physics simulate, component mutation) without exporting ECS memory layouts or GPU handles.</p>
+<p>You may not ship C# in your fork yet — understanding the boundary prevents accidental <code>vk*</code> calls from gameplay and prepares you to enable <code>afire_script_host_run</code> when ready.</p>
 <p>Milestone: document OnUpdate call order mirroring native demos and list ten allowed vs ten forbidden interop APIs.</p>
-<h2 id="b.concept-deep-dive-sparkinterop-c-abi">1b. Concept Deep Dive — SparkInterop C ABI</h2>
+<h2 id="b.concept-deep-dive-afireinterop-c-abi">1b. Concept Deep Dive — AfireInterop C ABI</h2>
 <h3 id="stable-c-header-opaque-handles">Stable C header, opaque handles</h3>
-<p>Managed gameplay cannot include C++ ECS headers that change layout every commit. Spark exposes a <strong>C API</strong> in <code>SparkInterop.h</code> — P/Invoke friendly, parsed by ClangSharp for codegen:</p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h
-typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameWorld SparkGameWorld;
-typedef struct SparkGameObject SparkGameObject;
+<p>Managed gameplay cannot include C++ ECS headers that change layout every commit. Afire exposes a <strong>C API</strong> in <code>AfireInterop.h</code> — P/Invoke friendly, parsed by ClangSharp for codegen:</p>
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h
+typedef struct EngineContext EngineContext;
+typedef struct GameWorld GameWorld;
+typedef struct GameObject GameObject;
 
-typedef struct SparkFrameTiming {
+typedef struct FrameTiming {
     float deltaTimeSeconds;
     // ...
-} SparkFrameTiming;
+} FrameTiming;
 </code></pre>
 <p>Handles are opaque pointers — scripts never see <code>GameObject</code> memory layout or vtables.</p>
 <h3 id="allowed-subsystem-facades-native-demos-use">Allowed: subsystem facades native demos use</h3>
-<pre><code class="language-text">spark_world_create_game_object
-spark_transform_set_translation
-spark_physics_simulate_2d
-spark_process_sound_cues
-spark_game_get_world
+<pre><code class="language-text">afire_world_create_game_object
+afire_transform_set_translation
+afire_physics_simulate_2d
+afire_process_sound_cues
+afire_game_get_world
 </code></pre>
 <p>These route through the same code paths as <code>Platformer2DDemo</code> — physics, audio, component mutation without GPU exposure.</p>
 <h3 id="forbidden-anything-touching-vulkan-or-ecs-internals">Forbidden: anything touching Vulkan or ECS internals</h3>
@@ -1098,26 +1098,26 @@ SceneRenderParams*      — per-frame renderer state
 DescriptorSet handles   — GPU resource lifetime
 Mesh vertex buffer ptr  — bypasses asset cache
 </code></pre>
-<p><code>SparkInteropComponents.cpp</code> implements safe mutation wrappers; <code>SparkInteropScene.cpp</code> covers spawn/destroy. Regenerate C# bindings after header changes: <code>tools/generate-csharp-bindings.sh</code>.</p>
+<p><code>AfireInteropComponents.cpp</code> implements safe mutation wrappers; <code>AfireInteropScene.cpp</code> covers spawn/destroy. Regenerate C# bindings after header changes: <code>tools/generate-csharp-bindings.sh</code>.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="why-a-c-abi-boundary">Why a C ABI boundary</h3>
-<p>Managed gameplay (C# via CoreCLR) cannot safely include C++ ECS headers that change layout every commit. Spark exposes a <strong>stable C API</strong> in <code>SparkInterop.h</code> — P/Invoke friendly, parsed by ClangSharp for codegen.</p>
-<pre><code class="language-text">C# game assembly  →  P/Invoke  →  SparkInterop (C)
+<p>Managed gameplay (C# via CoreCLR) cannot safely include C++ ECS headers that change layout every commit. Afire exposes a <strong>stable C API</strong> in <code>AfireInterop.h</code> — P/Invoke friendly, parsed by ClangSharp for codegen.</p>
+<pre><code class="language-text">C# game assembly  →  P/Invoke  →  AfireInterop (C)
      ↓
 C++ EngineContext, GameWorld, SoundEngine
 </code></pre>
-<p>Version the <strong>interop surface</strong>, not internal <code>GameObject</code> memory layout. Regenerate bindings when <code>SparkInterop.h</code> changes (<code>tools/generate-csharp-bindings.sh</code>).</p>
-<h3 id="opaque-handles-and-sparkframetiming">Opaque handles and SparkFrameTiming</h3>
+<p>Version the <strong>interop surface</strong>, not internal <code>GameObject</code> memory layout. Regenerate bindings when <code>AfireInterop.h</code> changes (<code>tools/generate-csharp-bindings.sh</code>).</p>
+<h3 id="opaque-handles-and-frametiming">Opaque handles and FrameTiming</h3>
 <p>Interop exports opaque pointers:</p>
-<pre><code class="language-cpp">typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameObject SparkGameObject;
+<pre><code class="language-cpp">typedef struct EngineContext EngineContext;
+typedef struct GameObject GameObject;
 </code></pre>
-<p>Managed code never dereferences them — only passes back to exported functions. <code>SparkFrameTiming</code> mirrors native <code>FrameTiming</code> (delta, total, frameIndex) for deterministic <code>OnUpdate</code>.</p>
+<p>Managed code never dereferences them — only passes back to exported functions. <code>FrameTiming</code> mirrors native <code>FrameTiming</code> (delta, total, frameIndex) for deterministic <code>OnUpdate</code>.</p>
 <h3 id="managed-game-callbacks">Managed game callbacks</h3>
-<p><code>SparkManagedGameCallbacks</code> registers script lifecycle:</p>
-<pre><code class="language-cpp">typedef void (*SparkGameOnUpdateFn)(void* userData, const SparkFrameTiming* timing, SparkEngineContext* context);
+<p><code>AfireManagedGameCallbacks</code> registers script lifecycle:</p>
+<pre><code class="language-cpp">typedef void (*AfireGameOnUpdateFn)(void* userData, const FrameTiming* timing, EngineContext* context);
 </code></pre>
-<p>Host calls native <code>OnUpdate</code> equivalent after wiring <code>SparkHostApi::registerManagedGame</code>. Entry: <code>spark_script_host_run(argc, argv)</code> bootstraps CLR and loads game DLL.</p>
+<p>Host calls native <code>OnUpdate</code> equivalent after wiring <code>AfireHostApi::registerManagedGame</code>. Entry: <code>afire_script_host_run(argc, argv)</code> bootstraps CLR and loads game DLL.</p>
 <h3 id="subsystem-parity-through-interop">Subsystem parity through interop</h3>
 <p>Interop re-exports native subsystem order as functions:</p>
 <table class="table">
@@ -1130,22 +1130,22 @@ typedef struct SparkGameObject SparkGameObject;
 <tbody>
 <tr>
 <td><code>ProcessSoundCues</code></td>
-<td><code>spark_world_process_sound_cues</code></td>
+<td><code>afire_world_process_sound_cues</code></td>
 </tr>
 <tr>
 <td><code>Simulate2D</code></td>
-<td><code>spark_world_physics_simulate_2d</code></td>
+<td><code>afire_world_physics_simulate_2d</code></td>
 </tr>
 <tr>
 <td>AI simulate</td>
-<td><code>spark_world_simulate_game_ai</code></td>
+<td><code>afire_world_simulate_game_ai</code></td>
 </tr>
 </tbody>
 </table>
 <p>Scripts must call the same sequence as C++ demos — physics before render snapshot, sound cues after listener update.</p>
-<h3 id="sparkinteropcomponents-glue">SparkInteropComponents glue</h3>
-<p><code>SparkInteropComponents.cpp</code> implements component attach/get/set for dozens of <code>SparkComponentKind</code> values. Each function validates handle, casts internally, mutates C++ component.</p>
-<p>Adding interop for a new component means: enum value in <code>SparkInterop.h</code>, C API functions, registration in components cpp, regenerated C# stubs — <strong>not</strong> exposing the C++ class directly.</p>
+<h3 id="afireinteropcomponents-glue">AfireInteropComponents glue</h3>
+<p><code>AfireInteropComponents.cpp</code> implements component attach/get/set for dozens of <code>AfireComponentKind</code> values. Each function validates handle, casts internally, mutates C++ component.</p>
+<p>Adding interop for a new component means: enum value in <code>AfireInterop.h</code>, C API functions, registration in components cpp, regenerated C# stubs — <strong>not</strong> exposing the C++ class directly.</p>
 <h3 id="safety-boundary">Safety boundary</h3>
 <p><strong>Allowed:</strong> transform set, sound cue queue, scene load hooks, input query, physics via approved wrappers.</p>
 <p><strong>Forbidden:</strong> <code>VkDevice</code>, <code>VkCommandBuffer</code>, raw pointers to GPU mapped memory, calling <code>PresentFrame</code> from script thread.</p>
@@ -1163,22 +1163,22 @@ typedef struct SparkGameObject SparkGameObject;
 <tr>
 <td>1</td>
 <td>Input poll</td>
-<td>spark_input_*</td>
+<td>afire_input_*</td>
 </tr>
 <tr>
 <td>2</td>
 <td>Physics Simulate2D</td>
-<td>spark_world_physics_simulate_2d</td>
+<td>afire_world_physics_simulate_2d</td>
 </tr>
 <tr>
 <td>3</td>
 <td>AI SimulateGameAi</td>
-<td>spark_world_simulate_game_ai</td>
+<td>afire_world_simulate_game_ai</td>
 </tr>
 <tr>
 <td>4</td>
 <td>ProcessSoundCues</td>
-<td>spark_world_process_sound_cues</td>
+<td>afire_world_process_sound_cues</td>
 </tr>
 <tr>
 <td>5</td>
@@ -1193,89 +1193,89 @@ typedef struct SparkGameObject SparkGameObject;
 </tbody>
 </table>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
-<h3 id="sparkinterop.h-as-single-contract">SparkInterop.h as single contract</h3>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
+<h3 id="afireinterop.h-as-single-contract">AfireInterop.h as single contract</h3>
 <p><strong>Concept:</strong> Why a C ABI boundary</p>
-<p><strong>Decision:</strong> SparkInterop.h as single contract</p>
+<p><strong>Decision:</strong> AfireInterop.h as single contract</p>
 <p><strong>Why:</strong> C linkage name stability across compilers; ClangSharp one-to-one codegen.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scripting/SparkInterop.h</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/scripting/AfireInterop.h</code>.</p>
 <h3 id="forward-declared-structs">Forward-declared structs</h3>
-<p><strong>Concept:</strong> Opaque handles and SparkFrameTiming</p>
+<p><strong>Concept:</strong> Opaque handles and FrameTiming</p>
 <p><strong>Decision:</strong> Forward-declared structs</p>
 <p><strong>Why:</strong> Prevents managed reimplementation of C++ layout; timing struct is blittable.</p>
-<p><strong>In Spark:</strong> SparkInterop.h lines 27–40.</p>
-<h3 id="sparkmanagedgamecallbacks-sparkhostapi">SparkManagedGameCallbacks + SparkHostApi</h3>
+<p><strong>In Afire:</strong> AfireInterop.h lines 27–40.</p>
+<h3 id="afiremanagedgamecallbacks-afirehostapi">AfireManagedGameCallbacks + AfireHostApi</h3>
 <p><strong>Concept:</strong> Managed game callbacks</p>
-<p><strong>Decision:</strong> SparkManagedGameCallbacks + SparkHostApi</p>
+<p><strong>Decision:</strong> AfireManagedGameCallbacks + AfireHostApi</p>
 <p><strong>Why:</strong> Mirrors IGame virtuals without exporting C++ vtables to CLR.</p>
-<p><strong>In Spark:</strong> SparkInterop.h lines 83–99.</p>
-<h3 id="explicit-spark_world_simulate-functions">Explicit spark_world_* simulate functions</h3>
+<p><strong>In Afire:</strong> AfireInterop.h lines 83–99.</p>
+<h3 id="explicit-afire_world_simulate-functions">Explicit afire_world_* simulate functions</h3>
 <p><strong>Concept:</strong> Subsystem parity through interop</p>
-<p><strong>Decision:</strong> Explicit spark_world_* simulate functions</p>
+<p><strong>Decision:</strong> Explicit afire_world_* simulate functions</p>
 <p><strong>Why:</strong> Forces script authors to respect native ordering instead of implicit magic.</p>
-<p><strong>In Spark:</strong> SparkInterop.h — physics and sound exports.</p>
-<h3 id="per-component-c-api-in-sparkinteropcomponents.cpp">Per-component C API in SparkInteropComponents.cpp</h3>
-<p><strong>Concept:</strong> SparkInteropComponents glue</p>
-<p><strong>Decision:</strong> Per-component C API in SparkInteropComponents.cpp</p>
+<p><strong>In Afire:</strong> AfireInterop.h — physics and sound exports.</p>
+<h3 id="per-component-c-api-in-afireinteropcomponents.cpp">Per-component C API in AfireInteropComponents.cpp</h3>
+<p><strong>Concept:</strong> AfireInteropComponents glue</p>
+<p><strong>Decision:</strong> Per-component C API in AfireInteropComponents.cpp</p>
 <p><strong>Why:</strong> Centralizes validation; one place to audit pointer lifetimes on destroy.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scripting/SparkInteropComponents.cpp</code>.</p>
-<h3 id="no-gpu-handles-in-sparkinterop.h">No GPU handles in SparkInterop.h</h3>
+<p><strong>In Afire:</strong> <code>src/afire/scripting/AfireInteropComponents.cpp</code>.</p>
+<h3 id="no-gpu-handles-in-afireinterop.h">No GPU handles in AfireInterop.h</h3>
 <p><strong>Concept:</strong> Safety boundary</p>
-<p><strong>Decision:</strong> No GPU handles in SparkInterop.h</p>
+<p><strong>Decision:</strong> No GPU handles in AfireInterop.h</p>
 <p><strong>Why:</strong> Security and stability — scripts cannot submit arbitrary command buffers.</p>
-<p><strong>In Spark:</strong> <code>docs/CSHARP_SCRIPTING.md</code>.</p>
+<p><strong>In Afire:</strong> <code>docs/CSHARP_SCRIPTING.md</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scripting/SparkInterop.h</code></li>
-<li><code>src/spark/scripting/SparkInteropComponents.cpp</code></li>
+<li><code>include/afire/scripting/AfireInterop.h</code></li>
+<li><code>src/afire/scripting/AfireInteropComponents.cpp</code></li>
 <li><code>docs/CSHARP_SCRIPTING.md</code></li>
 </ul>
 <h3 id="step-1-read-interop-header-surface">Step 1 — Read interop header surface</h3>
 <p><em>Handles, timing, managed game callbacks</em></p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h (lines 27–99)
-typedef struct SparkEngineContext SparkEngineContext;
-typedef struct SparkGameWorld SparkGameWorld;
-typedef struct SparkGameObject SparkGameObject;
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h (lines 27–99)
+typedef struct EngineContext EngineContext;
+typedef struct GameWorld GameWorld;
+typedef struct GameObject GameObject;
 
-typedef struct SparkFrameTiming {
+typedef struct FrameTiming {
     float deltaTimeSeconds;
     float totalTimeSeconds;
     uint64_t frameIndex;
-} SparkFrameTiming;
+} FrameTiming;
 
-typedef void (*SparkGameOnUpdateFn)(void* userData, const SparkFrameTiming* timing, SparkEngineContext* context);
+typedef void (*AfireGameOnUpdateFn)(void* userData, const FrameTiming* timing, EngineContext* context);
 
-typedef struct SparkManagedGameCallbacks {
+typedef struct AfireManagedGameCallbacks {
     void* userData;
-    SparkGameOnAttachFn onAttach;
-    SparkGameOnDetachFn onDetach;
-    SparkGameOnUpdateFn onUpdate;
-    SparkGameOnRenderFn onRender;
-} SparkManagedGameCallbacks;
+    AfireGameOnAttachFn onAttach;
+    AfireGameOnDetachFn onDetach;
+    AfireGameOnUpdateFn onUpdate;
+    AfireGameOnRenderFn onRender;
+} AfireManagedGameCallbacks;
 </code></pre>
 <h3 id="step-2-find-world-subsystem-exports">Step 2 — Find world subsystem exports</h3>
 <p><em>Scene/world lifecycle and subsystem simulate exports</em></p>
-<pre><code class="language-cpp">// include/spark/scripting/SparkInterop.h (lines 135–150)
-SPARK_SCRIPT_API void spark_world_process_sound_cues(SparkGameWorld* world, SparkEngineContext* context);
-SPARK_SCRIPT_API void spark_world_simulate_game_ai(
-        SparkGameWorld* world, const SparkFrameTiming* timing, SparkEngineContext* context);
-SPARK_SCRIPT_API void spark_world_physics_simulate_2d(
-        SparkGameWorld* world, const SparkFrameTiming* timing, const SparkPhysicsWorld2DSettings* settings);
-SPARK_SCRIPT_API void spark_world_physics_simulate_3d(SparkGameWorld* world, const SparkFrameTiming* timing);
+<pre><code class="language-cpp">// include/afire/scripting/AfireInterop.h (lines 135–150)
+AFIRE_SCRIPT_API void afire_world_process_sound_cues(GameWorld* world, EngineContext* context);
+AFIRE_SCRIPT_API void afire_world_simulate_game_ai(
+        GameWorld* world, const FrameTiming* timing, EngineContext* context);
+AFIRE_SCRIPT_API void afire_world_physics_simulate_2d(
+        GameWorld* world, const FrameTiming* timing, const AfirePhysicsWorld2DSettings* settings);
+AFIRE_SCRIPT_API void afire_world_physics_simulate_3d(GameWorld* world, const FrameTiming* timing);
 </code></pre>
 <h3 id="step-3-read-csharp_scripting.md">Step 3 — Read CSHARP_SCRIPTING.md</h3>
-<p>Follow Spark doc for host setup, assembly load path, and <code>SparkScriptEntryInitialize</code> convention.</p>
+<p>Follow Afire doc for host setup, assembly load path, and <code>AfireScriptEntryInitialize</code> convention.</p>
 <h3 id="step-4-trace-component-getset">Step 4 — Trace component get/set</h3>
 <p><em>Example interop — get object name as UTF-8</em></p>
-<pre><code class="language-cpp">// src/spark/scripting/SparkInteropComponents.cpp (lines 65–78)
-int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const std::uint32_t outCapacity) {
+<pre><code class="language-cpp">// src/afire/scripting/AfireInteropComponents.cpp (lines 65–78)
+int afire_object_get_name(const GameObject* object, char* outUtf8, const std::uint32_t outCapacity) {
     if (object == nullptr || outUtf8 == nullptr || outCapacity == 0) {
         return 0;
     }
-    const char* name = ToObject(const_cast&lt;SparkGameObject*&gt;(object))-&gt;GetName().CStr();
+    const char* name = ToObject(const_cast&lt;GameObject*&gt;(object))-&gt;GetName().CStr();
     const std::size_t len = std::strlen(name);
     const std::size_t copy = (len &lt; outCapacity - 1) ? len : (outCapacity - 1);
     std::memcpy(outUtf8, name, copy);
@@ -1284,17 +1284,17 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
 }
 </code></pre>
 <h3 id="step-5-sketch-playsound-interop-path">Step 5 — Sketch PlaySound interop path</h3>
-<p>Managed gameplay should call <code>spark_world_process_sound_cues</code> after queuing via <code>SoundCueComponent</code> interop — not a raw "play WAV" that bypasses spatial listener order.</p>
+<p>Managed gameplay should call <code>afire_world_process_sound_cues</code> after queuing via <code>SoundCueComponent</code> interop — not a raw "play WAV" that bypasses spatial listener order.</p>
 <h3 id="step-6-document-onupdate-order">Step 6 — Document OnUpdate order</h3>
 <pre><code class="language-text">input → gameplay → physics → AI → sound cues → (native OnRender builds snapshot)
 </code></pre>
 <p>Managed <code>OnUpdate</code> runs inside host hook <strong>before</strong> native render — never call Vulkan from here.</p>
 <h3 id="step-7-handle-entity-destroy">Step 7 — Handle entity destroy</h3>
-<p>When <code>spark_world_destroy_game_object</code> runs, native side must invalidate handles held in managed dictionaries — prevent use-after-free if script caches <code>SparkGameObject*</code>.</p>
+<p>When <code>afire_world_destroy_game_object</code> runs, native side must invalidate handles held in managed dictionaries — prevent use-after-free if script caches <code>GameObject*</code>.</p>
 <h3 id="step-8-milestone-allowedforbidden-api-list">Step 8 — Milestone — allowed/forbidden API list</h3>
 <p>Table ten approved interop calls vs ten forbidden (any <code>vk*</code>, direct descriptor access, manual SceneRenderParams memcpy without codegen).</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
-<p>Part <strong>XIII</strong> scene load interop enables designer pipelines. Part <strong>XIV</strong> physics stays native — scripts apply forces via <code>spark_world_physics_simulate_*</code> wrappers only. Part <strong>XVI</strong> retail builds may <code>#ifdef</code> out scripting and validation together.</p>
+<p>Part <strong>XIII</strong> scene load interop enables designer pipelines. Part <strong>XIV</strong> physics stays native — scripts apply forces via <code>afire_world_physics_simulate_*</code> wrappers only. Part <strong>XVI</strong> retail builds may <code>#ifdef</code> out scripting and validation together.</p>
 <p>Chapters 1–3 audio/AI subsystems are reachable through world/process functions — scripts orchestrate, native code executes heavy work.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
@@ -1306,14 +1306,14 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Complete ABI review checklist on SparkInterop.h; note any padding risks.</li>
+<li>Complete ABI review checklist on AfireInterop.h; note any padding risks.</li>
 <li>Diagram script host boot sequence with native vs managed ownership boxes.</li>
 <li>Write minimal P/Invoke test moving Transform via opaque handle.</li>
 <li>Compare managed Update order table to <code>Platformer2DDemo::OnUpdate</code> line-by-line.</li>
-<li>Grep <code>SparkInterop.h</code> for <code>Vk</code> — confirm zero GPU symbols in interop surface.</li>
+<li>Grep <code>AfireInterop.h</code> for <code>Vk</code> — confirm zero GPU symbols in interop surface.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>C# scripting uses SparkInterop C API with opaque handles and managed callbacks mirroring IGame lifecycle. Native engine owns rendering; scripts mutate ECS and call subsystem exports from Update.</p>
+<p>C# scripting uses AfireInterop C API with opaque handles and managed callbacks mirroring IGame lifecycle. Native engine owns rendering; scripts mutate ECS and call subsystem exports from Update.</p>
 <hr>
 <p>Continue to <a href="../part-16-production/index.html">Part XVI — Production</a>.</p>
 </div>
@@ -1336,7 +1336,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparkinterop-c-abi">1b. Concept Deep Dive — SparkInterop C ABI</a>
+                          <a href="#1b-concept-deep-dive-afireinterop-c-abi">1b. Concept Deep Dive — AfireInterop C ABI</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1360,7 +1360,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#opaque-handles-and-sparkframetiming">Opaque handles and SparkFrameTiming</a>
+                          <a href="#opaque-handles-and-frametiming">Opaque handles and FrameTiming</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1372,7 +1372,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteropcomponents-glue">SparkInteropComponents glue</a>
+                          <a href="#afireinteropcomponents-glue">AfireInteropComponents glue</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1388,7 +1388,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkinteroph-as-single-contract">SparkInterop.h as single contract</a>
+                          <a href="#afireinteroph-as-single-contract">AfireInterop.h as single contract</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1396,19 +1396,19 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkmanagedgamecallbacks-sparkhostapi">SparkManagedGameCallbacks + SparkHostApi</a>
+                          <a href="#afiremanagedgamecallbacks-afirehostapi">AfireManagedGameCallbacks + AfireHostApi</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#explicit-sparkworld-simulate-functions">Explicit spark_world_* simulate functions</a>
+                          <a href="#explicit-afireworld-simulate-functions">Explicit afire_world_* simulate functions</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#per-component-c-api-in-sparkinteropcomponentscpp">Per-component C API in SparkInteropComponents.cpp</a>
+                          <a href="#per-component-c-api-in-afireinteropcomponentscpp">Per-component C API in AfireInteropComponents.cpp</a>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#no-gpu-handles-in-sparkinteroph">No GPU handles in SparkInterop.h</a>
+                          <a href="#no-gpu-handles-in-afireinteroph">No GPU handles in AfireInterop.h</a>
                         </li>
                         
                         <li class="toc-h2">
@@ -1416,7 +1416,7 @@ int spark_object_get_name(const SparkGameObject* object, char* outUtf8, const st
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

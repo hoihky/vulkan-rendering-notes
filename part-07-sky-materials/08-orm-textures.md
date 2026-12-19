@@ -18,10 +18,10 @@ Build along: bind an ORM map on `MaterialComponent` and tune **Q/E/R/F** keys in
 
 ### glTF often ships occlusion separately
 
-Spark merges occlusion into metallic-roughness at import when UV layouts match:
+Afire merges occlusion into metallic-roughness at import when UV layouts match:
 
 ```cpp
-// src/spark/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
+// src/afire/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
 SharedPtr<Texture2D> CreateMergedOrmTexture(
         const SharedPtr<Texture2D>& metallicRoughness,
         const SharedPtr<Texture2D>& occlusion, ...) {
@@ -54,7 +54,7 @@ material.SetRoughnessFactor(roughnessFactor); // multiplies G channel
 ```glsl
 // shaders/scene.frag (lines 459–469, concept)
 if (push.metallicRoughnessMapLayer >= 0) {
-    vec3 orm = texture(sceneTextures, vec3(sparkMapUv(2), float(mrl))).rgb;
+    vec3 orm = texture(sceneTextures, vec3(afireMapUv(2), float(mrl))).rgb;
     if (push.metallic >= 0.999 && push.roughness >= 0.999) {
         rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
         met   = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
@@ -65,12 +65,12 @@ if (push.metallicRoughnessMapLayer >= 0) {
 }
 ```
 
-**AO scope:** occlusion multiplies ambient, hemisphere fill, and IBL — **not** direct sun term in Spark. Caves stay bright in direct sunlight but dark in indirect fill.
+**AO scope:** occlusion multiplies ambient, hemisphere fill, and IBL — **not** direct sun term in Afire. Caves stay bright in direct sunlight but dark in indirect fill.
 
 ### SceneDrawItem layer field
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 std::int32_t metallicRoughnessMapLayer = -1;  // -1 = scalars only
 ```
 
@@ -78,9 +78,9 @@ std::int32_t metallicRoughnessMapLayer = -1;  // -1 = scalars only
 
 ### glTF ORM packing
 
-One texture stores **O**cclusion (R), **R**oughness (G), **M**etallic (B) — glTF metallic-roughness workflow. Spark names the layer `metallicRoughnessMapLayer` on `SceneDrawItem`.
+One texture stores **O**cclusion (R), **R**oughness (G), **M**etallic (B) — glTF metallic-roughness workflow. Afire names the layer `metallicRoughnessMapLayer` on `SceneDrawItem`.
 
-| Channel | glTF role | Spark usage |
+| Channel | glTF role | Afire usage |
 |---------|-----------|-------------|
 | R | Ambient occlusion | Multiplies indirect/IBL when `occlusionStrength > 0` |
 | G | Roughness | Per-pixel roughness × `roughnessFactor` |
@@ -97,7 +97,7 @@ Scalar `metallic` / `roughness` on the draw item apply when **no** map is bound.
 
 ### Occlusion on ambient
 
-Sampled R modulates `occlusion` — multiplies indirect/ambient terms and IBL when `occlusionStrength > 0`. Setting strength to `0` skips AO read (returns `0.0` occlusion multiplier path). Direct sun is **not** multiplied by AO in Spark — caves may look bright in direct light; AO primarily darkens fill.
+Sampled R modulates `occlusion` — multiplies indirect/ambient terms and IBL when `occlusionStrength > 0`. Setting strength to `0` skips AO read (returns `0.0` occlusion multiplier path). Direct sun is **not** multiplied by AO in Afire — caves may look bright in direct light; AO primarily darkens fill.
 
 ### Linear data
 
@@ -105,14 +105,14 @@ ORM channels are linear — no sRGB decode, same as normal maps. Author and expo
 
 ### IBL roughness coupling
 
-`sparkPrefilterEnvironment` in `ibl.glsl` uses per-pixel `rough` from ORM — chrome (low G) gets sharp reflections; rubber (high G) blurs environment specular on metals.
+`afirePrefilterEnvironment` in `ibl.glsl` uses per-pixel `rough` from ORM — chrome (low G) gets sharp reflections; rubber (high G) blurs environment specular on metals.
 
 ### ORM merge at glTF import time
 
-glTF often ships **separate** occlusion and metallic-roughness textures. Spark merges them into one CPU `Texture2D` during `GltfMaterialLoader::TryLoadTexturesFromMaterial` so the GPU still uses a single `metallicRoughnessMapLayer`:
+glTF often ships **separate** occlusion and metallic-roughness textures. Afire merges them into one CPU `Texture2D` during `GltfMaterialLoader::TryLoadTexturesFromMaterial` so the GPU still uses a single `metallicRoughnessMapLayer`:
 
 ```cpp
-// src/spark/scene/material/GltfMaterial.cpp (lines 387–407)
+// src/afire/scene/material/GltfMaterial.cpp (lines 387–407)
     if (mat.occlusion_texture.texture != nullptr && out.occlusionStrength > 1.0e-6F) {
         // decode occlusion into `occlusion` Texture2D ...
         if (hasMetallicRoughnessTexture) {
@@ -143,11 +143,11 @@ float rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
 float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 ```
 
-**Authoring tip:** when exporting from Blender, enable "Pack Occlusion into ORM" or let Spark merge at import — either path ends at one array layer per material.
+**Authoring tip:** when exporting from Blender, enable "Pack Occlusion into ORM" or let Afire merge at import — either path ends at one array layer per material.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### One texture() call for three scalars
 
@@ -157,7 +157,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Saves sampler slots vs three grayscale textures — matches glTF delivery.
 
-**In Spark:** `scene.frag` `metallicRoughnessMapLayer` block
+**In Afire:** `scene.frag` `metallicRoughnessMapLayer` block
 
 ### One SharedPtr on MaterialComponent
 
@@ -167,7 +167,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Runtime swaps ORM atlas without replacing mesh.
 
-**In Spark:** `MaterialComponent.hpp`
+**In Afire:** `MaterialComponent.hpp`
 
 ### clamp roughness floor 0.04
 
@@ -177,7 +177,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Prevents specular fireflies on perfectly smooth pixels.
 
-**In Spark:** `scene.frag` rough clamp
+**In Afire:** `scene.frag` rough clamp
 
 ### MaxSceneTextures includes ORM
 
@@ -187,16 +187,16 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Many props sharing one ORM atlas must map to one layer index.
 
-**In Spark:** `SceneSubmitMaterial.cpp` `FindOrAddSceneTexture`
+**In Afire:** `SceneSubmitMaterial.cpp` `FindOrAddSceneTexture`
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/scene.frag`
 - `shaders/ibl.glsl`
-- `include/spark/ecs/components/rendering/MaterialComponent.hpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
+- `include/afire/ecs/components/rendering/MaterialComponent.hpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### Step 1 — Read ORM unpack in shader
 
@@ -230,7 +230,7 @@ mat->SetOcclusionStrength(1.0f);
 ### Step 3 — Trace layer registration
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp
+// src/afire/scene/SceneSubmitMaterial.cpp
     if (mat->GetMetallicRoughnessTexture()) {
         item.metallicRoughnessMapLayer =
                 SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat->GetMetallicRoughnessTexture());
@@ -265,7 +265,7 @@ One ORM texture on two UV regions: B≈1, G≈0 reads chrome; B≈0, G≈1 reads
 
 - **Swapped G and B** — dielectrics look metallic; verify glTF channel order.
 - **sRGB ORM upload** — wrong roughness response; use linear UNORM.
-- **AO on direct sun only** — Spark applies AO primarily on ambient/IBL path.
+- **AO on direct sun only** — Afire applies AO primarily on ambient/IBL path.
 - **metallicFactor 0 with B=1 in map** — still zero metal if factor zero — understand multiply order.
 - **ORM layer −1 but expecting map** — forgot `&params` overload at submit.
 

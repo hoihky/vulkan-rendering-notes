@@ -9,6 +9,6 @@
 | 3 | [AI 转向](03-ai-steering-chi.md) |
 | 4 | [C# 脚本](04-scripting-chi.md) |
 
-**脉络：** `SoundEngine` 的 PumpFrame → 空间听者加上 `SoundCueComponent` 刷新 → `SteeringComposer` 读 `AiBlackboard` → `SparkInterop` 的 C ABI 给托管玩法用。
+**脉络：** `SoundEngine` 的 PumpFrame → 空间听者加上 `SoundCueComponent` 刷新 → `SteeringComposer` 读 `AiBlackboard` → `AfireInterop` 的 C ABI 给托管玩法用。
 
 下一篇：[第十六部分 — 上线加固](../part-16-production/index-chi.md)。

@@ -1,6 +1,6 @@
 # 画出第一个三角形
 
-> **跟着做的里程碑：** 你能解释用 `triangle.vert` / `triangle.frag` 做的一次最小 Vulkan 绘制——或者在 Spark 完整场景路径里认出同样的步骤。
+> **跟着做的里程碑：** 你能解释用 `triangle.vert` / `triangle.frag` 做的一次最小 Vulkan 绘制——或者在 Afire 完整场景路径里认出同样的步骤。
 
 **你将学会：**
 
@@ -53,18 +53,18 @@ vkCmdDraw(commandBuffer, 3, 1, 0, 0);
 vkCmdDraw(commandBuffer, vertexCount, instanceCount, firstVertex, firstInstance);
 ```
 
-在立方体、纹理和 ECS 之前，你需要**一次成功的绘制**——证明着色器、渲染通道、管线，以及第 1 部分的同步能一起工作。Spark 的 `triangle.vert` / `triangle.frag` 是能在屏幕上产出有色片元的最小程序。
+在立方体、纹理和 ECS 之前，你需要**一次成功的绘制**——证明着色器、渲染通道、管线，以及第 1 部分的同步能一起工作。Afire 的 `triangle.vert` / `triangle.frag` 是能在屏幕上产出有色片元的最小程序。
 
-你在 Spark 里也许不会单独跑一个三角形二进制——引擎很快就跳到场景着色器——但**步骤相同**，只是绑定更少。屏幕一直黑的时候，本章就是你对照调试的清单。
+你在 Afire 里也许不会单独跑一个三角形二进制——引擎很快就跳到场景着色器——但**步骤相同**，只是绑定更少。屏幕一直黑的时候，本章就是你对照调试的清单。
 
-## 1b. 概念深入——最小绘制与 Spark 场景路径
+## 1b. 概念深入——最小绘制与 Afire 场景路径
 
 ### vkCmdDraw(3) 与 vkCmdDrawIndexed——同一套 GPU 阶段
 
-教程三角形用 `vkCmdDraw`，位置通过 `gl_VertexIndex` 写死在顶点着色器里。Spark 的正式路径绑定真实几何，再调用 `vkCmdDrawIndexed`：
+教程三角形用 `vkCmdDraw`，位置通过 `gl_VertexIndex` 写死在顶点着色器里。Afire 的正式路径绑定真实几何，再调用 `vkCmdDrawIndexed`：
 
 ```text
-Triangle bootstrap                    Spark scene path
+Triangle bootstrap                    Afire scene path
 ──────────────────                    ────────────────
 triangle.vert (gl_VertexIndex)        scene.vert (vertex attributes)
 empty vertex input state              8-attribute interleaved layout
@@ -80,7 +80,7 @@ present render pass                   HDR render pass → tonemap → present
 三角形只有在 `DrawFrame` 走完第 1 部分的整套外壳之后才会出现——等栅栏、获取图像、写 UBO、录制、提交、呈现：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 488–508)
+// src/afire/render/core/VulkanRenderer.cpp (lines 488–508)
     frameSync.ResetCurrentFrameFence(device());
 
     WriteUniformBuffer(currentFrame);
@@ -101,10 +101,10 @@ present render pass                   HDR render pass → tonemap → present
 
 ### 渲染通道内部——绑定、可选绑定、绘制
 
-Spark 的不透明通道遵循标准顺序。第 2 部分用内置网格时，链条是：管线 → 描述符 → 顶点/索引缓冲 → 推送常量 → 索引绘制：
+Afire 的不透明通道遵循标准顺序。第 2 部分用内置网格时，链条是：管线 → 描述符 → 顶点/索引缓冲 → 推送常量 → 索引绘制：
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 90–98, 206)
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, ctx.pipelineLit);
     vkCmdBindVertexBuffers(commandBuffer, 0, 1, &ctx.meshBindings.staticVertexBuffer, &vbOffset);
     vkCmdBindIndexBuffer(commandBuffer, ctx.meshBindings.staticIndexBuffer, 0, VK_INDEX_TYPE_UINT32);
@@ -115,13 +115,13 @@ Spark 的不透明通道遵循标准顺序。第 2 部分用内置网格时，�
 
 在脑子里把复杂度降到三角形：场景绘制失败时，暂时拿掉描述符和自定义网格，把基础设施隔离出来。
 
-### 对照 Spark 文件的调试清单
+### 对照 Afire 文件的调试清单
 
-| 症状 | 在 Spark 里查 |
+| 症状 | 在 Afire 里查 |
 |---------|----------------|
 | 黑屏，没有校验错误 | `sceneParamsValid`、空的 `pendingScene.draws` |
 | 绘制时校验报错 | 渲染通道是否活动？管线是否兼容？ |
-| 颜色不对 | SPIR-V 过期——重编 `SparkShaders` |
+| 颜色不对 | SPIR-V 过期——重编 `AfireShaders` |
 | 闪烁 | 每飞帧 UBO 下标和栅栏等待对不上 |
 | 屏幕上什么都没有，但也没报错 | 色调映射通道——场景可能画到了屏幕外的 HDR |
 
@@ -166,11 +166,11 @@ vkCmdEndRenderPass
 
 用第 1 部分的信号量提交命令缓冲。呈现。三角形出现。
 
-### Spark 的对应路径
+### Afire 的对应路径
 
-Spark 的正式路径在 `VulkanSceneOpaquePass` 里对场景几何使用 `vkCmdDrawIndexed`。三角形课对应为：
+Afire 的正式路径在 `VulkanSceneOpaquePass` 里对场景几何使用 `vkCmdDrawIndexed`。三角形课对应为：
 
-| 三角形教程 | Spark 场景路径 |
+| 三角形教程 | Afire 场景路径 |
 |-------------------|------------------|
 | `triangle.vert.spv` | `scene.vert.spv` |
 | 没有顶点缓冲 | `vertexBuffer` + 索引缓冲 |
@@ -183,7 +183,7 @@ Spark 的正式路径在 `VulkanSceneOpaquePass` 里对场景几何使用 `vkCmd
 
 把 Vulkan 对象当成清单。一个有色三角形，按**这个顺序**创建：
 
-| 步骤 | 对象 | 白话 | Spark / 你的引擎 |
+| 步骤 | 对象 | 白话 | Afire / 你的引擎 |
 |------|--------|---------------|---------------------|
 | 1 | `VkInstance` | “你好 Vulkan，我是一个应用” | `VulkanDeviceContext::CreateInstance` |
 | 2 | `VkSurfaceKHR` | 连到操作系统窗口 | GLFW 创建表面 |
@@ -216,7 +216,7 @@ Wait until previous frame finished (fence)
 
 ### gl_VertexIndex 做什么（逐行）
 
-在 `triangle.vert` 里，Spark（以及 Vulkan 教程）往往一开始就避开顶点缓冲：
+在 `triangle.vert` 里，Afire（以及 Vulkan 教程）往往一开始就避开顶点缓冲：
 
 ```glsl
 // shaders/triangle.vert (concept)
@@ -243,17 +243,17 @@ void main() {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### 把三角形着色器留在仓库里
 
 **概念：** 写死的顶点
 
-**决策：** `shaders/triangle.vert` 和 `triangle.frag` 仍在 `SparkShaders` 目标里
+**决策：** `shaders/triangle.vert` 和 `triangle.frag` 仍在 `AfireShaders` 目标里
 
 **原因：** 移植到新硬件时可以快速回归；也是着色器工具链 bug 的最小复现。
 
-**在 Spark 中：** `shaders/triangle.vert`、`shaders/triangle.frag`。
+**在 Afire 中：** `shaders/triangle.vert`、`shaders/triangle.frag`。
 
 ### 直接用 NDC 坐标
 
@@ -263,7 +263,7 @@ void main() {
 
 **原因：** 第一个像素不需要 MVP 矩阵——把 UBO 从关键路径上拿掉。
 
-**在 Spark 中：** 三角形顶点着色器里的位置数组。
+**在 Afire 中：** 三角形顶点着色器里的位置数组。
 
 ### 纯色片元着色器
 
@@ -273,7 +273,7 @@ void main() {
 
 **原因：** 确认片元阶段在跑；光照 bug 以后再隔离。
 
-**在 Spark 中：** `triangle.frag`。
+**在 Afire 中：** `triangle.frag`。
 
 ### 内联的渲染通道内容
 
@@ -281,19 +281,19 @@ void main() {
 
 **决策：** `VK_SUBPASS_CONTENTS_INLINE`——所有命令都在主缓冲里
 
-**原因：** Spark 在 `RecordSceneCommandBuffer` 里直接录制绘制；第 2 部分不用次级缓冲。
+**原因：** Afire 在 `RecordSceneCommandBuffer` 里直接录制绘制；第 2 部分不用次级缓冲。
 
-**在 Spark 中：** `vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)`。
+**在 Afire 中：** `vkCmdBeginRenderPass(..., VK_SUBPASS_CONTENTS_INLINE)`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/triangle.vert`
 - `shaders/triangle.frag`
-- `src/spark/render/core/VulkanRenderer.cpp` — 命令缓冲录制（对照）
+- `src/afire/render/core/VulkanRenderer.cpp` — 命令缓冲录制（对照）
 - 第 1 部分 — `VulkanFrameSync` 的提交/呈现
 
 ### 步骤 1——研读三角形着色器
@@ -322,7 +322,7 @@ vkCreateGraphicsPipelines(device, ..., &pipeline);
 // Per swapchain image: allocate command buffer
 ```
 
-颜色附件格式要和渲染通道一致（Spark 用 HDR，最简测试架也可以用交换链）。
+颜色附件格式要和渲染通道一致（Afire 用 HDR，最简测试架也可以用交换链）。
 
 ### 步骤 3——录制一帧
 
@@ -336,9 +336,9 @@ vkEndCommandBuffer(cmd);
 // Submit + Present (Part I frame sync)
 ```
 
-### 步骤 4——对照 Spark 的索引绘制
+### 步骤 4——对照 Afire 的索引绘制
 
-场景参数为空时，不透明通道提前返回。加一个 `mesh` 为 `UnitCube` 的 `SceneDrawItem`（第 8 章）——Spark 使用：
+场景参数为空时，不透明通道提前返回。加一个 `mesh` 为 `UnitCube` 的 `SceneDrawItem`（第 8 章）——Afire 使用：
 
 ```cpp
 vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
@@ -378,7 +378,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 
 ## 小结
 
-你的第一次绘制是在已开始的渲染通道里、第 1 部分同步之后，用三角形着色器、没有顶点缓冲的 `vkCmdDraw(3)`。Spark 的正式路径用索引场景绘制，骨架仍是录制—提交—呈现。先用三角形证明骨架，再去调试受光网格。
+你的第一次绘制是在已开始的渲染通道里、第 1 部分同步之后，用三角形着色器、没有顶点缓冲的 `vkCmdDraw(3)`。Afire 的正式路径用索引场景绘制，骨架仍是录制—提交—呈现。先用三角形证明骨架，再去调试受光网格。
 
 ---
 

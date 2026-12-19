@@ -10,7 +10,7 @@
 
 ## 1. The Problem We Are Solving
 
-By now you have seen instance creation, device selection, and swapchain setup as separate steps. In a growing engine, those handles scatter across files and recreate logic duplicates. Spark introduces **`VulkanDeviceContext`** as the **single owner** of GPU device lifetime resources.
+By now you have seen instance creation, device selection, and swapchain setup as separate steps. In a growing engine, those handles scatter across files and recreate logic duplicates. Afire introduces **`VulkanDeviceContext`** as the **single owner** of GPU device lifetime resources.
 
 `VulkanRenderer` then focuses on passes, command buffers, and scene drawing — it **uses** the device context but does not recreate instances on every resize. This chapter teaches that split so your mini-engine stays maintainable through Part XVI.
 
@@ -22,7 +22,7 @@ Beginners often put **everything** in one giant `VulkanRenderer` class. That wor
 - Unit tests want a headless device without a full renderer.
 - You add a second window or offline capture path.
 
-Spark's split:
+Afire's split:
 
 ```text
 VulkanDeviceContext  — "I own the GPU connection"
@@ -38,7 +38,7 @@ VulkanRenderer       — "I own how we draw each frame"
 
 **Rule of thumb:** if it survives window resize unchanged, it probably belongs in renderer persistent resources or a dedicated pool — not in DeviceContext. If it **must** match swapchain extent, it recreates in `RecreateSwapchain`.
 
-### Constructor order in Spark (full Part I recap)
+### Constructor order in Afire (full Part I recap)
 
 ```cpp
 // VulkanDeviceContext constructor (conceptual)
@@ -62,7 +62,7 @@ When the user resizes the window, only `RecreateSwapchain` and dependents rebuil
 
 ### Splitting bootstrap from frame orchestration
 
-By Chapter 8 you have seen instance, device, and swapchain creation as sequential steps scattered across walkthrough sections. Production engines consolidate those handles into one **device service** so recreate logic, getter access, and destroy order live in a single place. Spark's `VulkanDeviceContext` answers three questions every pass needs: *which `VkDevice`*, *which queues*, and *which swapchain images exist right now*.
+By Chapter 8 you have seen instance, device, and swapchain creation as sequential steps scattered across walkthrough sections. Production engines consolidate those handles into one **device service** so recreate logic, getter access, and destroy order live in a single place. Afire's `VulkanDeviceContext` answers three questions every pass needs: *which `VkDevice`*, *which queues*, and *which swapchain images exist right now*.
 
 `VulkanRenderer` owns how frames are drawn — render passes, pipelines, command pools, scene passes — but delegates lifecycle to `deviceContext`. When the window resizes, `RecreateSwapchain` waits for idle, destroys image views and the old `VkSwapchainKHR`, re-queries framebuffer extent (spinning on zero size while minimized), and rebuilds images. The logical device and instance survive; shadow atlases and shader modules stay loaded. That scope distinction is the main reason the split exists.
 
@@ -92,7 +92,7 @@ VulkanPresentationSwapchain            VulkanFrameSync
 Swapchain creation waits until the renderer has render-pass format compatibility; the constructor stops after logical device:
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 10–22)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 10–22)
 VulkanDeviceContext::VulkanDeviceContext(Window& window) : boundWindow(&window) {
     if constexpr (VulkanRendererGpu::kEnableValidationLayers) {
         if (!VulkanRendererGpu::CheckValidationLayerSupport()) {
@@ -111,7 +111,7 @@ VulkanDeviceContext::VulkanDeviceContext(Window& window) : boundWindow(&window) 
 ### Recreate — idle, destroy, rebuild images
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 57–72)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 57–72)
 void VulkanDeviceContext::RecreateSwapchain() {
     if (boundWindow == nullptr || device == VK_NULL_HANDLE) {
         return;
@@ -133,7 +133,7 @@ void VulkanDeviceContext::RecreateSwapchain() {
 ### Renderer constructs context first, then frame resources
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -148,7 +148,7 @@ Pass code calls `device()` and `presentSwapchain()` forwarded from `deviceContex
 ### Drawable size for UI and cameras
 
 ```cpp
-// src/spark/render/core/VulkanDeviceContext.cpp (lines 75–79)
+// src/afire/render/core/VulkanDeviceContext.cpp (lines 75–79)
 bool VulkanDeviceContext::TryGetDrawableSize(int& outWidth, int& outHeight) const noexcept {
     if (swapchain.khr == VK_NULL_HANDLE || swapchain.extent.width == 0 || swapchain.extent.height == 0) {
         return false;
@@ -205,7 +205,7 @@ Returns swapchain extent when valid; `EngineContext` falls back to GLFW framebuf
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Separate class from VulkanRenderer
 
@@ -215,7 +215,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tests can mock device context; renderer code paths stay readable; device recreate does not recompile shader modules.
 
-**In Spark:** `VulkanRenderer` holds `VulkanDeviceContext deviceContext`.
+**In Afire:** `VulkanRenderer` holds `VulkanDeviceContext deviceContext`.
 
 ### Window pointer for recreate
 
@@ -225,7 +225,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Recreate needs live framebuffer size without pulling GLFW into every pass class.
 
-**In Spark:** `VulkanDeviceContext::RecreateSwapchain` — polls window while minimized.
+**In Afire:** `VulkanDeviceContext::RecreateSwapchain` — polls window while minimized.
 
 ### Swapchain as sub-object
 
@@ -235,7 +235,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Image views must be destroyed before swapchain; bundling prevents orphan views.
 
-**In Spark:** `swapchain.Destroy(device)` in `DestroySwapchain`.
+**In Afire:** `swapchain.Destroy(device)` in `DestroySwapchain`.
 
 ### Getters return const references for swapchain
 
@@ -245,22 +245,22 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Framebuffer setup reads format/extent/views; const-correctness catches accidental mutation during record.
 
-**In Spark:** `VulkanDeviceContext.hpp`.
+**In Afire:** `VulkanDeviceContext.hpp`.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/core/VulkanDeviceContext.hpp`
-- `src/spark/render/core/VulkanDeviceContext.cpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
+- `include/afire/render/core/VulkanDeviceContext.hpp`
+- `src/afire/render/core/VulkanDeviceContext.cpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
 
 ### Step 1 — Read the public API
 
 ```cpp
-// include/spark/render/core/VulkanDeviceContext.hpp (abbreviated)
+// include/afire/render/core/VulkanDeviceContext.hpp (abbreviated)
 class VulkanDeviceContext {
 public:
     explicit VulkanDeviceContext(Window& window);

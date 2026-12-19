@@ -18,13 +18,13 @@ GPU 上的 `VkImage` 在绑定之前对着色器是不可见的。你需要：
 3. **VkDescriptorSet** — 把（图像、采样器、布局）绑到绑定索引
 4. **vkCmdBindDescriptorSets** — 绘制时把描述符集挂到管线布局上
 
-Spark 的场景通道用 **set 0**，十个绑定点——绑定点 1 是材质纹理数组。本章聚焦这个绑定点，以及它如何嵌进第三部分着色器已经声明的更大布局。
+Afire 的场景通道用 **set 0**，十个绑定点——绑定点 1 是材质纹理数组。本章聚焦这个绑定点，以及它如何嵌进第三部分着色器已经声明的更大布局。
 
 ### 什么是纹理？（入门）
 
 **纹理** 是存在 GPU 上的一张二维图像。你不必在代码里手绘砖墙的每个像素，而是：
 
-1. 把砖的照片载入内存（Spark 里是 CPU 上的 `Texture2D`）。
+1. 把砖的照片载入内存（Afire 里是 CPU 上的 `Texture2D`）。
 2. 给每个网格顶点指定 **UV 坐标**（第四部分第 4 章）。
 3. 在片元着色器里，用插值后的 UV 去查这张照片：`texture(sampler, uv)`。
 
@@ -48,14 +48,14 @@ layout(set = 0, binding = 1) uniform sampler2DArray sceneTextures;
 
 **入门类比：** 着色器是函数签名。描述符集是调用函数时传入的实参。
 
-### 为什么 Spark 用纹理 *数组*，而不是每种材质一张纹理
+### 为什么 Afire 用纹理 *数组*，而不是每种材质一张纹理
 
 朴素做法：每次绘制前绑一张不同的纹理。问题在于：
 
 - 每帧做几千次描述符绑定很贵。
 - Vulkan 对每帧描述符更新次数有限制。
 
-Spark 的做法：
+Afire 的做法：
 
 1. 把场景里 **全部** 纹理上传到一张 `sampler2DArray` 的各层（最多 `MaxSceneTextures` 层）。
 2. 每帧 **只绑一次** 这个数组（描述符集 0，绑定点 1）。
@@ -67,7 +67,7 @@ Draw chair legs:  push.textureLayer = 3, push.metallicRoughnessMapLayer = 6
 Same bound descriptor set for both draws — only push constants change.
 ```
 
-这就是 Spark **材质管线** 的核心：CPU 在提交时分配层；GPU 在着色时按索引采样。
+这就是 Afire **材质管线** 的核心：CPU 在提交时分配层；GPU 在着色时按索引采样。
 
 ## 1b. 概念深入 — 描述符绑定与层索引
 
@@ -100,14 +100,14 @@ item.metallicRoughnessMapLayer = FindOrAddSceneTexture(params, mat->GetMetallicR
 ```glsl
 layout(set = 0, binding = 1) uniform sampler2DArray sceneTextures;
 // push.textureLayer selects the array slice:
-vec4 albedo = texture(sceneTextures, vec3(sparkMapUv(0), float(push.textureLayer)));
+vec4 albedo = texture(sceneTextures, vec3(afireMapUv(0), float(push.textureLayer)));
 ```
 
-`sparkMapUv` 应用绘制项上的图集 UV 缩放与偏移——提交时存了逐绘制的 UV 变换，同一层索引就能服务平铺方式不同的材质。
+`afireMapUv` 应用绘制项上的图集 UV 缩放与偏移——提交时存了逐绘制的 UV 变换，同一层索引就能服务平铺方式不同的材质。
 
 ### 为什么用推送常量，而不是逐材质描述符
 
-Vulkan 限制每帧的描述符更新。Spark 只绑一次 set 0，然后在绘制之间只改推送常量（`textureLayer`、`normalMapLayer`、`metallicRoughnessMapLayer`……）——几千个网格，一次纹理数组绑定。
+Vulkan 限制每帧的描述符更新。Afire 只绑一次 set 0，然后在绘制之间只改推送常量（`textureLayer`、`normalMapLayer`、`metallicRoughnessMapLayer`……）——几千个网格，一次纹理数组绑定。
 
 ## 2. 核心概念
 
@@ -176,13 +176,13 @@ texWrite.pImageInfo = &imageInfo;
 vkUpdateDescriptorSets(device, 1, &texWrite, 0, nullptr);
 ```
 
-图像视图和采样器句柄跨帧 **稳定**——变的只是经上传更新的像素内容。如果视图从不重建，描述符写入可以在初始化时做一次；Spark 为了和其他绑定点一致，每帧或在调整大小时刷新。
+图像视图和采样器句柄跨帧 **稳定**——变的只是经上传更新的像素内容。如果视图从不重建，描述符写入可以在初始化时做一次；Afire 为了和其他绑定点一致，每帧或在调整大小时刷新。
 
 ### 采样器状态
 
 `CreateTextureSampler` 通常这样设：
 
-| 参数 | Spark 常见取值 | 效果 |
+| 参数 | Afire 常见取值 | 效果 |
 |-----------|---------------------|--------|
 | `magFilter` | LINEAR | 放大平滑 |
 | `minFilter` | LINEAR | 缩小平滑（单级 mip） |
@@ -235,7 +235,7 @@ vkCmdBindDescriptorSets(
 
 ### 绑定点 1 如何接上材质管线
 
-纹理绑定不是孤立的 Vulkan 练习——它是 Spark 材质管线的 **GPU 侧**。CPU 路径是这样的：
+纹理绑定不是孤立的 Vulkan 练习——它是 Afire 材质管线的 **GPU 侧**。CPU 路径是这样的：
 
 ```text
 MaterialComponent / MultiMaterialComponent
@@ -251,13 +251,13 @@ MaterialComponent / MultiMaterialComponent
 
 glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG 解成 CPU 上的 `Texture2D` 像素。GPU 上传发生在更晚的帧录制，经 `deferredUploadBatch.Record`——ECS 从不持有 `VkImage` 句柄。
 
-对 HDR 自发光贴图（`RGBA32F`），`ApplyAlbedoTexture` 设置 `item.textureIsHdrLinear`，上传器把像素路由到 `sceneHdrTextures`（绑定点 11）。片元着色器分支：LDR 反照率对 `sceneTextures` 做 `sparkSrgbToLinear`；HDR 层跳过 sRGB 解码。
+对 HDR 自发光贴图（`RGBA32F`），`ApplyAlbedoTexture` 设置 `item.textureIsHdrLinear`，上传器把像素路由到 `sceneHdrTextures`（绑定点 11）。片元着色器分支：LDR 反照率对 `sceneTextures` 做 `afireSrgbToLinear`；HDR 层跳过 sRGB 解码。
 
 搭建自己的引擎时，在场景收集阶段于 **CPU 上分配层**，不要每次绘制重新绑定描述符。Vulkan 奖励“一张数组 + 推送常量层”，而不是几百套描述符集。
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 一张数组，许多材质贴图
 
@@ -267,7 +267,7 @@ glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG
 
 **原因：** 尽量少更新描述符；推送常量里的层索引能扩到几百次绘制。
 
-**Spark 中：** `scene.frag` 绑定点 1；多个推送层字段。
+**Afire 中：** `scene.frag` 绑定点 1；多个推送层字段。
 
 ### 层放在推送常量里，不用动态描述符
 
@@ -277,7 +277,7 @@ glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG
 
 **原因：** 推送常量比按材质 `vkUpdateDescriptorSets` 便宜。
 
-**Spark 中：** `ModelPushConstants::textureLayer`。
+**Afire 中：** `ModelPushConstants::textureLayer`。
 
 ### 描述符里的 SHADER_READ_ONLY 布局
 
@@ -287,7 +287,7 @@ glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG
 
 **原因：** 绘制时布局若是 TRANSFER_DST，校验会报 VUID。
 
-**Spark 中：** 上传器结束在 `SHADER_READ_ONLY_OPTIMAL`。
+**Afire 中：** 上传器结束在 `SHADER_READ_ONLY_OPTIMAL`。
 
 ### 十个绑定点的统一场景布局
 
@@ -297,7 +297,7 @@ glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG
 
 **原因：** 每批网格通道一次 `vkCmdBindDescriptorSets`；前向渲染器更简单。
 
-**Spark 中：** `VulkanSceneDescriptors::CreateSetLayout`。
+**Afire 中：** `VulkanSceneDescriptors::CreateSetLayout`。
 
 ### 跨帧稳定的图像视图
 
@@ -307,16 +307,16 @@ glTF 导入在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 里把 PNG/JPEG
 
 **原因：** 描述符写入引用长寿命句柄；上传就地改图像内存。
 
-**Spark 中：** 上传器上的 `ArrayView()` 访问器。
+**Afire 中：** 上传器上的 `ArrayView()` 访问器。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/scene/VulkanSceneDescriptors.hpp`
-- `src/spark/render/scene/VulkanSceneDescriptors.cpp`
+- `include/afire/render/scene/VulkanSceneDescriptors.hpp`
+- `src/afire/render/scene/VulkanSceneDescriptors.cpp`
 - `shaders/scene.frag`（绑定点 1）
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`（绑定 + 推送）
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`（绑定 + 推送）
 
 ### 步骤 1 — 核对布局创建
 
@@ -372,7 +372,7 @@ Pipeline State → Resource List → `sceneTextures`。确认图像类型是 2D 
 
 ## 小结
 
-场景纹理作为组合的 `sampler2DArray` 图像采样器，绑在描述符集 0 的绑定点 1。上传在 `SHADER_READ_ONLY_OPTIMAL` 布局里完成后，上传器提供稳定的 `VkImageView` 和 `VkSampler`。逐绘制的材质层来自推送常量，而不是逐材质描述符集——对 Spark 的绘制数量，前向渲染这样更划算。
+场景纹理作为组合的 `sampler2DArray` 图像采样器，绑在描述符集 0 的绑定点 1。上传在 `SHADER_READ_ONLY_OPTIMAL` 布局里完成后，上传器提供稳定的 `VkImageView` 和 `VkSampler`。逐绘制的材质层来自推送常量，而不是逐材质描述符集——对 Afire 的绘制数量，前向渲染这样更划算。
 
 ---
 

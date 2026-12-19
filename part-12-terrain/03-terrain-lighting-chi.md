@@ -34,7 +34,7 @@ shadow passes (CSM) → HDR begin → opaque lit draws (terrain here)
 
 ### 高度场 UV 上的平铺 MaterialComponent
 
-生成器设置 `v.texCoord = { x / uvRepeat, z / uvRepeat }`。通过 `MaterialComponent` 指定草地 ORM，法线贴图会在山坡上露出切线细节。陡崖可能把 UV 拉变形；三平面映射是 Spark 基线之外的正式扩展。
+生成器设置 `v.texCoord = { x / uvRepeat, z / uvRepeat }`。通过 `MaterialComponent` 指定草地 ORM，法线贴图会在山坡上露出切线细节。陡崖可能把 UV 拉变形；三平面映射是 Afire 基线之外的正式扩展。
 
 ## 2. 核心概念
 
@@ -64,7 +64,7 @@ shadow passes → HDR begin → opaque (terrain here) → transparent → 2D com
 v.texCoord = { x / uvRepeat, z / uvRepeat };
 ```
 
-**MaterialComponent** 打开法线贴图后，坡面会显示第七篇 ORM 流程里的切线空间细节。陡崖可能沿世界竖直轴把 UV 拉长；正式项目的悬崖可以考虑悬崖混合材质或三平面扩展（Spark 基线之外）。
+**MaterialComponent** 打开法线贴图后，坡面会显示第七篇 ORM 流程里的切线空间细节。陡崖可能沿世界竖直轴把 UV 拉长；正式项目的悬崖可以考虑悬崖混合材质或三平面扩展（Afire 基线之外）。
 
 TerrainDemo 加载一张泥土纹理，经 `MaterialComponent` 赋上去。生成器本身不设金属度或粗糙度。
 
@@ -88,7 +88,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### SceneMeshSlot::Custom 的不透明绘制
 
@@ -98,7 +98,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 只维护一条受光管线，网格上的改进会自动惠及地形。
 
-**在 Spark 里：** SceneSubmit 里带 Custom 槽的刚体网格路径。
+**在 Afire 里：** SceneSubmit 里带 Custom 槽的刚体网格路径。
 
 ### sceneOpaquePass.Record
 
@@ -108,7 +108,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 地形和道具排在同一次不透明排序里，深度遮挡正确。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 269–300 行。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 269–300 行。
 
 ### 地形实体上的 MaterialComponent
 
@@ -118,7 +118,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 着色和高度生成拆开，换生物群落不用重建拓扑。
 
-**在 Spark 里：** TerrainDemo 的材质设置。
+**在 Afire 里：** TerrainDemo 的材质设置。
 
 ### 默认投射/接收阴影标志
 
@@ -128,7 +128,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 户外接地需要地形接收阴影，标志由提交写到 SceneDrawItem 上。
 
-**在 Spark 里：** SceneSubmitDetail 里第九篇的阴影标志。
+**在 Afire 里：** SceneSubmitDetail 里第九篇的阴影标志。
 
 ### SceneRenderParams 的后处理开关
 
@@ -138,7 +138,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 和 ThreeDDemo 同一条 SSAO/雾路径，户外接入由参数驱动。
 
-**在 Spark 里：** TerrainDemo 和其他户外演示一样打开 SSAO 和雾。
+**在 Afire 里：** TerrainDemo 和其他户外演示一样打开 SSAO 和雾。
 
 ### 不透明之后单独的 composite2D
 
@@ -148,17 +148,17 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 **原因：** 通道边界清楚，地形不会混进精灵实例化路径。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 303–327 行。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 303–327 行。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/demo/TerrainDemo.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/demo/TerrainDemo.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1 — 抓 TerrainDemo 的不透明通道
 
@@ -167,7 +167,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 *不透明录制*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 269–300)
+// src/afire/render/core/VulkanRenderer.cpp (lines 269–300)
     vkCmdBeginRenderPass(commandBuffer, &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 
     if (frameIndex < sceneDescriptors.DescriptorSetCount()) {
@@ -246,7 +246,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 - **笔刷之后跳过法线重算** — 坡面着色会错，直到 RegenerateMesh。
 - **CSM 分割太粗** — 近处地面阴影发糊，调级联，不要改材质。
 
-**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
 
 ## 7. 练习
 
@@ -258,7 +258,7 @@ SSAO 从 HDR 飞行中采样场景深度。接触变暗要出现，不透明通�
 
 ## 小结
 
-地形作为自定义不透明网格，走标准光照和后处理。Spark 在 TerrainDemo 上集成户外效果：阴影、雾、SSAO、色调映射，没有单独的地形渲染器。
+地形作为自定义不透明网格，走标准光照和后处理。Afire 在 TerrainDemo 上集成户外效果：阴影、雾、SSAO、色调映射，没有单独的地形渲染器。
 
 ---
 

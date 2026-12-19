@@ -13,7 +13,7 @@
 
 全局曝光适合均匀的室外。**室内、洞穴、电影节拍** 需要局部亮度。不停重平衡每一盏灯很脆。美术要的是 **看不见的区域**：摄像机走进去，就把曝光推向目标值。
 
-**后处理体积** 在 CPU 上解决这件事：用摄像机位置测试作者摆好的包围范围，选出获胜体积，写入 `SceneRenderParams.exposure`，再把解析值传进 `RecordTonemap`。Spark 用 `PostProcessVolumeComponent` 和 `ApplyRegionalRenderVolumes`，不需要额外的渲染通道。
+**后处理体积** 在 CPU 上解决这件事：用摄像机位置测试作者摆好的包围范围，选出获胜体积，写入 `SceneRenderParams.exposure`，再把解析值传进 `RecordTonemap`。Afire 用 `PostProcessVolumeComponent` 和 `ApplyRegionalRenderVolumes`，不需要额外的渲染通道。
 
 ## 1b. 概念深挖 — CPU 解析体积，GPU 在色调映射里相乘
 
@@ -22,7 +22,7 @@
 玩法从不因为调曝光去调 Vulkan。每帧 `ApplyRegionalRenderVolumes` 走一遍 ECS，用摄像机位置测试有向盒或球的范围，在上传 uniform 之前把覆盖写进渲染快照：
 
 ```cpp
-// src/spark/scene/volume/RenderVolumes.cpp (lines 88–114)
+// src/afire/scene/volume/RenderVolumes.cpp (lines 88–114)
     world.ForEachActiveGameObject([&](GameObject* o) {
         const PostProcessVolumeComponent* post = o->GetComponent<PostProcessVolumeComponent>();
         if (post == nullptr || !post->IsEnabled()) return;
@@ -84,7 +84,7 @@ RecordTonemap(..., exposure)
 
 ### 点是否在体积内
 
-Spark 支持随 GameObject 变换定向的 **盒** 和 **球**：
+Afire 支持随 GameObject 变换定向的 **盒** 和 **球**：
 
 ```text
 盒：  每个轴 |localCam| <= halfExtents（在体积空间里）
@@ -96,7 +96,7 @@ Spark 支持随 GameObject 变换定向的 **盒** 和 **球**：
 
 ### 重叠时的优先级
 
-多个体积同时包住摄像机时，**优先级最高的赢**。Spark 的区域解析默认不做混合：
+多个体积同时包住摄像机时，**优先级最高的赢**。Afire 的区域解析默认不做混合：
 
 | 体积 A | 体积 B | 结果 |
 |----------|----------|--------|
@@ -128,7 +128,7 @@ Spark 支持随 GameObject 变换定向的 **盒** 和 **球**：
 从反照率文件追一个纹素到显示器：
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 ```
 
 多做一次 `pow(..., 2.2)`，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 **超过 1.0** 时才有用。用 RenderDoc 的纹理检视确认。
@@ -143,13 +143,13 @@ sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → g
 
 ### 实操深度
 
-Spark 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
+Afire 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
 
-**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
+**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
 
 **在飞帧索引**必须前后一致：CPU 写 UBO 槽 *i* 时，GPU 可能还在读上一帧提交留下的槽 *i*。`WriteUniformBuffer(frameIndex)` 上传的阴影矩阵，必须和传给 `RecordShadowMapPass`、以及场景通道描述符绑定的 `frameIndex` 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。
 
-扩展 Spark 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
+扩展 Afire 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
 
 
 ### 体积形状与变换
@@ -199,7 +199,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### PostProcessVolumeComponent
 
@@ -209,7 +209,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 挂在空 GameObject 上的 ECS 组件；变换缩放定义世界范围。后处理创作和灯光、雾用同一套实体模型。
 
-**在 Spark 里：** `include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp`。
+**在 Afire 里：** `include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp`。
 
 ### RenderVolumes 模块
 
@@ -219,7 +219,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 一个函数 `ApplyRegionalRenderVolumes` 在提交期间改 `SceneRenderParams`，时机在 GPU uniform 写入之前。
 
-**在 Spark 里：** `src/spark/scene/RenderVolumes.cpp` 第 55–115 行。
+**在 Afire 里：** `src/afire/scene/RenderVolumes.cpp` 第 55–115 行。
 
 ### 共用的 VolumeRegions 辅助
 
@@ -229,7 +229,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 同一套点在体积内的数学也服务雾体积（第 5 章）。一份实现，两种组件。
 
-**在 Spark 里：** `src/spark/scene/VolumeRegions.cpp`（由 RenderVolumes 使用）。
+**在 Afire 里：** `src/afire/scene/VolumeRegions.cpp`（由 RenderVolumes 使用）。
 
 ### 严格的优先级胜者
 
@@ -239,7 +239,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 对设计师可预期：数字更大的打败更小的。写进关卡设计说明；避免巨大的默认体积把特殊体积吞掉。
 
-**在 Spark 里：** `ApplyRegionalRenderVolumes` 后处理循环里的优先级比较。
+**在 Afire 里：** `ApplyRegionalRenderVolumes` 后处理循环里的优先级比较。
 
 ### 色调映射只读解析后的曝光
 
@@ -249,7 +249,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 显示调色和物理灯光能量脱钩。`RecordTonemap` 的最后一个参数就是它。
 
-**在 Spark 里：** `VulkanRenderer.cpp` 第 362 行的 `resolvedLighting.exposure`。
+**在 Afire 里：** `VulkanRenderer.cpp` 第 362 行的 `resolvedLighting.exposure`。
 
 ### 组件字段写进场景文件
 
@@ -259,7 +259,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 经编辑器往返之后，洞穴和下城的节拍在加载、保存之后还在。
 
-**在 Spark 里：** 第十三部分里 PostProcessVolumeComponent 的场景序列化挂钩。
+**在 Afire 里：** 第十三部分里 PostProcessVolumeComponent 的场景序列化挂钩。
 
 ### 包含 color_space.glsl
 
@@ -269,7 +269,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景和 UI 里采样反照率的路径共用一个 sRGB 解码函数。
 
-**在 Spark 里：** `shaders/color_space.glsl` 的 sparkSrgbToLinear。
+**在 Afire 里：** `shaders/color_space.glsl` 的 afireSrgbToLinear。
 
 ### VulkanHdrTonemapPass 与 VulkanScreenSpaceEffectsPass 分开
 
@@ -279,19 +279,19 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景模块从不引入交换链呈现通道，只拿 HDR 句柄。
 
-**在 Spark 里：** `include/spark/render/post/` 的模块拆分。
+**在 Afire 里：** `include/afire/render/post/` 的模块拆分。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp`
-- `src/spark/scene/RenderVolumes.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/VolumeRegions.cpp`
+- `include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp`
+- `src/afire/scene/RenderVolumes.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/VolumeRegions.cpp`
 
 ### 步骤 1 — 读 PostProcessVolumeComponent
 
@@ -300,7 +300,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 *后处理体积组件 API*
 
 ```cpp
-// include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
+// include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
 /** Regional post-process overrides (SSAO, exposure) blended into <c>SceneRenderParams</c>. */
 class PostProcessVolumeComponent final : public GameComponent {
 public:
@@ -362,7 +362,7 @@ private:
 *后处理体积的优先级解析*
 
 ```cpp
-// src/spark/scene/RenderVolumes.cpp (lines 88–114)
+// src/afire/scene/RenderVolumes.cpp (lines 88–114)
     bool postFound = false;
     std::int32_t postPriority = 0;
     world.ForEachActiveGameObject([&](GameObject* o) {
@@ -399,7 +399,7 @@ private:
 *带曝光参数的色调映射录制*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 355–362)
+// src/afire/render/core/VulkanRenderer.cpp (lines 355–362)
     hdrTonemapPass.RecordTonemap(
             commandBuffer,
             imageIndex,
@@ -439,9 +439,9 @@ private:
 
 ## 6. 陷阱与调试
 
-- **边界处突然跳变** — 美术觉得过渡太硬，就加边缘淡出（Spark 用的是严格的内外判断）。
+- **边界处突然跳变** — 美术觉得过渡太硬，就加边缘淡出（Afire 用的是严格的内外判断）。
 - **巨大的默认体积吞掉特殊体积** — 用优先级，并把室内体积做小。
-- **曝光写成 EV 还是线性没说清** — Spark 用线性乘数；给设计师写明白（2 倍大约亮一档）。
+- **曝光写成 EV 还是线性没说清** — Afire 用线性乘数；给设计师写明白（2 倍大约亮一档）。
 - **指望体积把太阳压暗、却没有环境覆盖** — 曝光在色调映射一侧；要压太阳填充，还得覆盖环境缩放。
 
 - **跳过 RenderDoc 的通道顺序检查** — 真正的问题是通道先后，却会在矩阵 bug 上耗掉几小时。
@@ -457,7 +457,7 @@ private:
 
 ## 小结
 
-曝光体积是每帧在 CPU 上解析的区域，把后处理设置写进 SceneRenderParams。Spark 用 PostProcessVolumeComponent，重叠时严格按优先级，再把解析后的曝光传给 RecordTonemap。
+曝光体积是每帧在 CPU 上解析的区域，把后处理设置写进 SceneRenderParams。Afire 用 PostProcessVolumeComponent，重叠时严格按优先级，再把解析后的曝光传给 RecordTonemap。
 
 ---
 

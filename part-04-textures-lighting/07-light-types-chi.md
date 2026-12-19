@@ -21,7 +21,7 @@
 
 每种都需要 **CPU 表示**（ECS → `SceneRenderParams`）和 **GPU 表示**（UBO 或 SSBO 字段）。C++ 结构体布局和 GLSL 对不上，光源就会漂移、闪烁或消失。
 
-Spark 在 UBO 里放 **一盏方向光**，在 SSBO 绑定点 4 里放最多 **256 盏点光 + 128 盏聚光**。本章定义这份契约的两侧。
+Afire 在 UBO 里放 **一盏方向光**，在 SSBO 绑定点 4 里放最多 **256 盏点光 + 128 盏聚光**。本章定义这份契约的两侧。
 
 ### 用白话讲三种光源
 
@@ -68,7 +68,7 @@ PointLightComponent / SpotLightComponent on lamps
 ### CPU 快照结构体镜像着色器 SSBO 布局
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 struct ScenePointLight {
     Vector3 positionWorld{};
     float range = 8.0F;
@@ -166,7 +166,7 @@ vec4 pointColorIntensity[256];  // rgb = color, w = intensity
 vec3 toL = clusterLights.pointPositionRange[i].xyz - vWorldPos;
 float dist = length(toL);
 vec3 Lp = toL / max(dist, 1e-4);
-float att = sparkPointAttenuation(dist, range);
+float att = afirePointAttenuation(dist, range);
 vec3 rad = color * intensity * att;
 Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 ```
@@ -174,7 +174,7 @@ Lo += evalBRDF(N, V, Lp, base, met, rough, rad, 0.0);
 ### 点光衰减函数
 
 ```glsl
-float sparkPointAttenuation(float dist, float range) {
+float afirePointAttenuation(float dist, float range) {
     float att = max(1.0 - dist / max(range, 1e-3), 0.0);
     return att * att;  // squared linear falloff
 }
@@ -211,7 +211,7 @@ vec4 spotCosInner[128];           // x = cos(inner/2)
 角度衰减：
 
 ```glsl
-float sparkSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
+float afireSpotAngularAttenuation(vec3 toLightDir, vec3 spotEmissionDir,
                                   float cosOuter, float cosInner) {
     float cosTheta = dot(normalize(toLightDir), normalize(-spotEmissionDir));
     return smoothstep(cosOuter, cosInner, cosTheta);
@@ -246,7 +246,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 方向光在 UBO，局部光源在 SSBO
 
@@ -256,7 +256,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 **原因：** UBO 大小有限；256 盏以上的灯需要 SSBO 打包。
 
-**Spark 中：** 场景布局里的绑定点 0 对 4。
+**Afire 中：** 场景布局里的绑定点 0 对 4。
 
 ### 平方线性衰减
 
@@ -266,7 +266,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 **原因：** 范围截止可控，没有无穷长的尾巴。
 
-**Spark 中：** `clustered_lights.glsl` 的 `sparkPointAttenuation`。
+**Afire 中：** `clustered_lights.glsl` 的 `afirePointAttenuation`。
 
 ### CPU 上存完整锥角
 
@@ -276,7 +276,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 **原因：** 美术用锥的度数思考；GPU 比较余弦更高效。
 
-**Spark 中：** `VulkanClusteredForwardLights::BuildAndUpload` 的打包。
+**Afire 中：** `VulkanClusteredForwardLights::BuildAndUpload` 的打包。
 
 ### 只要第一盏方向光
 
@@ -286,7 +286,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 **原因：** 一套阴影级联；前向基线里多太阳很少见。
 
-**Spark 中：** `SceneSubmitLighting.cpp`。
+**Afire 中：** `SceneSubmitLighting.cpp`。
 
 ### 强度放在 vec4.w
 
@@ -296,16 +296,16 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 
 **原因：** 与方向光 UBO 的模式一致；HDR 局部光源。
 
-**Spark 中：** `pointColorIntensity[i].w`。
+**Afire 中：** `pointColorIntensity[i].w`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmit.cpp`（点光 / 聚光收集）
-- `src/spark/scene/SceneSubmitLighting.cpp`
-- `include/spark/render/scene/VulkanClusteredLightGpu.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmit.cpp`（点光 / 聚光收集）
+- `src/afire/scene/SceneSubmitLighting.cpp`
+- `include/afire/render/scene/VulkanClusteredLightGpu.hpp`
 - `shaders/clustered_lights.glsl`
 
 ### 步骤 1 — 只有太阳的场景
@@ -341,7 +341,7 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 ## 6. 陷阱与调试
 
 - **聚光指错方向** — 角度衰减里发射方向与 `toLightDir` 的符号。
-- **锥用了度数还是弧度** — Spark 在 CPU 上用弧度。
+- **锥用了度数还是弧度** — Afire 在 CPU 上用弧度。
 - **内角大于外角** — 衰减未定义；提交时校验。
 - **灯在网格原点** — dist ≈ 0，归一化稳定，但衰减拉满。
 - **SSBO std430 填充错了** — 聚光数组错位；用镜像的 C++ 结构体。
@@ -349,14 +349,14 @@ CPU 上的 `castsShadow` 驱动阴影贴图分配（第五部分）。片元侧�
 ## 7. 练习
 
 1. 用 `innerConeRadians` / `outerConeRadians` 画聚光锥的调试辅助体。
-2. 直观比较平方反比与 Spark 的平方线性衰减。
+2. 直观比较平方反比与 Afire 的平方线性衰减。
 3. 记下 `ClusterLightsGpu` 里 `spotCosInner[0]` 的字节偏移。
-4. 再加一盏方向光——确认只有第一盏影响场景（Spark 现状）。
+4. 再加一盏方向光——确认只有第一盏影响场景（Afire 现状）。
 5. 写一个 `SceneAreaLight` 桩——它该住在 UBO 还是 SSBO？
 
 ## 小结
 
-Spark 的方向光太阳住在帧 UBO（`lightDir`、`lightColor`）。点光和聚光打包进 SSBO 绑定点 4，带位置、范围、颜色、强度，以及聚光锥余弦。点光用平方线性范围衰减，聚光在余弦上做 `smoothstep`。ECS 组件填入 `SceneRenderParams` 数组，再由分簇前向上传路径消费。
+Afire 的方向光太阳住在帧 UBO（`lightDir`、`lightColor`）。点光和聚光打包进 SSBO 绑定点 4，带位置、范围、颜色、强度，以及聚光锥余弦。点光用平方线性范围衰减，聚光在余弦上做 `smoothstep`。ECS 组件填入 `SceneRenderParams` 数组，再由分簇前向上传路径消费。
 
 ---
 

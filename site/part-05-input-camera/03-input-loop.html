@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>03 input loop · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="input-in-the-loop">Input in the Loop</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can diagram Spark's frame order from <code>PollEvents</code> through <code>OnUpdate</code> to <code>PresentFrame</code> and locate where input is snapshotted.</p>
+<p><strong>Build-Along Milestone:</strong> You can diagram Afire's frame order from <code>PollEvents</code> through <code>OnUpdate</code> to <code>PresentFrame</code> and locate where input is snapshotted.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1068,7 +1068,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Input is not a background service — it is <strong>synchronized to frames</strong>. If you read keys before polling events, you see stale state. If UI reads input before the game consumes capture, focus fights erupt. If render runs before update, you display last frame's world with this frame's camera.</p>
-<p>Spark's <code>Engine::Run</code> loop fixes a canonical order used across all demos. This chapter is the <strong>temporal contract</strong> every camera and controller in Part V assumes.</p>
+<p>Afire's <code>Engine::Run</code> loop fixes a canonical order used across all demos. This chapter is the <strong>temporal contract</strong> every camera and controller in Part V assumes.</p>
 <h3 id="frame-order-cheat-sheet-beginner">Frame order cheat sheet (beginner)</h3>
 <p>Think of one game frame as a <strong>pipeline</strong> — each step consumes output from the previous:</p>
 <pre><code class="language-text">while (running) {
@@ -1111,7 +1111,7 @@
 <p><strong><code>IEngineContext</code></strong> passes the same <code>IInput&amp;</code> into <code>OnUpdate</code> — camera code never polls GLFW itself.</p>
 <h2 id="b.concept-deep-dive-enginerun-frame-order">1b. Concept Deep Dive — Engine::Run Frame Order</h2>
 <h3 id="canonical-loop-in-engine.cpp">Canonical loop in Engine.cpp</h3>
-<p>Spark's production loop fixes input timing for every demo:</p>
+<p>Afire's production loop fixes input timing for every demo:</p>
 <pre><code class="language-cpp">// src/Engine.cpp (simplified)
 while (!window.ShouldClose()) {
     window.PollEvents();
@@ -1220,40 +1220,40 @@ lastTime = now;
 <h3 id="shouldclose-and-exit">ShouldClose and exit</h3>
 <p>Loop condition <code>!window.ShouldClose()</code> — ESC or window close sets flag via GLFW callback. Game need not poll ESC unless menu requires it.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="poll-then-beginframe-strictly">Poll then BeginFrame strictly</h3>
 <p><strong>Concept:</strong> Frame timeline</p>
 <p><strong>Decision:</strong> Never interleave; documented in FlyCamera header</p>
 <p><strong>Why:</strong> Edge detection and mouse delta depend on fresh poll.</p>
-<p><strong>In Spark:</strong> <code>Engine.cpp</code> while loop top.</p>
+<p><strong>In Afire:</strong> <code>Engine.cpp</code> while loop top.</p>
 <h3 id="update-before-render-1">Update before render</h3>
 <p><strong>Concept:</strong> IGame contract</p>
 <p><strong>Decision:</strong> <code>OnUpdate</code> then <code>OnRender</code> same frame</p>
 <p><strong>Why:</strong> Render snapshot reflects post-simulation transforms and camera.</p>
-<p><strong>In Spark:</strong> All demos.</p>
+<p><strong>In Afire:</strong> All demos.</p>
 <h3 id="ui-after-game-update">UI after game update</h3>
 <p><strong>Concept:</strong> UI input pass</p>
 <p><strong>Decision:</strong> <code>OnEnginePreRender</code> between update and render</p>
 <p><strong>Why:</strong> Gameplay capture priority; UI still receives events when uncaptured.</p>
-<p><strong>In Spark:</strong> <code>UiSystem.cpp</code> hook.</p>
+<p><strong>In Afire:</strong> <code>UiSystem.cpp</code> hook.</p>
 <h3 id="context-bundles-input">Context bundles input</h3>
 <p><strong>Concept:</strong> Engine construction</p>
 <p><strong>Decision:</strong> <code>EngineContext</code> exposes <code>GetInput()</code></p>
 <p><strong>Why:</strong> Single injection point for games; no global.</p>
-<p><strong>In Spark:</strong> <code>EngineContext.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>EngineContext.hpp</code>.</p>
 <h3 id="frameindex-for-first-frame-guards">frameIndex for first-frame guards</h3>
 <p><strong>Concept:</strong> FrameTiming</p>
 <p><strong>Decision:</strong> Monotonic counter from loop start</p>
 <p><strong>Why:</strong> Skip spurious mouse delta on capture enable frame.</p>
-<p><strong>In Spark:</strong> <code>ThreeDDemo</code>, <code>CharacterCameraDemo</code>.</p>
+<p><strong>In Afire:</strong> <code>ThreeDDemo</code>, <code>CharacterCameraDemo</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>src/Engine.cpp</code></li>
-<li><code>include/spark/engine/Engine.hpp</code></li>
-<li><code>include/spark/engine/IGame.hpp</code></li>
-<li><code>include/spark/engine/FrameTiming.hpp</code></li>
-<li><code>src/spark/ui/runtime/UiSystem.cpp</code></li>
+<li><code>include/afire/engine/Engine.hpp</code></li>
+<li><code>include/afire/engine/IGame.hpp</code></li>
+<li><code>include/afire/engine/FrameTiming.hpp</code></li>
+<li><code>src/afire/ui/runtime/UiSystem.cpp</code></li>
 </ul>
 <h3 id="step-1-trace-one-iteration">Step 1 — Trace one iteration</h3>
 <p>Breakpoint at <code>PollEvents</code>, <code>BeginFrame</code>, <code>OnUpdate</code>, <code>PresentFrame</code>. Single-step one frame.</p>
@@ -1278,14 +1278,14 @@ lastTime = now;
 </ul>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
-<li>Draw ASCII timeline of Spark frame with your game's extra systems added.</li>
+<li>Draw ASCII timeline of Afire frame with your game's extra systems added.</li>
 <li>Add engine hotkey F5 to reload shaders — where in loop should it go?</li>
 <li>Why is audio <code>PumpFrame</code> after update, not before?</li>
 <li>Implement frame time graph using <code>FrameTiming</code> only in update.</li>
 <li>Compare single-threaded loop vs input thread — pros/cons paragraph.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark's main loop polls GLFW events, snapshots input with <code>BeginFrame</code>, runs engine hotkeys, updates the game with <code>FrameTiming</code> and <code>IEngineContext</code>, pumps audio, processes UI input, renders, and presents. Games read input only in <code>OnUpdate</code> after <code>BeginFrame</code>. Preserve this order when adding cameras, physics, or networking.</p>
+<p>Afire's main loop polls GLFW events, snapshots input with <code>BeginFrame</code>, runs engine hotkeys, updates the game with <code>FrameTiming</code> and <code>IEngineContext</code>, pumps audio, processes UI input, renders, and presents. Games read input only in <code>OnUpdate</code> after <code>BeginFrame</code>. Preserve this order when adding cameras, physics, or networking.</p>
 <hr>
 <p>Next: <a href="04-camera-math.html">Camera Math</a>.</p>
 </div>
@@ -1396,7 +1396,7 @@ lastTime = now;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 GPU 粒子路线图 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1060,13 +1060,13 @@
 </blockquote>
 <p><strong>你将学到：</strong></p>
 <ul>
-<li>对照 Spark 的 CPU 槽位模拟和 GPU 计算模拟架构。</li>
+<li>对照 Afire 的 CPU 槽位模拟和 GPU 计算模拟架构。</li>
 <li>说明间接绘制和程序化顶点着色器如何取代 <code>scratchVertices</code> 展开。</li>
 <li>规划从现有 <code>ParticleEmitterComponent</code> 逐步迁移，而不弄坏演示。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>CPU 粒子在中端硬件上、可接受帧时间内，大约只能到几千个。要出货的作品需要 <strong>GPU 模拟、间接绘制，以及纹理翻页</strong>。趁第八部分的 CPU 路径仍是学习基线，现在就把迁移计划写下来。</p>
-<p>跟着做：从当前 Spark 代码出发，写一份两段里程碑的路线图，走到 GPU 驱动的粒子。</p>
+<p>跟着做：从当前 Afire 代码出发，写一份两段里程碑的路线图，走到 GPU 驱动的粒子。</p>
 <h2 id="b.cpu">1b. 概念深挖——CPU 路径今天在做什么</h2>
 <h3 id="cpu-scratchvertices">当前瓶颈：CPU 上展开 scratchVertices</h3>
 <pre><code class="language-cpp">// VulkanParticlePass::Record — every frame, every particle, six verts
@@ -1151,33 +1151,33 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 </tbody>
 </table>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="section-8">图形之前的计算通道</h3>
 <p><strong>概念：</strong> GPU 模拟</p>
 <p><strong>决定：</strong> HDR 子通道之前的 <code>ParticleComputePass</code></p>
 <p><strong>原因：</strong> 粒子数量可以放大；CPU 路径继续当教学基线。</p>
-<p><strong>Spark 中：</strong> 将来加到 <code>VulkanRenderer</code></p>
+<p><strong>Afire 中：</strong> 将来加到 <code>VulkanRenderer</code></p>
 <h3 id="vkcmddrawindirect">vkCmdDrawIndirect</h3>
 <p><strong>概念：</strong> 间接绘制</p>
 <p><strong>决定：</strong> 存活数来自 GPU 原子操作</p>
 <p><strong>原因：</strong> 每帧不必把粒子数量读回 CPU。</p>
-<p><strong>Spark 中：</strong> 将来：计算阶段写出的间接缓冲</p>
+<p><strong>Afire 中：</strong> 将来：计算阶段写出的间接缓冲</p>
 <h3 id="ssbo-sceneparticleinstance">SSBO 里的 SceneParticleInstance[]</h3>
 <p><strong>概念：</strong> 程序化顶点着色器</p>
 <p><strong>决定：</strong> Record 绑定缓冲一次；顶点着色器按实例读取</p>
 <p><strong>原因：</strong> 丢掉 <code>scratchVertices</code> 和主机顶点缓冲 <code>memcpy</code>。</p>
-<p><strong>Spark 中：</strong> <code>VulkanParticlePass::Record</code> 的演进</p>
+<p><strong>Afire 中：</strong> <code>VulkanParticlePass::Record</code> 的演进</p>
 <h3 id="section-9">可选地扩展快照结构</h3>
 <p><strong>概念：</strong> 纹理表动画</p>
 <p><strong>决定：</strong> 加字段，但不弄坏 CPU 路径</p>
 <p><strong>原因：</strong> <code>frameIndex &gt;= 0</code> 时，片元像精灵一样采样 <code>sceneTextures</code>。</p>
-<p><strong>Spark 中：</strong> 扩展 <code>SceneParticleInstance</code></p>
+<p><strong>Afire 中：</strong> 扩展 <code>SceneParticleInstance</code></p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
-<li><code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
 </ul>
 <h3 id="cpu">步骤 1——盘点当前 CPU 热点</h3>
 <p>列出来：<code>OnUpdate</code> 槽位循环、<code>CollectInstances</code> 插值、<code>Record</code> 的 <code>scratchVertices</code> 展开、顶点缓冲 <code>memcpy</code>。</p>
@@ -1187,7 +1187,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 </code></pre>
 <h3 id="cpu-1">步骤 3——标出仍留在 CPU 的部分</h3>
 <p>玩法仍通过 <code>TransformComponent</code> 拥有发射器位置；只有模拟挪到 GPU。<code>enableParticles</code> 开关和摄像机基向量仍在快照上。</p>
-<h3 id="spark-ssbo">步骤 4——对照 Spark 的精灵 SSBO 路径</h3>
+<h3 id="afire-ssbo">步骤 4——对照 Afire 的精灵 SSBO 路径</h3>
 <p>看 2D 精灵通道如何批绘制。粒子 GPU 路线图可以照搬描述符模式和纹理数组绑定。</p>
 <h3 id="section-11">步骤 5——迁移里程碑 1</h3>
 <p>把 <code>CollectInstances</code> 的数据放进 SSBO，先不做计算。CPU 填 SSBO，顶点着色器用 <code>gl_InstanceIndex</code> 展开四边形。对照 ParticleDemo 验证一致。</p>
@@ -1211,7 +1211,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <li>指出里程碑 2 里哪些 <code>VulkanParticlePass</code> 资源会作废。</li>
 </ol>
 <h2 id="section-16">小结</h2>
-<p>GPU 路线图是：计算模拟 + SSBO + 程序化顶点着色器 + 间接绘制。Spark 的 CPU 发射器仍是教学路径。分两个里程碑迁移，不弄坏现有演示。</p>
+<p>GPU 路线图是：计算模拟 + SSBO + 程序化顶点着色器 + 间接绘制。Afire 的 CPU 发射器仍是教学路径。分两个里程碑迁移，不弄坏现有演示。</p>
 <hr>
 <p>继续阅读 <a href="../part-09-shadows/index.html">第 9 部分——阴影</a>。</p>
 </div>
@@ -1294,7 +1294,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1310,7 +1310,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#4-spark-ssbo">步骤 4——对照 Spark 的精灵 SSBO 路径</a>
+                          <a href="#4-afire-ssbo">步骤 4——对照 Afire 的精灵 SSBO 路径</a>
                         </li>
                         
                         <li class="toc-h3">

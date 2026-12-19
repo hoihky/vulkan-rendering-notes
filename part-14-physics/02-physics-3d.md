@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Dynamic sphere collides with ground and renders at physics-updated position same frame.
 
-**Spark API note:** After **`Simulate3D`**, lit scenes snapshot transforms via **`world.Rendering().SubmitLit`**. **`FillStandardLitSceneFromWorld`** names the same gather step inside **`LitSceneSubmitter`**.
+**Afire API note:** After **`Simulate3D`**, lit scenes snapshot transforms via **`world.Rendering().SubmitLit`**. **`FillStandardLitSceneFromWorld`** names the same gather step inside **`LitSceneSubmitter`**.
 
 **You will learn:**
 
@@ -13,7 +13,7 @@
 
 ## 1. The Problem We Are Solving
 
-3D games need rigid bodies, controllable characters, and trigger volumes. Spark splits these across simulators united by **PhysicsSubsystem** — you call `Simulate3D` or `SimulateAll3D` from Update, then submit the scene with updated transforms. Substepping trades CPU for contact stability on stacks and fast projectiles.
+3D games need rigid bodies, controllable characters, and trigger volumes. Afire splits these across simulators united by **PhysicsSubsystem** — you call `Simulate3D` or `SimulateAll3D` from Update, then submit the scene with updated transforms. Substepping trades CPU for contact stability on stacks and fast projectiles.
 
 Rendering never imports physics headers beyond gameplay systems — the bridge is always `TransformComponent`.
 
@@ -26,7 +26,7 @@ Milestone: throw ball in PhysicsBallThrow3DDemo — bounces on ground, mesh posi
 3D simulation divides frame time into `settings.substeps` integration passes — fast projectiles and stacked boxes stay stable:
 
 ```cpp
-// src/spark/physics/PhysicsWorld3D.cpp
+// src/afire/physics/PhysicsWorld3D.cpp
 void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const int substeps = std::max(1, settings.substeps);
     const float h = dt / static_cast<float>(substeps);
@@ -51,7 +51,7 @@ Each substep is a full integrate → impulse → penetration → joint cycle on 
 Base rigid bodies, character controllers, and trigger volumes run as separate passes:
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp
+// src/afire/physics/PhysicsSubsystem.cpp
 void PhysicsSubsystem::SimulateAll3D(GameWorld& world, const FrameTiming& timing) {
     world3D.Simulate(world, timing);
     characterController3D.Simulate(world, timing);
@@ -69,7 +69,7 @@ The demo configures restitution on ball and ground materials, calls `Simulate3D`
 
 ### PhysicsWorld3D scope
 
-3D simulation handles rigid bodies (dynamic, static, kinematic), box/sphere/capsule colliders, and joints. Spark splits **character controllers** and **trigger volumes** into separate simulators called after base rigidbody step — controllers override raw integration for player capsules; triggers emit overlap events without blocking motion.
+3D simulation handles rigid bodies (dynamic, static, kinematic), box/sphere/capsule colliders, and joints. Afire splits **character controllers** and **trigger volumes** into separate simulators called after base rigidbody step — controllers override raw integration for player capsules; triggers emit overlap events without blocking motion.
 
 Swept CCD in the integrator path reduces tunneling for fast movers — enable when velocity × dt exceeds collider thickness.
 
@@ -103,7 +103,7 @@ Demo spawns static ground with box collider + physics material, dynamic ball wit
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### PhysicsSubsystem facade with separate simulators
 
@@ -113,7 +113,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Simulate3D, SimulateCharacterControllers3D, SimulateTriggerVolumes3D exposed individually.
 
-**In Spark:** `include/spark/physics/PhysicsSubsystem.hpp`
+**In Afire:** `include/afire/physics/PhysicsSubsystem.hpp`
 
 ### PhysicsWorld3DSettings.substeps
 
@@ -123,7 +123,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Configurable quality vs performance; demo exposes in GUI.
 
-**In Spark:** `PhysicsWorld3D::Simulate` substep loop
+**In Afire:** `PhysicsWorld3D::Simulate` substep loop
 
 ### Controllers after rigidbody base
 
@@ -133,7 +133,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Player movement overrides raw rigidbody result same frame.
 
-**In Spark:** `PhysicsSubsystem::SimulateAll3D`
+**In Afire:** `PhysicsSubsystem::SimulateAll3D`
 
 ### ApplyTranslationDeltaToBody helper
 
@@ -143,7 +143,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keeps narrow-phase geometry aligned with rendered mesh origin.
 
-**In Spark:** `RigidbodyIntegrator3D.cpp`
+**In Afire:** `RigidbodyIntegrator3D.cpp`
 
 ### Throw impulse + material tuning
 
@@ -153,7 +153,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Minimal 3D physics regression scene alongside ThreeDDemo.
 
-**In Spark:** `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
+**In Afire:** `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
 
 ### Same SceneSubmit as ThreeDDemo
 
@@ -163,19 +163,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Physics only mutates ECS transforms and rigidbody state.
 
-**In Spark:** Standard lit gather after simulate
+**In Afire:** Standard lit gather after simulate
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/physics/PhysicsSubsystem.cpp`
-- `src/spark/physics/PhysicsWorld3D.cpp`
-- `include/spark/demo/PhysicsBallThrow3DDemo.hpp`
-- `src/spark/demo/PhysicsBallThrow3DDemo.cpp`
+- `src/afire/physics/PhysicsSubsystem.cpp`
+- `src/afire/physics/PhysicsWorld3D.cpp`
+- `include/afire/demo/PhysicsBallThrow3DDemo.hpp`
+- `src/afire/demo/PhysicsBallThrow3DDemo.cpp`
 
 ### Step 1 — Read SimulateAll3D ordering
 
@@ -184,7 +184,7 @@ Three simulate calls — know when to use full bundle vs individual passes.
 *SimulateAll3D sequence*
 
 ```cpp
-// src/spark/physics/PhysicsSubsystem.cpp (lines 12–33)
+// src/afire/physics/PhysicsSubsystem.cpp (lines 12–33)
 void PhysicsSubsystem::Simulate2D(GameWorld& world, const FrameTiming& timing) {
     queries2D.SetCellWorldSize(world2D.GetBroadPhaseCellSize());
     world2D.Simulate(world, timing);
@@ -208,7 +208,7 @@ Rebuild colliders once per frame; integrate/resolve repeat per substep.
 *PhysicsWorld3D::Simulate*
 
 ```cpp
-// src/spark/physics/PhysicsWorld3D.cpp (lines 17–41)
+// src/afire/physics/PhysicsWorld3D.cpp (lines 17–41)
 void PhysicsWorld3D::Simulate(GameWorld& world, const FrameTiming& timing) {
     const float dt = timing.deltaTimeSeconds;
     if (dt <= 0.0F) {
@@ -245,17 +245,17 @@ Launch demo — ground static collider, throwable dynamic ball, cube obstacles. 
 *Throw input and Simulate3D*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 198–230)
         if (in.IsMouseButtonPressedThisFrame(0)) {
-            const Spark::Vector3 dir = camera.Forward().Normalized();
+            const Afire::Vector3 dir = camera.Forward().Normalized();
             ballTr->SetTranslation(camera.position + dir * 0.55F);
-            ballRb->SetAngularVelocity(Spark::Vector3::Zero);
-            ballRb->SetVelocity(dir * guiThrow + Spark::Vector3::UnitY * upKick);
+            ballRb->SetAngularVelocity(Afire::Vector3::Zero);
+            ballRb->SetVelocity(dir * guiThrow + Afire::Vector3::UnitY * upKick);
         }
         if (in.IsKeyPressedThisFrame(GLFW_KEY_R)) {
             ballTr->SetTranslation({0.0F, 1.25F, 2.0F});
-            ballRb->SetVelocity(Spark::Vector3::Zero);
-            ballRb->SetAngularVelocity(Spark::Vector3::Zero);
+            ballRb->SetVelocity(Afire::Vector3::Zero);
+            ballRb->SetAngularVelocity(Afire::Vector3::Zero);
         }
 
         PhysicsWorld3DSettings& phys = physics.GetWorld3D().GetSettings();
@@ -273,12 +273,12 @@ Ground box `hy` offset aligns collider top with visual y=0 plane.
 *Ground entity with box collider and material*
 
 ```cpp
-// src/spark/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
-        const float hx = Spark::kSceneGroundHalfExtent;
+// src/afire/demo/PhysicsBallThrow3DDemo.cpp (lines 40–52)
+        const float hx = Afire::kSceneGroundHalfExtent;
         const float hy = 0.18F;
-        ground->AddComponent<Spark::BoxCollider3DComponent>(Spark::Vector3{hx, hy, hx}, Spark::Vector3{0.0F, hy, 0.0F});
-        ground->AddComponent<Spark::Rigidbody3DComponent>(Spark::RigidbodyBodyType3D::Static, 1.0F);
-        ground->AddComponent<Spark::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
+        ground->AddComponent<Afire::BoxCollider3DComponent>(Afire::Vector3{hx, hy, hx}, Afire::Vector3{0.0F, hy, 0.0F});
+        ground->AddComponent<Afire::Rigidbody3DComponent>(Afire::RigidbodyBodyType3D::Static, 1.0F);
+        ground->AddComponent<Afire::PhysicsMaterial3DComponent>(0.62F, 0.48F, 0.58F);
 ```
 
 ### Step 6 — Tune PhysicsMaterial3D
@@ -319,7 +319,7 @@ Character controller and trigger volumes require `SimulateAll3D` ordering — ne
 
 ## Summary
 
-3D physics runs through PhysicsSubsystem with substepped integration and ordered controller/trigger passes. Spark demonstrates via PhysicsBallThrow3DDemo with tunable solver settings.
+3D physics runs through PhysicsSubsystem with substepped integration and ordered controller/trigger passes. Afire demonstrates via PhysicsBallThrow3DDemo with tunable solver settings.
 
 ---
 

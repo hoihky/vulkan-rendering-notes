@@ -12,14 +12,14 @@
 
 方向光 CSM 盖住太阳；**聚光**和**点光**需要从光源原点出发的**透视**深度图。前向渲染器已经为着色循环点状光（第四部分）；第九部分加上可选的带阴影变体，由光的标志和阴影贴图槽开关。
 
-Spark 把点状光阴影做成单独的通道对象，有自己的 SSBO 和采样器绑定。
+Afire 把点状光阴影做成单独的通道对象，有自己的 SSBO 和采样器绑定。
 
 ## 1b. 概念深挖——VulkanPunctualShadowPass
 
 ### 聚光阴影：透视视锥对齐光锥
 
 ```cpp
-// src/spark/render/shadow/VulkanPunctualShadowPass.cpp (lines 33–43)
+// src/afire/render/shadow/VulkanPunctualShadowPass.cpp (lines 33–43)
 Matrix4 BuildSpotShadowMatrix(const SceneSpotLight& spot) {
     const Vector3 target = spot.positionWorld + spot.directionWorld;
     const Matrix4 view = Matrix4::LookAt(spot.positionWorld, target, up);
@@ -71,7 +71,7 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 
 ### 阴影槽预算
 
-每盏投射阴影的点状光都要一次通道加上内存。每帧封顶活动的带阴影光，按距离 / 优先级分配。Spark 在 GLSL 里用固定的聚光和点光槽上限。
+每盏投射阴影的点状光都要一次通道加上内存。每帧封顶活动的带阴影光，按距离 / 优先级分配。Afire 在 GLSL 里用固定的聚光和点光槽上限。
 
 ### 与方向光图集分开
 
@@ -88,19 +88,19 @@ layout(set = 0, binding = 8) uniform sampler2DArray pointShadowMap;
 | 格式 | 纹理查看器 | 文档所说的 D32 / RGBA16F |
 | 画面 | 跑演示 | 没有游动、痤疮，或全黑通道 |
 
-输出和 Spark 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
+输出和 Afire 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
 
 ### 矩阵与空间约定
 
-Spark 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
+Afire 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Spark 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
+偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Afire 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
 
-移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
+移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
 
 ### 聚光透视视锥
 
@@ -121,7 +121,7 @@ layer = pointBaseLayer[slot] + face
 
 ### 阴影槽预算
 
-Spark 每帧最多 **4 盏聚光**和 **2 盏点光**阴影贴图。玩法必须把槽分给最近的 `castsShadow` 光。每盏点状光都画阴影，帧时间会爆。打开整晚场景之前，先剖析只有 CSM，再加 1 盏聚光。
+Afire 每帧最多 **4 盏聚光**和 **2 盏点光**阴影贴图。玩法必须把槽分给最近的 `castsShadow` 光。每盏点状光都画阴影，帧时间会爆。打开整晚场景之前，先剖析只有 CSM，再加 1 盏聚光。
 
 ### RenderDoc 阴影调试流程
 
@@ -139,7 +139,7 @@ Spark 每帧最多 **4 盏聚光**和 **2 盏点光**阴影贴图。玩法必须
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
+PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
 
 降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。
 
@@ -155,7 +155,7 @@ PrepareAndUpload 选出这一帧哪些光拿到槽。请求阴影的光超过 kM
 
 ### 锥角对齐
 
-聚光着色用 `SceneSpotLight` 的外锥余弦；阴影投影的透视矩阵视场必须用同一个外角。轴对齐：Spark 用物体局部 **−Z** 作为世界空间的聚光方向。组件共用变换时，旋转 GameObject 会同时转着色和阴影视锥。
+聚光着色用 `SceneSpotLight` 的外锥余弦；阴影投影的透视矩阵视场必须用同一个外角。轴对齐：Afire 用物体局部 **−Z** 作为世界空间的聚光方向。组件共用变换时，旋转 GameObject 会同时转着色和阴影视锥。
 
 ### VulkanPunctualShadowPass 的结构
 
@@ -179,7 +179,7 @@ PrepareAndUpload 选出这一帧哪些光拿到槽。请求阴影的光超过 kM
 
 每个点光阴影槽存六个 `pointFaceWorldToClip[slot][face]` 矩阵。CPU 对每盏点光渲染六遍，或用几何着色器 / 多视图的等价物。GPU 上按 `worldPos - lightPos` 的主轴选面。靠近光时透视走样很严重。提高贴图分辨率之前，先收紧近平面并加大偏移（第 8 章）。
 
-Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑定 8 的 `sampler2DArray pointShadowMap`。
+Afire 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑定 8 的 `sampler2DArray pointShadowMap`。
 
 ### 与聚类前向的集成
 
@@ -191,7 +191,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 专用的点状光阴影通道
 
@@ -201,7 +201,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **原因：** `VulkanPunctualShadowPass` 在方向光 CSM 之后录制聚光和点光深度绘制，共用仅深度管线和投射体过滤。
 
-**Spark 中：** `RecordShadowMapPass` 里的 `punctualShadow.Record`。
+**Afire 中：** `RecordShadowMapPass` 里的 `punctualShadow.Record`。
 
 ### 立方体贴图数组层
 
@@ -211,7 +211,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **原因：** 六个面的渲染存在二维数组或兼容立方体的图像里；片元着色器按到片元的向量选面。
 
-**Spark 中：** `pointShadowMap` 的 sampler2DArray，以及 `punctual_shadows.glsl` 里的 `selectPointShadowFace`。
+**Afire 中：** `pointShadowMap` 的 sampler2DArray，以及 `punctual_shadows.glsl` 里的 `selectPointShadowFace`。
 
 ### 固定的 SSBO 槽表
 
@@ -221,7 +221,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **原因：** 上传 `spotLightIndex[]` 和 `pointLightIndex[]`，把聚类光映射到阴影槽。着色器按光下标查槽。
 
-**Spark 中：** `punctual_shadows.glsl` 第 9–25 行的 `PunctualShadowSSBO`。
+**Afire 中：** `punctual_shadows.glsl` 第 9–25 行的 `PunctualShadowSSBO`。
 
 ### 点状光贴图用绑定 7 和 8
 
@@ -231,7 +231,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **原因：** 描述符布局保持显式。场景着色器独立采样方向光贴图和点状光贴图。
 
-**Spark 中：** `spotShadowMap` 绑定 7，`pointShadowMap` 绑定 8。
+**Afire 中：** `spotShadowMap` 绑定 7，`pointShadowMap` 绑定 8。
 
 ### 调试先上 RenderDoc
 
@@ -241,7 +241,7 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **原因：** 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。
 
-**Spark 中：** 演示 README 的抓帧说明；对照 Spark 的参考抓帧。
+**Afire 中：** 演示 README 的抓帧说明；对照 Afire 的参考抓帧。
 
 ### 级联数学里的跟踪注释
 
@@ -249,19 +249,19 @@ Spark 把面存在二维数组层里。`pointBaseLayer[slot] + face` 索引绑�
 
 **决定：** 级联数学里的跟踪注释
 
-**原因：** Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
+**原因：** Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
 
-**Spark 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
+**Afire 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/render/shadow/VulkanPunctualShadowPass.cpp`
+- `src/afire/render/shadow/VulkanPunctualShadowPass.cpp`
 - `shaders/punctual_shadows.glsl`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1——读点状光阴影 SSBO 布局
 
@@ -326,7 +326,7 @@ float samplePointShadowAtSlot(int slot, vec3 worldPos, vec3 N, vec3 L) {
 *场景 UBO 之前的点状光阴影上传*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 649–655)
+// src/afire/render/core/VulkanRenderer.cpp (lines 649–655)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -394,12 +394,12 @@ layout(std430, set = 0, binding = 6) readonly buffer PunctualShadowSSBO {
 1. 为跟着摄像机的手电筒实现一盏聚光阴影。
 2. 在调试绘制里把聚光阴影视锥画成线框。
 3. 量 GPU 时间：只有 CSM，对比加 1 次聚光阴影通道。
-4. 列出 Spark GLSL 里的 `kMaxSpotShadowMaps` 和 `kMaxPointShadowMaps`。
+4. 列出 Afire GLSL 里的 `kMaxSpotShadowMaps` 和 `kMaxPointShadowMaps`。
 5. 比较点状光 3×3 PCF 的偏移常数和方向光 5×5。
 
 ## 小结
 
-聚光用一张透视深度图；点光需要多面立方体渲染。Spark 在 `RecordShadowMapPass` 里调度点状光通道，GLSL 里用固定槽表。
+聚光用一张透视深度图；点光需要多面立方体渲染。Afire 在 `RecordShadowMapPass` 里调度点状光通道，GLSL 里用固定槽表。
 
 ---
 

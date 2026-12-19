@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 asset cache · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1085,12 +1085,12 @@ distinct transforms.</p>
 Instance 1, 2, 3... all share same Mesh* — only Transform differs per entity
 </code></pre>
 <p><strong>Pointer equality test:</strong> <code>LoadMesh(path) == LoadMesh(path)</code> should be <strong>true</strong> — same address means cache hit.</p>
-<p><strong>Thread safety:</strong> Spark's <code>GameWorldAssetCache</code> is used from main thread during load; async preload uses <code>Register*</code> APIs to warm cache before spawn.</p>
+<p><strong>Thread safety:</strong> Afire's <code>GameWorldAssetCache</code> is used from main thread during load; async preload uses <code>Register*</code> APIs to warm cache before spawn.</p>
 <p><strong>When to invalidate:</strong> editor re-export of <code>.glb</code> changes file on disk — dev builds may need hot-reload or cache clear; shipping builds load once at level start.</p>
-<h2 id="b.concept-deep-dive-cache-architecture-in-spark">1b. Concept Deep Dive — Cache Architecture in Spark</h2>
+<h2 id="b.concept-deep-dive-cache-architecture-in-afire">1b. Concept Deep Dive — Cache Architecture in Afire</h2>
 <h3 id="five-parallel-hash-maps-one-path-key">Five parallel hash maps, one path key</h3>
 <p><code>GameWorldAssetCache</code> owns separate maps per asset type — all keyed by <code>Utf8String</code> path:</p>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetCache.hpp (lines 132–144)
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetCache.hpp (lines 132–144)
 HashMap&lt;Utf8String, SharedPtr&lt;Mesh&gt;, ...&gt; meshCache;
 HashMap&lt;Utf8String, GltfAsset, ...&gt; gltfCache;
 HashMap&lt;Utf8String, GltfSceneDocument, ...&gt; gltfSceneCache;
@@ -1099,7 +1099,7 @@ HashMap&lt;Utf8String, SharedPtr&lt;Texture2D&gt;, ...&gt; textureCache;
 </code></pre>
 <p><code>LoadGltf("chair.glb")</code> and <code>LoadMesh("chair.glb")</code> hit <strong>different</strong> maps — the rigid glTF path stores a full <code>GltfAsset</code> with materials; <code>LoadMesh</code> on a <code>.glb</code> delegates to <code>LoadGltf(path).mesh</code>.</p>
 <h3 id="skinnedgltfasset-shared-skeleton-mesh-locomotion-hints">SkinnedGltfAsset — shared skeleton + mesh + locomotion hints</h3>
-<pre><code class="language-cpp">// include/spark/scene/assets/GameWorldAssetCache.hpp
+<pre><code class="language-cpp">// include/afire/scene/assets/GameWorldAssetCache.hpp
 struct SkinnedGltfAsset {
     SharedPtr&lt;SkinnedMesh&gt; mesh;
     SharedPtr&lt;Skeleton&gt; skeleton;
@@ -1131,39 +1131,39 @@ gltfCache[path] = asset
 <h3 id="tryget-without-loading">TryGet* without loading</h3>
 <p>Lookups like <code>TryGetCachedSkinnedGltf</code> and <code>TryGetMeshByKeyOrPath</code> support editor previews and demos that preload assets without blocking the first spawn frame.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="gameworldassetcache-on-gameworld">GameWorldAssetCache on GameWorld</h3>
 <p><strong>Concept:</strong> Path-keyed caches</p>
 <p><strong>Decision:</strong> GameWorldAssetCache on GameWorld</p>
 <p><strong>Why:</strong> Single Responsibility: asset I/O, not entity graph. Demos call <code>world.LoadGltf(path)</code>.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/GameWorldAssetCache.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/GameWorldAssetCache.hpp</code></p>
 <h3 id="sharedptr-return-from-load">SharedPtr return from Load*</h3>
 <p><strong>Concept:</strong> Shared ownership semantics</p>
 <p><strong>Decision:</strong> SharedPtr return from Load*</p>
 <p><strong>Why:</strong> Reference counting frees CPU memory when last entity drops; no manual cache eviction in v1.</p>
-<p><strong>In Spark:</strong> <code>LoadMesh</code> / <code>LoadGltf</code> implementations</p>
+<p><strong>In Afire:</strong> <code>LoadMesh</code> / <code>LoadGltf</code> implementations</p>
 <h3 id="separate-skinnedgltfcache-map">Separate skinnedGltfCache map</h3>
 <p><strong>Concept:</strong> SkinnedGltfAsset bundle</p>
 <p><strong>Decision:</strong> Separate skinnedGltfCache map</p>
 <p><strong>Why:</strong> Skeleton and clips stay tied to mesh fingerprint; AnimatorComponent references SharedPtr<skeleton>.</skeleton></p>
-<p><strong>In Spark:</strong> <code>SkinnedGltfAsset</code> struct — GameWorldAssetCache.hpp</p>
+<p><strong>In Afire:</strong> <code>SkinnedGltfAsset</code> struct — GameWorldAssetCache.hpp</p>
 <h3 id="registergltf-registerskinnedgltf">RegisterGltf / RegisterSkinnedGltf</h3>
 <p><strong>Concept:</strong> Register APIs for async loaders</p>
 <p><strong>Decision:</strong> RegisterGltf / RegisterSkinnedGltf</p>
 <p><strong>Why:</strong> GameWorldAssetLoader can populate cache off-thread; main thread spawns from cached pointers.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/GameWorldAssetLoader.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/GameWorldAssetLoader.cpp</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/GameWorldAssetCache.hpp</code></li>
-<li><code>src/spark/scene/GameWorldAssetCache.cpp</code></li>
-<li><code>src/spark/scene/GameWorldAssetLoader.cpp</code></li>
+<li><code>include/afire/scene/GameWorldAssetCache.hpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetCache.cpp</code></li>
+<li><code>src/afire/scene/GameWorldAssetLoader.cpp</code></li>
 </ul>
 <h3 id="step-1-read-cache-public-api">Step 1 — Read cache public API</h3>
 <p><em>LoadMesh, LoadGltf, LoadSkinnedGltf, Register</em>, TryGet*.*</p>
-<pre><code class="language-cpp">// include/spark/scene/GameWorldAssetCache.hpp (lines 46–71)
+<pre><code class="language-cpp">// include/afire/scene/GameWorldAssetCache.hpp (lines 46–71)
 /**
  * Path-keyed mesh / glTF / texture caches (Single Responsibility: asset I/O, not entity graph).
  * Owned by &lt;c&gt;GameWorld&lt;/c&gt; and shared with async loaders via register APIs.
@@ -1193,7 +1193,7 @@ private:
 </code></pre>
 <h3 id="step-2-trace-loadmesh-cache-miss-path">Step 2 — Trace LoadMesh cache miss path</h3>
 <p><em>Path lookup → TryLoadFromObj or delegate to LoadGltf for .glb/.gltf.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 47–63)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 47–63)
 SharedPtr&lt;Mesh&gt; GameWorldAssetCache::LoadMesh(const char* path) {
     if (path == nullptr || path[0] == '\0') {
         return SharedPtr&lt;Mesh&gt;();
@@ -1214,7 +1214,7 @@ SharedPtr&lt;Mesh&gt; GameWorldAssetCache::LoadMesh(const char* path) {
 </code></pre>
 <h3 id="step-3-follow-loadskinnedgltf">Step 3 — Follow LoadSkinnedGltf</h3>
 <p><em>TryLoadSkinnedCharacterFromGltf → SharedPtr bundle in skinnedGltfCache.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 97–123)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 97–123)
 SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
     SkinnedGltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -1245,7 +1245,7 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 </code></pre>
 <h3 id="step-4-use-register-for-tooling">Step 4 — Use Register for tooling</h3>
 <p><em>RegisterSkinnedGltf — editor/async path inserts preloaded bundle.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 126–134)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 126–134)
 void GameWorldAssetCache::RegisterSkinnedGltf(const SkinnedGltfAsset&amp; asset, const char* cacheKey) {
     if (!asset.mesh || !asset.skeleton || cacheKey == nullptr || cacheKey[0] == '\0') {
         return;
@@ -1274,7 +1274,7 @@ automatically reduces unique custom meshes in the scene snapshot. Part VII textu
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
 <li><strong>Mutating cached mesh</strong> — one edit corrupts all instances; treat loaded data as immutable.</li>
-<li><strong>Different import options, same path</strong> — Spark keys by path only; fork path or extend key if you add flip flags.</li>
+<li><strong>Different import options, same path</strong> — Afire keys by path only; fork path or extend key if you add flip flags.</li>
 <li><strong>Reload without invalidating GPU pool</strong> — CPU updated but stale VkBuffer; bump fingerprint or restart renderer.</li>
 <li><strong>Empty SharedPtr from failed load</strong> — always check before AddComponent.</li>
 </ul>
@@ -1312,7 +1312,7 @@ automatically reduces unique custom meshes in the scene snapshot. Part VII textu
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-cache-architecture-in-spark">1b. Concept Deep Dive — Cache Architecture in Spark</a>
+                          <a href="#1b-concept-deep-dive-cache-architecture-in-afire">1b. Concept Deep Dive — Cache Architecture in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1380,7 +1380,7 @@ automatically reduces unique custom meshes in the scene snapshot. Part VII textu
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

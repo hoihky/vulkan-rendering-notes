@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 组件快照 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,10 +1066,10 @@
 <li>用 SceneCaptureContext 做编辑器专用的资源路径映射。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>场景文件是一列实体，每条带 <strong>带类型的组件块</strong>。没有注册表的话，每加一种组件，加载器里的巨型 switch 就再胀一截，到第十四篇就没法维护。Spark 的 <code>ComponentSnapshotRegistry</code> 是扩展点：处理器拥有载荷格式；核心代码拥有实体图和行 IO。</p>
+<p>场景文件是一列实体，每条带 <strong>带类型的组件块</strong>。没有注册表的话，每加一种组件，加载器里的巨型 switch 就再胀一截，到第十四篇就没法维护。Afire 的 <code>ComponentSnapshotRegistry</code> 是扩展点：处理器拥有载荷格式；核心代码拥有实体图和行 IO。</p>
 <p>你会把 <code>TransformSnapshotHandler</code> 当成最小模板追一遍，再跟上编辑器保存钩子。那些钩子提供捕获网格和材质时需要的资源路径上下文。</p>
 <p>里程碑：一个带 Transform + MeshComponent 的实体，经 Capture → Apply 往返，不调用 WriteToFile；平移在 1e-4 误差内对得上。</p>
-<h2 id="b.spark">1b. 概念深挖 — Spark 里的注册表处理器</h2>
+<h2 id="b.afire">1b. 概念深挖 — Afire 里的注册表处理器</h2>
 <h3 id="section-1">每种组件一对处理器</h3>
 <p><code>ComponentSnapshotRegistry</code> 在启动时持有已注册的 <code>IComponentSnapshotHandler</code>。核心序列化代码不会对每种组件 switch，捕获时按种类问注册表，恢复时按标签问：</p>
 <pre><code class="language-cpp">class TransformSnapshotHandler final : public IComponentSnapshotHandler {
@@ -1118,7 +1118,7 @@ public:
 <p>捕获收到 <code>SceneCaptureContext</code>，可选回调有：<code>resolveMeshAssetPath</code>、<code>resolveTexturePath</code>，以及给编辑器专用路径映射用的 userData。应用收到 <code>SceneApplyContext</code>，带 <code>assetsRoot</code>、<code>sceneInstanceId</code>、<code>assetLoader</code> 和延迟恢复钩子。</p>
 <p>SceneEditor3DDemo 经捕获回调把摆放的实体映射成相对工程的路径。没有这些回调，网格处理器会给内置槽写出空路径。</p>
 <h3 id="section-6">恢复失败时的策略</h3>
-<p><code>TryRestore</code> 返回 false 时，严格组件会中止 Apply。Spark 对 <code>skinned_mesh</code> 做了特例：骨架资源缺失时推迟到 <code>SceneManager::RetryPendingComponents</code>，而不是立刻失败。写清楚哪些组件是硬失败、哪些是延迟，玩法程序员才知道加载时的体验。</p>
+<p><code>TryRestore</code> 返回 false 时，严格组件会中止 Apply。Afire 对 <code>skinned_mesh</code> 做了特例：骨架资源缺失时推迟到 <code>SceneManager::RetryPendingComponents</code>，而不是立刻失败。写清楚哪些组件是硬失败、哪些是延迟，玩法程序员才知道加载时的体验。</p>
 <p>部分成功会把已创建的实体留在世界里。重试之前，调用方必须 UnloadScene 或先清空。</p>
 <h3 id="apply">三遍 Apply 的不变量</h3>
 <p>全部实体存在之前，Apply 不能 SetParent：</p>
@@ -1128,50 +1128,50 @@ Pass 3: SetParent(child, parent[id])
 </code></pre>
 <p>第二遍失败时，把实体名和类型标签打出来。第三遍失败意味着 parentId 写错，或 <code>SetParent</code> 拒绝了循环层级。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。</p>
 <h3 id="componentsnapshotregistrydefault">ComponentSnapshotRegistry::Default()</h3>
 <p><strong>概念：</strong> 为了可扩展的注册表</p>
 <p><strong>决策：</strong> ComponentSnapshotRegistry::Default()</p>
 <p><strong>原因：</strong> 内置处理器在 RegisterBuiltInHandlers 里注册；扩展模块再加更多。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/scene/serialization/ComponentSnapshotRegistry.hpp</code></p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/scene/serialization/ComponentSnapshotRegistry.hpp</code></p>
 <h3 id="transformsnapshothandler">十浮点载荷的 TransformSnapshotHandler</h3>
 <p><strong>概念：</strong> 把变换处理器当模板</p>
 <p><strong>决策：</strong> TransformSnapshotHandler 使用十浮点载荷</p>
 <p><strong>原因：</strong> 最简单的处理器演示了不带资源 IO 的 Capture/Restore。</p>
-<p><strong>在 Spark 里：</strong> <code>ComponentSnapshotRegistry.cpp</code> 第 82–148 行</p>
+<p><strong>在 Afire 里：</strong> <code>ComponentSnapshotRegistry.cpp</code> 第 82–148 行</p>
 <h3 id="componentrecord-kind-payload">ComponentRecord 的 kind 加 payload 字符串</h3>
 <p><strong>概念：</strong> 快照与活组件</p>
 <p><strong>决策：</strong> ComponentRecord 用 kind 加 payload 字符串</p>
 <p><strong>原因：</strong> 行格式归处理器所有；核心解析器保持通用。</p>
-<p><strong>在 Spark 里：</strong> SceneSerializer.cpp 里的 <code>ParseComponentLine</code></p>
+<p><strong>在 Afire 里：</strong> SceneSerializer.cpp 里的 <code>ParseComponentLine</code></p>
 <h3 id="scenedeserializer-apply">SceneDeserializer 里的三遍 Apply</h3>
 <p><strong>概念：</strong> 稳定实体 id 与父子链接</p>
 <p><strong>决策：</strong> SceneDeserializer 里的三遍 Apply</p>
 <p><strong>原因：</strong> 先创建全部实体再接父节点，避免悬空的父指针。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneDeserializer::Apply</code> 第 436–494 行</p>
+<p><strong>在 Afire 里：</strong> <code>SceneDeserializer::Apply</code> 第 436–494 行</p>
 <h3 id="section-8">每个处理器都收到上下文结构体</h3>
 <p><strong>概念：</strong> SceneCaptureContext 与 SceneApplyContext</p>
 <p><strong>决策：</strong> 每个处理器都收到上下文结构体</p>
 <p><strong>原因：</strong> 编辑器路径解析和异步资源加载器不靠全局状态。</p>
-<p><strong>在 Spark 里：</strong> <code>SceneCaptureContext</code> / <code>SceneApplyContext</code> 头文件</p>
+<p><strong>在 Afire 里：</strong> <code>SceneCaptureContext</code> / <code>SceneApplyContext</code> 头文件</p>
 <h3 id="false">第一次硬失败就返回 false</h3>
 <p><strong>概念：</strong> 恢复失败时的策略</p>
 <p><strong>决策：</strong> 第一次硬失败就返回 false</p>
 <p><strong>原因：</strong> 蒙皮网格可以推迟；多数组件尽快失败，错误信息才清楚。</p>
-<p><strong>在 Spark 里：</strong> Apply 循环里对 skinned_mesh 的例外</p>
+<p><strong>在 Afire 里：</strong> Apply 循环里对 skinned_mesh 的例外</p>
 <h2 id="section-9">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/serialization/ComponentSnapshotRegistry.hpp</code></li>
-<li><code>src/spark/scene/serialization/ComponentSnapshotRegistry.cpp</code></li>
-<li><code>src/spark/scene/serialization/SceneSerializer.cpp</code></li>
-<li><code>src/spark/demo/SceneEditor3DDemo.cpp</code></li>
+<li><code>include/afire/scene/serialization/ComponentSnapshotRegistry.hpp</code></li>
+<li><code>src/afire/scene/serialization/ComponentSnapshotRegistry.cpp</code></li>
+<li><code>src/afire/scene/serialization/SceneSerializer.cpp</code></li>
+<li><code>src/afire/demo/SceneEditor3DDemo.cpp</code></li>
 </ul>
 <h3 id="icomponentsnapshothandler">步骤 1 — 读 IComponentSnapshotHandler 接口</h3>
 <p>注意 GetKind、GetKindTag、TryCapture、TryRestore 的签名。</p>
 <p><em>处理器接口约定</em></p>
-<pre><code class="language-cpp">// include/spark/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
+<pre><code class="language-cpp">// include/afire/scene/serialization/IComponentSnapshotHandler.hpp (lines 1–35)
 struct SceneCaptureContext {
     Utf8String (*resolveMeshAssetPath)(const GameObject&amp; owner, void* userData) = nullptr;
     void* meshAssetUserData = nullptr;
@@ -1192,7 +1192,7 @@ struct SceneApplyContext {
 <h3 id="transform-capturerestore">步骤 2 — 看 Transform 的 Capture/Restore</h3>
 <p>跟踪浮点格式化和 sscanf 恢复。这是你自己组件的模板。</p>
 <p><em>完整的 TransformSnapshotHandler</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
+<pre><code class="language-cpp">// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 82–148)
 class TransformSnapshotHandler final : public IComponentSnapshotHandler {
 public:
     [[nodiscard]] const char* GetKindTag() const noexcept override { return "transform"; }
@@ -1237,7 +1237,7 @@ public:
 <h3 id="section-10">步骤 3 — 找到注册位置</h3>
 <p>看 RegisterBuiltInHandlers 的顺序。Transform 和 Mesh 在光源和物理种类之前注册。</p>
 <p><em>RegisterBuiltInHandlers</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
+<pre><code class="language-cpp">// src/afire/scene/serialization/ComponentSnapshotRegistry.cpp (lines 660–674)
 void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
     RegisterHandler&lt;TransformSnapshotHandler&gt;(registry);
     RegisterHandler&lt;MeshSnapshotHandler&gt;(registry);
@@ -1254,7 +1254,7 @@ void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
 <h3 id="apply-1">步骤 4 — 跟踪 Apply 的三遍链接</h3>
 <p>创建实体 → 恢复组件 → 按 id 映射 SetParent。</p>
 <p><em>SceneDeserializer::Apply</em></p>
-<pre><code class="language-cpp">// src/spark/scene/serialization/SceneSerializer.cpp (lines 436–437)
+<pre><code class="language-cpp">// src/afire/scene/serialization/SceneSerializer.cpp (lines 436–437)
 // Pass 1: CreateGameObject for each EntityRecord → idToObject
 // Pass 2: TryRestore each ComponentRecord via FindByTag
 // Pass 3: SetParent(child, parent) using record.parentId
@@ -1262,7 +1262,7 @@ void RegisterBuiltInHandlers(ComponentSnapshotRegistry&amp; registry) {
 <h3 id="section-11">步骤 5 — 编辑器捕获回调</h3>
 <p>SceneEditor3DDemo 用 SceneCaptureContext 的 lambda 为摆放的道具解析网格和纹理路径。</p>
 <p><em>捕获上下文里的路径解析器</em></p>
-<pre><code class="language-cpp">// src/spark/demo/SceneEditor3DDemo.cpp (lines 870–906)
+<pre><code class="language-cpp">// src/afire/demo/SceneEditor3DDemo.cpp (lines 870–906)
 ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt; Utf8String {
     SceneEditor3DDemo* self = static_cast&lt;CaptureCtx*&gt;(userData)-&gt;self;
     for (std::size_t i = 0; i &lt; self-&gt;placed.GetSize(); ++i) {
@@ -1300,7 +1300,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
 <li>在代码里构造一条 transform 的 ComponentRecord，TryRestore，不断磁盘 IO 就断言平移。</li>
 </ol>
 <h2 id="section-16">小结</h2>
-<p>组件快照为每种 ECS 类型准备一对 TryCapture/TryRestore 处理器。Spark 把带类型标签的记录放进 SceneDocument，用稳定实体 id 和三遍父子链接。</p>
+<p>组件快照为每种 ECS 类型准备一对 TryCapture/TryRestore 处理器。Afire 把带类型标签的记录放进 SceneDocument，用稳定实体 id 和三遍父子链接。</p>
 <hr>
 <p>下一章：<a href="03-async-load.html">异步加载</a>。</p>
 </div>
@@ -1319,7 +1319,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖 — Spark 里的注册表处理器</a>
+                          <a href="#1b-afire">1b. 概念深挖 — Afire 里的注册表处理器</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1399,7 +1399,7 @@ ctx.resolveMeshAssetPath = [](const GameObject&amp; owner, void* userData) -&gt;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

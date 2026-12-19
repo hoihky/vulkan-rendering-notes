@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 粒子着色器 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1109,36 +1109,36 @@ struct ParticleUniformGpu {
 <h3 id="ubo-std140">UBO 布局 std140</h3>
 <p>ParticleUBO：mat4 viewProj、vec4 cameraPos、vec4 cameraRight、vec4 cameraUp。绑定 0，只在顶点阶段。</p>
 <h3 id="section-6">不采样纹理</h3>
-<p>Spark 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 inColor。</p>
+<p>Afire 的粒子是程序化的彩色圆盘。颜色来自插值后的逐顶点 inColor。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="section-8">在顶点着色器里展开，不用几何着色器</h3>
 <p><strong>概念：</strong> 公告板顶点数学</p>
 <p><strong>决定：</strong> 在顶点着色器里展开，不用几何着色器</p>
 <p><strong>原因：</strong> 有些移动路径没有几何着色器；显式三角形更可移植。</p>
-<p><strong>Spark 中：</strong> <code>shaders/particle.vert</code> 的 main</p>
+<p><strong>Afire 中：</strong> <code>shaders/particle.vert</code> 的 main</p>
 <h3 id="smoothstep-discard">smoothstep + discard</h3>
 <p><strong>概念：</strong> 柔边圆盘片元</p>
 <p><strong>决定：</strong> smoothstep + discard</p>
 <p><strong>原因：</strong> 方形四边形变成圆形辉光，不需要 alpha 纹理。通道少一个采样器。</p>
-<p><strong>Spark 中：</strong> <code>shaders/particle.frag</code> 的边缘淡出</p>
+<p><strong>Afire 中：</strong> <code>shaders/particle.frag</code> 的边缘淡出</p>
 <h3 id="section-9">单一统一缓冲绑定</h3>
 <p><strong>概念：</strong> UBO 布局 std140</p>
 <p><strong>决定：</strong> 单一统一缓冲绑定</p>
 <p><strong>原因：</strong> viewProj 和摄像机基向量每帧为所有粒子更新一次。</p>
-<p><strong>Spark 中：</strong> <code>ParticleUniformGpu</code> 对齐 GLSL 块</p>
+<p><strong>Afire 中：</strong> <code>ParticleUniformGpu</code> 对齐 GLSL 块</p>
 <h3 id="section-10">只用顶点色</h3>
 <p><strong>概念：</strong> 不采样纹理</p>
 <p><strong>决定：</strong> 只用顶点色</p>
 <p><strong>原因：</strong> 预设调节起始 / 结束 Vector4；GPU 用径向边缘乘 alpha。</p>
-<p><strong>Spark 中：</strong> <code>SceneParticleInstance::color</code></p>
+<p><strong>Afire 中：</strong> <code>SceneParticleInstance::color</code></p>
 <h2 id="section-11">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/particle.vert</code></li>
 <li><code>shaders/particle.frag</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="ubo">步骤 1——读顶点着色器输入和 UBO</h3>
 <p><em>属性、ParticleUBO、公告板世界位置。</em></p>
@@ -1190,7 +1190,7 @@ void main() {
 </code></pre>
 <h3 id="c-ubo">步骤 3——对齐 C++ UBO 打包</h3>
 <p><em>把 viewProj 和摄像机基向量 memcpy 进 ParticleUniformGpu。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 346–360)
 ParticleUniformGpu ubo{};
 std::memcpy(ubo.viewProj, scene.viewProjection.m, sizeof(ubo.viewProj));
 ubo.cameraPos[0] = scene.cameraPositionWorld.x;
@@ -1209,7 +1209,7 @@ std::memcpy(uniformBuffersMapped[frameIndex], &amp;ubo, sizeof(ParticleUniformGp
 </code></pre>
 <h3 id="glsl-location">步骤 4——把顶点属性对上 GLSL location</h3>
 <p><em>VkVertexInputAttributeDescription：位置、颜色、尺寸、角。</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 214–236)
 constexpr std::uint32_t kStride = sizeof(float) * kParticleFloatsPerVertex;
 VkVertexInputBindingDescription bind{};
 bind.binding = 0;
@@ -1335,7 +1335,7 @@ attrs[3].offset = sizeof(float) * 8;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

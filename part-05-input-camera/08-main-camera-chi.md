@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** `TryBuildSceneCameraMatrices` 选出优先级最高且已启用的 `CameraComponent` 或 `Camera2DComponent`，并为场景提交建立 `viewProj`。
 
-**Spark API 说明：** ECS 摄像机解析与 **`world.Rendering().SubmitLitWithCamera`** 或手动建好矩阵之后的 **`SubmitLit`** 成对使用。旧辅助函数如 **`SubmitStandardLitSceneFromWorldWithCamera`** 和 **`FillStandardLitSceneFromWorld`** 委托给同一条 **`LitSceneSubmitter`** 管线。
+**Afire API 说明：** ECS 摄像机解析与 **`world.Rendering().SubmitLitWithCamera`** 或手动建好矩阵之后的 **`SubmitLit`** 成对使用。旧辅助函数如 **`SubmitStandardLitSceneFromWorldWithCamera`** 和 **`FillStandardLitSceneFromWorld`** 委托给同一条 **`LitSceneSubmitter`** 管线。
 
 **本章你会学会：**
 
@@ -13,7 +13,7 @@
 
 ## 1. 要解决的问题
 
-演示可以手动从 `FlyCamera` 或 `CharacterCameraRig` 赋值 `params.viewProjection`。生产场景把摄像机放在带变换、FOV、裁剪平面和 **优先级** 的实体上。提交时 Spark 必须回答：**这一帧哪台摄像机在渲染？**
+演示可以手动从 `FlyCamera` 或 `CharacterCameraRig` 赋值 `params.viewProjection`。生产场景把摄像机放在带变换、FOV、裁剪平面和 **优先级** 的实体上。提交时 Afire 必须回答：**这一帧哪台摄像机在渲染？**
 
 `TryResolveMainCamera`、`TryResolveMainCamera2D` 和 `TryBuildSceneCameraMatrices` 实现这套策略。`SubmitStandardLitSceneFromWorldWithCamera` 把解析和网格 / 光源收集合在一起——`Platformer2DDemo` 和 ECS 三维场景走的就是这条路径。
 
@@ -32,7 +32,7 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 2. 取 **优先级数字最高** 的。
 3. 用该实体的变换 + FOV / 正交设置建立 `viewProj`。
 
-**混合二维 / 三维：** 两者都存在时，Spark 的解析器按场景模式选择——平台跳跃用 `Camera2DComponent`；三维世界用 `CameraComponent`。
+**混合二维 / 三维：** 两者都存在时，Afire 的解析器按场景模式选择——平台跳跃用 `Camera2DComponent`；三维世界用 `CameraComponent`。
 
 **手动路径（早期演示）：** `FlyCamera` 直接填 `params.viewProjection`——没有 ECS。生产路径：把摄像机挂到 `GameObject` 上，让 `TryBuildSceneCameraMatrices` 在提交时找到它。
 
@@ -43,7 +43,7 @@ Entity "CutsceneCam"   → CameraComponent, priority = 100  ← wins when enable
 ### ECS CameraComponent 字段
 
 ```cpp
-// include/spark/ecs/components/camera/CameraComponent.hpp
+// include/afire/ecs/components/camera/CameraComponent.hpp
 class CameraComponent final : public GameComponent {
     CameraProjectionMode projectionMode = CameraProjectionMode::Perspective;
     float fovYDegrees = 60.0F;
@@ -60,7 +60,7 @@ class CameraComponent final : public GameComponent {
 ### TryBuildSceneCameraMatrices
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp
+// src/afire/scene/submit/SceneSubmit.cpp
 bool TryFillSceneCameraFromWorld(
         const GameWorld& world, float fbW, float fbH, SceneRenderParams& outParams) {
     SceneCameraMatrices cam{};
@@ -201,7 +201,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 // SubmitStandardLitSceneFromWorldWithCamera(world, context, ...);
 ```
 
-解析摄像机 → 建立绘制 → 发布快照。当前 Spark 里 `Platformer2DDemo::OnRender` 走 `WorldRendering` 路径。
+解析摄像机 → 建立绘制 → 发布快照。当前 Afire 里 `Platformer2DDemo::OnRender` 走 `WorldRendering` 路径。
 
 ### 手动路径与自动路径
 
@@ -215,7 +215,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 优先级，而不是标签
 
@@ -225,7 +225,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 **原因：** 将来分屏很简单：把玩法摄像机优先级抬到调试摄像机之上。
 
-**Spark 中：** `TryResolveMainCamera`。
+**Afire 中：** `TryResolveMainCamera`。
 
 ### 视图 = 世界矩阵的逆
 
@@ -235,7 +235,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 **原因：** 变换是装置和动画的事实来源。
 
-**Spark 中：** `CameraComponent::ViewMatrix`。
+**Afire 中：** `CameraComponent::ViewMatrix`。
 
 ### 二维 / 三维显式仲裁
 
@@ -245,7 +245,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 **原因：** 关卡不小心两者都有时，避免未定义行为。
 
-**Spark 中：** `TryBuildSceneCameraMatrices`。
+**Afire 中：** `TryBuildSceneCameraMatrices`。
 
 ### 每个组件一个启用标志
 
@@ -255,7 +255,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 **原因：** 过场摄像机实体可以存在，触发之前保持关闭。
 
-**Spark 中：** `IsEnabled()` 检查。
+**Afire 中：** `IsEnabled()` 检查。
 
 ### 解析时带上广告牌基
 
@@ -265,17 +265,17 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 **原因：** 粒子 / 精灵需要摄像机右方 / 上方，不必重算矩阵。
 
-**Spark 中：** `Camera.cpp` 的输出字段。
+**Afire 中：** `Camera.cpp` 的输出字段。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/camera/CameraComponent.hpp`
-- `src/spark/ecs/components/camera/CameraComponent.cpp`
-- `include/spark/scene/Camera.hpp`
-- `src/spark/scene/Camera.cpp`
-- `src/spark/scene/SceneSubmit.cpp`（`SubmitStandardLitSceneFromWorldWithCamera`）
+- `include/afire/ecs/components/camera/CameraComponent.hpp`
+- `src/afire/ecs/components/camera/CameraComponent.cpp`
+- `include/afire/scene/Camera.hpp`
+- `src/afire/scene/Camera.cpp`
+- `src/afire/scene/SceneSubmit.cpp`（`SubmitStandardLitSceneFromWorldWithCamera`）
 
 ### 步骤 1 — 单个摄像机实体
 
@@ -321,7 +321,7 @@ if (!world.Rendering().SubmitLitWithCamera(context, opts)) return false;
 
 ## 小结
 
-Spark 扫描已启用的 `CameraComponent` 和 `Camera2DComponent` 实体，选优先级最高的作为主摄像机，并显式仲裁二维与三维。`CameraComponent` 从世界矩阵的逆建立视图，从 FOV 或正交设置建立投影。`TryFillSceneCameraFromWorld` 和提交辅助函数为标准渲染路径填入 `SceneRenderParams`。
+Afire 扫描已启用的 `CameraComponent` 和 `Camera2DComponent` 实体，选优先级最高的作为主摄像机，并显式仲裁二维与三维。`CameraComponent` 从世界矩阵的逆建立视图，从 FOV 或正交设置建立投影。`TryFillSceneCameraFromWorld` 和提交辅助函数为标准渲染路径填入 `SceneRenderParams`。
 
 ---
 

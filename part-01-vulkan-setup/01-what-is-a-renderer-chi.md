@@ -1,16 +1,16 @@
 # 什么是实时渲染引擎？
 
-> **同步动手里程碑：** 你能讲清 Spark 的三层数据流，并找到主循环、呈现器接口和快照拷贝——这是第 I 部分每一步动手实现时用的心智地图。
+> **同步动手里程碑：** 你能讲清 Afire 的三层数据流，并找到主循环、呈现器接口和快照拷贝——这是第 I 部分每一步动手实现时用的心智地图。
 
 **你将学会：**
 
 - 在脑子里把模拟、场景描述和 GPU 呈现分开。
 - 说明为什么 Vulkan 这类现代 API 要把资源生命周期摊开来。
-- 顺着 Spark 的每帧路径，从 `OnUpdate` 追到 `PresentFrame`。
+- 顺着 Afire 的每帧路径，从 `OnUpdate` 追到 `PresentFrame`。
 
 ## 1. 我们要解决的问题
 
-这一章先在 **Spark** 里定位自己。它是全书对照着做、对着 diff 的参考迷你引擎。打开 Spark 仓库，跑 `./cmake-build-debug/SparkDemo`，阅读时把 `src/Engine.cpp` 放在眼前。
+这一章先在 **Afire** 里定位自己。它是全书对照着做、对着 diff 的参考迷你引擎。打开 Afire 仓库，跑 `./cmake-build-debug/AfireDemo`，阅读时把 `src/Engine.cpp` 放在眼前。
 
 你要的是每秒 60 帧以上的屏幕像素。一套**实时渲染引擎**反复做三件事：
 
@@ -18,7 +18,7 @@
 2. **描述**下一张画面里该出现什么——网格、光源、相机。
 3. **执行** GPU 工作，把这份描述变成像素并呈现出来。
 
-如果把 (2) 和 (3) 揉在一起——比如在玩法代码里直接调 `vkCmdDraw`——你会被平台细节淹没。Spark 在中间插入一份**渲染快照**（`SceneRenderParams`），`VulkanRenderer` 消费它时不必知道游戏规则。第 I 部分搭的是第 (3) 步的基础设施；第 II 部分再把快照接到绘制调用上。
+如果把 (2) 和 (3) 揉在一起——比如在玩法代码里直接调 `vkCmdDraw`——你会被平台细节淹没。Afire 在中间插入一份**渲染快照**（`SceneRenderParams`），`VulkanRenderer` 消费它时不必知道游戏规则。第 I 部分搭的是第 (3) 步的基础设施；第 II 部分再把快照接到绘制调用上。
 
 ### 用一句话概括渲染循环
 
@@ -30,7 +30,7 @@ simulate world → describe what to draw → GPU draws it → show on screen →
 
 如果图形编程对你完全是新的，先记住这四个动词。这本书后面的内容，都是在展开其中某一个：
 
-| 动词 | 本书中的部分 | Spark 里的例子 |
+| 动词 | 本书中的部分 | Afire 里的例子 |
 |------|-------------------|---------------|
 | 模拟 | V、XIV、XV | `OnUpdate`、物理、输入 |
 | 描述 | VI–VII、XIII | `SceneSubmit`、组件 |
@@ -43,13 +43,13 @@ Vulkan 完全活在**绘制**里。C++ 玩法活在**模拟**和**描述**里。
 
 ### 为什么普通结构体胜过指向活场景的指针
 
-第 1 章的四个动词，在 Spark 里收成三层代码：玩法改 ECS 状态，`SceneSubmit` 把状态压平进 `SceneRenderParams`，`VulkanRenderer` 在录制命令时消费这份快照。渲染器不会去遍历 `GameObject` 列表，因为 GPU 时间线比 CPU 滞后一帧或更多——如果后端握着指向游戏拥有的 vector 的指针，在 `vkQueueSubmit` 期间发生扩容，就是一次释放后使用。
+第 1 章的四个动词，在 Afire 里收成三层代码：玩法改 ECS 状态，`SceneSubmit` 把状态压平进 `SceneRenderParams`，`VulkanRenderer` 在录制命令时消费这份快照。渲染器不会去遍历 `GameObject` 列表，因为 GPU 时间线比 CPU 滞后一帧或更多——如果后端握着指向游戏拥有的 vector 的指针，在 `vkQueueSubmit` 期间发生扩容，就是一次释放后使用。
 
-所以 Spark 每帧把参数**拷贝**一份进 `pendingScene`。GPU 还在执行第 *N* 帧时，CPU 可能已经在另一个逻辑槽里写第 *N+1* 帧（第 10 章会加上按飞行帧分槽的缓冲）。快照是即将录制的那次提交的**不可变契约**：绘制项、光源、清屏颜色和纹理层索引，都在 `SetSceneRenderParams` 那一刻冻住。
+所以 Afire 每帧把参数**拷贝**一份进 `pendingScene`。GPU 还在执行第 *N* 帧时，CPU 可能已经在另一个逻辑槽里写第 *N+1* 帧（第 10 章会加上按飞行帧分槽的缓冲）。快照是即将录制的那次提交的**不可变契约**：绘制项、光源、清屏颜色和纹理层索引，都在 `SetSceneRenderParams` 那一刻冻住。
 
 呈现器接口让游戏头文件里不出现 Vulkan 类型。`IEngineContext::SetSceneRenderParams` 转给 `IFramePresenter::SetSceneRenderParams`；示例在 `OnRender` 里调这个门面，从不在 `OnUpdate` 里调。这个顺序保证：描述步骤开始之前，模拟已经结束。
 
-### 数据在 Spark 里怎样流过一帧
+### 数据在 Afire 里怎样流过一帧
 
 ```text
 OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
@@ -63,7 +63,7 @@ OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
      │                         │                                │ vkQueueSubmit → Present
 ```
 
-| 阶段 | Spark 中的主人 | 含 Vulkan 头文件？ |
+| 阶段 | Afire 中的主人 | 含 Vulkan 头文件？ |
 |-------|-------------|-----------------|
 | 模拟 | `IGame::OnUpdate`、ECS | 否 |
 | 描述 | `SceneSubmit`、`OnRender` | 否 |
@@ -74,7 +74,7 @@ OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
 示例在 CPU 侧组好快照，再经引擎门面推进去；它们从不直接碰 `VulkanRenderer`：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 617–632)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 617–632)
     SceneRenderParams params{};
     FillStandardLitSceneFromWorld(world,
             context,
@@ -96,7 +96,7 @@ OnUpdate (ECS)          OnRender / SceneSubmit           DrawFrame (Vulkan)
 ### 门面转发，不暴露后端
 
 ```cpp
-// src/spark/engine/EngineContext.cpp (lines 41–43)
+// src/afire/engine/EngineContext.cpp (lines 41–43)
 void EngineContext::SetSceneRenderParams(const SceneRenderParams& params) {
     presenter.SetSceneRenderParams(params);
 }
@@ -107,7 +107,7 @@ void EngineContext::SetSceneRenderParams(const SceneRenderParams& params) {
 渲染器保存自己的一份拷贝，合并纹理层，并预先解析光照，这样录制通道读到的是稳定数据：
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 579–590)
+// src/afire/render/core/VulkanRenderer.cpp (lines 579–590)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -131,7 +131,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
 
 60 FPS 时，每一帧的墙钟时间只有 **16.7 ms**。CPU 和 GPU 都在抢这份预算：
 
-| 阶段 | 典型的 CPU/GPU 占比 | Spark 里的触点 |
+| 阶段 | 典型的 CPU/GPU 占比 | Afire 里的触点 |
 |-------|----------------------|------------------|
 | 输入 + 玩法 | CPU 的 25–40% | `Engine::Run` → `game->OnUpdate` |
 | 场景构建 | CPU 的 5–15% | `SceneSubmit` → `SceneRenderParams` |
@@ -168,10 +168,10 @@ T_frame = T_sim + T_snapshot + T_record + T_gpu + T_present ≤ 16.7 ms
 
 | 做法 | 绘制代价 | 光照代价 | 起步难度 |
 |----------|-----------|------------|---------------------|
-| 前向（Spark 默认） | 有分簇时为 O(物体 × 光源) | 同一趟里按片元计算 | 低 |
+| 前向（Afire 默认） | 有分簇时为 O(物体 × 光源) | 同一趟里按片元计算 | 低 |
 | 延迟 | 写 G-buffer 为 O(物体) | O(光源 × 像素) | 高 |
 
-Spark 用**分簇前向**（第 IV 部分）来扩展点光源和聚光灯，而不做完整的 G-buffer。在后面部分谈到开放世界规模之前，你还不需要延迟渲染。
+Afire 用**分簇前向**（第 IV 部分）来扩展点光源和聚光灯，而不做完整的 G-buffer。在后面部分谈到开放世界规模之前，你还不需要延迟渲染。
 
 ### 显式 API，驱动不再替你猜
 
@@ -190,7 +190,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 第 I 部分结束于**帧同步**——你能在每一帧用正确的栅栏和信号量清屏交换链。第 II 部分把 `SceneRenderParams` 接到 `vkCmdDrawIndexed`。对照这张表：
 
-| 第 I 部分章节 | Spark 里程碑 |
+| 第 I 部分章节 | Afire 里程碑 |
 |----------------|-----------------|
 | 5 窗口 | GLFW surface 就绪 |
 | 6 实例 | 验证已开启 |
@@ -199,11 +199,11 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 | 9 DeviceContext | 集中掌管 GPU |
 | 10 帧同步 | 获取 / 提交 / 呈现 |
 
-**同步动手：** 每章之后都跑一次 SparkDemo，确认上一个里程碑仍然正常，再加入下一个 Vulkan 对象。
+**同步动手：** 每章之后都跑一次 AfireDemo，确认上一个里程碑仍然正常，再加入下一个 Vulkan 对象。
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### 游戏代码从不包含 Vulkan 头文件
 
@@ -213,7 +213,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 **原因：** 玩法头文件必须能在没有 GPU、只做模拟单元测试的团队里编译。游戏代码里出现 Vulkan 类型，会在链接期绑死；资源一旦需要渲染常量，还会引出循环依赖。
 
-**在 Spark 里：** `include/spark/engine/IEngineContext.hpp` —— `SetSceneRenderParams` 转给 `IFramePresenter`，门面里没有任何 Vulkan 类型。
+**在 Afire 里：** `include/afire/engine/IEngineContext.hpp` —— `SetSceneRenderParams` 转给 `IFramePresenter`，门面里没有任何 Vulkan 类型。
 
 ### 快照每帧拷贝一次，而不是持有引用
 
@@ -223,7 +223,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 **原因：** 如果渲染器握着指向游戏拥有的 vector 的指针，GPU 执行期间发生扩容就会释放后使用。把 `SceneRenderParams` 拷进 `VulkanRenderer::pendingScene`，两边的生命周期就隔开了。
 
-**在 Spark 里：** `src/spark/render/core/VulkanRenderer.cpp` —— `SetSceneRenderParams` 执行 `pendingScene = params`。
+**在 Afire 里：** `src/afire/render/core/VulkanRenderer.cpp` —— `SetSceneRenderParams` 执行 `pendingScene = params`。
 
 ### 引擎负责构造渲染器，游戏负责模拟
 
@@ -233,7 +233,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 **原因：** 构造顺序有讲究：窗口先于 surface，设备先于交换链。把 `VulkanRenderer` 的构造集中在 `Engine::Impl` 里，才能保证初始化顺序合法。
 
-**在 Spark 里：** `src/Engine.cpp` —— `Impl` 先构造 `Window`，再构造 `VulkanRenderer(window)`，然后是 `EngineContext`。
+**在 Afire 里：** `src/Engine.cpp` —— `Impl` 先构造 `Window`，再构造 `VulkanRenderer(window)`，然后是 `EngineContext`。
 
 ### 更新和渲染是两次分开的虚函数调用
 
@@ -243,7 +243,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 **原因：** 把 `OnUpdate`（模拟）和 `OnRender`（构建快照）分开，才能各自计量，也保证采样输入发生在模拟之前。
 
-**在 Spark 里：** `src/Engine.cpp` —— 循环里依次调用 `OnUpdate`、`OnRender`、`PresentFrame`。
+**在 Afire 里：** `src/Engine.cpp` —— 循环里依次调用 `OnUpdate`、`OnRender`、`PresentFrame`。
 
 ### 呈现是循环里唯一的 GPU 入口
 
@@ -253,25 +253,25 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 
 **原因：** 游戏不该直接调 `DrawFrame`。`PresentFrame()` 才是稳定契约；获取、提交、呈现的内部细节留在 `VulkanRenderer` 里。
 
-**在 Spark 里：** `include/spark/engine/IFramePresenter.hpp` —— `PresentFrame()` 是虚函数；`src/spark/render/core/VulkanRenderer.cpp` 通过 `DrawFrame()` 实现它。
+**在 Afire 里：** `include/afire/engine/IFramePresenter.hpp` —— `PresentFrame()` 是虚函数；`src/afire/render/core/VulkanRenderer.cpp` 通过 `DrawFrame()` 实现它。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `src/Engine.cpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/IFramePresenter.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/IFramePresenter.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
-### 第 1 步 —— 找到 Spark 的主循环
+### 第 1 步 —— 找到 Afire 的主循环
 
-每套引擎的骨架都一样。在 Spark 里，`Engine::Run` 拥有这个 while 循环。跟着看：打开 `src/Engine.cpp`，找到 poll → update → render → present 这一串。
-*Spark 的每帧循环——你的迷你引擎会照这个形状来。*
+每套引擎的骨架都一样。在 Afire 里，`Engine::Run` 拥有这个 while 循环。跟着看：打开 `src/Engine.cpp`，找到 poll → update → render → present 这一串。
+*Afire 的每帧循环——你的迷你引擎会照这个形状来。*
 
 ```cpp
 // src/Engine.cpp (lines 132–200)
@@ -292,8 +292,8 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
                 std::snprintf(
                         shotPath,
                         sizeof(shotPath),
-                        "%s/screenshots/spark_%04d%02d%02d_%02d%02d%02d.png",
-                        SPARK_BUILD_ASSETS_DIR,
+                        "%s/screenshots/afire_%04d%02d%02d_%02d%02d%02d.png",
+                        AFIRE_BUILD_ASSETS_DIR,
                         localTm.tm_year + 1900,
                         localTm.tm_mon + 1,
                         localTm.tm_mday,
@@ -352,7 +352,7 @@ OpenGL 把同步藏起来；Vulkan 把它摆到明面上。好处是：性能可
 *你的渲染器要实现的呈现器契约。*
 
 ```cpp
-// include/spark/engine/IFramePresenter.hpp (lines 13–36)
+// include/afire/engine/IFramePresenter.hpp (lines 13–36)
 class IFramePresenter {
 public:
     virtual ~IFramePresenter() = default;
@@ -385,7 +385,7 @@ public:
 *引擎门面——注意这里一个 Vulkan 头文件都没有。*
 
 ```cpp
-// include/spark/engine/IEngineContext.hpp (lines 17–35)
+// include/afire/engine/IEngineContext.hpp (lines 17–35)
 class IEngineContext {
 public:
     virtual ~IEngineContext() = default;
@@ -413,7 +413,7 @@ public:
 *快照拷贝——每个帧槽的不可变性从这里开始。*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 521–525)
+// src/afire/render/core/VulkanRenderer.cpp (lines 521–525)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
     pendingScene = params;
     sceneParamsValid = true;
@@ -421,11 +421,11 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
 }
 ```
 
-### 第 5 步 —— 把所有权映射到 Spark 的类
+### 第 5 步 —— 把所有权映射到 Afire 的类
 
-画出这张表，并为每一行标上 Spark 里的主人：
+画出这张表，并为每一行标上 Afire 里的主人：
 
-| 对象 | Spark 中的主人 | 生命周期 |
+| 对象 | Afire 中的主人 | 生命周期 |
 |--------|---------------|----------|
 | 窗口 / surface | `Window` + `VulkanDeviceContext` | 整个应用 |
 | `VkDevice` | `VulkanDeviceContext` | 整个应用 |
@@ -441,7 +441,7 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
 
 **第 II 部分的里程碑：** 经渲染通道和管线画出一个彩色三角形。
 
-现在就跑 SparkDemo——哪怕你还没看懂每一行，你也有了一个目标终态。一章一章把自己的工作和 Spark 对一遍。
+现在就跑 AfireDemo——哪怕你还没看懂每一行，你也有了一个目标终态。一章一章把自己的工作和 Afire 对一遍。
 
 ## 5. 它和引擎其余部分如何衔接
 
@@ -458,20 +458,20 @@ void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams& params) {
 ## 6. 易错点与调试
 
 - **在 `OnUpdate()` 里调 Vulkan** —— 把模拟绑到 GPU 时间线上；验证错误会变成玩法 bug。
-- **不设栅栏就复用同一块 uniform 缓冲** —— 变换会闪或撕裂；Spark 在 `VulkanSceneDescriptors` 里按飞行帧分缓冲。
+- **不设栅栏就复用同一块 uniform 缓冲** —— 变换会闪或撕裂；Afire 在 `VulkanSceneDescriptors` 里按飞行帧分缓冲。
 - **把 16 ms 当成只有 GPU 的预算** —— 500 个实体的 `SceneSubmit` 可以在 GPU 开工之前就把预算吃光。
 - **跳过快照结构体** —— 把 `Scene*` 传给渲染器，一周之内就会出现循环包含。
-- **逐文件照抄 Spark** —— 学的是*模式*；你的引擎可以按不同方式拆类。
+- **逐文件照抄 Afire** —— 学的是*模式*；你的引擎可以按不同方式拆类。
 
 ## 7. 练习
 
-1. 跑 SparkDemo 并按 F3 —— 找到 FPS 叠加层写进 `SceneRenderParams` 的位置。
-2. 为 SparkDemo 的 ThreeDDemo 模式画三层图。标出 ECS、提交和 Vulkan。
+1. 跑 AfireDemo 并按 F3 —— 找到 FPS 叠加层写进 `SceneRenderParams` 的位置。
+2. 为 AfireDemo 的 ThreeDDemo 模式画三层图。标出 ECS、提交和 Vulkan。
 3. 60 FPS、200 条 `SceneDrawItem` 时，每秒要录多少次绘制？
 
 ## 小结
 
-渲染引擎做模拟、做描述、在 GPU 上执行，然后呈现。Spark 的 `SceneRenderParams` 加上 `IFramePresenter`，让这份描述保持干净，Vulkan 则留在呈现器接口后面。
+渲染引擎做模拟、做描述、在 GPU 上执行，然后呈现。Afire 的 `SceneRenderParams` 加上 `IFramePresenter`，让这份描述保持干净，Vulkan 则留在呈现器接口后面。
 
 ---
 

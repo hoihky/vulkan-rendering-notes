@@ -18,10 +18,10 @@
 
 ### glTF 经常把遮蔽单独发出
 
-UV 布局一致时，Spark 在导入时把遮蔽合并进金属-粗糙度：
+UV 布局一致时，Afire 在导入时把遮蔽合并进金属-粗糙度：
 
 ```cpp
-// src/spark/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
+// src/afire/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
 SharedPtr<Texture2D> CreateMergedOrmTexture(
         const SharedPtr<Texture2D>& metallicRoughness,
         const SharedPtr<Texture2D>& occlusion, ...) {
@@ -54,7 +54,7 @@ material.SetRoughnessFactor(roughnessFactor); // multiplies G channel
 ```glsl
 // shaders/scene.frag (lines 459–469, concept)
 if (push.metallicRoughnessMapLayer >= 0) {
-    vec3 orm = texture(sceneTextures, vec3(sparkMapUv(2), float(mrl))).rgb;
+    vec3 orm = texture(sceneTextures, vec3(afireMapUv(2), float(mrl))).rgb;
     if (push.metallic >= 0.999 && push.roughness >= 0.999) {
         rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
         met   = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
@@ -65,12 +65,12 @@ if (push.metallicRoughnessMapLayer >= 0) {
 }
 ```
 
-**AO 的范围：** 遮蔽乘环境光、半球补光和 IBL，**不** 乘 Spark 里的直射太阳项。洞穴在直射阳光下仍然亮，在间接补光里变暗。
+**AO 的范围：** 遮蔽乘环境光、半球补光和 IBL，**不** 乘 Afire 里的直射太阳项。洞穴在直射阳光下仍然亮，在间接补光里变暗。
 
 ### SceneDrawItem 的层字段
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 std::int32_t metallicRoughnessMapLayer = -1;  // -1 = scalars only
 ```
 
@@ -78,9 +78,9 @@ std::int32_t metallicRoughnessMapLayer = -1;  // -1 = scalars only
 
 ### glTF 的 ORM 打包
 
-一张纹理存 **O**cclusion（R）、**R**oughness（G）、**M**etallic（B），这是 glTF 金属-粗糙度工作流。Spark 在 `SceneDrawItem` 上把这一层叫 `metallicRoughnessMapLayer`。
+一张纹理存 **O**cclusion（R）、**R**oughness（G）、**M**etallic（B），这是 glTF 金属-粗糙度工作流。Afire 在 `SceneDrawItem` 上把这一层叫 `metallicRoughnessMapLayer`。
 
-| 通道 | glTF 角色 | Spark 用法 |
+| 通道 | glTF 角色 | Afire 用法 |
 |---------|-----------|-------------|
 | R | 环境遮蔽 | `occlusionStrength > 0` 时乘间接光 / IBL |
 | G | 粗糙度 | 逐像素粗糙度 × `roughnessFactor` |
@@ -97,7 +97,7 @@ rough = clamp(orm.g * roughnessFactor, 0.04, 1)
 
 ### 遮蔽作用在环境光上
 
-采样到的 R 调制 `occlusion`。`occlusionStrength > 0` 时，它乘间接 / 环境项和 IBL。强度设成 `0` 就跳过 AO 读取（走返回 `0.0` 遮蔽乘数的路径）。Spark 里直射太阳 **不** 乘 AO。洞穴在直射光下可能看起来很亮；AO 主要压暗补光。
+采样到的 R 调制 `occlusion`。`occlusionStrength > 0` 时，它乘间接 / 环境项和 IBL。强度设成 `0` 就跳过 AO 读取（走返回 `0.0` 遮蔽乘数的路径）。Afire 里直射太阳 **不** 乘 AO。洞穴在直射光下可能看起来很亮；AO 主要压暗补光。
 
 ### 线性数据
 
@@ -105,14 +105,14 @@ ORM 通道是线性的，和法线贴图一样不做 sRGB 解码。制作和导�
 
 ### 和 IBL 粗糙度耦合
 
-`ibl.glsl` 里的 `sparkPrefilterEnvironment` 用 ORM 的逐像素 `rough`。G 低的镀铬得到锐利反射；G 高的橡胶把金属上的环境镜面模糊掉。
+`ibl.glsl` 里的 `afirePrefilterEnvironment` 用 ORM 的逐像素 `rough`。G 低的镀铬得到锐利反射；G 高的橡胶把金属上的环境镜面模糊掉。
 
 ### 导入 glTF 时合并 ORM
 
-glTF 经常把遮蔽和金属-粗糙度分成 **两张** 纹理。Spark 在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 期间把它们合并成一张 CPU `Texture2D`，这样 GPU 仍然只用一个 `metallicRoughnessMapLayer`：
+glTF 经常把遮蔽和金属-粗糙度分成 **两张** 纹理。Afire 在 `GltfMaterialLoader::TryLoadTexturesFromMaterial` 期间把它们合并成一张 CPU `Texture2D`，这样 GPU 仍然只用一个 `metallicRoughnessMapLayer`：
 
 ```cpp
-// src/spark/scene/material/GltfMaterial.cpp (lines 387–407)
+// src/afire/scene/material/GltfMaterial.cpp (lines 387–407)
     if (mat.occlusion_texture.texture != nullptr && out.occlusionStrength > 1.0e-6F) {
         // decode occlusion into `occlusion` Texture2D ...
         if (hasMetallicRoughnessTexture) {
@@ -143,11 +143,11 @@ float rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
 float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 ```
 
-**制作提示：** 从 Blender 导出时可以打开 “Pack Occlusion into ORM”，也可以让 Spark 在导入时合并。两条路最后都是每种材质一个数组层。
+**制作提示：** 从 Blender 导出时可以打开 “Pack Occlusion into ORM”，也可以让 Afire 在导入时合并。两条路最后都是每种材质一个数组层。
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 一次 texture() 调用取出三个标量
 
@@ -157,7 +157,7 @@ float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 
 **原因：** 比三张灰度纹理省采样器槽，也和 glTF 交付一致。
 
-**在 Spark 中：** `scene.frag` 的 `metallicRoughnessMapLayer` 块
+**在 Afire 中：** `scene.frag` 的 `metallicRoughnessMapLayer` 块
 
 ### MaterialComponent 上一个 SharedPtr
 
@@ -167,7 +167,7 @@ float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 
 **原因：** 运行时可以换 ORM 图集，不必换网格。
 
-**在 Spark 中：** `MaterialComponent.hpp`
+**在 Afire 中：** `MaterialComponent.hpp`
 
 ### 粗糙度下限夹到 0.04
 
@@ -177,7 +177,7 @@ float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 
 **原因：** 防止完全光滑的像素出现镜面萤火虫。
 
-**在 Spark 中：** `scene.frag` 的粗糙度夹紧
+**在 Afire 中：** `scene.frag` 的粗糙度夹紧
 
 ### MaxSceneTextures 把 ORM 算进去
 
@@ -187,16 +187,16 @@ float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 
 **原因：** 很多道具共享一张 ORM 图集时，必须映射到同一个层下标。
 
-**在 Spark 中：** `SceneSubmitMaterial.cpp` 的 `FindOrAddSceneTexture`
+**在 Afire 中：** `SceneSubmitMaterial.cpp` 的 `FindOrAddSceneTexture`
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/scene.frag`
 - `shaders/ibl.glsl`
-- `include/spark/ecs/components/rendering/MaterialComponent.hpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
+- `include/afire/ecs/components/rendering/MaterialComponent.hpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### 步骤 1 — 读着色器里的 ORM 解包
 
@@ -230,7 +230,7 @@ mat->SetOcclusionStrength(1.0f);
 ### 步骤 3 — 追层登记
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp
+// src/afire/scene/SceneSubmitMaterial.cpp
     if (mat->GetMetallicRoughnessTexture()) {
         item.metallicRoughnessMapLayer =
                 SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat->GetMetallicRoughnessTexture());
@@ -265,7 +265,7 @@ mat->SetOcclusionStrength(1.0f);
 
 - **G 和 B 对调** — 电介质看起来像金属；核对 glTF 通道顺序。
 - **ORM 按 sRGB 上传** — 粗糙度反应不对；用线性 UNORM。
-- **AO 只作用在直射太阳上** — Spark 主要把 AO 用在环境 / IBL 路径。
+- **AO 只作用在直射太阳上** — Afire 主要把 AO 用在环境 / IBL 路径。
 - **贴图里 B=1，但 metallicFactor 为 0** — 因子是 0 时金属仍然是 0。要理解相乘顺序。
 - **指望有贴图，ORM 层却是 −1** — 提交时忘了带 `&params` 的重载。
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 indexed cube · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="indexed-drawing-cube-and-ground">Indexed Drawing — Cube and Ground</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You can submit one <code>SceneDrawItem</code> for <code>UnitCube</code> and one for <code>GroundPlane</code> and see both on screen in SparkDemo.</p>
+<p><strong>Build-Along Milestone:</strong> You can submit one <code>SceneDrawItem</code> for <code>UnitCube</code> and one for <code>GroundPlane</code> and see both on screen in AfireDemo.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1066,12 +1066,12 @@
 <li>Combine view-projection UBO with per-object transforms.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>A single triangle proved the pipeline works. Real scenes need <strong>many objects</strong> sharing GPU memory. Spark's static buffer holds a <strong>unit cube</strong> and a <strong>ground plane</strong> with separate index ranges. Each <code>SceneDrawItem</code> selects a slot; the opaque pass issues <code>vkCmdDrawIndexed</code> with the correct <code>firstIndex</code> and <code>indexCount</code>.</p>
+<p>A single triangle proved the pipeline works. Real scenes need <strong>many objects</strong> sharing GPU memory. Afire's static buffer holds a <strong>unit cube</strong> and a <strong>ground plane</strong> with separate index ranges. Each <code>SceneDrawItem</code> selects a slot; the opaque pass issues <code>vkCmdDrawIndexed</code> with the correct <code>firstIndex</code> and <code>indexCount</code>.</p>
 <p>This chapter is the first time <code>SceneRenderParams</code> becomes <strong>visible geometry</strong> — the payoff for Chapters 1–6.</p>
 <h2 id="b.concept-deep-dive-scenemeshslot-to-vkcmddrawindexed">1b. Concept Deep Dive — SceneMeshSlot to vkCmdDrawIndexed</h2>
 <h3 id="resolvescenemeshdrawrange-slot-enum-to-index-range">ResolveSceneMeshDrawRange — slot enum to index range</h3>
 <p>The opaque pass never branches on mesh type inline. <code>ResolveSceneMeshDrawRange</code> maps <code>SceneDrawItem::mesh</code> to <code>firstIndex</code>, <code>indexCount</code>, and buffer binding:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneMeshDraw.cpp (lines 5–29)
 SceneMeshDrawRange ResolveSceneMeshDrawRange(
         const SceneDrawItem&amp; draw,
         const std::size_t drawIndex,
@@ -1098,7 +1098,7 @@ SceneMeshDrawRange ResolveSceneMeshDrawRange(
 <p><code>Custom</code> meshes take a separate path through <code>customDrawPacked</code> — Part VI extends this without changing the opaque pass loop structure.</p>
 <h3 id="per-draw-model-matrix-via-push-constants">Per-draw model matrix via push constants</h3>
 <p>Each <code>SceneDrawItem::model</code> copies into <code>ModelPushConstants</code> before the draw call. Descriptors stay bound for the whole pass — only push constants change per mesh:</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–206)
 std::memcpy(push.model, d.model.m, sizeof(push.model));
 push.albedo[0] = d.albedo.x;
 push.albedo[1] = d.albedo.y;
@@ -1116,7 +1116,7 @@ vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.ver
 <p>Vertex shader computes <code>gl_Position = viewProj * model * localPos</code>; fragment shader reads albedo from push constants when no texture is bound.</p>
 <h3 id="mesh-bindings-flow-from-createscenegeometry-to-record-context">Mesh bindings flow from CreateSceneGeometry to record context</h3>
 <p><code>RecordSceneCommandBuffer</code> passes static buffer handles and subrange counts into the opaque pass context — populated once at init:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 304–316)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 304–316)
 .meshBindings =
         {
                 .staticVertexBuffer = vertexBuffer,
@@ -1185,7 +1185,7 @@ std::uint32_t planeVertexOffset;
 <pre><code class="language-text">worldPos = model * localPos
 clipPos  = viewProj * worldPos
 </code></pre>
-<p>Spark passes <code>model</code> via <strong>push constants</strong> to avoid rebinding descriptors per mesh.</p>
+<p>Afire passes <code>model</code> via <strong>push constants</strong> to avoid rebinding descriptors per mesh.</p>
 <h3 id="ground-plane-scale">Ground plane scale</h3>
 <p>The plane vertices span <code>±groundExtent</code> on X and Z with normal +Y. Draw items usually leave <code>model</code> as identity for a floor at y=0, or translate/scaling for level layout.</p>
 <h3 id="albedo-and-lighting">Albedo and lighting</h3>
@@ -1196,33 +1196,33 @@ params.draws.PushBack(cubeItem);
 </code></pre>
 <p>Opaque pass loops all items in <code>pendingScene.draws</code> — order matters for opaque depth when overlapping (not an issue for floor vs cube above it).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="builtin-geometry-at-renderer-init">Builtin geometry at renderer init</h3>
 <p><strong>Concept:</strong> SceneMeshSlot routing</p>
 <p><strong>Decision:</strong> <code>CreateSceneGeometry</code> during <code>VulkanRenderer</code> setup, not per demo</p>
 <p><strong>Why:</strong> Demos only fill <code>SceneDrawItem</code>; they never upload cube VB themselves.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::CreateSceneGeometry</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::CreateSceneGeometry</code>.</p>
 <h3 id="push-constants-for-model-matrix">Push constants for model matrix</h3>
 <p><strong>Concept:</strong> Model matrix per draw</p>
 <p><strong>Decision:</strong> <code>ModelPushConstants</code> struct in <code>scene.vert</code> push_constant block</p>
 <p><strong>Why:</strong> Updates per draw without descriptor set updates — lower CPU overhead for many objects.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass</code> — <code>vkCmdPushConstants</code> before each <code>vkCmdDrawIndexed</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass</code> — <code>vkCmdPushConstants</code> before each <code>vkCmdDrawIndexed</code>.</p>
 <h3 id="ccw-ground-plane-indices">CCW ground plane indices</h3>
 <p><strong>Concept:</strong> Ground plane scale</p>
 <p><strong>Decision:</strong> Index order chosen so normal points +Y with back-face cull enabled</p>
-<p><strong>Why:</strong> Wrong winding culls entire plane — Spark comment documents fix in <code>CreateSceneGeometry</code>.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> plane index triplets.</p>
+<p><strong>Why:</strong> Wrong winding culls entire plane — Afire comment documents fix in <code>CreateSceneGeometry</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> plane index triplets.</p>
 <h3 id="unitcube-default-on-scenedrawitem">UnitCube default on SceneDrawItem</h3>
 <p><strong>Concept:</strong> Multiple draws</p>
 <p><strong>Decision:</strong> <code>SceneDrawItem::mesh</code> defaults to <code>UnitCube</code></p>
 <p><strong>Why:</strong> Quick debug draws without setting every field.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams.hpp</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code> — <code>CreateSceneGeometry</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code> — <code>CreateSceneGeometry</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
 <li><code>shaders/scene.vert</code> — push constants + <code>ubo.viewProj</code></li>
 <li>Any demo filling <code>SceneRenderParams</code> (e.g. <code>ThreeDDemo</code>)</li>
 </ul>
@@ -1255,7 +1255,7 @@ params.draws.PushBack(cubeItem);
     context.SetSceneRenderParams(params);
 }
 </code></pre>
-<p>Run SparkDemo with a 3D mode using similar logic — you should see a floor and cube.</p>
+<p>Run AfireDemo with a 3D mode using similar logic — you should see a floor and cube.</p>
 <h3 id="step-2-opaque-pass-draw-loop">Step 2 — Opaque pass draw loop</h3>
 <pre><code class="language-cpp">// VulkanSceneOpaquePass.cpp (conceptual)
 for (const SceneDrawItem&amp; item : ctx.scene-&gt;draws) {
@@ -1264,7 +1264,7 @@ for (const SceneDrawItem&amp; item : ctx.scene-&gt;draws) {
     vkCmdDrawIndexed(commandBuffer, range.indexCount, 1, range.firstIndex, range.vertexOffset, 0);
 }
 </code></pre>
-<p>Read actual <code>ResolveBuiltinRange</code> / equivalent in Spark source for exact field names.</p>
+<p>Read actual <code>ResolveBuiltinRange</code> / equivalent in Afire source for exact field names.</p>
 <h3 id="step-3-verify-index-ranges">Step 3 — Verify index ranges</h3>
 <p>From <code>CreateSceneGeometry</code>:</p>
 <ul>
@@ -1291,7 +1291,7 @@ for (const SceneDrawItem&amp; item : ctx.scene-&gt;draws) {
 <li>Stack three cubes with different <code>model</code> translations — how many draw calls?</li>
 <li>Scale floor by non-uniform <code>model</code> matrix — does lighting still look correct?</li>
 <li>Disable depth test in a local build — what happens when cube intersects plane?</li>
-<li>Find which SparkDemo mode is simplest to test cube + ground.</li>
+<li>Find which AfireDemo mode is simplest to test cube + ground.</li>
 </ol>
 <h2 id="summary">Summary</h2>
 <p>Indexed draws select subranges of shared vertex/index buffers using <code>SceneMeshSlot</code>. Per-draw <code>model</code> matrices go through push constants; per-frame <code>viewProjection</code> lives in <code>SceneUBO</code>. Fill <code>SceneRenderParams</code> with floor and cube items — Part II's visual milestone.</p>
@@ -1385,7 +1385,7 @@ for (const SceneDrawItem&amp; item : ctx.scene-&gt;draws) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 scene render params · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,12 +1067,12 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Part I gave you a clearing window with working sync. Part II answers: <strong>what does the GPU draw?</strong></p>
-<p>Gameplay knows about entities, meshes, and lights. Vulkan knows about buffers, pipelines, and descriptor sets. You need a <strong>contract</strong> — plain C++ structs — that the game fills and the renderer reads. Spark calls this contract <code>SceneRenderParams</code>.</p>
+<p>Gameplay knows about entities, meshes, and lights. Vulkan knows about buffers, pipelines, and descriptor sets. You need a <strong>contract</strong> — plain C++ structs — that the game fills and the renderer reads. Afire calls this contract <code>SceneRenderParams</code>.</p>
 <p>Without this boundary, every new feature leaks <code>VkBuffer</code> into demo headers. With it, you can unit-test snapshot building, swap render backends, and reason about one frame's data as a single document handed to the GPU.</p>
-<p>Open <code>include/spark/engine/SceneRenderParams.hpp</code> while you read.</p>
+<p>Open <code>include/afire/engine/SceneRenderParams.hpp</code> while you read.</p>
 <h2 id="b.concept-deep-dive-the-scenerenderparams-contract">1b. Concept Deep Dive — The SceneRenderParams Contract</h2>
 <h3 id="three-layers-one-handoff-per-frame">Three layers, one handoff per frame</h3>
-<p>Spark enforces a strict boundary between simulation, snapshot, and GPU backend. Game code never sees <code>VkBuffer</code>; the renderer never reads <code>TransformComponent</code> directly:</p>
+<p>Afire enforces a strict boundary between simulation, snapshot, and GPU backend. Game code never sees <code>VkBuffer</code>; the renderer never reads <code>TransformComponent</code> directly:</p>
 <pre><code class="language-text">Simulation (mutable ECS)     Snapshot (immutable copy)      GPU backend
 ────────────────────────     ─────────────────────────      ───────────
 TransformComponent           SceneDrawItem.model            VkBuffer + pipeline
@@ -1082,8 +1082,8 @@ Camera                       viewProjection                 SceneUBO write
 </code></pre>
 <p>The snapshot is a <strong>value document</strong>: <code>SetSceneRenderParams</code> copies it into <code>VulkanRenderer::pendingScene</code> so the GPU can read last frame's data while the game builds the next one.</p>
 <h3 id="scenedrawitem-flat-struct-no-vulkan-handles">SceneDrawItem — flat struct, no Vulkan handles</h3>
-<p>Every mesh draw is one row in <code>draws</code> or <code>transparentDraws</code>. Spark keeps pointers to <strong>assets</strong> (<code>SharedPtr&lt;Mesh&gt;</code>) but never to GPU objects:</p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 174–180)
+<p>Every mesh draw is one row in <code>draws</code> or <code>transparentDraws</code>. Afire keeps pointers to <strong>assets</strong> (<code>SharedPtr&lt;Mesh&gt;</code>) but never to GPU objects:</p>
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 174–180)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -1125,7 +1125,7 @@ struct SceneDrawItem {
 </table>
 <h3 id="setscenerenderparams-copy-merge-textures-resolve-lighting">SetSceneRenderParams — copy, merge textures, resolve lighting</h3>
 <p>The renderer does more than a blind assign: it merges texture arrays (so snapshot pointers stay stable), clears custom mesh pool when no custom draws remain, and pre-resolves lighting for uniform writes:</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 579–591)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 579–591)
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     if (!SceneHasCustomMeshDraws(params)) {
         customMeshPool.ClearKnownMeshes();
@@ -1232,7 +1232,7 @@ DrawFrame       → WriteUniformBuffer(pendingScene)
 }
 </code></pre>
 <h3 id="built-in-mesh-slots">Built-in mesh slots</h3>
-<p>Spark packs a unit cube and ground plane into one shared vertex/index buffer at startup (<code>CreateSceneGeometry</code>). Draw items reference them by slot:</p>
+<p>Afire packs a unit cube and ground plane into one shared vertex/index buffer at startup (<code>CreateSceneGeometry</code>). Draw items reference them by slot:</p>
 <pre><code class="language-cpp">enum class SceneMeshSlot : std::uint8_t {
     UnitCube = 0,
     GroundPlane = 1,
@@ -1243,38 +1243,38 @@ DrawFrame       → WriteUniformBuffer(pendingScene)
 <h3 id="texture-array-indexing">Texture array indexing</h3>
 <p><code>sceneTextures</code> is a CPU array of <code>Texture2D</code> assets. Each draw stores an <strong>index</strong> (<code>textureLayer</code>), not a <code>VkImageView</code>. The renderer uploads textures and binds them as a 2D array in a descriptor set (Part IV). Keeping indices in the snapshot decouples asset resolution from draw recording.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="plain-structs-in-engine-headers">Plain structs in engine headers</h3>
 <p><strong>Concept:</strong> Snapshot vs simulation</p>
-<p><strong>Decision:</strong> <code>SceneRenderParams</code> lives in <code>include/spark/engine/</code> with no Vulkan includes</p>
+<p><strong>Decision:</strong> <code>SceneRenderParams</code> lives in <code>include/afire/engine/</code> with no Vulkan includes</p>
 <p><strong>Why:</strong> Game code and tests compile without linking the Vulkan loader. The struct is serializable documentation of one frame.</p>
-<p><strong>In Spark:</strong> <code>SceneRenderParams.hpp</code> — only math, arrays, and scene asset types.</p>
+<p><strong>In Afire:</strong> <code>SceneRenderParams.hpp</code> — only math, arrays, and scene asset types.</p>
 <h3 id="copy-into-pendingscene-not-pointer">Copy into pendingScene, not pointer</h3>
 <p><strong>Concept:</strong> Immutability during GPU work</p>
 <p><strong>Decision:</strong> <code>SetSceneRenderParams</code> assigns by value into <code>VulkanRenderer::pendingScene</code></p>
 <p><strong>Why:</strong> If the renderer held a pointer to game-owned memory, a <code>draws.Clear()</code> during GPU execution causes use-after-free. Copying trades memory for safety — acceptable for hundreds of draws per frame.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> — <code>SetSceneRenderParams</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> — <code>SetSceneRenderParams</code>.</p>
 <h3 id="separate-opaque-and-transparent-arrays">Separate opaque and transparent arrays</h3>
 <p><strong>Concept:</strong> SceneDrawItem routing</p>
 <p><strong>Decision:</strong> <code>draws</code> for opaque; <code>transparentDraws</code> sorted back-to-front when needed</p>
 <p><strong>Why:</strong> Opaque passes use depth write; transparent passes change blend state and sort order. Splitting arrays keeps the opaque loop simple in Part II.</p>
-<p><strong>In Spark:</strong> <code>PartitionSortedDrawItemsIntoSceneParams</code> in <code>SceneSubmit.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>PartitionSortedDrawItemsIntoSceneParams</code> in <code>SceneSubmit.hpp</code>.</p>
 <h3 id="mesh-slot-enum-instead-of-raw-buffer-handles">Mesh slot enum instead of raw buffer handles</h3>
 <p><strong>Concept:</strong> Built-in mesh slots</p>
 <p><strong>Decision:</strong> <code>SceneMeshSlot</code> indexes into renderer-owned static geometry</p>
 <p><strong>Why:</strong> Demos draw cubes without knowing vertex buffer offsets. Custom meshes use <code>SharedPtr&lt;Mesh&gt;</code> on the draw item only when <code>mesh == Custom</code>.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass</code> — <code>cubeIndexCount</code>, <code>planeFirstIndex</code> bindings.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass</code> — <code>cubeIndexCount</code>, <code>planeFirstIndex</code> bindings.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<p>Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
 </ul>
 <h3 id="step-1-read-scenedrawitem">Step 1 — Read SceneDrawItem</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 170–218, abbreviated)
 struct SceneDrawItem {
     SceneMeshSlot mesh = SceneMeshSlot::UnitCube;
     SceneSkyMode skyMode = SceneSkyMode::None;
@@ -1287,7 +1287,7 @@ struct SceneDrawItem {
 </code></pre>
 <p><strong>Build-along:</strong> Add a comment in your engine listing the minimum fields you need for Part II: mesh id, model matrix, color.</p>
 <h3 id="step-2-read-scenerenderparams-core-fields">Step 2 — Read SceneRenderParams core fields</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 299–315)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 299–315)
 struct SceneRenderParams {
     static constexpr std::uint32_t MaxSceneTextures = 16;
 
@@ -1313,7 +1313,7 @@ context.SetSceneRenderParams(params);
 </code></pre>
 <p><code>IEngineContext::SetSceneRenderParams</code> forwards to <code>IFramePresenter</code> — game never includes <code>VulkanRenderer.hpp</code>.</p>
 <h3 id="step-4-see-renderer-storage">Step 4 — See renderer storage</h3>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp
 void VulkanRenderer::SetSceneRenderParams(const SceneRenderParams&amp; params) {
     pendingScene = params;
     sceneParamsValid = true;
@@ -1357,7 +1357,7 @@ context.SetSceneRenderParams(params);
 <li>Count <code>sizeof</code> impact of copying 200 <code>SceneDrawItem</code> structs — is copy still reasonable?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p><code>SceneRenderParams</code> is the render snapshot: view/projection, draw lists, lights, and texture indices as plain data. Spark copies it into the renderer each frame, keeping Vulkan out of game headers. Every subsequent Part II chapter implements one step of turning that snapshot into pixels.</p>
+<p><code>SceneRenderParams</code> is the render snapshot: view/projection, draw lists, lights, and texture indices as plain data. Afire copies it into the renderer each frame, keeping Vulkan out of game headers. Every subsequent Part II chapter implements one step of turning that snapshot into pixels.</p>
 <hr>
 <p>Next: <a href="02-render-passes.html">Render Passes and Framebuffers</a>.</p>
 </div>
@@ -1448,7 +1448,7 @@ context.SetSceneRenderParams(params);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 描述符集与统一缓冲 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1071,7 +1071,7 @@
 <tr>
 <th>机制</th>
 <th>适合</th>
-<th>Spark 的用法</th>
+<th>Afire 的用法</th>
 </tr>
 </thead>
 <tbody>
@@ -1090,8 +1090,8 @@
 <p><strong>描述符集</strong>把 UBO、纹理数组和 SSBO 绑到着色器槽位上。本章讲 UBO 这条路——没有它，着色器读的是未初始化内存，画面全黑，或者出现洋红色的校验错误。</p>
 <h2 id="b.0">1b. 概念深入——场景描述符集 0</h2>
 <h3 id="glsl-0-sceneubo">布局镜像 GLSL 绑定——绑定 0 是 SceneUBO</h3>
-<p>Spark 的 <code>VulkanSceneDescriptors::CreateSetLayout</code> 声明 14 个绑定，与 <code>scene.vert</code> / <code>scene.frag</code> 一致。第 2 部分关注绑定 0——两个阶段都读的每帧统一缓冲：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
+<p>Afire 的 <code>VulkanSceneDescriptors::CreateSetLayout</code> 声明 14 个绑定，与 <code>scene.vert</code> / <code>scene.frag</code> 一致。第 2 部分关注绑定 0——两个阶段都读的每帧统一缓冲：</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 20–35)
 void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
     VkDescriptorSetLayoutBinding bindings[14]{};
     bindings[0].binding = 0;
@@ -1142,8 +1142,8 @@ void VulkanSceneDescriptors::CreateSetLayout(VkDevice device) {
 </table>
 <p>这个布局句柄在任何图形管线存在之前就传给 <code>vkCreatePipelineLayout</code>。</p>
 <h3 id="cpu-gpu">每飞帧一份统一缓冲——CPU 写的时候 GPU 还在读上一帧</h3>
-<p>两帧在飞时，Spark 为每个飞帧下标分配一块主机可见的 UBO。每块缓冲在创建时映射一次，等栅栏之后每帧 <code>memcpy</code>：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
+<p>两帧在飞时，Afire 为每个飞帧下标分配一块主机可见的 UBO。每块缓冲在创建时映射一次，等栅栏之后每帧 <code>memcpy</code>：</p>
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneDescriptors.cpp (lines 101–123)
 void VulkanSceneDescriptors::CreateUniformBuffers(
         VkPhysicalDevice physicalDevice, VkDevice device, std::uint32_t framesInFlight) {
     constexpr VkDeviceSize bufferSize = kSceneUniformGpuBytes;
@@ -1162,7 +1162,7 @@ Frame 1: CPU writes uniformBuffersMapped[1]  →  GPU still reading flight 0 UBO
 </code></pre>
 <h3 id="vulkansceneuniformwritercpu-std140">VulkanSceneUniformWriter——CPU 结构必须符合 std140</h3>
 <p><code>WriteUniformBuffer</code> 调用 <code>VulkanSceneUniformWriter::Write</code>，把 <code>SceneRenderParams</code> 和解析后的光照按 GPU 布局打包，并对每个字段偏移做静态断言：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneUniformWriter.cpp (lines 15–42)
 void VulkanSceneUniformWriter::Write(
         void* mappedUbo,
         const SceneRenderParams&amp; scene,
@@ -1183,7 +1183,7 @@ void VulkanSceneUniformWriter::Write(
 <p>CPU 打包没对齐会造成隐蔽的 bug——光照方向错了，却没有校验错误。</p>
 <h3 id="section-1">绘制前绑定描述符集</h3>
 <p><code>VulkanSceneOpaquePass::Record</code> 每个通道绑定一次集合 0，然后用推送常量循环各次绘制，传递每个物体的数据：</p>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 99–107)
 vkCmdBindDescriptorSets(
         commandBuffer,
         VK_PIPELINE_BIND_POINT_GRAPHICS,
@@ -1248,42 +1248,42 @@ uniformBuffers[1]  ← written when currentFrame == 1
 </code></pre>
 <p>创建时映射一次（<code>HOST_VISIBLE</code>），等栅栏之后每帧 <code>memcpy</code>。</p>
 <h3 id="section-5">描述符池与集合</h3>
-<p><code>VkDescriptorPool</code> 按布局分配 <code>VkDescriptorSet</code> 句柄。Spark 为每个飞帧下标创建一个集合，纹理变化时再更新绑定（第 4 部分）。</p>
+<p><code>VkDescriptorPool</code> 按布局分配 <code>VkDescriptorSet</code> 句柄。Afire 为每个飞帧下标创建一个集合，纹理变化时再更新绑定（第 4 部分）。</p>
 <p>常见分配标志：<code>FREE_DESCRIPTOR_SET</code> 可选；池的大小要数上 UBO 和组合图像采样器槽位。</p>
 <h3 id="section-6">绘制前绑定</h3>
 <pre><code class="language-cpp">vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &amp;descriptorSet, 0, nullptr);
 </code></pre>
 <p>集合下标 <code>0</code> 对应 GLSL 里的 <code>set = 0</code>。推送常量另用 <code>vkCmdPushConstants</code>——不属于描述符集。</p>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="vulkanscenedescriptors">VulkanSceneDescriptors 拥有布局、池和集合</h3>
 <p><strong>概念：</strong> 描述符集布局</p>
 <p><strong>决策：</strong> 一个类创建布局、统一缓冲、池和每飞帧的集合</p>
 <p><strong>原因：</strong> 绑定槽 0–9 一起演化；拆开会让布局和更新对不上。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code>。</p>
 <h3 id="sceneubo">第 2 部分只在绑定 0 放 SceneUBO 的必要字段</h3>
 <p><strong>概念：</strong> std140 UBO</p>
 <p><strong>决策：</strong> <code>VulkanSceneUniformWriter</code> 填写 viewProj、相机、方向光、环境光</p>
 <p><strong>原因：</strong> 这些数据足够第 2 部分的受光立方体；阴影和簇绑定以后按同一模式加上。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneUniformWriter.cpp</code> 加上 <code>scene_ubo.glsl</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneUniformWriter.cpp</code> 加上 <code>scene_ubo.glsl</code>。</p>
 <h3 id="section-8">映射好的统一内存</h3>
 <p><strong>概念：</strong> 每飞帧缓冲</p>
 <p><strong>决策：</strong> 初始化时 <code>vkMapMemory</code>；<code>UniformMapped(frameIndex)</code> 返回供 <code>memcpy</code> 的指针</p>
 <p><strong>原因：</strong> 避免每帧 <code>vkMapMemory</code>；一致的主机内存在写入后对 GPU 可见。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneDescriptors::UniformMapped</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneDescriptors::UniformMapped</code>。</p>
 <h3 id="section-9">描述符集在不透明通道里绑定</h3>
 <p><strong>概念：</strong> 绘制前绑定</p>
 <p><strong>决策：</strong> <code>VulkanSceneOpaquePass::Record</code> 绑定 <code>sceneDescriptors.DescriptorSet(frameIndex)</code></p>
 <p><strong>原因：</strong> 所有受光绘制共用这一帧的 UBO；每个物体的模型在绑定之后用推送常量。</p>
-<p><strong>在 Spark 中：</strong> <code>VulkanSceneOpaquePass.cpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>VulkanSceneOpaquePass.cpp</code>。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneDescriptors.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneDescriptors.hpp</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
 </ul>
 <h3 id="ubo">步骤 1——着色器 UBO 块</h3>
 <pre><code class="language-glsl">// shaders/scene_ubo.glsl (lines 4–23, abbreviated)
@@ -1310,7 +1310,7 @@ public:
 };
 </code></pre>
 <h3 id="uniform">步骤 3——每帧写入 uniform</h3>
-<p><code>DrawFrame</code> 里 <code>WaitForCurrentFrameFence</code> 之后，Spark 调用 <code>WriteUniformBuffer(currentFrame)</code>，把解析后的光照和 <code>pendingScene.viewProjection</code> 拷进该飞帧下标对应的映射缓冲。</p>
+<p><code>DrawFrame</code> 里 <code>WaitForCurrentFrameFence</code> 之后，Afire 调用 <code>WriteUniformBuffer(currentFrame)</code>，把解析后的光照和 <code>pendingScene.viewProjection</code> 拷进该飞帧下标对应的映射缓冲。</p>
 <p><strong>跟着做：</strong> 在 <code>VulkanRenderer.cpp</code> 里找到 <code>WriteUniformBuffer</code>，列出哪些 <code>SceneRenderParams</code> 字段喂给了 UBO。</p>
 <h3 id="section-11">步骤 4——在通道里绑定描述符集</h3>
 <pre><code class="language-cpp">// VulkanSceneOpaquePass.cpp (after pipeline bind)
@@ -1339,12 +1339,12 @@ vkCmdBindDescriptorSets(
 <h2 id="section-14">7. 练习</h2>
 <ol>
 <li>打开 RenderDoc，抓一帧，在某次绘制处查看描述符集 0 的内容。</li>
-<li>两帧在飞时，Spark 分配多少块统一缓冲？</li>
+<li>两帧在飞时，Afire 分配多少块统一缓冲？</li>
 <li>为什么 <code>model</code> 用推送常量，<code>viewProj</code> 不用？</li>
 <li>列出 <code>VulkanSceneDescriptors</code> 注释里的绑定 0–3——哪些属于第 2 部分，哪些属于第 4 部分？</li>
 </ol>
 <h2 id="section-15">小结</h2>
-<p>描述符集把 CPU 拥有的缓冲接到着色器绑定上。Spark 在集合 0 绑定 0 的 <code>SceneUBO</code> 携带每帧的视图和光照；每飞帧一块缓冲避免和 GPU 竞态。每个通道绑定一次描述符集，再用推送常量发出携带每个物体数据的绘制。</p>
+<p>描述符集把 CPU 拥有的缓冲接到着色器绑定上。Afire 在集合 0 绑定 0 的 <code>SceneUBO</code> 携带每帧的视图和光照；每飞帧一块缓冲避免和 GPU 竞态。每个通道绑定一次描述符集，再用推送常量发出携带每个物体数据的绘制。</p>
 <hr>
 <p>下一章：<a href="07-first-triangle.html">画出第一个三角形</a>。</p>
 </div>
@@ -1431,7 +1431,7 @@ vkCmdBindDescriptorSets(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
 
 **You will learn:**
 
-- Contrast Spark CPU slot sim with GPU compute simulation architecture.
+- Contrast Afire CPU slot sim with GPU compute simulation architecture.
 - Explain indirect draw and procedural VS as replacements for `scratchVertices` expansion.
 - Plan incremental migration from current `ParticleEmitterComponent` without breaking demos.
 
@@ -12,7 +12,7 @@
 
 CPU particles cap around a few thousand with acceptable frame time on mid-range hardware. Shipping titles need **GPU sim, indirect draw, and texture flipbooks** — plan the migration now while Part VIII CPU path remains the learning baseline.
 
-Build along: document a two-milestone roadmap from current Spark code to GPU-driven particles.
+Build along: document a two-milestone roadmap from current Afire code to GPU-driven particles.
 
 ## 1b. Concept Deep Dive — What the CPU Path Does Today
 
@@ -75,7 +75,7 @@ Add `frameIndex` / `uvOffset` to `SceneParticleInstance` (or GPU struct) and sam
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Compute pass before graphics
 
@@ -85,7 +85,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Scales particle count; CPU path stays teaching baseline.
 
-**In Spark:** Future addition to `VulkanRenderer`
+**In Afire:** Future addition to `VulkanRenderer`
 
 ### vkCmdDrawIndirect
 
@@ -95,7 +95,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** No readback of particle count to CPU each frame.
 
-**In Spark:** Future: indirect buffer from compute
+**In Afire:** Future: indirect buffer from compute
 
 ### SSBO SceneParticleInstance[]
 
@@ -105,7 +105,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Drop `scratchVertices` and host VB `memcpy`.
 
-**In Spark:** Evolution of `VulkanParticlePass::Record`
+**In Afire:** Evolution of `VulkanParticlePass::Record`
 
 ### Extend snapshot struct optionally
 
@@ -115,15 +115,15 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Frag samples `sceneTextures` like sprites when `frameIndex >= 0`.
 
-**In Spark:** Extend `SceneParticleInstance`
+**In Afire:** Extend `SceneParticleInstance`
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
 
 ### Step 1 — Audit current CPU hot paths
 
@@ -140,7 +140,7 @@ Emitter constants UBO → Compute (spawn/sim) → Barrier → Graphics (procedur
 
 Gameplay still owns emitter placement via `TransformComponent`; only sim moves GPU. `enableParticles` gate and camera basis remain on snapshot.
 
-### Step 4 — Compare with Spark sprite SSBO path
+### Step 4 — Compare with Afire sprite SSBO path
 
 Review how 2D sprite pass batches draws — particle GPU roadmap can mirror descriptor patterns and texture array binding.
 
@@ -173,7 +173,7 @@ Add compute spawn/kill; CPU sets `emissionRate` only; indirect draw count from G
 
 ## Summary
 
-GPU roadmap: compute sim + SSBO + procedural VS + indirect draw; Spark CPU emitter remains the teaching path; migrate in two milestones without breaking existing demos.
+GPU roadmap: compute sim + SSBO + procedural VS + indirect draw; Afire CPU emitter remains the teaching path; migrate in two milestones without breaking existing demos.
 
 ---
 

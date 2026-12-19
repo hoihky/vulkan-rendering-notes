@@ -12,16 +12,16 @@
 
 Alpha-blended 2D draws need **predictable ordering**. Depth buffer alone fails for coplanar quads and transparent overlap. **Render layers** are integer priorities computed at submit, combined with optional world-Y tie-breaks, and applied via stable sorts before `VulkanSpritePass` records instances.
 
-Spark centralizes resolution in `DrawableSortResolver` — your milestone: two overlapping sprites on different layers always composite the same way, with no frame-to-frame flicker.
+Afire centralizes resolution in `DrawableSortResolver` — your milestone: two overlapping sprites on different layers always composite the same way, with no frame-to-frame flicker.
 
 ## 1b. Concept Deep Dive — Sort Keys Beat Depth for Alpha Overlap
 
 ### Vulkan submission order is the compositing order for alpha
 
-Depth buffer alone fails for coplanar quads and transparent overlap. Spark assigns each 2D drawable a resolved sort key at submit — layer order, order within layer, optional world-Y tie-break — then stable-sorts before GPU record:
+Depth buffer alone fails for coplanar quads and transparent overlap. Afire assigns each 2D drawable a resolved sort key at submit — layer order, order within layer, optional world-Y tie-break — then stable-sorts before GPU record:
 
 ```cpp
-// src/spark/scene/submit/DrawableSortResolver.cpp (lines 81–94)
+// src/afire/scene/submit/DrawableSortResolver.cpp (lines 81–94)
 ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, const std::int32_t nativeOrder) noexcept {
     const SortingGroupComponent* sortingGroup = FindNearestSortingGroup(drawable);
     resolved.key.sortingLayerOrder = ResolveLayerSortingOrder(drawable, sortingGroup);
@@ -52,7 +52,7 @@ Equal keys preserve submission order from the prior sort — critical for reprod
 
 Without explicit **draw order**, alpha-blended sprites and tile layers intersect unpredictably — foreground props flicker behind the player, decals vanish when overlap angles change. Vulkan draw order within a pass is **submission order** unless you depth-sort (insufficient alone for alpha).
 
-Spark assigns each 2D drawable a **sort key** at submit time: `sortingLayerOrder` (global layer from registry), `sortOrder` (order within layer), and optional `sortWorldY` for pseudo-depth in side-scrollers. Keys are resolved once per entity, stable-sorted, then recorded — gameplay never sorts during GPU work.
+Afire assigns each 2D drawable a **sort key** at submit time: `sortingLayerOrder` (global layer from registry), `sortOrder` (order within layer), and optional `sortWorldY` for pseudo-depth in side-scrollers. Keys are resolved once per entity, stable-sorted, then recorded — gameplay never sorts during GPU work.
 
 Undefined order shows as Z-fighting between alpha sprites coplanar in XY — separate with sortOrder or tiny Z bias. 3D opaque meshes now carry sort keys on **`SceneDrawItem::drawableSort`** and are ordered through **`SceneRenderQueue`** using the same **`DrawableSortResolver`** rules as 2D drawables; pass order still separates mesh draws from sprite passes.
 
@@ -81,7 +81,7 @@ Parent **SortingGroupComponent** overrides child sortOrder when configured — c
 
 ### Stable sort semantics
 
-Spark uses **stable insertion sort** for sprite and tilemap arrays — equal keys preserve insertion order from the world walk. Unstable sorts cause **alpha flicker** frame-to-frame when two sprites share the same layer and sort order.
+Afire uses **stable insertion sort** for sprite and tilemap arrays — equal keys preserve insertion order from the world walk. Unstable sorts cause **alpha flicker** frame-to-frame when two sprites share the same layer and sort order.
 
 ```cpp
 SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
@@ -90,7 +90,7 @@ StableSortTilemapDraws(params.tilemaps);
 
 `SceneSpriteSortMode` selects whether world Y breaks ties after sort order — `TilemapShowcase2DDemo` passes `SortOrderThenWorldY` at submit. Document your project's mode in the submit call; hybrid 3D/2D games often use sort order only for UI-world sprites.
 
-std::sort without stability causes flicker — Spark uses insertion sort helpers deliberately. SceneSpriteSortMode enum passed to StableSortSprites from demo Render.`StableSortSprites` preserves **relative order** among equal keys — critical when two rain particles share layer and Y but spawned in painter's order. Unstable sorts swap equal elements across frames, producing sparkle on overlapping alpha. Spark uses stable sort policy on sprite arrays after all instances are collected. Sort mode enum on `SceneRenderParams` selects ascending vs descending Y tie-break for different game genres. Never sort after GPU upload; SSBO order must match sorted CPU array when debugging overdraw in RenderDoc instance inspector.
+std::sort without stability causes flicker — Afire uses insertion sort helpers deliberately. SceneSpriteSortMode enum passed to StableSortSprites from demo Render.`StableSortSprites` preserves **relative order** among equal keys — critical when two rain particles share layer and Y but spawned in painter's order. Unstable sorts swap equal elements across frames, producing sparkle on overlapping alpha. Afire uses stable sort policy on sprite arrays after all instances are collected. Sort mode enum on `SceneRenderParams` selects ascending vs descending Y tie-break for different game genres. Never sort after GPU upload; SSBO order must match sorted CPU array when debugging overdraw in RenderDoc instance inspector.
 
 Stable sort cost is O(n log n) with higher constant than unstable — acceptable for thousands of sprites, not millions of particles without radix alternatives. `spriteSortMode` on scene params selects Y ascending vs descending for top-down vs platformer conventions — set once per demo, not per entity. When debugging sort, log keys `(sortingLayerOrder, sortOrder, sortWorldY, stableIndex)` for overlapping pairs only to reduce log spam.
 
@@ -103,7 +103,7 @@ Named layers (`"Background"`, `"Entities"`, `"Foreground"`) map to integer `sort
 
 sortingLayerOrder is int16 — saturating arithmetic in resolver prevents overflow when combining group and local orders.
 
-Central registry assigns **named layers** to integer priorities — "Background", "Default", "Foreground", "UIWorld". Registry prevents artists from typing magic numbers into fifty prefabs. Custom properties in TMX can reference registry names if you extend import — Spark demos use component fields directly. Layers do not cross render passes: a sprite at layer 100 still draws in HDR composite, not above opaque meshes, unless you also change pass order. Registry documentation should list which layers receive lighting modes from Chapter 2 and which stay unlit for performance.
+Central registry assigns **named layers** to integer priorities — "Background", "Default", "Foreground", "UIWorld". Registry prevents artists from typing magic numbers into fifty prefabs. Custom properties in TMX can reference registry names if you extend import — Afire demos use component fields directly. Layers do not cross render passes: a sprite at layer 100 still draws in HDR composite, not above opaque meshes, unless you also change pass order. Registry documentation should list which layers receive lighting modes from Chapter 2 and which stay unlit for performance.
 
 Name-to-integer mapping should be **data-driven** from a JSON or header table generated at build time so designers add layers without recompiling C++. Invalid layer names at component attach time should fail loudly in development — silent fallback to default layer hides prefab misconfiguration until alpha overlap looks wrong weeks later.
 
@@ -131,13 +131,13 @@ Tiled layer properties can encode `renderLayer` strings parsed at import into `T
 
 Import pipeline maps TMX layer properties to sort fields — document property names for level designers in template README.
 
-Tiled custom properties export as strings on objects and tiles — Spark importers can map `sortingLayer` properties to component fields at load. Document required property names in your map template files. Autotile and collision layers often live on invisible layers with distinct sort priorities — set layer visibility off in Tiled but keep collision export enabled. Flip and rotation bits in gid affect neighbor autotile masks; apply transforms before autotile evaluation during import, not at render. Version TMX files with git-friendly line endings; large maps diff poorly — consider chunk-based map files for production.
+Tiled custom properties export as strings on objects and tiles — Afire importers can map `sortingLayer` properties to component fields at load. Document required property names in your map template files. Autotile and collision layers often live on invisible layers with distinct sort priorities — set layer visibility off in Tiled but keep collision export enabled. Flip and rotation bits in gid affect neighbor autotile masks; apply transforms before autotile evaluation during import, not at render. Version TMX files with git-friendly line endings; large maps diff poorly — consider chunk-based map files for production.
 
-Export scripts from Tiled can embed **spark:sortingLayer** strings on objects — map importers read these into `SpriteComponent` or tile object spawners. Version your TMX schema in repo docs when adding custom properties so level designers sync tool templates. Global tile IDs with flip bits set above 0x80000000 need masking before property lookup — handle in one shared ImportTiledGid helper.
+Export scripts from Tiled can embed **afire:sortingLayer** strings on objects — map importers read these into `SpriteComponent` or tile object spawners. Version your TMX schema in repo docs when adding custom properties so level designers sync tool templates. Global tile IDs with flip bits set above 0x80000000 need masking before property lookup — handle in one shared ImportTiledGid helper.
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Resolve at submit, not record
 
@@ -147,7 +147,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** CPU sort once per frame on plain arrays — GPU sees deterministic order.
 
-**In Spark:** `SceneSubmit.cpp` sprite loop lines 351–371.
+**In Afire:** `SceneSubmit.cpp` sprite loop lines 351–371.
 
 ### Central static resolver
 
@@ -157,7 +157,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One implementation shared by sprites and tilemaps — no duplicate sort logic.
 
-**In Spark:** `src/spark/scene/DrawableSortResolver.cpp` lines 81–95.
+**In Afire:** `src/afire/scene/DrawableSortResolver.cpp` lines 81–95.
 
 ### Insertion sort helpers
 
@@ -167,7 +167,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Deterministic equal-key ordering prevents alpha shimmer on stacked sprites.
 
-**In Spark:** `SceneSubmitDetail::StableSortSprites`.
+**In Afire:** `SceneSubmitDetail::StableSortSprites`.
 
 ### Named layers with gaps
 
@@ -177,7 +177,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Designers add ForegroundVFX at 250 without shifting Entities at 100.
 
-**In Spark:** `include/spark/scene/RenderLayerRegistry.hpp`.
+**In Afire:** `include/afire/scene/RenderLayerRegistry.hpp`.
 
 ### Document frame graph separately
 
@@ -187,7 +187,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Layers cannot override pass boundaries — avoids false expectation that layer 999 beats opaque terrain.
 
-**In Spark:** `VulkanRenderer.cpp` HDR record order lines 299–328.
+**In Afire:** `VulkanRenderer.cpp` HDR record order lines 299–328.
 
 ### Import-time layer mapping
 
@@ -197,19 +197,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Sort policy authored in Tiled travels with map file — code defaults only as fallback.
 
-**In Spark:** `TilemapLayerSort.cpp` sort mode enums.
+**In Afire:** `TilemapLayerSort.cpp` sort mode enums.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/DrawableSortResolver.hpp`
-- `src/spark/scene/DrawableSortResolver.cpp`
-- `src/spark/scene/tilemap/TilemapLayerSort.cpp`
-- `include/spark/demo/RenderLayers2DDemo.hpp`
+- `include/afire/scene/DrawableSortResolver.hpp`
+- `src/afire/scene/DrawableSortResolver.cpp`
+- `src/afire/scene/tilemap/TilemapLayerSort.cpp`
+- `include/afire/demo/RenderLayers2DDemo.hpp`
 
 ### Step 1 — Read DrawableSortResolver API
 
@@ -218,7 +218,7 @@ Layer and sorting group rules.
 *DrawableSortResolver*
 
 ```cpp
-// include/spark/scene/DrawableSortResolver.hpp (lines 11–35)
+// include/afire/scene/DrawableSortResolver.hpp (lines 11–35)
 /**
  * Resolves effective 2D draw order for sprites and tilemaps from the ECS hierarchy.
  *
@@ -253,7 +253,7 @@ sortingLayerOrder and sortOrder.
 *Resolve*
 
 ```cpp
-// src/spark/scene/DrawableSortResolver.cpp (lines 81–95)
+// src/afire/scene/DrawableSortResolver.cpp (lines 81–95)
 ResolvedDrawableSort DrawableSortResolver::Resolve(const GameObject& drawable, const std::int32_t nativeOrder) noexcept {
     ResolvedDrawableSort resolved{};
     const SortingGroupComponent* sortingGroup = FindNearestSortingGroup(drawable);
@@ -278,7 +278,7 @@ StableSortSprites after resolve.
 *sprite sort*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 351–371)
+// src/afire/scene/SceneSubmit.cpp (lines 351–371)
         const ResolvedDrawableSort resolved = DrawableSortResolver::Resolve(*o, sc->GetSortOrder());
         sd.sortOrder = resolved.key.sortingOrder;
         sd.sortingLayerOrder = resolved.key.sortingLayerOrder;
@@ -338,7 +338,7 @@ Sort keys apply within HDR 2D composite — not across opaque terrain (Part XII)
 - **Forgetting SortingGroup on root** — children may interleave with unrelated sprites mid-layer.
 - **World Y mode with ortho top-down** — Y tie-break may not match design intent; pick sort mode explicitly.
 
-**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
+**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
 
 Stable sort is non-negotiable for alpha coplanar stacks. SortingGroup parent overrides confuse if child also sets high sortOrder — document precedence in DrawableSortResolver tests.
 

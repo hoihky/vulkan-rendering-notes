@@ -30,7 +30,7 @@
 | 自发光 | 发光面板贴图 | 给 HDR / 灯光用的亮区 |
 | 不透明度 | 1.0 不透明，0.5 玻璃 | 路由到透明通道 |
 
-Spark 把这些存在 CPU 的 `MaterialComponent` 上。GPU 从不直接看见 `MaterialComponent`。提交把它摊成 `SceneDrawItem`、纹理数组层和推送常量。
+Afire 把这些存在 CPU 的 `MaterialComponent` 上。GPU 从不直接看见 `MaterialComponent`。提交把它摊成 `SceneDrawItem`、纹理数组层和推送常量。
 
 ### 网格加材质：两个组件，一个实体
 
@@ -41,7 +41,7 @@ GameObject "BrickCube"
   └── MaterialComponent      (how it looks — textures + PBR scalars)
 ```
 
-最少要有 **Transform + Mesh** 才能画出东西。没有 `MaterialComponent` 时，Spark 用 `MeshComponent` 上平坦的 **反照率颜色**，再加上默认金属度和粗糙度。调试用的灰立方体够了，生产资源不够。
+最少要有 **Transform + Mesh** 才能画出东西。没有 `MaterialComponent` 时，Afire 用 `MeshComponent` 上平坦的 **反照率颜色**，再加上默认金属度和粗糙度。调试用的灰立方体够了，生产资源不够。
 
 ### 用大白话说 PBR
 
@@ -51,7 +51,7 @@ GameObject "BrickCube"
 - **镜面** — 发亮的高光（塑料、抛光木头）。
 - **金属工作流** — 金属没有漫反射；颜色来自染色的反射。
 
-Spark 的 `scene.frag` 实现 **GGX** 镜面加 Lambert 漫反射，并做金属的能量守恒。玩法代码不写这套数学。你在 `MaterialComponent` 上设 `metallic`、`roughness` 和纹理；提交再把它们拷到 GPU。
+Afire 的 `scene.frag` 实现 **GGX** 镜面加 Lambert 漫反射，并做金属的能量守恒。玩法代码不写这套数学。你在 `MaterialComponent` 上设 `metallic`、`roughness` 和纹理；提交再把它们拷到 GPU。
 
 ### 调用 SetBaseColorTexture 时发生了什么
 
@@ -73,7 +73,7 @@ Spark 的 `scene.frag` 实现 **GGX** 镜面加 Lambert 漫反射，并做金属
 ### 完整的私有字段布局
 
 ```cpp
-// include/spark/ecs/components/rendering/MaterialComponent.hpp (private section)
+// include/afire/ecs/components/rendering/MaterialComponent.hpp (private section)
     SharedPtr<Texture2D> baseColor, normalMap, metallicRoughness, emissiveMap, iridescenceThicknessMap;
     Vector3 tint{Vector3::One};
     float metallic = 0.0F, roughness = 0.45F;
@@ -99,7 +99,7 @@ Spark 的 `scene.frag` 实现 **GGX** 镜面加 Lambert 漫反射，并做金属
 ### glTF 导入 → MaterialComponent
 
 ```cpp
-// src/spark/scene/material/GltfMaterial.cpp — ApplyTo (concept)
+// src/afire/scene/material/GltfMaterial.cpp — ApplyTo (concept)
 void GltfMaterial::ApplyTo(MaterialComponent& material) const {
     material.SetBaseColorTexture(baseColor);
     material.SetTint(baseColorFactor);
@@ -123,7 +123,7 @@ void GltfMaterial::ApplyTo(MaterialComponent& material) const {
 ### 提交摊平 — ApplyMaterialComponentToSceneDrawItemImpl
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 18–45)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem& item, const MaterialComponent* mat) {
     item.metallic = mat->GetMetallic();
     item.roughness = mat->GetRoughness();
@@ -161,7 +161,7 @@ void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem& item, const Materi
 `Mesh` 有多条 `MeshSubmesh`（第六部分）时，单个 `MaterialComponent` 不够。每个子网格可能引用不同的 glTF 材质下标。`MultiMaterialComponent` 按材质下标存一个 **槽**：
 
 ```cpp
-// include/spark/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
+// include/afire/ecs/components/rendering/MultiMaterialComponent.hpp (concept)
 // Indexed by glTF material index (MeshSubmesh::materialIndex).
 // Each slot: baseColor, normal, ORM, emissive textures + PBR scalars.
 ```
@@ -185,7 +185,7 @@ slot[i].materialAssetKey = "models/chair.glb#material/i"
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 材质是自己的 ComponentKind
 
@@ -195,7 +195,7 @@ slot[i].materialAssetKey = "models/chair.glb#material/i"
 
 **原因：** 以后可以在多个网格之间复用一份材质定义（第十三部分序列化）；换材质不必换几何。
 
-**在 Spark 中：** `include/spark/ecs/components/rendering/MaterialComponent.hpp`
+**在 Afire 中：** `include/afire/ecs/components/rendering/MaterialComponent.hpp`
 
 ### 组件上的 CPU 侧纹理引用
 
@@ -205,7 +205,7 @@ slot[i].materialAssetKey = "models/chair.glb#material/i"
 
 **原因：** GPU 层下标以后在提交时由 FindOrAddSceneTexture 解析。ECS 里没有 VkImage。
 
-**在 Spark 中：** MaterialComponent 的纹理 getter
+**在 Afire 中：** MaterialComponent 的纹理 getter
 
 ### opacity < 1 → 分到 transparentDraws
 
@@ -215,7 +215,7 @@ slot[i].materialAssetKey = "models/chair.glb#material/i"
 
 **原因：** 一个组件同时驱动镂空和淡出，不必另加标志。
 
-**在 Spark 中：** `SceneSubmitDrawPartition` 的 IsTransparentSceneDraw
+**在 Afire 中：** `SceneSubmitDrawPartition` 的 IsTransparentSceneDraw
 
 ### MaterialComponent(tex, tint) 便利构造
 
@@ -225,24 +225,24 @@ slot[i].materialAssetKey = "models/chair.glb#material/i"
 
 **原因：** 带贴图的道具可以快速生成，不必连着调五个 setter。
 
-**在 Spark 中：** `MaterialComponent.cpp` 的构造函数
+**在 Afire 中：** `MaterialComponent.cpp` 的构造函数
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/ecs/components/rendering/MaterialComponent.hpp`
-- `src/spark/ecs/components/rendering/MaterialComponent.cpp`
-- `include/spark/render/scene/SceneShadingModel.hpp`
+- `include/afire/ecs/components/rendering/MaterialComponent.hpp`
+- `src/afire/ecs/components/rendering/MaterialComponent.cpp`
+- `include/afire/render/scene/SceneShadingModel.hpp`
 
 ### 步骤 1 — 读 MaterialComponent API
 
 *PBR 字段、卡通参数、不透明度、纹理访问器。*
 
 ```cpp
-// include/spark/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
+// include/afire/ecs/components/rendering/MaterialComponent.hpp (lines 14–97)
 /**
  * Physically inspired material: optional base-color texture, tint, metallic/roughness, optional emissive texture,
  * and HDR emissive (color × intensity × emissive map RGB when a map is set).
@@ -346,7 +346,7 @@ mat->SetMetallicRoughnessTexture(ormTex);
 *纹理 / 标量 setter 之后调用 NotifyMaterialChanged。*
 
 ```cpp
-// src/spark/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
+// src/afire/ecs/components/rendering/MaterialComponent.cpp (lines 15–55)
 void MaterialComponent::NotifyMaterialChanged() {
     GameObject* o = GetOwner();
     if (o != nullptr) {
@@ -395,7 +395,7 @@ void MaterialComponent::SetRoughness(float r) {
 *LitPbr = 0，ToonCel = 1。*
 
 ```cpp
-// include/spark/render/scene/SceneShadingModel.hpp (lines 7–14)
+// include/afire/render/scene/SceneShadingModel.hpp (lines 7–14)
 /**
  * Per-draw lit mesh shading path (see <c>shaders/scene.frag</c> + <c>VulkanRenderer::ModelPushConstants</c>).
  * <c>LitPbr</c> is Cook–Torrance; <c>ToonCel</c> uses banded diffuse, stepped specular, and rim from material fields.

@@ -12,7 +12,7 @@
 
 户外地形和道具很多时，如果每张网格都送到 GPU，绘制数会爆。**视锥剔除** 在 **SceneSubmit** 期间用轴对齐包围盒对相机视锥做测试，让 GPU 工作量和可见内容成正比，而不是和摆放总数成正比。
 
-Spark 用渲染时同一份列主序视图-投影矩阵建一次视锥，再在填 `SceneRenderParams` 之前测试每个可绘制 AABB。精灵和瓦片地图经 `SceneSpriteTileCull` 复用这个视锥，这样网格和 2D 在屏幕边缘的可见性保持一致。
+Afire 用渲染时同一份列主序视图-投影矩阵建一次视锥，再在填 `SceneRenderParams` 之前测试每个可绘制 AABB。精灵和瓦片地图经 `SceneSpriteTileCull` 复用这个视锥，这样网格和 2D 在屏幕边缘的可见性保持一致。
 
 里程碑：在 TerrainDemo 上打可见绘制数。相机朝天、背对地形时数量下降；把地图平移出屏幕时，瓦片地图的可见瓦片数也下降。
 
@@ -20,10 +20,10 @@ Spark 用渲染时同一份列主序视图-投影矩阵建一次视锥，再在�
 
 ### 一份视锥，和渲染用的是同一个 viewProj
 
-Spark 每个提交周期调用一次 `Frustum::FromColumnMajorViewProjection(viewProjection)`，然后在填 `SceneRenderParams` 之前测试轴对齐包围盒。屏幕外的网格到不了 `vkCmdDraw`：
+Afire 每个提交周期调用一次 `Frustum::FromColumnMajorViewProjection(viewProjection)`，然后在填 `SceneRenderParams` 之前测试轴对齐包围盒。屏幕外的网格到不了 `vkCmdDraw`：
 
 ```cpp
-// src/spark/scene/submit/SceneSpatialCull.cpp (concept)
+// src/afire/scene/submit/SceneSpatialCull.cpp (concept)
 const Frustum fr = Frustum::FromColumnMajorViewProjection(viewProjection);
 if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
     sink.OnDrawable(r.object, *r.mesh, r.material, r.world);
@@ -44,7 +44,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 ### 由视图-投影得到视锥
 
-**视锥剔除** 在快照填充之前丢掉包围盒落在相机视野外的绘制项。Spark 每个提交周期建一次 `Frustum::FromColumnMajorViewProjection(viewProjection)`，再用六个裁剪平面测试轴对齐盒子。
+**视锥剔除** 在快照填充之前丢掉包围盒落在相机视野外的绘制项。Afire 每个提交周期建一次 `Frustum::FromColumnMajorViewProjection(viewProjection)`，再用六个裁剪平面测试轴对齐盒子。
 
 CPU 开销按物体封顶（一次 AABB 测试），不用为屏幕外网格付 GPU 顶点变换。高细分地形在看天空时把整张地形 AABB 剔掉，能省不透明通道的工作。包围盒偏保守时，部分可见的大山仍可能留在里面。
 
@@ -72,7 +72,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 ### 空间加速选项
 
-**SceneSpatialCull**（`src/spark/scene/submit/SceneSpatialCull.cpp`）实现多种 **`ScenePartitionKind`**，由 **`SceneSpatialPolicyComponent`** 选择：
+**SceneSpatialCull**（`src/afire/scene/submit/SceneSpatialCull.cpp`）实现多种 **`ScenePartitionKind`**，由 **`SceneSpatialPolicyComponent`** 选择：
 
 | `ScenePartitionKind` | 结构 | 说明 |
 |------------------------|-----------|--------|
@@ -83,7 +83,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 | `Octree` | `OctTree` | 三维格子 |
 | `QuadTree` | XZ 上的 `QuadTree` | 户外道具；Y 方向是一层厚板 |
 
-可复用的树类型在 `include/spark/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp`。**`DispatchDrawableFrustumCull`** 保持统一 API，收集方不用知道树的种类。
+可复用的树类型在 `include/afire/scene/spatial/{BvhTree,OctTree,QuadTree}.hpp`。**`DispatchDrawableFrustumCull`** 保持统一 API，收集方不用知道树的种类。
 
 **蒙皮网格：** 刚体策略用 BVH 时，受光提交仍可能对蒙皮走 **`BruteForce`** 剔除。调英雄人群和静态道具时，看 `LitSceneSubmitter::CollectMeshDraws`。
 
@@ -103,7 +103,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### Frustum::FromColumnMajorViewProjection
 
@@ -113,7 +113,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** 网格、精灵和瓦片剔除共用一个矩阵来源，弹出行为一致。
 
-**在 Spark 里：** SceneSpriteTileCull 和 SceneSpatialCull 都用它。
+**在 Afire 里：** SceneSpriteTileCull 和 SceneSpatialCull 都用它。
 
 ### 提交打包用汇模式
 
@@ -123,7 +123,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** 剔除路径和未剔除路径共用 SceneDrawItem 构建器，提交逻辑不写两份。
 
-**在 Spark 里：** `SceneSubmit.cpp` 第 245–260 行，rigidSink 加 DispatchDrawableFrustumCull。
+**在 Afire 里：** `SceneSubmit.cpp` 第 245–260 行，rigidSink 加 DispatchDrawableFrustumCull。
 
 ### SceneSpatialCull.cpp 里的 BruteForceCull
 
@@ -133,7 +133,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** 给校验和小场景当参考实现。
 
-**在 Spark 里：** `SceneSpatialCull.cpp` 第 125–132 行。
+**在 Afire 里：** `SceneSpatialCull.cpp` 第 125–132 行。
 
 ### 按 ScenePartitionKind 分发
 
@@ -143,7 +143,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** 场景通过策略组件选用 BVH，提交调用点不用改。
 
-**在 Spark 里：** `src/spark/scene/SceneSpatialCull.cpp`。
+**在 Afire 里：** `src/afire/scene/SceneSpatialCull.cpp`。
 
 ### SceneSpriteTileCull 共享辅助对象
 
@@ -153,7 +153,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** 每次提交一份视锥管全部 2D 可见性，和第十一篇的分块配对。
 
-**在 Spark 里：** `src/spark/scene/SceneSpriteTileCull.cpp`。
+**在 Afire 里：** `src/afire/scene/SceneSpriteTileCull.cpp`。
 
 ### 在参数交给渲染器之前
 
@@ -163,17 +163,17 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 
 **原因：** GPU 看不到被剔除的项，录制成本和可见数量成正比。
 
-**在 Spark 里：** SceneSubmit 第 247 行对 `DispatchDrawableFrustumCull` 的调用。
+**在 Afire 里：** SceneSubmit 第 247 行对 `DispatchDrawableFrustumCull` 的调用。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSpatialCull.cpp`
-- `src/spark/scene/SceneSpriteTileCull.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSpatialCull.cpp`
+- `src/afire/scene/SceneSpriteTileCull.cpp`
 
 ### 步骤 1 — 找到 DispatchDrawableFrustumCull 的调用
 
@@ -182,7 +182,7 @@ if (frustum.IntersectsAxisAlignedBox(r.aabbMin, r.aabbMax)) {
 *DispatchDrawableFrustumCull*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 245–260)
+// src/afire/scene/SceneSubmit.cpp (lines 245–260)
     RigidDrawableSubmitSink rigidSink{drawList, params, findOrAddTexture, defaultShadowFlags};
     if (sceneForCulling != nullptr) {
         DispatchDrawableFrustumCull(
@@ -208,7 +208,7 @@ AABB 对视锥的循环，这是教学基线。
 *BruteForceCull*
 
 ```cpp
-// src/spark/scene/SceneSpatialCull.cpp (lines 125–132)
+// src/afire/scene/SceneSpatialCull.cpp (lines 125–132)
 void BruteForceCull(const Array<DrawableRecord>& records, const Frustum& frustum, DrawableFrustumSink& sink) {
     for (std::size_t i = 0; i < records.GetSize(); ++i) {
         const DrawableRecord& r = records[i];
@@ -226,7 +226,7 @@ SceneSpriteTileCull 的构造函数，viewProj 和网格剔除相同。
 *SceneSpriteTileCull*
 
 ```cpp
-// src/spark/scene/SceneSpriteTileCull.cpp (lines 10–28)
+// src/afire/scene/SceneSpriteTileCull.cpp (lines 10–28)
 SceneSpriteTileCull::SceneSpriteTileCull(const Matrix4& viewProjection) noexcept
     : frustum(Frustum::FromColumnMajorViewProjection(viewProjection)) {}
 

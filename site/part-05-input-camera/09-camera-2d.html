@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>09 camera 2d · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 <li>Understand framebuffer Y convention vs world +Y up.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>2D games still need a <strong>camera</strong> — position, optional rotation, zoom (<code>halfExtentY</code>), and follow behavior. Spark does not use a separate renderer; the same Vulkan path draws sprites with an orthographic <code>viewProj</code> from a <code>Camera2D</code> or <code>Camera2DComponent</code>.</p>
+<p>2D games still need a <strong>camera</strong> — position, optional rotation, zoom (<code>halfExtentY</code>), and follow behavior. Afire does not use a separate renderer; the same Vulkan path draws sprites with an orthographic <code>viewProj</code> from a <code>Camera2D</code> or <code>Camera2DComponent</code>.</p>
 <p>This chapter covers standalone <code>Camera2D</code> math, ECS wrapper, and <code>Camera2DRigComponent</code> modes — the 2D parallel to Chapters 5–8 in 3D.</p>
 <h3 id="d-camera-in-plain-language-beginner">2D camera in plain language (beginner)</h3>
 <p>2D games draw on the <strong>XY plane</strong> (side-scroller) or <strong>XZ</strong> (top-down). The camera still needs:</p>
@@ -1082,10 +1082,10 @@ Camera at (100, 50) → player centered
 Camera at (90, 50)  → player appears right of center (camera lag behind)
 </code></pre>
 <p><strong>Follow rig with bounds:</strong> <code>Camera2DRigComponent</code> clamps camera so you never show void outside the level — <code>minX/maxX</code> keep the view inside designed tilemap edges.</p>
-<p><strong>Y-flip note:</strong> Vulkan clip space Y may point down; Spark's <code>OrthographicVulkan</code> matches sprite batching — if sprites appear upside down, check projection sign vs texture V coordinate (Part XI).</p>
+<p><strong>Y-flip note:</strong> Vulkan clip space Y may point down; Afire's <code>OrthographicVulkan</code> matches sprite batching — if sprites appear upside down, check projection sign vs texture V coordinate (Part XI).</p>
 <h2 id="b.concept-deep-dive-camera2d-orthographic-path">1b. Concept Deep Dive — Camera2D Orthographic Path</h2>
 <h3 id="standalone-struct-for-2d-math">Standalone struct for 2D math</h3>
-<pre><code class="language-cpp">// include/spark/scene/camera/Camera2D.hpp
+<pre><code class="language-cpp">// include/afire/scene/camera/Camera2D.hpp
 struct Camera2D {
     Vector3 position{};
     float rotationRad = 0.0F;
@@ -1132,7 +1132,7 @@ struct Camera2D {
 </code></pre>
 <p>Symmetric frustum centered on camera position after view transform.</p>
 <h3 id="world-y-up-vs-framebuffer-y-down">World +Y up vs framebuffer Y down</h3>
-<p>Spark documents: world <strong>+Y is up</strong>, framebuffer <strong>Y grows down</strong>. <code>OrthographicVulkan</code> maps world +Y to increasing framebuffer Y — picking and <code>gl_FragCoord</code> align without extra NDC flip in 2D sprite shaders.</p>
+<p>Afire documents: world <strong>+Y is up</strong>, framebuffer <strong>Y grows down</strong>. <code>OrthographicVulkan</code> maps world +Y to increasing framebuffer Y — picking and <code>gl_FragCoord</code> align without extra NDC flip in 2D sprite shaders.</p>
 <p>When porting art from tools with inverted Y, fix at import — not by negating projection ad hoc.</p>
 <h3 id="camera2dcomponent-ecs">Camera2DComponent (ECS)</h3>
 <p>Wraps parameters on <code>GameObject</code> transform:</p>
@@ -1186,40 +1186,40 @@ cameraRig-&gt;SetBoundsMax({...});
 <h3 id="zoom-dynamics">Zoom dynamics</h3>
 <p>Change <code>halfExtentY</code> over time for zoom punch — lerp in rig tick or script. Aspect from framebuffer keeps circles circular on resize.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="halfextenty-zoom-metaphor">halfExtentY zoom metaphor</h3>
 <p><strong>Concept:</strong> Camera2D state</p>
 <p><strong>Decision:</strong> Vertical half-extent not "zoom factor"</p>
 <p><strong>Why:</strong> Directly matches ortho top/bottom planes; width follows aspect.</p>
-<p><strong>In Spark:</strong> <code>Camera2D.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>Camera2D.hpp</code>.</p>
 <h3 id="z-rotation-only">Z rotation only</h3>
 <p><strong>Concept:</strong> View matrix</p>
 <p><strong>Decision:</strong> 2D camera rotates around Z axis</p>
 <p><strong>Why:</strong> Side-scrollers rarely need X/Y tilt; keeps math in XY plane.</p>
-<p><strong>In Spark:</strong> <code>ViewMatrix</code> axis angle.</p>
+<p><strong>In Afire:</strong> <code>ViewMatrix</code> axis angle.</p>
 <h3 id="orthographicvulkan-for-2d">OrthographicVulkan for 2D</h3>
 <p><strong>Concept:</strong> Projection</p>
 <p><strong>Decision:</strong> Same Vulkan Y convention as 3D</p>
 <p><strong>Why:</strong> One viewport/scissor pipeline; sprites respect flip.</p>
-<p><strong>In Spark:</strong> <code>Camera2D.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>Camera2D.cpp</code>.</p>
 <h3 id="bounded-follow-for-tilemaps">Bounded follow for tilemaps</h3>
 <p><strong>Concept:</strong> Camera2DRig</p>
 <p><strong>Decision:</strong> Clamp camera center after smooth follow</p>
 <p><strong>Why:</strong> Tilemaps have finite extent; avoid black margins.</p>
-<p><strong>In Spark:</strong> <code>Platformer2DDemo</code>.</p>
+<p><strong>In Afire:</strong> <code>Platformer2DDemo</code>.</p>
 <h3 id="shared-scenerenderparams-path">Shared SceneRenderParams path</h3>
 <p><strong>Concept:</strong> Sprites</p>
 <p><strong>Decision:</strong> 2D games use same submit + UBO as 3D</p>
 <p><strong>Why:</strong> One renderer; only matrices change.</p>
-<p><strong>In Spark:</strong> <code>SubmitStandardLitSceneFromWorldWithCamera</code>.</p>
+<p><strong>In Afire:</strong> <code>SubmitStandardLitSceneFromWorldWithCamera</code>.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/Camera2D.hpp</code></li>
-<li><code>src/spark/scene/Camera2D.cpp</code></li>
-<li><code>include/spark/ecs/components/camera/Camera2DComponent.hpp</code></li>
-<li><code>include/spark/ecs/components/camera/Camera2DRigComponent.hpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
+<li><code>include/afire/scene/Camera2D.hpp</code></li>
+<li><code>src/afire/scene/Camera2D.cpp</code></li>
+<li><code>include/afire/ecs/components/camera/Camera2DComponent.hpp</code></li>
+<li><code>include/afire/ecs/components/camera/Camera2DRigComponent.hpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-fixed-camera">Step 1 — Fixed camera</h3>
 <p>Set position (0,0), halfExtentY 8.5 — see level framing.</p>
@@ -1372,7 +1372,7 @@ cameraRig-&gt;SetBoundsMax({...});
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

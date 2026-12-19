@@ -15,7 +15,7 @@ Part II created a graphics pipeline and drew geometry. The **vertex shader** is 
 
 If vertex locations in GLSL disagree with C++ vertex layout, validation may pass but meshes explode or collapse. If matrix multiplication order is wrong, objects spin or slide. If normals are transformed with the model matrix instead of its inverse-transpose, lighting looks flat or inverted.
 
-Spark's `scene.vert` is a production-grade example: six vertex attributes, per-frame UBO, per-draw push constants, optional skinning, and nine varyings. This chapter walks through it line by line so your build-along engine can match Spark's contract.
+Afire's `scene.vert` is a production-grade example: six vertex attributes, per-frame UBO, per-draw push constants, optional skinning, and nine varyings. This chapter walks through it line by line so your build-along engine can match Afire's contract.
 
 ### What the vertex shader actually does (one paragraph)
 
@@ -31,7 +31,7 @@ The fragment shader does **not** know about individual vertices — only interpo
 
 ### Matrix multiply order (the #1 beginner bug)
 
-Spark uses column-major matrices matching GLSL:
+Afire uses column-major matrices matching GLSL:
 
 ```glsl
 vec4 worldPos = push.model * vec4(inPosition, 1.0);
@@ -67,7 +67,7 @@ If `vTexCoord` is wrong at vertices, textures swim across the surface. Fix verte
 
 ### Vertex attribute contract (locations 0–7)
 
-Spark's production vertex shader binds a single interleaved stream matching `VulkanSceneVertexLayout`:
+Afire's production vertex shader binds a single interleaved stream matching `VulkanSceneVertexLayout`:
 
 ```glsl
 // shaders/scene.vert (lines 4–11)
@@ -161,7 +161,7 @@ Local (mesh)  →  World  →  View  →  Clip  →  NDC  →  Screen
      model         (combined in viewProj)      ÷w    viewport
 ```
 
-| Space | Meaning | Spark source |
+| Space | Meaning | Afire source |
 |-------|---------|--------------|
 | Local | Position in mesh file | `inPosition` |
 | World | Scene placement | `push.model * vec4(inPosition, 1)` |
@@ -169,7 +169,7 @@ Local (mesh)  →  World  →  View  →  Clip  →  NDC  →  Screen
 | NDC | After perspective divide | GPU hardware |
 | Screen | Pixel coordinates | Viewport + scissor |
 
-Spark pre-multiplies view × projection on the CPU into `ubo.viewProj`. The vertex shader does **not** multiply view and projection separately — fewer uniforms, one matrix multiply per vertex.
+Afire pre-multiplies view × projection on the CPU into `ubo.viewProj`. The vertex shader does **not** multiply view and projection separately — fewer uniforms, one matrix multiply per vertex.
 
 ### Vertex inputs and `layout(location = N)`
 
@@ -184,7 +184,7 @@ layout(location = 4) in vec4 inJointsPacked;
 layout(location = 5) in vec4 inWeights;
 ```
 
-Each `location` must match `VkVertexInputAttributeDescription::location` in `VulkanScenePipeline.cpp`. Spark uses one binding (binding 0) with stride **80 bytes** (20 floats):
+Each `location` must match `VkVertexInputAttributeDescription::location` in `VulkanScenePipeline.cpp`. Afire uses one binding (binding 0) with stride **80 bytes** (20 floats):
 
 | Location | Semantic | C++ offset (floats) | Format |
 |----------|----------|---------------------|--------|
@@ -241,7 +241,7 @@ vec3 nW = nMat * inNormal;
 vNormal = normalize(nW);
 ```
 
-Uniform scale commutes with normal transform; non-uniform scale (stretched meshes) requires inverse-transpose or lighting breaks. Spark guards near-singular matrices with determinant checks and falls back to `(0, 1, 0)`.
+Uniform scale commutes with normal transform; non-uniform scale (stretched meshes) requires inverse-transpose or lighting breaks. Afire guards near-singular matrices with determinant checks and falls back to `(0, 1, 0)`.
 
 Tangents transform with the linear part of the model matrix (or blended skin matrix for skinned meshes) to build a TBN basis in `scene.frag`.
 
@@ -265,7 +265,7 @@ The CPU uploads the joint palette to an SSBO each draw (`VulkanSceneOpaquePass.c
 
 ### Sky mode clip-space hack
 
-Sky geometry must render behind everything. Spark's sky pipeline disables depth test, but the vertex shader also nudges clip Z:
+Sky geometry must render behind everything. Afire's sky pipeline disables depth test, but the vertex shader also nudges clip Z:
 
 ```glsl
 if (push.skyMode != 0) {
@@ -278,7 +278,7 @@ This pushes NDC depth slightly below 1.0 (far plane) so sky pixels win when dept
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Interleaved 20-float vertex
 
@@ -288,7 +288,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Matches glTF-style packing; one `vkCmdBindVertexBuffers` per mesh batch; cache-friendly for position-first access.
 
-**In Spark:** `VulkanSceneVertexLayout.hpp`, `VulkanScenePipeline.cpp` lines 71–102.
+**In Afire:** `VulkanSceneVertexLayout.hpp`, `VulkanScenePipeline.cpp` lines 71–102.
 
 ### Combined viewProj in UBO
 
@@ -298,7 +298,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Saves one `mat4` multiply and one uniform update per frame; standard for forward renderers.
 
-**In Spark:** `VulkanSceneUniformWriter::Write` → `u.viewProj`; `scene_ubo.glsl`.
+**In Afire:** `VulkanSceneUniformWriter::Write` → `u.viewProj`; `scene_ubo.glsl`.
 
 ### Push constants for model matrix
 
@@ -308,7 +308,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Push constants are ideal for small, per-draw data — no descriptor churn, visible in RenderDoc.
 
-**In Spark:** `ModelPushConstants` in `VulkanSceneOpaquePass.hpp`; duplicated `Push` block in vert + frag.
+**In Afire:** `ModelPushConstants` in `VulkanSceneOpaquePass.hpp`; duplicated `Push` block in vert + frag.
 
 ### Packed joint indices as float
 
@@ -318,7 +318,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** MoltenVK compatibility on Apple GPUs; avoids `R32G32B32A32_UINT` fetch quirks.
 
-**In Spark:** `scene.vert` lines 8–10, 58–62.
+**In Afire:** `scene.vert` lines 8–10, 58–62.
 
 ### World-space varyings
 
@@ -328,19 +328,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Lighting, shadows, and IBL in `scene.frag` share one space; avoids per-light view transforms in the fragment shader.
 
-**In Spark:** `vWorldPos = worldPos` after model/skin transform.
+**In Afire:** `vWorldPos = worldPos` after model/skin transform.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. Open `shaders/scene.vert` in Spark alongside your engine.
+Follow these steps in order. Open `shaders/scene.vert` in Afire alongside your engine.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/scene.vert`
 - `shaders/scene_ubo.glsl`
-- `include/spark/render/scene/VulkanSceneVertexLayout.hpp`
-- `src/spark/render/scene/VulkanScenePipeline.cpp` (vertex input state)
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp` (push + skin SSBO)
+- `include/afire/render/scene/VulkanSceneVertexLayout.hpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp` (vertex input state)
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp` (push + skin SSBO)
 
 ### Step 1 — Verify vertex layout parity
 
@@ -370,7 +370,7 @@ Add outputs one at a time and verify in the fragment shader:
 
 ### Step 4 — Normal transform
 
-Copy Spark's inverse-transpose path with determinant guard. Compare lit result against flat normal transform — stretched cubes show the difference immediately.
+Copy Afire's inverse-transpose path with determinant guard. Compare lit result against flat normal transform — stretched cubes show the difference immediately.
 
 ### Step 5 — Skinning (optional milestone)
 
@@ -393,7 +393,7 @@ The vertex shader is the **data contract** between mesh assets and shading — g
 
 ## 6. Pitfalls and Debugging
 
-- **Winding / culling makes mesh invisible** — Spark uses `VK_FRONT_FACE_CLOCKWISE`; glTF is often CCW. Flip `frontFace` or flip index order, not both.
+- **Winding / culling makes mesh invisible** — Afire uses `VK_FRONT_FACE_CLOCKWISE`; glTF is often CCW. Flip `frontFace` or flip index order, not both.
 - **Transposed matrix** — C++ column-major `Matrix4` must match GLSL `mat4` memory layout; use `static_assert(sizeof(Matrix4) == 64)`.
 - **Wrong location index** — Validation error `VUID-VkGraphicsPipelineCreateInfo-pVertexInput-08930` means attribute location mismatch.
 - **Skinning explodes mesh** — joint indices out of range or SSBO not updated for current frame slot.

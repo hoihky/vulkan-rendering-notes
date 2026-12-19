@@ -13,7 +13,7 @@
 
 Gameplay, editors, and asset loaders should not call `vkCreateImage`. Art arrives as files on disk, procedural generators, or embedded bytes inside glTF — all **CPU-side** until the render frame commits a snapshot.
 
-Spark inserts `Texture2D` between assets and Vulkan:
+Afire inserts `Texture2D` between assets and Vulkan:
 
 ```text
 Disk / glTF bytes  →  Texture2D (RGBA8)  →  SceneRenderParams::sceneTextures  →  GPU uploader
@@ -32,7 +32,7 @@ brick.png on disk
   → (later) vkCmdCopyBufferToImage → GPU sampler2DArray layer
 ```
 
-`Texture2D` in Spark is **CPU-only**. It has no `VkImage`. This separation means:
+`Texture2D` in Afire is **CPU-only**. It has no `VkImage`. This separation means:
 
 - Gameplay code loads textures without including Vulkan headers.
 - Same texture can be referenced by many materials before any GPU upload.
@@ -40,7 +40,7 @@ brick.png on disk
 
 ### RGBA8 convention
 
-Spark normalizes to **4 bytes per pixel: R, G, B, A** in that order, 0–255 per channel:
+Afire normalizes to **4 bytes per pixel: R, G, B, A** in that order, 0–255 per channel:
 
 | Channel | Meaning |
 |---------|---------|
@@ -49,16 +49,16 @@ Spark normalizes to **4 bytes per pixel: R, G, B, A** in that order, 0–255 per
 
 Grayscale PNGs expand to RGB with equal channels. Missing alpha defaults to 255.
 
-**Vertical flip:** image file formats often store row 0 at top; Vulkan texture upload may expect bottom-first. Spark documents flip at load time — inconsistency here makes textures appear upside-down (fix once at import, not in every shader).
+**Vertical flip:** image file formats often store row 0 at top; Vulkan texture upload may expect bottom-first. Afire documents flip at load time — inconsistency here makes textures appear upside-down (fix once at import, not in every shader).
 
 ## 1b. Concept Deep Dive — Texture2D API and Scene Layer Assignment
 
 ### CPU container: no Vulkan headers
 
-`Texture2D` lives entirely in `spark/scene/` — gameplay and importers depend on it, not on `vulkan.h`:
+`Texture2D` lives entirely in `afire/scene/` — gameplay and importers depend on it, not on `vulkan.h`:
 
 ```cpp
-// include/spark/scene/texture/Texture2D.hpp (selected API)
+// include/afire/scene/texture/Texture2D.hpp (selected API)
 class Texture2D {
 public:
     [[nodiscard]] std::uint32_t GetWidth() const noexcept;
@@ -89,7 +89,7 @@ Before GPU copy, submit calls `PrepareSceneLayerUpload(layerSize, outRgba)` — 
 
 ### Texture2D: the CPU pixel container
 
-`Texture2D` lives in `spark/scene/` and includes **no Vulkan headers**:
+`Texture2D` lives in `afire/scene/` and includes **no Vulkan headers**:
 
 ```cpp
 class Texture2D {
@@ -110,7 +110,7 @@ GPU upload may **resample** to 512×512 per layer — CPU dimensions need not ma
 
 ### RGBA8 as the universal internal format
 
-Spark normalizes all decode paths to **four 8-bit channels**:
+Afire normalizes all decode paths to **four 8-bit channels**:
 
 | Source | Decoder | Output |
 |--------|---------|--------|
@@ -125,7 +125,7 @@ No BC7, no HDR `.exr`, no single-channel R8 in the scene path — simplicity ove
 Implementation lives in one translation unit to avoid duplicate symbols:
 
 ```cpp
-// src/spark/scene/stb_image_impl.cpp
+// src/afire/scene/stb_image_impl.cpp
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 ```
@@ -203,7 +203,7 @@ Procedural textures are first-class `Texture2D` objects — same upload path as 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Texture2D in scene/, not render/
 
@@ -213,7 +213,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Gameplay and ECS can load art without linking GPU code; snapshot stays platform-agnostic.
 
-**In Spark:** `include/spark/scene/Texture2D.hpp`.
+**In Afire:** `include/afire/scene/Texture2D.hpp`.
 
 ### Always RGBA8 internal
 
@@ -223,7 +223,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One upload format (`R8G8B8A8_UNORM`), one shader sample path, predictable memory size.
 
-**In Spark:** `Texture2D.cpp` all decode paths.
+**In Afire:** `Texture2D.cpp` all decode paths.
 
 ### Fingerprint-driven GPU invalidation
 
@@ -233,7 +233,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Procedural edits, runtime painting, and glTF memory loads have no file timestamp.
 
-**In Spark:** `VulkanSceneTextureUploader::NeedsUpload`.
+**In Afire:** `VulkanSceneTextureUploader::NeedsUpload`.
 
 ### Pointer-deduped sceneTextures array
 
@@ -243,7 +243,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same image used on 50 draws → one GPU layer, one index.
 
-**In Spark:** `SceneSubmitMaterial.cpp`.
+**In Afire:** `SceneSubmitMaterial.cpp`.
 
 ### Different flip defaults per load path
 
@@ -253,19 +253,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** glTF and Vulkan agree row 0 = top; legacy file art may expect stb default. Document per path, do not guess.
 
-**In Spark:** `TryLoadFromFile` vs `TryLoadFromMemory` comments in `Texture2D.cpp`.
+**In Afire:** `TryLoadFromFile` vs `TryLoadFromMemory` comments in `Texture2D.cpp`.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are building the asset side of the texture pipeline; GPU upload is Chapter 2.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/Texture2D.hpp`
-- `src/spark/scene/Texture2D.cpp`
-- `src/spark/scene/stb_image_impl.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
+- `include/afire/scene/Texture2D.hpp`
+- `src/afire/scene/Texture2D.cpp`
+- `src/afire/scene/stb_image_impl.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
 
 ### Step 1 — Load a PNG
 
@@ -323,8 +323,8 @@ The CPU layer is the **source of truth** for pixel content until the GPU copy co
 1. Load a JPEG and PNG of the same image — compare fingerprints after decode (should match if pixels match).
 2. Implement `CreateGradientTexture(width, height, topColor, bottomColor)`.
 3. Count unique `sceneTextures` entries in a demo scene with 20 draws — how many layers after dedup?
-4. Log fingerprint before/after `ResampleNearest` to 512² — does resample belong in fingerprint? (Spark hashes pre-resample CPU source.)
-5. Write a table: which Spark demos call `sceneTextures.Clear()` each frame and why.
+4. Log fingerprint before/after `ResampleNearest` to 512² — does resample belong in fingerprint? (Afire hashes pre-resample CPU source.)
+5. Write a table: which Afire demos call `sceneTextures.Clear()` each frame and why.
 
 ## Summary
 

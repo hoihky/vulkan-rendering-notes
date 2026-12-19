@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 physics 2d · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1062,13 +1062,13 @@
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Integrate 2D rigid-body simulation before render snapshot build.</li>
-<li>Trace Spark PhysicsWorld2D::Simulate pipeline stage by stage.</li>
+<li>Trace Afire PhysicsWorld2D::Simulate pipeline stage by stage.</li>
 <li>Map physics transforms into sprite draw items via TransformComponent.</li>
 <li>Wire PhysicsSubsystem::Simulate2D from game Update.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Part XI added 2D sprites and tilemaps with transforms driven by gameplay code. <strong>Collision and response</strong> need a dedicated physics step that updates positions before <code>SceneSubmit</code> gathers sprite matrices — otherwise characters float through floors, rest on invisible offsets, or appear one frame behind input.</p>
-<p>Spark's <code>PhysicsWorld2D::Simulate</code> is deliberately <strong>renderer-agnostic</strong>: no Vulkan types, no <code>SceneRenderParams</code> mutation. It rebuilds collision geometry from components each frame, integrates rigid bodies, resolves contacts, and solves joints. The only render-facing output is updated <code>TransformComponent</code> values and gameplay signals like grounded state.</p>
+<p>Afire's <code>PhysicsWorld2D::Simulate</code> is deliberately <strong>renderer-agnostic</strong>: no Vulkan types, no <code>SceneRenderParams</code> mutation. It rebuilds collision geometry from components each frame, integrates rigid bodies, resolves contacts, and solves joints. The only render-facing output is updated <code>TransformComponent</code> values and gameplay signals like grounded state.</p>
 <p>Milestone: run Platformer2DDemo — player falls, lands on tilemap, sprite Y matches physics body same frame.</p>
 <h3 id="physics-vs-rendering-beginner">Physics vs rendering (beginner)</h3>
 <p><strong>Physics</strong> answers: where should objects be next frame given forces and collisions?<br>
@@ -1085,7 +1085,7 @@ OnRender:
   6. PresentFrame                   ← GPU draws
 </code></pre>
 <p>If physics runs <strong>after</strong> submit, sprites render one frame behind collisions — classic "tunneling through floor" feel even when physics is correct.</p>
-<p>Spark keeps physics <strong>free of Vulkan</strong> — <code>PhysicsWorld2D</code> never touches <code>SceneRenderParams</code>. It only updates <code>TransformComponent</code> and collision state. Rendering stays unaware of solver iterations or contact manifolds.</p>
+<p>Afire keeps physics <strong>free of Vulkan</strong> — <code>PhysicsWorld2D</code> never touches <code>SceneRenderParams</code>. It only updates <code>TransformComponent</code> and collision state. Rendering stays unaware of solver iterations or contact manifolds.</p>
 <h3 id="what-2d-physics-simulates">What 2D physics simulates</h3>
 <table class="table">
 <thead>
@@ -1121,7 +1121,7 @@ OnRender:
 <h2 id="b.concept-deep-dive-physicsworld2d-simulate-stages">1b. Concept Deep Dive — PhysicsWorld2D Simulate Stages</h2>
 <h3 id="five-stage-pipeline-zero-vulkan-types">Five-stage pipeline, zero Vulkan types</h3>
 <p><code>PhysicsWorld2D::Simulate</code> runs a fixed sequence each frame — rebuild colliders, integrate, resolve contacts, solve joints:</p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsWorld2D.cpp
+<pre><code class="language-cpp">// src/afire/physics/PhysicsWorld2D.cpp
 void PhysicsWorld2D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timing) {
     const float dt = std::min(timing.deltaTimeSeconds, kMaxPhysicsStepSeconds2D);
 
@@ -1137,8 +1137,8 @@ void PhysicsWorld2D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timin
 </code></pre>
 <p>No <code>SceneRenderParams</code>, no command buffers — only ECS mutation. Rendering reads updated <code>TransformComponent</code> values later in the frame.</p>
 <h3 id="platformer2ddemo-ordering-input-physics-combat">Platformer2DDemo ordering: input → physics → combat</h3>
-<p>Spark applies gameplay velocity <strong>before</strong> simulate, then reads post-physics position for bullets and animation:</p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp
+<p>Afire applies gameplay velocity <strong>before</strong> simulate, then reads post-physics position for bullets and animation:</p>
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp
 playerRb-&gt;SetVelocity(v);          // gameplay sets intent
 physics.Simulate2D(world, timing); // physics writes Transform
 playerCombat.TryFireOnAttackPressed(..., playerTr-&gt;GetLocalTransform().translation, ...);
@@ -1148,7 +1148,7 @@ playerCombat.TryFireOnAttackPressed(..., playerTr-&gt;GetLocalTransform().transl
 <p>Demos hold one <code>PhysicsSubsystem</code> member and call <code>Simulate2D</code> from Update — same facade pattern as Part XIV's 3D chapter uses for <code>Simulate3D</code> / <code>SimulateAll3D</code>.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="physicsworld2d-role-in-the-engine">PhysicsWorld2D role in the engine</h3>
-<p>2D physics integrates velocities, resolves collisions, and solves joints — it <strong>never</strong> binds textures, records Vulkan commands, or writes <code>SceneRenderParams</code> directly. Spark's <code>PhysicsWorld2D::Simulate</code> is a pure ECS mutation pass: read collider and rigidbody components, update internal collision arrays, write results back to <code>TransformComponent</code> and <code>Rigidbody2DComponent</code> velocity fields.</p>
+<p>2D physics integrates velocities, resolves collisions, and solves joints — it <strong>never</strong> binds textures, records Vulkan commands, or writes <code>SceneRenderParams</code> directly. Afire's <code>PhysicsWorld2D::Simulate</code> is a pure ECS mutation pass: read collider and rigidbody components, update internal collision arrays, write results back to <code>TransformComponent</code> and <code>Rigidbody2DComponent</code> velocity fields.</p>
 <p>Signals like <code>Physics2DTriggerOverlap</code> emit during the simulate step — gameplay subscribes via <code>SignalId</code>, not via render callbacks.</p>
 <h3 id="simulate-pipeline-stages">Simulate pipeline stages</h3>
 <p>Each frame <code>Simulate</code> runs a fixed pipeline:</p>
@@ -1157,7 +1157,7 @@ playerCombat.TryFireOnAttackPressed(..., playerTr-&gt;GetLocalTransform().transl
 <p><code>ColliderBakePipeline2D::Rebuild</code> walks ECS and fills <code>Array&lt;Collider2D&gt;</code> plus <code>SpatialHashGrid2D</code> broadphase. <code>RigidbodyIntegrator2D::Integrate</code> applies gravity scaled by <code>GetGravityScale()</code>, clamps fall speed, integrates velocity into translation on <code>TransformComponent</code>. <code>ContactResolver2D</code> resolves static and dynamic contacts. <code>JointSolver2D</code> runs last so constraints see post-contact velocities.</p>
 <p>Skipping any stage produces visible bugs — integrate without resolve → tunneling through floors; resolve without rebuild → stale AABBs after inspector collider resize.</p>
 <h3 id="fixed-timestep-and-variable-render-dt">Fixed timestep and variable render dt</h3>
-<p>Spark passes <code>FrameTiming::deltaTimeSeconds</code> directly to Simulate — variable dt per frame. For stable stacks and consistent jump height, production code often <strong>accumulates</strong> dt and steps at fixed <code>1/60</code> s with a cap (max 4 substeps) to avoid spiral-of-death after hitches.</p>
+<p>Afire passes <code>FrameTiming::deltaTimeSeconds</code> directly to Simulate — variable dt per frame. For stable stacks and consistent jump height, production code often <strong>accumulates</strong> dt and steps at fixed <code>1/60</code> s with a cap (max 4 substeps) to avoid spiral-of-death after hitches.</p>
 <p>Platformer2DDemo sets player velocity before Simulate; integrator applies gravity inside Simulate.</p>
 <h3 id="transform-write-back">Transform write-back</h3>
 <p>After integration and contact resolution, dynamic body positions live in <code>TransformComponent</code>. Render submit reads transform <strong>after</strong> Simulate in Update — one-frame lag if order is wrong.</p>
@@ -1168,51 +1168,51 @@ playerCombat.TryFireOnAttackPressed(..., playerTr-&gt;GetLocalTransform().transl
 <h3 id="d-vs-3d-separation">2D vs 3D separation</h3>
 <p>An entity should not be driven by both <code>PhysicsWorld2D</code> and <code>PhysicsWorld3D</code> on the same Transform — double integration causes jitter. Tag gameplay entities: platformer player uses Rigidbody2D + box collider; ThreeDDemo props use 3D rigidbodies or remain static.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="physicssubsystemsimulate2d">PhysicsSubsystem::Simulate2D</h3>
 <p><strong>Concept:</strong> PhysicsWorld2D role in the engine</p>
 <p><strong>Decision:</strong> PhysicsSubsystem::Simulate2D</p>
 <p><strong>Why:</strong> Engine-owned subsystem; games call from Update only.</p>
-<p><strong>In Spark:</strong> <code>src/spark/physics/PhysicsSubsystem.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/physics/PhysicsSubsystem.cpp</code></p>
 <h3 id="physicsworld2dsimulate-ordered-calls">PhysicsWorld2D::Simulate ordered calls</h3>
 <p><strong>Concept:</strong> Simulate pipeline stages</p>
 <p><strong>Decision:</strong> PhysicsWorld2D::Simulate ordered calls</p>
 <p><strong>Why:</strong> Rebuild → integrate → resolve → joints — explicit stages aid profiling.</p>
-<p><strong>In Spark:</strong> <code>src/spark/physics/PhysicsWorld2D.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/physics/PhysicsWorld2D.cpp</code></p>
 <h3 id="frametiming.deltatimeseconds-input">FrameTiming.deltaTimeSeconds input</h3>
 <p><strong>Concept:</strong> Fixed timestep and variable render dt</p>
 <p><strong>Decision:</strong> FrameTiming.deltaTimeSeconds input</p>
-<p><strong>Why:</strong> Spark baseline uses variable dt; games may wrap with accumulator.</p>
-<p><strong>In Spark:</strong> <code>PhysicsWorld2D::Simulate</code> dt guard</p>
+<p><strong>Why:</strong> Afire baseline uses variable dt; games may wrap with accumulator.</p>
+<p><strong>In Afire:</strong> <code>PhysicsWorld2D::Simulate</code> dt guard</p>
 <h3 id="rigidbodyintegrator2d-mutates-transformcomponent">RigidbodyIntegrator2D mutates TransformComponent</h3>
 <p><strong>Concept:</strong> Transform write-back</p>
 <p><strong>Decision:</strong> RigidbodyIntegrator2D mutates TransformComponent</p>
 <p><strong>Why:</strong> Single source for render matrices post-physics.</p>
-<p><strong>In Spark:</strong> <code>src/spark/physics/simulation/RigidbodyIntegrator2D.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/physics/simulation/RigidbodyIntegrator2D.cpp</code></p>
 <h3 id="simulate2d-syncs-query-grid-cell-size">Simulate2D syncs query grid cell size</h3>
 <p><strong>Concept:</strong> PhysicsSubsystem facade</p>
 <p><strong>Decision:</strong> Simulate2D syncs query grid cell size</p>
 <p><strong>Why:</strong> Queries and simulation share broadphase scale.</p>
-<p><strong>In Spark:</strong> <code>PhysicsSubsystem::SetBroadPhaseCellSize2D</code></p>
+<p><strong>In Afire:</strong> <code>PhysicsSubsystem::SetBroadPhaseCellSize2D</code></p>
 <h3 id="separate-component-sets-per-entity">Separate component sets per entity</h3>
 <p><strong>Concept:</strong> 2D vs 3D separation</p>
 <p><strong>Decision:</strong> Separate component sets per entity</p>
 <p><strong>Why:</strong> No automatic coupling — gameplay chooses 2D or 3D stack.</p>
-<p><strong>In Spark:</strong> Platformer2DDemo vs PhysicsBallThrow3DDemo</p>
+<p><strong>In Afire:</strong> Platformer2DDemo vs PhysicsBallThrow3DDemo</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/physics/PhysicsWorld2D.cpp</code></li>
-<li><code>include/spark/physics/PhysicsWorld2D.hpp</code></li>
-<li><code>src/spark/physics/PhysicsSubsystem.cpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
+<li><code>src/afire/physics/PhysicsWorld2D.cpp</code></li>
+<li><code>include/afire/physics/PhysicsWorld2D.hpp</code></li>
+<li><code>src/afire/physics/PhysicsSubsystem.cpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-physicsworld2dsimulate">Step 1 — Read PhysicsWorld2D::Simulate</h3>
 <p>Follow full pipeline from collider rebuild through joint solve. Note <code>dt &lt;= 0</code> early return for pause menus.</p>
 <p><em>2D simulation pipeline</em></p>
-<pre><code class="language-cpp">// src/spark/physics/PhysicsWorld2D.cpp (lines 15–35)
+<pre><code class="language-cpp">// src/afire/physics/PhysicsWorld2D.cpp (lines 15–35)
 void PhysicsWorld2D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timing) {
     const float dt = timing.deltaTimeSeconds;
     if (dt &lt;= 0.0F) {
@@ -1238,7 +1238,7 @@ void PhysicsWorld2D::Simulate(GameWorld&amp; world, const FrameTiming&amp; timin
 <h3 id="step-2-trace-integrator-write-back">Step 2 — Trace integrator write-back</h3>
 <p>Gravity, velocity clamp, translation update on TransformComponent.</p>
 <p><em>Integrate dynamic bodies</em></p>
-<pre><code class="language-cpp">// src/spark/physics/simulation/RigidbodyIntegrator2D.cpp (lines 15–50)
+<pre><code class="language-cpp">// src/afire/physics/simulation/RigidbodyIntegrator2D.cpp (lines 15–50)
 void RigidbodyIntegrator2D::Integrate(
         GameWorld&amp; world, const float deltaTimeSeconds, const PhysicsWorld2DSettings&amp; settings) noexcept {
     world.ForEachActiveGameObject([&amp;](GameObject* o) {
@@ -1271,8 +1271,8 @@ void RigidbodyIntegrator2D::Integrate(
 <h3 id="step-4-run-platformer2ddemo">Step 4 — Run Platformer2DDemo</h3>
 <p>Player capsule + tilemap static colliders — verify fall, floor stop, jump gated on IsGrounded.</p>
 <p><em>Velocity setup before Simulate2D</em></p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp (lines 372–383)
-Spark::Vector2 v = playerRb-&gt;GetVelocity();
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp (lines 372–383)
+Afire::Vector2 v = playerRb-&gt;GetVelocity();
 v.x = run * 10.0F;
 const bool jumpPressed = playerRb-&gt;IsGrounded() &amp;&amp; in.IsKeyPressedThisFrame(GLFW_KEY_SPACE);
 if (jumpPressed) {
@@ -1285,7 +1285,7 @@ physics.Simulate2D(world, timing);
 <h3 id="step-5-study-collider-rebuild">Step 5 — Study collider rebuild</h3>
 <p>Each Simulate rebakes colliders from ECS — inspector resize takes effect next frame.</p>
 <p><em>Rebuild from active GameObjects</em></p>
-<pre><code class="language-cpp">// src/spark/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
+<pre><code class="language-cpp">// src/afire/physics/colliders/ColliderBakePipeline2D.cpp (lines 21–41)
 void ColliderBakePipeline2D::Rebuild(
         GameWorld&amp; world, const float cellWorldSize,
         Array&lt;Collider2D&gt;&amp; outColliders, SpatialHashGrid2D&amp; outGrid) {
@@ -1330,7 +1330,7 @@ void ColliderBakePipeline2D::Rebuild(
 <li>Run BroadPhase2DDemo; tune cell size; note pair count vs platformer snag behavior.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>2D physics simulates in Update via PhysicsWorld2D, writing transforms back to ECS before SceneSubmit. Spark rebuilds colliders each step from components through ColliderBakePipeline2D.</p>
+<p>2D physics simulates in Update via PhysicsWorld2D, writing transforms back to ECS before SceneSubmit. Afire rebuilds colliders each step from components through ColliderBakePipeline2D.</p>
 <hr>
 <p>Next: <a href="02-physics-3d.html">3D Physics</a>.</p>
 </div>
@@ -1437,7 +1437,7 @@ void ColliderBakePipeline2D::Rebuild(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

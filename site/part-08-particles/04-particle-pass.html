@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 particle pass · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1071,7 +1071,7 @@ additive blend, and a lightweight vertex format</strong> — bundled into <code>
 <p>Build along: trace Record from <code>scene.particles</code> through scratchVertices to <code>vkCmdDraw</code>.</p>
 <h2 id="b.concept-deep-dive-vulkanparticlepassrecord">1b. Concept Deep Dive — VulkanParticlePass::Record</h2>
 <h3 id="host-visible-10-mb-vertex-ring">Host-visible 10 MB vertex ring</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
 constexpr VkDeviceSize kParticleVertexBytes = 10 * 1024 * 1024;
 constexpr std::uint32_t kParticleFloatsPerVertex = 10;
 // CreateBuffer(... HOST_VISIBLE | HOST_COHERENT, vertexBuffer, vertexBufferMemory);
@@ -1096,7 +1096,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <p>Record returns immediately when <code>!sceneParamsValid</code>, pipeline is null, <code>scene.particles</code> is empty, or <code>nPart</code> exceeds both <code>MaxParticles</code> and buffer capacity (<code>maxByBuffer = vertexCapacityBytes / (40 * 4)</code>).</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="host-visible-vertex-ring">Host-visible vertex ring</h3>
-<p>Spark maps a 10 MB host-coherent vertex buffer once. Record memcpy's expanded quads each frame — no staging copy or device-local buffer for particles.</p>
+<p>Afire maps a 10 MB host-coherent vertex buffer once. Record memcpy's expanded quads each frame — no staging copy or device-local buffer for particles.</p>
 <h3 id="cpu-quad-expansion">CPU quad expansion</h3>
 <p>Each SceneParticleInstance becomes six vertices (two triangles). Each vertex carries center position, color, size, and corner offset (-1..1 billboard corner).</p>
 <h3 id="float-vertex-layout">10-float vertex layout</h3>
@@ -1104,38 +1104,38 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
 <h3 id="per-frame-ubo">Per-frame UBO</h3>
 <p>ParticleUniformGpu holds viewProj, cameraPos, cameraRight, cameraUp — one descriptor set per frame in flight.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="host_visible-host_coherent-vb">HOST_VISIBLE | HOST_COHERENT VB</h3>
 <p><strong>Concept:</strong> Host-visible vertex ring</p>
 <p><strong>Decision:</strong> HOST_VISIBLE | HOST_COHERENT VB</p>
 <p><strong>Why:</strong> Particle count varies wildly; memcpy is simpler than ring-buffered device uploads at this scale.</p>
-<p><strong>In Spark:</strong> <code>VulkanParticlePass::CreateGpuResources</code> vertex buffer</p>
+<p><strong>In Afire:</strong> <code>VulkanParticlePass::CreateGpuResources</code> vertex buffer</p>
 <h3 id="expand-at-record-not-in-shader">Expand at Record not in shader</h3>
 <p><strong>Concept:</strong> CPU quad expansion</p>
 <p><strong>Decision:</strong> Expand at Record not in shader</p>
-<p><strong>Why:</strong> Procedural VS with SSBO is future work; Spark chooses explicit expansion for clarity and MoltenVK safety.</p>
-<p><strong>In Spark:</strong> <code>VulkanParticlePass::Record</code> scratchVertices loop</p>
+<p><strong>Why:</strong> Procedural VS with SSBO is future work; Afire chooses explicit expansion for clarity and MoltenVK safety.</p>
+<p><strong>In Afire:</strong> <code>VulkanParticlePass::Record</code> scratchVertices loop</p>
 <h3 id="four-attribute-locations">Four attribute locations</h3>
 <p><strong>Concept:</strong> 10-float vertex layout</p>
 <p><strong>Decision:</strong> Four attribute locations</p>
 <p><strong>Why:</strong> Corner offset lets VS reconstruct billboard without instancing API — one vkCmdDraw for all verts.</p>
-<p><strong>In Spark:</strong> <code>kParticleFloatsPerVertex = 10</code></p>
+<p><strong>In Afire:</strong> <code>kParticleFloatsPerVertex = 10</code></p>
 <h3 id="descriptor-set-per-frame-in-flight">Descriptor set per frame in flight</h3>
 <p><strong>Concept:</strong> Per-frame UBO</p>
 <p><strong>Decision:</strong> Descriptor set per frame in flight</p>
 <p><strong>Why:</strong> Avoids GPU race on uniform writes — same pattern as scene descriptors.</p>
-<p><strong>In Spark:</strong> <code>uniformBuffers[frameIndex]</code> in Record</p>
+<p><strong>In Afire:</strong> <code>uniformBuffers[frameIndex]</code> in Record</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="step-1-read-pass-public-api">Step 1 — Read pass public API</h3>
 <p><em>CreateGpuResources, CreateGraphicsPipeline, Record.</em></p>
-<pre><code class="language-cpp">// include/spark/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
+<pre><code class="language-cpp">// include/afire/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
 /** GPU particle billboards rendered into the HDR pass. */
 class VulkanParticlePass {
 public:
@@ -1158,7 +1158,7 @@ public:
 </code></pre>
 <h3 id="step-2-create-gpu-resources">Step 2 — Create GPU resources</h3>
 <p><em>Descriptor layout, pool, UBO buffers per frame.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
 void VulkanParticlePass::CreateGpuResources(
         const VkPhysicalDevice physicalDevice,
         const VkDevice device,
@@ -1184,7 +1184,7 @@ void VulkanParticlePass::CreateGpuResources(
 </code></pre>
 <h3 id="step-3-load-particle-shaders">Step 3 — Load particle shaders</h3>
 <p><em>Read particle.vert.spv and particle.frag.spv from shader loader.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
 const Array&lt;char&gt; pv = shaders.ReadSpvFile("particle.vert.spv");
 const Array&lt;char&gt; pf = shaders.ReadSpvFile("particle.frag.spv");
 vertModule = shaders.CreateShaderModule(pv);
@@ -1192,7 +1192,7 @@ fragModule = shaders.CreateShaderModule(pf);
 </code></pre>
 <h3 id="step-4-study-record-early-out-and-cap">Step 4 — Study Record early-out and cap</h3>
 <p><em>Skip if empty; clamp count by MaxParticles and vertex buffer capacity.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
 void VulkanParticlePass::Record(
         const VkCommandBuffer commandBuffer,
         const std::uint32_t frameIndex,
@@ -1219,7 +1219,7 @@ void VulkanParticlePass::Record(
 </code></pre>
 <h3 id="step-5-trace-quad-expansion-and-draw">Step 5 — Trace quad expansion and draw</h3>
 <p><em>Build scratchVertices, memcpy to mapped VB, bind pipeline, vkCmdDraw.</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
 scratchVertices.Clear();
 const float corners[4][2] = { {-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}};
 const std::uint32_t idx0[] = {0, 1, 2, 0, 2, 3};
@@ -1376,7 +1376,7 @@ vkCmdDraw(commandBuffer, vertCount, 1, 0, 0);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

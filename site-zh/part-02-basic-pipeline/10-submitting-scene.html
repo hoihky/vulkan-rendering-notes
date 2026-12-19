@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 从代码提交场景 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,9 +1056,9 @@
             <h1>10 从代码提交场景</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>跟着做的里程碑：</strong> 你能手工填写 <code>SceneRenderParams</code>，或通过 <code>world.Rendering().SubmitLit</code> 填写，并在 Spark 演示里看到受光的三维场景。</p>
+<p><strong>跟着做的里程碑：</strong> 你能手工填写 <code>SceneRenderParams</code>，或通过 <code>world.Rendering().SubmitLit</code> 填写，并在 Afire 演示里看到受光的三维场景。</p>
 </blockquote>
-<p><strong>Spark API 说明（主分支）：</strong> 正式演示使用 <strong><code>world.Rendering().SubmitLit</code></strong> 和 <strong><code>LitSceneSubmitOptions</code></strong>，而不是更早的自由函数 <code>FillStandardLitSceneFromWorld</code>。本章讲快照契约；<a href="11-world-rendering-lit-submit.html">第 11 章</a> 记录当前推荐的 API。遗留辅助函数仍委托给同一条 <code>LitSceneSubmitter</code> 管线。</p>
+<p><strong>Afire API 说明（主分支）：</strong> 正式演示使用 <strong><code>world.Rendering().SubmitLit</code></strong> 和 <strong><code>LitSceneSubmitOptions</code></strong>，而不是更早的自由函数 <code>FillStandardLitSceneFromWorld</code>。本章讲快照契约；<a href="11-world-rendering-lit-submit.html">第 11 章</a> 记录当前推荐的 API。遗留辅助函数仍委托给同一条 <code>LitSceneSubmitter</code> 管线。</p>
 <p><strong>你将学会：</strong></p>
 <ul>
 <li>不用 ECS，手工用 <code>SceneRenderParams</code> 提交绘制。</li>
@@ -1067,10 +1067,10 @@
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
 <p>第 8 章手工写了地板和立方体。真实演示有<strong>几十个实体</strong>，带着网格、材质和相机。每个演示复制那套逻辑维护不了。</p>
-<p>Spark 把 ECS 到快照的翻译集中在 <strong><code>LitSceneSubmitter</code></strong>，经 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> 到达（见第 11 章）。旧名字 <code>FillStandardLitSceneFromWorld</code> 和 <code>SceneSubmit::*</code> 是同一份代码的兼容包装。本章用两条路径收束第 2 部分：</p>
+<p>Afire 把 ECS 到快照的翻译集中在 <strong><code>LitSceneSubmitter</code></strong>，经 <strong><code>world.Rendering().SubmitLit</code></strong> / <strong><code>FillLit</code></strong> 到达（见第 11 章）。旧名字 <code>FillStandardLitSceneFromWorld</code> 和 <code>SceneSubmit::*</code> 是同一份代码的兼容包装。本章用两条路径收束第 2 部分：</p>
 <ol>
 <li><strong>手工</strong>——学会数据契约</li>
-<li><strong>提交辅助函数</strong>——Spark 演示如何扩展</li>
+<li><strong>提交辅助函数</strong>——Afire 演示如何扩展</li>
 </ol>
 <p>无论哪条，最后一行都是在 <code>PresentFrame</code> 之前调用 <code>context.SetSceneRenderParams(params)</code>。</p>
 <h3 id="section-1">你的第一帧端到端（入门清单）</h3>
@@ -1169,7 +1169,7 @@ params.draws.PushBack(item);
 <p>正式代码不会手工组装几百个——<code>FillStandardLitSceneFromWorld</code> 从组件生成。先手工学会契约，再换成辅助函数。</p>
 <h2 id="b.scenesubmit-ecs">1b. 概念深入——SceneSubmit 的 ECS 翻译</h2>
 <h3 id="section-2">两条路径，一种结构类型</h3>
-<p>无论手工填还是经 ECS 辅助函数，Spark 演示都汇到 <code>SceneRenderParams</code>。渲染器分不出快照是哪条路径建的：</p>
+<p>无论手工填还是经 ECS 辅助函数，Afire 演示都汇到 <code>SceneRenderParams</code>。渲染器分不出快照是哪条路径建的：</p>
 <pre><code class="language-text">Manual path:
   OnRender → build SceneDrawItem[] → SetSceneRenderParams
 
@@ -1181,7 +1181,7 @@ ECS path:
 <p>两者都以同一份 <code>VulkanRenderer::pendingScene</code> 拷贝结束，不透明通道循环也相同。</p>
 <h3 id="submitstandardlitscenefromworld">SubmitStandardLitSceneFromWorld——先填再提交</h3>
 <p>这个便利包装分配参数，用相机和光照参数调用填充辅助函数，再转发给引擎上下文：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 603–633)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 603–633)
 void SubmitStandardLitSceneFromWorld(
         GameWorld&amp; world,
         IEngineContext&amp; context,
@@ -1199,7 +1199,7 @@ void SubmitStandardLitSceneFromWorld(
 <p>带 <code>MainCamera</code> 的演示常常调用 <code>SubmitStandardLitSceneFromWorldWithCamera</code>，它在填充之前先从 ECS 推出视图/投影。</p>
 <h3 id="pushrigidmeshdraws-meshcomponent-scenedrawitem">PushRigidMeshDraws——从 MeshComponent 到 SceneDrawItem</h3>
 <p>对每个刚体网格实体，SceneSubmit 用世界矩阵建一个基础绘制项，多材质槽存在时再展开子网格：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 77–98)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 77–98)
 void PushRigidMeshDraws(
         Array&lt;SceneDrawItem&gt;&amp; drawList,
         SceneDrawItem baseItem,
@@ -1225,7 +1225,7 @@ void PushRigidMeshDraws(
 <p>内置槽位（<code>UnitCube</code>、<code>GroundPlane</code>）从 <code>MeshComponent::slot</code> 设置 <code>baseItem.mesh</code>；自定义资源设 <code>mesh = Custom</code>，并带上 <code>customMesh</code> 共享指针。</p>
 <h3 id="section-3">划分与排序——不透明数组与透明数组</h3>
 <p>收集之后，SceneSubmit 按材质/状态做稳定排序，再按不透明度划分进 <code>draws</code> 和 <code>transparentDraws</code>：</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (lines 466–467)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (lines 466–467)
 SceneSubmitDetail::StableSortDrawItems(drawList);
 PartitionSortedDrawItemsIntoSceneParams(drawList, params, cameraPositionWorld);
 </code></pre>
@@ -1242,7 +1242,7 @@ PresentFrame → DrawFrame
     sceneOpaquePass.Record(params.draws)
   tonemap → vkQueuePresentKHR
 </code></pre>
-<p>第 1 章的契约、第 2 到第 7 章的 Vulkan 对象，加上本章的 ECS 胶水——合在一起，在 SparkDemo 里产出一帧受光的三维画面。</p>
+<p>第 1 章的契约、第 2 到第 7 章的 Vulkan 对象，加上本章的 ECS 胶水——合在一起，在 AfireDemo 里产出一帧受光的三维画面。</p>
 <h2 id="section-4">2. 核心概念</h2>
 <h3 id="ecs">手工提交与 ECS 驱动的提交</h3>
 <table class="table">
@@ -1295,38 +1295,38 @@ PresentFrame → DrawFrame
 → display
 </code></pre>
 <h2 id="section-7">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。</p>
 <h3 id="scenesubmit-1">SceneSubmit 做成自由函数</h3>
 <p><strong>概念：</strong> SceneSubmit 的职责</p>
 <p><strong>决策：</strong> 命名空间级函数，不是 <code>Scene</code> 上的方法</p>
 <p><strong>原因：</strong> 避免 <code>Scene</code> 依赖渲染器；编辑器和演示都能调用提交逻辑。</p>
-<p><strong>在 Spark 中：</strong> <code>include/spark/scene/SceneSubmit.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>include/afire/scene/SceneSubmit.hpp</code>。</p>
 <h3 id="applymaterialcomponenttoscenedrawitem">ApplyMaterialComponentToSceneDrawItem</h3>
 <p><strong>概念：</strong> 纹理登记</p>
 <p><strong>决策：</strong> 共享辅助函数把材质字段拷进 <code>SceneDrawItem</code></p>
 <p><strong>原因：</strong> ECS 遍历和编辑器预览都用同一套 MaterialComponent 映射——一张映射表。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmit.hpp</code> 里的 <code>ApplyMaterialComponentToSceneDrawItem</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmit.hpp</code> 里的 <code>ApplyMaterialComponentToSceneDrawItem</code>。</p>
 <h3 id="section-8">划分不透明与透明</h3>
 <p><strong>概念：</strong> 手工提交与 ECS 提交</p>
 <p><strong>决策：</strong> <code>PartitionSortedDrawItemsIntoSceneParams</code> 在收集之后按不透明度拆分</p>
 <p><strong>原因：</strong> 不透明通道需要写深度；透明通道从远到近排序。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmit.hpp</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmit.hpp</code>。</p>
 <h3 id="section-9">相机来自世界</h3>
 <p><strong>概念：</strong> FillStandardLitSceneFromWorld</p>
 <p><strong>决策：</strong> <code>TryFillSceneCameraFromWorld</code> 优先用启用的相机组件</p>
 <p><strong>原因：</strong> 演示不必手工算矩阵；投影规则一致。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneSubmit.cpp</code> 加上 <code>CameraComponent</code>。</p>
+<p><strong>在 Afire 中：</strong> <code>SceneSubmit.cpp</code> 加上 <code>CameraComponent</code>。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<p>按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/scene/SceneSubmit.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/</code> — 任意三维演示的 <code>OnRender</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/scene/SceneSubmit.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/</code> — 任意三维演示的 <code>OnRender</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
 </ul>
 <h3 id="scenesubmit-api">步骤 1——阅读 SceneSubmit API</h3>
-<pre><code class="language-cpp">// include/spark/scene/SceneSubmit.hpp (abbreviated)
+<pre><code class="language-cpp">// include/afire/scene/SceneSubmit.hpp (abbreviated)
 void FillStandardLitSceneFromWorld(
         GameWorld&amp; world,
         IEngineContext&amp; context,
@@ -1372,7 +1372,7 @@ drawList.PushBack(item);
 </code></pre>
 <p>网格匹配单位立方体 / 平面原型时使用内置槽位。</p>
 <h3 id="section-12">步骤 5——第 2 部分完整清单</h3>
-<p>跑 SparkDemo 三维模式并核对：</p>
+<p>跑 AfireDemo 三维模式并核对：</p>
 <ul class="contains-task-list">
 <li class="task-list-item"><input disabled="disabled" type="checkbox"> 窗口打开（第 1 部分）</li>
 <li class="task-list-item"><input disabled="disabled" type="checkbox"> 没有校验错误（第 1–2 部分）</li>
@@ -1392,7 +1392,7 @@ drawList.PushBack(item);
 </ul>
 <h2 id="section-15">7. 练习</h2>
 <ol>
-<li>选一个 SparkDemo，从 <code>OnRender</code> 追踪到 <code>vkCmdDrawIndexed</code>。</li>
+<li>选一个 AfireDemo，从 <code>OnRender</code> 追踪到 <code>vkCmdDrawIndexed</code>。</li>
 <li>用手工参数替换 <code>FillStandardLitSceneFromWorld</code>，只画一个立方体——画面一样吗？</li>
 <li>列出 <code>SceneSubmit</code> 读取的五种组件类型（网格、材质……）。</li>
 <li>如果在 <code>OnUpdate</code> 而不是 <code>OnRender</code> 里调用 <code>SetSceneRenderParams</code>，会发生什么？</li>
@@ -1497,7 +1497,7 @@ drawList.PushBack(item);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

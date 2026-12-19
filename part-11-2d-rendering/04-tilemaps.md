@@ -12,7 +12,7 @@
 
 Large 2D worlds are stored as **tile ID grids**, not as giant preauthored meshes. Drawing every cell every frame destroys CPU budget. Production engines **batch visible tiles** into instance pools, cull off-screen chunks, and draw with few instanced calls.
 
-Spark's `SceneTilemapSubmitter` and `VulkanTilemapPass` implement this inside the HDR composite path alongside sprites. Milestone: render a multi-layer map in `TilemapShowcase2DDemo` with chunk culling — visible tile count drops when panning away, draw calls do not explode.
+Afire's `SceneTilemapSubmitter` and `VulkanTilemapPass` implement this inside the HDR composite path alongside sprites. Milestone: render a multi-layer map in `TilemapShowcase2DDemo` with chunk culling — visible tile count drops when panning away, draw calls do not explode.
 
 ## 1b. Concept Deep Dive — Grid Logic on CPU, Instanced Quads on GPU
 
@@ -21,7 +21,7 @@ Spark's `SceneTilemapSubmitter` and `VulkanTilemapPass` implement this inside th
 A tilemap stores 2D tile IDs per layer — not pre-built meshes. Submit converts **visible** cells into `SceneTilemapTileInstance` records batched under `SceneTilemapDraw` headers with `[tileBegin, tileBegin + tileCount)` into a shared pool:
 
 ```cpp
-// src/spark/scene/submit/SceneSpriteTileCull.cpp (lines 10–14)
+// src/afire/scene/submit/SceneSpriteTileCull.cpp (lines 10–14)
 SceneSpriteTileCull::SceneSpriteTileCull(const Matrix4& viewProjection) noexcept
     : frustum(Frustum::FromColumnMajorViewProjection(viewProjection)) {}
 
@@ -44,9 +44,9 @@ Tilemaps record inside `composite2DPass` after opaque 3D geometry in the HDR sub
 
 ### Tile grid vs draw instances
 
-A **tilemap** stores a 2D grid of **tile IDs** per layer — not pre-built meshes in the asset file. At submit, Spark converts visible cells into `SceneTilemapTileInstance` records `{gridX, gridY, tileId, transformFlags, tint}` batched under `SceneTilemapDraw` headers. Each draw references a contiguous range `[tileBegin, tileBegin + tileCount)` in the shared `params.tilemapTiles` pool.
+A **tilemap** stores a 2D grid of **tile IDs** per layer — not pre-built meshes in the asset file. At submit, Afire converts visible cells into `SceneTilemapTileInstance` records `{gridX, gridY, tileId, transformFlags, tint}` batched under `SceneTilemapDraw` headers. Each draw references a contiguous range `[tileBegin, tileBegin + tileCount)` in the shared `params.tilemapTiles` pool.
 
-Naively drawing one quad per tile per frame costs thousands of draw calls. Spark instead **collects visible tiles** into a pool, sorts them for layer/Y-order, and lets `VulkanTilemapPass` expand each instance into the shared unit quad (same indices as sprites). One tilemap layer with 200 visible cells becomes one instanced draw — not 200 pipeline binds.
+Naively drawing one quad per tile per frame costs thousands of draw calls. Afire instead **collects visible tiles** into a pool, sorts them for layer/Y-order, and lets `VulkanTilemapPass` expand each instance into the shared unit quad (same indices as sprites). One tilemap layer with 200 visible cells becomes one instanced draw — not 200 pipeline binds.
 
 SceneTilemapDraw tileBegin/tileCount index into shared pool — corrupt begin index scrambles UVs for whole layer. MaxTilemapTiles stderr warning means silent drop — budget pools for level size.
 
@@ -57,22 +57,22 @@ Editor builds can maintain a **dirty chunk bitmask** so only touched 16×16 regi
 
 ### Tile ID to atlas UV
 
-Tile IDs index into a **tileset** defining atlas cells. Spark resolves UVs in the tilemap shader from atlas grid dimensions, margin, and spacing pixels (`FillAtlasFields` in submit). TMX **gid** values may embed flip flags in high bits — mask with `0x1FFFFFFF` before lookup when importing Tiled maps.
+Tile IDs index into a **tileset** defining atlas cells. Afire resolves UVs in the tilemap shader from atlas grid dimensions, margin, and spacing pixels (`FillAtlasFields` in submit). TMX **gid** values may embed flip flags in high bits — mask with `0x1FFFFFFF` before lookup when importing Tiled maps.
 
 Autotile components (`TilemapAutotileComponent`) rewrite neighbor-dependent IDs at runtime before collection — grass edges vs interior cells. Animated tiles use `TilemapTileAnimatorComponent` to supply `tileAnimationTimeSeconds` passed into `CollectVisibleTiles` for frame selection.
 
 Autotile RebuildIfNeeded runs in submit walk — editing tiles without rebuild shows wrong autotile variants one frame. TMX flip bits in gid require mask before tileset lookup.
 
-Tileset metadata maps **local tile index** to atlas UV bounds, accounting for margin and spacing fields from TMX. Flip flags in Tiled global IDs occupy high bits — strip them before tileset lookup or UVs mirror unpredictably. Autotile rules in Spark demos compute neighbor masks on CPU during map load, not per frame. When multiple tilesets attach to one layer, the submitter resolves texture layer per cell from the tileset handle registered through `findOrAddTexture`. Keep tileset PNGs in the same sRGB workflow as sprite atlases for consistent HDR response after decode.
+Tileset metadata maps **local tile index** to atlas UV bounds, accounting for margin and spacing fields from TMX. Flip flags in Tiled global IDs occupy high bits — strip them before tileset lookup or UVs mirror unpredictably. Autotile rules in Afire demos compute neighbor masks on CPU during map load, not per frame. When multiple tilesets attach to one layer, the submitter resolves texture layer per cell from the tileset handle registered through `findOrAddTexture`. Keep tileset PNGs in the same sRGB workflow as sprite atlases for consistent HDR response after decode.
 
-When importing Tiled JSON, preserve **firstgid** per tileset so local indices map correctly — off-by-one gid bugs show as wrong texture cells, not missing draws. Spacing and margin in `FillAtlasFields` must match the PNG grid Spark artists export; a 2px margin in art with 0 margin in code shifts every UV by a fraction that bleeds on linear filtering. Keep a reference tileset with numbered cells for visual regression tests after importer changes.
+When importing Tiled JSON, preserve **firstgid** per tileset so local indices map correctly — off-by-one gid bugs show as wrong texture cells, not missing draws. Spacing and margin in `FillAtlasFields` must match the PNG grid Afire artists export; a 2px margin in art with 0 margin in code shifts every UV by a fraction that bleeds on linear filtering. Keep a reference tileset with numbered cells for visual regression tests after importer changes.
 
 
 ### Chunk culling and visibility
 
 `SceneSpriteTileCull::CollectVisibleTiles` iterates **16×16 tile chunks** (default `kDefaultTilemapChunkSize`). For each chunk it builds a world AABB, tests against the view frustum, then emits only in-chunk non-empty cells. Off-screen chunks never append to the tile pool — CPU cost scales with **visible** tiles, not map area.
 
-The same cull helper serves sprite visibility (`IsSpriteVisible`) using transformed unit-quad bounds. Chapter 12 frustum culling extends the same `Frustum` class to 3D mesh draws; 2D tile culling is the first place you see chunk bounds pay off in Spark demos.
+The same cull helper serves sprite visibility (`IsSpriteVisible`) using transformed unit-quad bounds. Chapter 12 frustum culling extends the same `Frustum` class to 3D mesh draws; 2D tile culling is the first place you see chunk bounds pay off in Afire demos.
 
 Default chunk size 16 — smaller chunks increase cull granularity at cost of loop overhead. Entire map off-screen returns appended=0 early without scanning cells.`SceneSpriteTileCull` builds frustum planes once from `viewProjection` and tests **16×16 tile chunks** before enumerating cells. A chunk's world AABB derives from tile size constants and chunk grid coordinates — misaligned tile world scale breaks cull bounds and pops tiles at screen edges. Sprites use the same cull helper with sprite model AABB for consistency when panning orthographic cameras. Log visible vs total tile counts while panning TilemapShowcase2DDemo; totals should drop smoothly, not stair-step unless chunk boundaries align with camera motion. Combine chunk cull with render layer sorting — culled tiles never reach sort, saving stable sort cost too.
 
@@ -87,7 +87,7 @@ Ground layers typically carry collision via `TileCollisionShape` on tile definit
 
 StableSortTilemapDraws uses insertion sort like sprites — stable for equal keys. sortWorldYAnchor breaks ties for pseudo-3/4 Y-sort modes.
 
-TMX layers map to **separate submit passes** inside `SceneTilemapSubmitter`, each with its own sort mode and layer order. Background parallax layers may use lower `sortingLayerOrder` than foreground collision decor. Spark supports sort-by-world-Y within a layer for pseudo-depth in top-down maps. Layer visibility toggles in gameplay should skip submit entirely for hidden layers — do not push zero-alpha tiles as a substitute. When two layers share a tileset, texture layer indices still deduplicate through the shared scene texture array from Part IV.
+TMX layers map to **separate submit passes** inside `SceneTilemapSubmitter`, each with its own sort mode and layer order. Background parallax layers may use lower `sortingLayerOrder` than foreground collision decor. Afire supports sort-by-world-Y within a layer for pseudo-depth in top-down maps. Layer visibility toggles in gameplay should skip submit entirely for hidden layers — do not push zero-alpha tiles as a substitute. When two layers share a tileset, texture layer indices still deduplicate through the shared scene texture array from Part IV.
 
 Parallax scrolling often uses **different scroll factors** per layer implemented in gameplay by offsetting camera submission matrix per tilemap entity, not by shader magic. Collision layers should use distinct layer names in TMX and lower sort priority than visuals so debug draws can hide gameplay layers. When one layer uses autotile and another manual tiles, import order matters — autotile neighbor reads need finalized underlying terrain layer IDs.
 
@@ -125,7 +125,7 @@ Budget **CPU tile collection** separately from GPU instance upload. A 256×256 v
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Shared tilemapTiles pool
 
@@ -135,7 +135,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Many layers append into one GPU instance buffer — fewer allocations than per-layer vectors on GPU.
 
-**In Spark:** `include/spark/engine/SceneRenderParams.hpp` — `SceneTilemapTileInstance`.
+**In Afire:** `include/afire/engine/SceneRenderParams.hpp` — `SceneTilemapTileInstance`.
 
 ### FillAtlasFields at submit
 
@@ -145,7 +145,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tileset margin/spacing handled once per draw header — shader stays generic.
 
-**In Spark:** `SceneTilemapSubmit.cpp` lines 18–36.
+**In Afire:** `SceneTilemapSubmit.cpp` lines 18–36.
 
 ### SceneSpriteTileCull chunk loop
 
@@ -155,7 +155,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Frustum reject entire 16×16 blocks before scanning cells — O(chunks) not O(map).
 
-**In Spark:** `SceneSpriteTileCull.cpp` lines 75–80.
+**In Afire:** `SceneSpriteTileCull.cpp` lines 75–80.
 
 ### TilemapLayerSort per layer
 
@@ -165,7 +165,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Y-sort tiles within layer for overlap; sort draws by registry layer order.
 
-**In Spark:** `src/spark/scene/tilemap/TilemapLayerSort.cpp`.
+**In Afire:** `src/afire/scene/tilemap/TilemapLayerSort.cpp`.
 
 ### Submitter class + VulkanTilemapPass
 
@@ -175,7 +175,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Submit stays pure CPU; pass only records instanced quads.
 
-**In Spark:** `src/spark/scene/SceneTilemapSubmit.cpp` — `Submit` from line 64.
+**In Afire:** `src/afire/scene/SceneTilemapSubmit.cpp` — `Submit` from line 64.
 
 ### Fixed MaxTilemapTiles cap
 
@@ -185,19 +185,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Prevents runaway memory on malformed maps; forces culling/streaming design early.
 
-**In Spark:** `SceneRenderParams::MaxTilemapTiles` in header.
+**In Afire:** `SceneRenderParams::MaxTilemapTiles` in header.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneTilemapSubmit.cpp`
-- `src/spark/scene/SceneSpriteTileCull.cpp`
-- `src/spark/render/sprites2d/VulkanTilemapPass.cpp`
-- `include/spark/demo/TilemapShowcase2DDemo.hpp`
+- `src/afire/scene/SceneTilemapSubmit.cpp`
+- `src/afire/scene/SceneSpriteTileCull.cpp`
+- `src/afire/render/sprites2d/VulkanTilemapPass.cpp`
+- `include/afire/demo/TilemapShowcase2DDemo.hpp`
 
 ### Step 1 — Run TilemapShowcase2DDemo
 
@@ -210,7 +210,7 @@ Atlas margin/spacing on draw header.
 *FillAtlasFields*
 
 ```cpp
-// src/spark/scene/SceneTilemapSubmit.cpp (lines 18–36)
+// src/afire/scene/SceneTilemapSubmit.cpp (lines 18–36)
 void FillAtlasFields(const TilemapComponent& tilemap, SceneTilemapDraw& draw) noexcept {
     draw.atlasTilesU = tilemap.GetAtlasTilesU();
     draw.atlasTilesV = tilemap.GetAtlasTilesV();
@@ -239,12 +239,12 @@ Per-layer tile collection.
 *SceneTilemapSubmit*
 
 ```cpp
-// src/spark/scene/SceneTilemapSubmit.cpp (lines 102–150)
+// src/afire/scene/SceneTilemapSubmit.cpp (lines 102–150)
         for (std::uint32_t layerIndex = 0; layerIndex < tilemap->GetLayerCount(); ++layerIndex) {
             if (params.tilemaps.GetSize() >= SceneRenderParams::MaxTilemapDraws) {
                 std::fprintf(
                         stderr,
-                        "Spark: tilemap draw limit (%u) reached\n",
+                        "Afire: tilemap draw limit (%u) reached\n",
                         SceneRenderParams::MaxTilemapDraws);
                 return;
             }
@@ -260,7 +260,7 @@ Per-layer tile collection.
             if (remainingTiles == 0) {
                 std::fprintf(
                         stderr,
-                        "Spark: tilemap tile pool limit (%u) reached\n",
+                        "Afire: tilemap tile pool limit (%u) reached\n",
                         SceneRenderParams::MaxTilemapTiles);
                 return;
             }
@@ -298,7 +298,7 @@ Per-layer tile collection.
 *CollectVisibleTiles*
 
 ```cpp
-// src/spark/scene/SceneSpriteTileCull.cpp (lines 46–80)
+// src/afire/scene/SceneSpriteTileCull.cpp (lines 46–80)
 std::uint32_t SceneSpriteTileCull::CollectVisibleTiles(
         const Matrix4& world,
         const float tileWorldSize,
@@ -363,12 +363,12 @@ Tilemaps share composite2DPass with sprites (Chapter 1). Frustum chunk cull (thi
 ## 6. Pitfalls and Debugging
 
 - **Rebuilding entire map on one cell edit** — mark dirty chunks only in editor builds.
-- **Tile ID 0 vs empty** — Tiled uses 0 for empty; Spark skips zero cells in collection.
+- **Tile ID 0 vs empty** — Tiled uses 0 for empty; Afire skips zero cells in collection.
 - **Flipped gid bits** — mask flip flags before tileset lookup or UVs mirror wrong.
 - **Same sort layer for ground and decor** — z-fighting and alpha fights between layers.
 - **Exceeding MaxTilemapTiles** — silent truncation after stderr warning; budget pools for level size.
 
-**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
+**Debugging workflow:** when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (`sprites`, `tilemaps`, `draws`) often finds empty submit before GPU debugging.
 
 Logging visible tile count during pan is the fastest sanity check for broken chunk bounds. Tiled flip bits on gids must strip before autotile neighbor lookup. Max tile cap silent drop is insidious — assert in debug when `PushBack` fails.
 

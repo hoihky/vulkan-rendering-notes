@@ -12,7 +12,7 @@
 
 阴影通道不需要反照率、法线或光照，只要从光源视角来的**正确裁剪空间深度**。大多数 bug 是管线不匹配（颜色写入还开着），或矩阵不匹配（光投影和采样着色器期望的不一样）。
 
-Spark 的 `shadow_depth.vert` 是你要在自己引擎里镜像的参考实现。
+Afire 的 `shadow_depth.vert` 是你要在自己引擎里镜像的参考实现。
 
 ### 给初学者的仅深度通道
 
@@ -78,7 +78,7 @@ gl_Position = sp.lightViewProj * vec4(worldPos, 1.0);
 ### RecordShadowCastMeshes：来自场景快照的索引绘制
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 43–98)
 for (std::size_t di = 0; di < ctx.scene->draws.GetSize(); ++di) {
     const SceneDrawItem& d = ctx.scene->draws[di];
     if (d.skyMode != SceneSkyMode::None) continue;
@@ -130,23 +130,23 @@ cullMode         = back (or front for Peter-panning mitigation)
 | 格式 | 纹理查看器 | 文档所说的 D32 / RGBA16F |
 | 画面 | 跑演示 | 没有游动、痤疮，或全黑通道 |
 
-输出和 Spark 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
+输出和 Afire 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
 
 ### 矩阵与空间约定
 
-Spark 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
+Afire 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Spark 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
+偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Afire 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
 
-移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
+移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
 
 ### 推送常量字节预算
 
-Vulkan 保证每条管线布局至少 **128 字节**推送常量空间。Spark 的 `ShadowPush` 带两个 `mat4`（128 字节）再加蒙皮整数，已经顶到上限。如果要加材质下标，用 SSBO 或动态 UBO 偏移，不要再撑推送常量。
+Vulkan 保证每条管线布局至少 **128 字节**推送常量空间。Afire 的 `ShadowPush` 带两个 `mat4`（128 字节）再加蒙皮整数，已经顶到上限。如果要加材质下标，用 SSBO 或动态 UBO 偏移，不要再撑推送常量。
 
 用下面核对：
 
@@ -182,7 +182,7 @@ sizeof(VulkanShadowPushConstants) == GLSL ShadowPush size
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
+PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
 
 降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。
 
@@ -194,13 +194,13 @@ PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark
 
 创建阴影管线时，除非美术需要双面树叶阴影，否则 `VkPipelineRasterizationStateCreateInfo` 的剔除模式设为背面。管线级的深度偏移在光栅化时加上常数 / 斜率因子，要和着色器接收偏移（第 8 章）协调。
 
-`VkPipelineVertexInputStateCreateInfo` 必须引用 `VulkanSceneVertexLayout`：刚体加蒙皮路径六个属性。深度只由光栅器写入时，片元着色器阶段可以整个省掉（没有片元模块）。Spark 按通道设置用极简片元或空片元。在 RenderDoc 里确认片元阶段是否真的在跑。
+`VkPipelineVertexInputStateCreateInfo` 必须引用 `VulkanSceneVertexLayout`：刚体加蒙皮路径六个属性。深度只由光栅器写入时，片元着色器阶段可以整个省掉（没有片元模块）。Afire 按通道设置用极简片元或空片元。在 RenderDoc 里确认片元阶段是否真的在跑。
 
 ### 逐绘制的推送更新节奏
 
 每个投射绘制都用 `model` 和该级联的 `lightViewProj` 更新推送常量。共用同一网格绑定、但模型矩阵不同的绘制要批在一起，每次绘制前各自推一次。蒙皮绘制还要为骨骼调色板切片绑定 SSBO 偏移。
 
-剖析 CPU 开销：大场景里阴影录制常常受绘制调用限制。实例化或 GPU 驱动绘制是以后的优化。正确性先靠 Spark 的显式循环。
+剖析 CPU 开销：大场景里阴影录制常常受绘制调用限制。实例化或 GPU 驱动绘制是以后的优化。正确性先靠 Afire 的显式循环。
 
 ### GLSL 的 ShadowPush 布局
 
@@ -215,7 +215,7 @@ layout(push_constant) uniform ShadowPush {
 } sp;
 ```
 
-合计 136 字节。填充不同时，会超过某些移动部件上 128 字节的最低保证。Spark 依赖桌面级上限。在最低规格目标上核对 `VkPhysicalDeviceLimits::maxPushConstantsSize`。C++ 的 `VulkanShadowPushConstants` 必须和 GLSL 布局完全一致。对 sizeof 做 static_assert。
+合计 136 字节。填充不同时，会超过某些移动部件上 128 字节的最低保证。Afire 依赖桌面级上限。在最低规格目标上核对 `VkPhysicalDeviceLimits::maxPushConstantsSize`。C++ 的 `VulkanShadowPushConstants` 必须和 GLSL 布局完全一致。对 sizeof 做 static_assert。
 
 ### 仅深度渲染通道的坑
 
@@ -233,7 +233,7 @@ layout(push_constant) uniform ShadowPush {
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 专用的 shadow_depth.vert
 
@@ -243,7 +243,7 @@ layout(push_constant) uniform ShadowPush {
 
 **原因：** 不要为仅深度绘制去分支受光顶点着色器。瘦着色器让管线创建快，校验也清楚。
 
-**Spark 中：** `shaders/shadow_depth.vert`，编译进方向光和点状光阴影管线。
+**Afire 中：** `shaders/shadow_depth.vert`，编译进方向光和点状光阴影管线。
 
 ### 每级联带 lightViewProj 的 ShadowPush
 
@@ -253,7 +253,7 @@ layout(push_constant) uniform ShadowPush {
 
 **原因：** 逐绘制的 `model` 加上逐级联的 `lightViewProj` 放在推送常量里，紧的投射循环里就不用动态 UBO 偏移。
 
-**Spark 中：** GLSL 块 `ShadowPush` 对齐 C++ 的 `ShadowPushConstants`。
+**Afire 中：** GLSL 块 `ShadowPush` 对齐 C++ 的 `ShadowPushConstants`。
 
 ### 与场景通道相同的输入
 
@@ -263,7 +263,7 @@ layout(push_constant) uniform ShadowPush {
 
 **原因：** 刚体网格共用布局；蒙皮路径的关节 / 权重属性 location 和 `scene.vert` 相同。
 
-**Spark 中：** 创建阴影管线时引用 `VulkanSceneVertexLayout`。
+**Afire 中：** 创建阴影管线时引用 `VulkanSceneVertexLayout`。
 
 ### 可选的管线深度偏移
 
@@ -273,7 +273,7 @@ layout(push_constant) uniform ShadowPush {
 
 **原因：** 阴影通道管线上的斜率和常数深度偏移，补充接收侧的着色器偏移（第 8 章）。
 
-**Spark 中：** 配置打开时，`VulkanDirectionalShadowPass` 创建管线会启用深度偏移。
+**Afire 中：** 配置打开时，`VulkanDirectionalShadowPass` 创建管线会启用深度偏移。
 
 ### 调试先上 RenderDoc
 
@@ -283,7 +283,7 @@ layout(push_constant) uniform ShadowPush {
 
 **原因：** 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。
 
-**Spark 中：** 演示 README 的抓帧说明；对照 Spark 的参考抓帧。
+**Afire 中：** 演示 README 的抓帧说明；对照 Afire 的参考抓帧。
 
 ### 级联数学里的跟踪注释
 
@@ -291,19 +291,19 @@ layout(push_constant) uniform ShadowPush {
 
 **决定：** 级联数学里的跟踪注释
 
-**原因：** Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
+**原因：** Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
 
-**Spark 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
+**Afire 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/shadow_depth.vert`
-- `src/spark/render/shadow/VulkanShadowCastDraw.cpp`
-- `src/spark/render/shadow/VulkanDirectionalShadowPass.cpp`
+- `src/afire/render/shadow/VulkanShadowCastDraw.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowPass.cpp`
 
 ### 步骤 1——读 shadow_depth.vert
 
@@ -370,21 +370,21 @@ layout(std430, set = 0, binding = 2) readonly buffer SkinSSBO {
 
 ### 步骤 3——顺着投射绘制辅助函数
 
-Spark 把阴影绘制录制集中在 `VulkanShadowCastDraw`：过滤投射体，绑管线，推送常量，索引绘制。
+Afire 把阴影绘制录制集中在 `VulkanShadowCastDraw`：过滤投射体，绑管线，推送常量，索引绘制。
 
 *阴影投射绘制模块（打开文件，跟着 Record 调用）*
 
 ```cpp
-// src/spark/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
-#include "spark/render/shadow/VulkanShadowCastDraw.hpp"
+// src/afire/render/shadow/VulkanShadowCastDraw.cpp (lines 1–40)
+#include "afire/render/shadow/VulkanShadowCastDraw.hpp"
 
-#include "spark/math/Matrix4.hpp"
-#include "spark/render/lighting/SceneLightingProfile.hpp"
-#include "spark/render/scene/VulkanSceneMeshDraw.hpp"
+#include "afire/math/Matrix4.hpp"
+#include "afire/render/lighting/SceneLightingProfile.hpp"
+#include "afire/render/scene/VulkanSceneMeshDraw.hpp"
 
 #include <cstring>
 
-namespace Spark {
+namespace Afire {
 
 void RecordShadowCastMeshes(
         const VkCommandBuffer commandBuffer,
@@ -478,7 +478,7 @@ layout(push_constant) uniform ShadowPush {
 
 ## 小结
 
-阴影深度渲染是光视角的顶点变换，深度写入打开，没有颜色输出。Spark 和受光通道共用网格布局和蒙皮 SSBO 绑定。
+阴影深度渲染是光视角的顶点变换，深度写入打开，没有颜色输出。Afire 和受光通道共用网格布局和蒙皮 SSBO 绑定。
 
 ---
 

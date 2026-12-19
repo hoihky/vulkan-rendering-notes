@@ -2,17 +2,17 @@
 
 > **跟着做的里程碑：** TilemapShowcase2DDemo 或 Platformer2DDemo 能端到端跑起来，带 HUD、动画，通道顺序正确。
 
-**Spark API 说明：** 二维集成演示调用 **`world.Rendering().SubmitLitWithCamera`**，或带精灵排序选项的 **`SubmitLit`**，选项在 **`LitSceneSubmitOptions`** 里。自由函数 **`SubmitStandardLitSceneFromWorld`** 和 **`FillStandardLitSceneFromWorld`** 转发到同一个 **`LitSceneSubmitter`** 填充。
+**Afire API 说明：** 二维集成演示调用 **`world.Rendering().SubmitLitWithCamera`**，或带精灵排序选项的 **`SubmitLit`**，选项在 **`LitSceneSubmitOptions`** 里。自由函数 **`SubmitStandardLitSceneFromWorld`** 和 **`FillStandardLitSceneFromWorld`** 转发到同一个 **`LitSceneSubmitter`** 填充。
 
 **本章你要学会：**
 
 - 在一个演示循环里组装瓦片地图、精灵、动画、层、粒子和屏幕 UI。
 - 经 `world.Rendering().SubmitLitWithCamera` 提交一份完整的二维快照，玩法里没有 Vulkan。
-- 用 Spark 的展示演示和平台跳跃演示当集成回归目标。
+- 用 Afire 的展示演示和平台跳跃演示当集成回归目标。
 
 ## 1. 要解决的问题
 
-第十一部分的各项功能单独都能工作，直到你把它们 **集成**：一套更新顺序、一个提交函数、一条从 HDR 到色调映射再到 UI 的呈现链。本章是 **集成里程碑**。没有新的 GPU 代码，而是 Spark 二维演示里那种能发行的循环形状。
+第十一部分的各项功能单独都能工作，直到你把它们 **集成**：一套更新顺序、一个提交函数、一条从 HDR 到色调映射再到 UI 的呈现链。本章是 **集成里程碑**。没有新的 GPU 代码，而是 Afire 二维演示里那种能发行的循环形状。
 
 跟着做：跑 `TilemapShowcase2DDemo`，追它 `Render` 里的提交调用，再在你的引擎里用自己的地图和玩家实体复制这个循环。
 
@@ -20,10 +20,10 @@
 
 ### world.Rendering().SubmitLit 是集成枢纽
 
-二维游戏管线不是另一套渲染器。它把前面各章装进一次 `SceneRenderParams` 填充，以及已有的 HDR 帧图。Spark 演示调用 **`WorldRendering`** 提交，收集摄像机、灯光、网格、剔除后的精灵、瓦片地图、粒子和屏幕 UI：
+二维游戏管线不是另一套渲染器。它把前面各章装进一次 `SceneRenderParams` 填充，以及已有的 HDR 帧图。Afire 演示调用 **`WorldRendering`** 提交，收集摄像机、灯光、网格、剔除后的精灵、瓦片地图、粒子和屏幕 UI：
 
 ```cpp
-// src/spark/demo/TilemapShowcase2DDemo.cpp (concept)
+// src/afire/demo/TilemapShowcase2DDemo.cpp (concept)
 LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(lightDir, lightColor, lightIntensity)
     .WithSpriteSortMode(SceneSpriteSortMode::SortOrderThenWorldY)
@@ -78,7 +78,7 @@ SubmitStandardLitSceneFromWorld 的签名带着 viewProj、光、雾、粒子基
 
 ### 演示参考循环
 
-Spark 带了纵向切片：
+Afire 带了纵向切片：
 
 | 演示 | 要点 |
 |------|------------|
@@ -118,7 +118,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 第十一部分集成更早部分的标志：**HDR**（第十部分）、**纹理**（第四部分）、**粒子**（第八部分）、**三维上的阴影**（第九部分）、**视锥剔除**（第十二部分第 4 章）。把开关集中在演示参数或 ImGui 里，不要在提交代码里散落 `#ifdef`。关掉粒子应同时跳过提交收集和录制，不是只在 GPU 上跳过。为“只有二维”和“带地形的 2.5D”测试场景写下默认标志组合，QA 才能复现美术配置。
 
-集中的 `DemoParams` 或 `EngineToggles` 结构体，避免五十个布尔散在全局里。照 Spark 演示头文件的模式做。关掉 HDR、却留着精灵 sRGB 解码，仍然能工作，但会改变美术调节的基线。给 QA 测试矩阵写下标志组合。关掉视锥剔除的标志，有助于在集成分诊时把突然出现的 bug 和排序 bug 分开。
+集中的 `DemoParams` 或 `EngineToggles` 结构体，避免五十个布尔散在全局里。照 Afire 演示头文件的模式做。关掉 HDR、却留着精灵 sRGB 解码，仍然能工作，但会改变美术调节的基线。给 QA 测试矩阵写下标志组合。关掉视锥剔除的标志，有助于在集成分诊时把突然出现的 bug 和排序 bug 分开。
 
 
 ### 碰撞与渲染分离
@@ -158,7 +158,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### 入口是 SubmitStandardLitSceneFromWorld
 
@@ -168,7 +168,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** 一个函数签名同时覆盖二维和三维演示，减少重复的提交代码路径。
 
-**在 Spark 里：** `src/spark/scene/SceneSubmit.cpp`，精灵和瓦片块第 329–371 行。
+**在 Afire 里：** `src/afire/scene/SceneSubmit.cpp`，精灵和瓦片块第 329–371 行。
 
 ### 壳演示的模式切换
 
@@ -178,7 +178,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** 每个演示隔离的 Load、Simulate、Render，回归矩阵干净。
 
-**在 Spark 里：** `SparkShellDemo.cpp` 的 EnterTilemapShowcase2DDemo 和 EnterPlatformer2DDemo。
+**在 Afire 里：** `AfireShellDemo.cpp` 的 EnterTilemapShowcase2DDemo 和 EnterPlatformer2DDemo。
 
 ### 二维摄像机辅助给出的 ViewProjection
 
@@ -188,7 +188,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** 正交数学集中在一处。提交和剔除共用同一矩阵。
 
-**在 Spark 里：** `TilemapShowcase2DDemo::Render` 第 647–677 行。
+**在 Afire 里：** `TilemapShowcase2DDemo::Render` 第 647–677 行。
 
 ### enableParticles 参数
 
@@ -198,7 +198,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** Platformer2D 用粒子；纯瓦片展示跳过收集开销。
 
-**在 Spark 里：** `LitSceneSubmitOptions` 加 `WorldRendering::SubmitLitWithCamera`（粒子标志的旧路径是 `FillStandardLitSceneFromWorld`）。
+**在 Afire 里：** `LitSceneSubmitOptions` 加 `WorldRendering::SubmitLitWithCamera`（粒子标志的旧路径是 `FillStandardLitSceneFromWorld`）。
 
 ### 瓦片定义拥有碰撞形状
 
@@ -208,7 +208,7 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** 美术管线标记墙和装饰。一套瓦片集同时驱动物理和 UV。
 
-**在 Spark 里：** `TilemapShowcase2DDemo` 瓦片集设置第 76–88 行。
+**在 Afire 里：** `TilemapShowcase2DDemo` 瓦片集设置第 76–88 行。
 
 ### 写下里程碑门
 
@@ -218,18 +218,18 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 
 **为什么：** 避免带着坏掉的排序或错误的通道目标，把半成品二维栈发出去。
 
-**在 Spark 里：** 第十一部分小结里的里程碑列表。
+**在 Afire 里：** 第十一部分小结里的里程碑列表。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/demo/TilemapShowcase2DDemo.cpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/demo/TilemapShowcase2DDemo.cpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1 — 端到端跑 TilemapShowcase2DDemo
 
@@ -242,11 +242,11 @@ enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它
 *Render 提交*
 
 ```cpp
-// src/spark/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
+// src/afire/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
 void TilemapShowcase2DDemo::Render(
-        Spark::Scene& /*scene*/,
-        Spark::GameWorld& world,
-        Spark::IEngineContext& context) {
+        Afire::Scene& /*scene*/,
+        Afire::GameWorld& world,
+        Afire::IEngineContext& context) {
     int fbW = 0;
     int fbH = 0;
     context.GetFramebufferSize(fbW, fbH);
@@ -256,19 +256,19 @@ void TilemapShowcase2DDemo::Render(
     if (fbH <= 0) {
         fbH = 1;
     }
-    const Spark::Matrix4 viewProj = camera.ViewProjection(static_cast<float>(fbW), static_cast<float>(fbH));
-    Spark::Vector3 pr{};
-    Spark::Vector3 pu{};
+    const Afire::Matrix4 viewProj = camera.ViewProjection(static_cast<float>(fbW), static_cast<float>(fbH));
+    Afire::Vector3 pr{};
+    Afire::Vector3 pu{};
     camera.BillboardBasisWorld(pr, pu);
-    Spark::SubmitStandardLitSceneFromWorld(
+    Afire::SubmitStandardLitSceneFromWorld(
             world,
             context,
             viewProj,
             camera.position,
-            Spark::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
-            Spark::Vector3{0.94F, 0.97F, 1.0F},
+            Afire::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
+            Afire::Vector3{0.94F, 0.97F, 1.0F},
             0.75F,
-            Spark::Vector3{0.06F, 0.09F, 0.12F},
+            Afire::Vector3{0.06F, 0.09F, 0.12F},
             false,
             pr,
             pu,
@@ -283,16 +283,16 @@ WithCamera 变体。
 *平台跳跃的 Render*
 
 ```cpp
-// src/spark/demo/Platformer2DDemo.cpp (lines 485–496)
-void Platformer2DDemo::Render(Spark::Scene& /*scene*/, Spark::GameWorld& world, Spark::IEngineContext& context)
+// src/afire/demo/Platformer2DDemo.cpp (lines 485–496)
+void Platformer2DDemo::Render(Afire::Scene& /*scene*/, Afire::GameWorld& world, Afire::IEngineContext& context)
 {
-    (void)Spark::SubmitStandardLitSceneFromWorldWithCamera(
+    (void)Afire::SubmitStandardLitSceneFromWorldWithCamera(
             world,
             context,
-            Spark::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
-            Spark::Vector3{1.0F, 1.0F, 1.0F},
+            Afire::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
+            Afire::Vector3{1.0F, 1.0F, 1.0F},
             0.9F,
-            Spark::Vector3{0.18F, 0.20F, 0.26F},
+            Afire::Vector3{0.18F, 0.20F, 0.26F},
             false,
             sceneTime);
 }
@@ -305,7 +305,7 @@ void Platformer2DDemo::Render(Spark::Scene& /*scene*/, Spark::GameWorld& world, 
 *精灵与瓦片提交*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 329–371)
+// src/afire/scene/SceneSubmit.cpp (lines 329–371)
     const SceneSpriteTileCull spriteTileCull(viewProjection);
     const SceneTilemapSubmitter tilemapSubmitter{};
 
@@ -383,7 +383,7 @@ void Platformer2DDemo::Render(Spark::Scene& /*scene*/, Spark::GameWorld& world, 
 - **提交的 viewProj 不等于剔除矩阵** — 屏幕边缘突然出现，或剔除过度。
 - **判断观感时跳过色调映射** — 始终在后处理链之后评估最终交换链。
 
-**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（`sprites`、`tilemaps`、`draws`），常常能在进 GPU 调试之前发现提交是空的。
 
 大多数集成 bug 是空的快照数组，或生成之后排序是旧的。在提交边界打日志。不要从玩法更新循环调用 Vulkan。
 

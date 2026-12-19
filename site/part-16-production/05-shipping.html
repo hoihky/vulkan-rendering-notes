@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>05 shipping · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1061,18 +1061,18 @@
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
-<li>Fork a Spark demo into a single-entry shipping game template.</li>
+<li>Fork a Afire demo into a single-entry shipping game template.</li>
 <li>Apply quality presets at runtime without recompile.</li>
 <li>Strip validation, ImGui, and scripting for retail builds.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>The book built a <strong>capability stack</strong> — production needs a <strong>shipping-shaped</strong> project: one game entry, quality presets, developer tools optional, smoke-tested resize/load/shutdown.</p>
-<p>Spark's demo shell proves subsystems work; this chapter compresses that into <strong>MyGame.exe</strong> — same renderer, fewer menus, packaged assets, retail CMake flags.</p>
+<p>Afire's demo shell proves subsystems work; this chapter compresses that into <strong>MyGame.exe</strong> — same renderer, fewer menus, packaged assets, retail CMake flags.</p>
 <p>Milestone: build <code>MyGame</code> target, launch from install directory (not source tree), play 60 s with validation off.</p>
 <h2 id="b.concept-deep-dive-demo-shell-vs-mygame">1b. Concept Deep Dive — Demo Shell vs MyGame</h2>
-<h3 id="sparkdemo-shell-vs-single-entry-shipping">SparkDemo shell vs single-entry shipping</h3>
+<h3 id="afiredemo-shell-vs-single-entry-shipping">AfireDemo shell vs single-entry shipping</h3>
 <p>The book built capability through <strong>20 demo modes</strong> — each validates one part. Shipping compresses that into one <code>IGame</code> entry:</p>
-<pre><code class="language-text">SparkDemo shell:
+<pre><code class="language-text">AfireDemo shell:
   menu → ThreeDDemo | Platformer2DDemo | SceneEditor3DDemo | ...
 
 MyGame (shipping):
@@ -1102,11 +1102,11 @@ MyGame (shipping):
 </tr>
 <tr>
 <td>Source-relative assets</td>
-<td><code>SPARK_BUILD_ASSETS_DIR</code> install copy</td>
+<td><code>AFIRE_BUILD_ASSETS_DIR</code> install copy</td>
 </tr>
 <tr>
 <td>Script host enabled</td>
-<td>Optional <code>spark_script_host_run</code></td>
+<td>Optional <code>afire_script_host_run</code></td>
 </tr>
 </tbody>
 </table>
@@ -1115,8 +1115,8 @@ MyGame (shipping):
 <p>Play 60 s with validation off: resize window twice, async-load one scene, exit cleanly. Zero leaked <code>VkDeviceMemory</code> with object tracking enabled in dev builds proves shutdown order is correct before you strip validation for retail.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="demo-vs-shipping-shape">Demo vs shipping shape</h3>
-<p>SparkDemo shell launches <strong>20 modes</strong> — each validates a book part. Shipping game replaces selector with <strong>one</strong> <code>IGame</code> entry, fixed default scene, packaged assets.</p>
-<pre><code class="language-text">SparkShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
+<p>AfireDemo shell launches <strong>20 modes</strong> — each validates a book part. Shipping game replaces selector with <strong>one</strong> <code>IGame</code> entry, fixed default scene, packaged assets.</p>
+<pre><code class="language-text">AfireShellDemo  →  menu picks BroadPhase2DDemo, ThreeDDemo, ...
 MyGame.exe      →  MyGame : IGame only
 </code></pre>
 <p>Fork the demo closest to your genre — faster than empty <code>main.cpp</code> with missing Init order.</p>
@@ -1171,12 +1171,12 @@ MyGame.exe      →  MyGame : IGame only
     static constexpr bool kEnableValidationLayers = false;
 #endif
 </code></pre>
-<p>Use CMake compile definitions — <code>#ifdef SPARK_DEVELOPER_TOOLS</code> wraps overlays and verbose logging. Link-time removal beats runtime <code>if</code> for attack surface and binary size.</p>
+<p>Use CMake compile definitions — <code>#ifdef AFIRE_DEVELOPER_TOOLS</code> wraps overlays and verbose logging. Link-time removal beats runtime <code>if</code> for attack surface and binary size.</p>
 <h3 id="asset-packaging">Asset packaging</h3>
 <p>Ship <code>assets/</code> relative to binary or embed pak — scene files use paths from Part XIII (<code>assets/scenes/...</code>). Missing mesh path fails on user machine while working in dev tree — test from <strong>install directory</strong>, not source dir only.</p>
 <pre><code class="language-cmake">add_custom_command(TARGET MyGame POST_BUILD
 COMMAND ${CMAKE_COMMAND} -E copy_directory
-  "${SPARK_ASSETS_DIR}/assets" "$&lt;TARGET_FILE_DIR:MyGame&gt;/assets")
+  "${AFIRE_ASSETS_DIR}/assets" "$&lt;TARGET_FILE_DIR:MyGame&gt;/assets")
 </code></pre>
 <h3 id="smoke-test-checklist">Smoke test checklist</h3>
 <p>Before milestone tag:</p>
@@ -1194,7 +1194,7 @@ COMMAND ${CMAKE_COMMAND} -E copy_directory
 <thead>
 <tr>
 <th>Item</th>
-<th>Dev (SparkDemo)</th>
+<th>Dev (AfireDemo)</th>
 <th>Retail (MyGame)</th>
 </tr>
 </thead>
@@ -1228,52 +1228,52 @@ COMMAND ${CMAKE_COMMAND} -E copy_directory
 </table>
 <p>Run <code>nm</code> or <code>dumpbin</code> on retail binary — <code>ImGui::</code> symbols should be absent. File size drop 20–40% typical.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="fork-platformer-or-threeddemo">Fork Platformer or ThreeDDemo</h3>
 <p><strong>Concept:</strong> Demo vs shipping shape</p>
 <p><strong>Decision:</strong> Copy closest genre demo, delete unused modes from CMake.</p>
 <p><strong>Why:</strong> Proven Init order and subsystem list — faster than greenfield <code>main</code>.</p>
-<p><strong>In Spark:</strong> Appendix demo catalog.</p>
+<p><strong>In Afire:</strong> Appendix demo catalog.</p>
 <h3 id="runtime-struct-applied-at-renderer-init">Runtime struct applied at renderer init</h3>
 <p><strong>Concept:</strong> Quality presets</p>
 <p><strong>Decision:</strong> <code>ApplyQualityPreset</code> before creating shadow resources.</p>
 <p><strong>Why:</strong> Artists iterate shadow size without programmer rebuild — preset drives <code>CreateImage</code> sizes.</p>
-<p><strong>In Spark:</strong> Renderer init or dedicated preset function.</p>
+<p><strong>In Afire:</strong> Renderer init or dedicated preset function.</p>
 <h3 id="ndebug-gates-validation-layers">NDEBUG gates validation layers</h3>
 <p><strong>Concept:</strong> Developer tools stripping</p>
 <p><strong>Decision:</strong> <code>kEnableValidationLayers</code> false in release.</p>
 <p><strong>Why:</strong> Validation doubles CPU cost and surfaces driver-specific errors to players.</p>
-<p><strong>In Spark:</strong> <code>VulkanGpuInstance.hpp</code> lines 19–23.</p>
+<p><strong>In Afire:</strong> <code>VulkanGpuInstance.hpp</code> lines 19–23.</p>
 <h3 id="separate-mygame-cmake-target">Separate MyGame CMake target</h3>
 <p><strong>Concept:</strong> Retail vs dev CMake diff</p>
 <p><strong>Decision:</strong> Second executable, not <code>#ifdef</code> in twenty demo files.</p>
 <p><strong>Why:</strong> Single target with all demos bloats retail binary and link time.</p>
-<p><strong>In Spark:</strong> <code>CMakeLists.txt</code> pattern for game targets.</p>
+<p><strong>In Afire:</strong> <code>CMakeLists.txt</code> pattern for game targets.</p>
 <h3 id="post_build-asset-copy">POST_BUILD asset copy</h3>
 <p><strong>Concept:</strong> Asset packaging</p>
 <p><strong>Decision:</strong> Copy <code>assets/</code> next to executable on build.</p>
 <p><strong>Why:</strong> Mirrors <code>SoundFileLoader</code> and scene path resolution at runtime.</p>
-<p><strong>In Spark:</strong> CMake POST_BUILD on game target.</p>
+<p><strong>In Afire:</strong> CMake POST_BUILD on game target.</p>
 <h3 id="smoke-test-cli-flag">Smoke test CLI flag</h3>
 <p><strong>Concept:</strong> Smoke test checklist</p>
 <p><strong>Decision:</strong> <code>--smoke-test</code> runs 120 frames headless-friendly.</p>
 <p><strong>Why:</strong> Automates minimum regression without full GPU CI farm.</p>
-<p><strong>In Spark:</strong> Implement in your forked game entry.</p>
+<p><strong>In Afire:</strong> Implement in your forked game entry.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/demo/SparkShellDemo.cpp</code></li>
+<li><code>src/afire/demo/AfireShellDemo.cpp</code></li>
 <li><code>CMakeLists.txt</code></li>
-<li><code>include/spark/render/gpu/VulkanGpuInstance.hpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuInstance.hpp</code></li>
 </ul>
 <h3 id="step-1-pick-template-demo">Step 1 — Pick template demo</h3>
 <p>ThreeDDemo for 3D action, Platformer2DDemo for 2D — copy Game subclass files to <code>games/MyGame/</code>.</p>
 <h3 id="step-2-study-shell-selector-you-are-not-shipping">Step 2 — Study shell selector you are not shipping</h3>
 <p>Retail <code>main</code> constructs <code>Engine(MakeUnique&lt;MyGame&gt;())</code> directly:</p>
 <p><em>Launcher menu — reference only for shipping fork</em></p>
-<pre><code class="language-cpp">// src/spark/demo/SparkShellDemo.cpp (lines 38–59)
+<pre><code class="language-cpp">// src/afire/demo/AfireShellDemo.cpp (lines 38–59)
 static constexpr const char* kLauncherDemoLabels[] = {
         "1  - Basic 3D scene",
         "2  - Sky: box, dome, plane",
@@ -1287,13 +1287,13 @@ static constexpr const char* kLauncherDemoLabels[] = {
 <p>Parse in <code>OnAttach</code>, pass to renderer facade setter before shadow resources create.</p>
 <h3 id="step-4-strip-developer-tools-in-cmake">Step 4 — Strip developer tools in CMake</h3>
 <pre><code class="language-cmake">add_executable(MyGame src/MyGame.cpp ...)
-target_link_libraries(MyGame PRIVATE spark_engine ...)
-target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
+target_link_libraries(MyGame PRIVATE afire_engine ...)
+target_compile_definitions(MyGame PRIVATE AFIRE_DEVELOPER_TOOLS=0 NDEBUG)
 </code></pre>
 <p>Verify ImGui and validation compile out — binary size drops measurably.</p>
 <h3 id="step-5-confirm-validation-layer-gate">Step 5 — Confirm validation layer gate</h3>
 <p><em>Release builds disable validation</em></p>
-<pre><code class="language-cpp">// include/spark/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
+<pre><code class="language-cpp">// include/afire/render/gpu/VulkanGpuInstance.hpp (lines 19–23)
 #ifndef NDEBUG
     static constexpr bool kEnableValidationLayers = true;
 #else
@@ -1327,7 +1327,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
 <li>Fork ThreeDDemo into <code>MyGame</code> — measure binary size before and after removing shell menu.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Game templates fork one Spark demo with quality presets, packaged assets, and stripped developer tools. CMake flags gate validation, ImGui, capture hotkeys, and optional scripting. Retail shipping requires POST_BUILD asset packaging and smoke automation — dev SparkDemo stays the CI regression harness.</p>
+<p>Game templates fork one Afire demo with quality presets, packaged assets, and stripped developer tools. CMake flags gate validation, ImGui, capture hotkeys, and optional scripting. Retail shipping requires POST_BUILD asset packaging and smoke automation — dev AfireDemo stays the CI regression harness.</p>
 <hr>
 <p>Next: <a href="../appendix/index.html">Appendices</a>.</p>
 </div>
@@ -1354,7 +1354,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#sparkdemo-shell-vs-single-entry-shipping">SparkDemo shell vs single-entry shipping</a>
+                          <a href="#afiredemo-shell-vs-single-entry-shipping">AfireDemo shell vs single-entry shipping</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1426,7 +1426,7 @@ target_compile_definitions(MyGame PRIVATE SPARK_DEVELOPER_TOOLS=0 NDEBUG)
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>11 mesh lod and instancing · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,16 +1068,16 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Duplicating <code>MeshComponent</code> for every tree in a forest wastes CPU submit and GPU draw calls. <strong>Instancing</strong> shares one mesh/material template and many per-instance transforms.</p>
-<p>Hero props need <strong>distance LOD</strong> — high-poly near camera, low-poly or culled far away — without spawning separate entities per tier. Spark applies LOD <strong>during lit submit</strong>, not as a GPU morph pass.</p>
+<p>Hero props need <strong>distance LOD</strong> — high-poly near camera, low-poly or culled far away — without spawning separate entities per tier. Afire applies LOD <strong>during lit submit</strong>, not as a GPU morph pass.</p>
 <p>Build along: study <code>FoliageWindDemo</code> for <code>MeshLodComponent</code> + foliage instancing patterns; study <code>MeshInstancedSubmitTest</code> for rigid batch collection.</p>
 <h2 id="b.concept-deep-dive-submit-time-lod">1b. Concept Deep Dive — Submit-Time LOD</h2>
 <h3 id="meshlodcomponent">MeshLodComponent</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/MeshLodComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/MeshLodComponent.hpp (concept)
 // levels[]: MeshLodLevel { minDistance, meshSlot, rigidMesh, skinnedMesh, culled, paletteUpdateStride }
 </code></pre>
 <p><code>MeshLodSelector::SelectIndex</code> picks active tier using <strong>hysteresis</strong> (default ~2 m) so LOD does not oscillate at band boundaries. Optional <strong>horizontal-only</strong> distance (XZ) ignores vertical offset for flying cameras.</p>
 <h3 id="resolve-at-collect">Resolve at collect</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneMeshSubmitCollectors.cpp (concept)
 MeshLodResolvedDraw resolved = MeshLodResolveRigidDraw(mesh, lod, camera, objectWorld);
 if (resolved.culled) return;  // skip draw
 baseItem.mesh = resolved.slot;
@@ -1088,13 +1088,13 @@ baseItem.customMesh = resolved.rigidMesh;
 <h3 id="mesh-lod-limits">Mesh LOD limits</h3>
 <ul>
 <li>Levels should be sorted by ascending <code>minDistance</code>; tier 0 at distance 0.</li>
-<li><code>RigidMeshInstancedBatchComponent</code>: LOD on batch <strong>owner</strong> culls or keeps <strong>entire batch</strong> — no per-instance GPU LOD bucket yet (see Spark <code>docs/FOLIAGE_ROADMAP.md</code>).</li>
+<li><code>RigidMeshInstancedBatchComponent</code>: LOD on batch <strong>owner</strong> culls or keeps <strong>entire batch</strong> — no per-instance GPU LOD bucket yet (see Afire <code>docs/FOLIAGE_ROADMAP.md</code>).</li>
 </ul>
 <h2 id="c.concept-deep-dive-rigid-mesh-instancing">1c. Concept Deep Dive — Rigid Mesh Instancing</h2>
 <h3 id="ecs-component">ECS component</h3>
 <p><code>RigidMeshInstancedBatchComponent</code> — grid of instance transforms; pairs with <code>MeshComponent</code> + optional <code>MaterialComponent</code>.</p>
 <h3 id="snapshot-arrays">Snapshot arrays</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (excerpt)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (excerpt)
 Array&lt;SceneMeshInstancedBatch&gt; meshInstancedBatches;
 Array&lt;MeshInstanceRecord&gt; meshInstances;  // each: Matrix4 transform
 static constexpr std::uint32_t MaxRigidMeshInstances = 4096;
@@ -1146,14 +1146,14 @@ push.instanceBase offsets into SSBO
 <p><strong>Template + SSBO instances</strong> — avoids N push constant updates for N rocks; one material push, many matrices in SSBO.</p>
 <p><strong>Separate foliage pass</strong> — wind animation and alpha cutout may need different pipeline state than opaque instanced props.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files">Spark files</h3>
+<h3 id="afire-files">Afire files</h3>
 <ul>
-<li><code>include/spark/scene/lod/MeshLodLevel.hpp</code>, <code>MeshLodSubmit.hpp</code></li>
-<li><code>include/spark/ecs/components/rendering/MeshLodComponent.hpp</code></li>
-<li><code>include/spark/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp</code></li>
-<li><code>src/spark/scene/submit/MeshInstancedSceneCollector.cpp</code></li>
+<li><code>include/afire/scene/lod/MeshLodLevel.hpp</code>, <code>MeshLodSubmit.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/MeshLodComponent.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/RigidMeshInstancedBatchComponent.hpp</code></li>
+<li><code>src/afire/scene/submit/MeshInstancedSceneCollector.cpp</code></li>
 <li><code>shaders/scene_instanced.vert</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code> — <code>RecordRigidInstancedBatches</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code> — <code>RecordRigidInstancedBatches</code></li>
 <li><code>tests/scene/MeshInstancedSubmitTest.cpp</code>, <code>MeshLodSubmitTest.cpp</code></li>
 </ul>
 <h3 id="milestone-check">Milestone check</h3>
@@ -1250,7 +1250,7 @@ push.instanceBase offsets into SSBO
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files">Spark files</a>
+                          <a href="#afire-files">Afire files</a>
                         </li>
                         
                         <li class="toc-h3">

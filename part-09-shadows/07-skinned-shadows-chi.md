@@ -90,19 +90,19 @@ gl_Position = lightViewProj * worldPos
 | 格式 | 纹理查看器 | 文档所说的 D32 / RGBA16F |
 | 画面 | 跑演示 | 没有游动、痤疮，或全黑通道 |
 
-输出和 Spark 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
+输出和 Afire 不一致时，对 **数据路径**（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。
 
 ### 矩阵与空间约定
 
-Spark 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
+Afire 的 GLSL `mat4` 是**列主序**，对齐 C++ 的 `Matrix4` 存储。世界到阴影的变换这样用：
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Spark 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
+偏移用的法线是世界空间的 **N** 和光方向 **L** 点积，不是切线空间。Afire 的级联选择用 `length(vWorldPos - cameraPos)` 的**摄像机距离**，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。
 
-移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
+移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。
 
 ### 蒙皮对齐清单
 
@@ -139,13 +139,13 @@ clip = worldToShadowClip * vec4(P_world, 1)
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
+PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。
 
 降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。
 
 ### 关节下标打包
 
-Spark 为兼容 MoltenVK，把关节下标打进 `vec4` 浮点。阴影和受光着色器用 `floatBitsToUint` 解包。阴影路径必须用**相同**的解包逻辑。只把刚体阴影着色器抄到蒙皮网格上，肢体都会塌到原点。
+Afire 为兼容 MoltenVK，把关节下标打进 `vec4` 浮点。阴影和受光着色器用 `floatBitsToUint` 解包。阴影路径必须用**相同**的解包逻辑。只把刚体阴影着色器抄到蒙皮网格上，肢体都会塌到原点。
 
 ### 动画时间和阴影录制
 
@@ -181,11 +181,11 @@ RenderDoc 管线状态：确认蒙皮角色的阴影绘制调用上，SSBO 绑�
 
 ### 自定义网格池的蒙皮
 
-Spark 的自定义动态网格通过和受光通道相同的 `VulkanShadowRecordContext` 自定义顶点缓冲绑定，参加阴影通道。蒙皮的自定义绘制必须上传骨骼 SSBO 切片，并设置 `useSkinning` 推送。程序化动画网格和 glTF 蒙皮角色遵守同一套规则。
+Afire 的自定义动态网格通过和受光通道相同的 `VulkanShadowRecordContext` 自定义顶点缓冲绑定，参加阴影通道。蒙皮的自定义绘制必须上传骨骼 SSBO 切片，并设置 `useSkinning` 推送。程序化动画网格和 glTF 蒙皮角色遵守同一套规则。
 
 ### 实例化的将来说明
 
-Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例化蒙皮需要每个实例的骨骼调色板 SSBO，或纹理骨骼查找。阴影通道必须对齐受光通道采用的任何实例化方案。分叉会让实例 1..N 静默失去对齐。
+Afire 当前路径是每个蒙皮网格一次绘制，用推送常量。实例化蒙皮需要每个实例的骨骼调色板 SSBO，或纹理骨骼查找。阴影通道必须对齐受光通道采用的任何实例化方案。分叉会让实例 1..N 静默失去对齐。
 
 ### 阴影通道的网格 LOD
 
@@ -209,7 +209,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### 共用的 skinning.glsl include
 
@@ -219,7 +219,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **原因：** 把 `Skin()` 抽到 include，`scene.vert` 和 `shadow_depth.vert` 都消费。一份实现，两条管线。
 
-**Spark 中：** `shadow_depth.vert` 第 31–46 行镜像场景蒙皮循环。
+**Afire 中：** `shadow_depth.vert` 第 31–46 行镜像场景蒙皮循环。
 
 ### 绑定 2 的骨骼 SSBO
 
@@ -229,7 +229,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **原因：** 如果不是只用推送常量做蒙皮，阴影通道的描述符集布局要包含蒙皮缓冲。
 
-**Spark 中：** `shadow_depth.vert` 里的 `layout(set=0, binding=2)`。
+**Afire 中：** `shadow_depth.vert` 里的 `layout(set=0, binding=2)`。
 
 ### ShadowPush 的 useSkinning
 
@@ -239,7 +239,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **原因：** 推送布局和受光通道的 `ModelPushConstants` 相同。核对 C++ 和 GLSL 的 sizeof 一致。
 
-**Spark 中：** `shadow_depth.vert` 里的 `ShadowPush` 块。
+**Afire 中：** `shadow_depth.vert` 里的 `ShadowPush` 块。
 
 ### 共用的 skinSsboMapped 指针
 
@@ -249,7 +249,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **原因：** 阴影录制上下文收到和不透明场景录制相同的已映射 SSBO 指针。
 
-**Spark 中：** `RecordShadowMapPass` 里的 `ctx.skinSsboMapped`。
+**Afire 中：** `RecordShadowMapPass` 里的 `ctx.skinSsboMapped`。
 
 ### 调试先上 RenderDoc
 
@@ -259,7 +259,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **原因：** 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。
 
-**Spark 中：** 演示 README 的抓帧说明；对照 Spark 的参考抓帧。
+**Afire 中：** 演示 README 的抓帧说明；对照 Afire 的参考抓帧。
 
 ### 级联数学里的跟踪注释
 
@@ -267,19 +267,19 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 **决定：** 级联数学里的跟踪注释
 
-**原因：** Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
+**原因：** Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。
 
-**Spark 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
+**Afire 中：** `VulkanDirectionalShadowCascadeMath.cpp` 第 13–20 行的管线跟踪。
 
 ## 4. 实现走读
 
-按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。
+按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
 - `shaders/shadow_depth.vert`
 - `shaders/scene.vert`
-- `src/spark/render/core/VulkanRenderer.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
 
 ### 步骤 1——比较蒙皮分支
 
@@ -320,7 +320,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 *阴影上下文的蒙皮绑定*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 628–644)
+// src/afire/render/core/VulkanRenderer.cpp (lines 628–644)
     const VulkanCustomMeshPool::Bindings customMesh = customMeshPool.GetBindings();
     VulkanShadowRecordContext ctx{};
     ctx.scene = &pendingScene;
@@ -412,7 +412,7 @@ Spark 当前路径是每个蒙皮网格一次绘制，用推送常量。实例�
 
 ## 小结
 
-蒙皮阴影投射体复用受光顶点着色器的骨骼 SSBO 和蒙皮函数。Spark 在 `VulkanShadowRecordContext` 里传入相同的蒙皮绑定。
+蒙皮阴影投射体复用受光顶点着色器的骨骼 SSBO 和蒙皮函数。Afire 在 `VulkanShadowRecordContext` 里传入相同的蒙皮绑定。
 
 ---
 

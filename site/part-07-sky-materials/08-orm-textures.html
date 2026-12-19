@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 orm textures · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1070,8 +1070,8 @@
 <p>Build along: bind an ORM map on <code>MaterialComponent</code> and tune <strong>Q/E/R/F</strong> keys in <code>MaterialShowcase3DDemo</code> to see metal vs roughness respond independently of albedo.</p>
 <h2 id="b.concept-deep-dive-orm-merge-and-shader-decode">1b. Concept Deep Dive — ORM Merge and Shader Decode</h2>
 <h3 id="gltf-often-ships-occlusion-separately">glTF often ships occlusion separately</h3>
-<p>Spark merges occlusion into metallic-roughness at import when UV layouts match:</p>
-<pre><code class="language-cpp">// src/spark/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
+<p>Afire merges occlusion into metallic-roughness at import when UV layouts match:</p>
+<pre><code class="language-cpp">// src/afire/scene/material/GltfMaterial.cpp — CreateMergedOrmTexture (concept)
 SharedPtr&lt;Texture2D&gt; CreateMergedOrmTexture(
         const SharedPtr&lt;Texture2D&gt;&amp; metallicRoughness,
         const SharedPtr&lt;Texture2D&gt;&amp; occlusion, ...) {
@@ -1097,7 +1097,7 @@ material.SetRoughnessFactor(roughnessFactor); // multiplies G channel
 <h3 id="shader-orm-decode">Shader ORM decode</h3>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 459–469, concept)
 if (push.metallicRoughnessMapLayer &gt;= 0) {
-    vec3 orm = texture(sceneTextures, vec3(sparkMapUv(2), float(mrl))).rgb;
+    vec3 orm = texture(sceneTextures, vec3(afireMapUv(2), float(mrl))).rgb;
     if (push.metallic &gt;= 0.999 &amp;&amp; push.roughness &gt;= 0.999) {
         rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
         met   = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
@@ -1107,20 +1107,20 @@ if (push.metallicRoughnessMapLayer &gt;= 0) {
     }
 }
 </code></pre>
-<p><strong>AO scope:</strong> occlusion multiplies ambient, hemisphere fill, and IBL — <strong>not</strong> direct sun term in Spark. Caves stay bright in direct sunlight but dark in indirect fill.</p>
+<p><strong>AO scope:</strong> occlusion multiplies ambient, hemisphere fill, and IBL — <strong>not</strong> direct sun term in Afire. Caves stay bright in direct sunlight but dark in indirect fill.</p>
 <h3 id="scenedrawitem-layer-field">SceneDrawItem layer field</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 std::int32_t metallicRoughnessMapLayer = -1;  // -1 = scalars only
 </code></pre>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="gltf-orm-packing">glTF ORM packing</h3>
-<p>One texture stores <strong>O</strong>cclusion (R), <strong>R</strong>oughness (G), <strong>M</strong>etallic (B) — glTF metallic-roughness workflow. Spark names the layer <code>metallicRoughnessMapLayer</code> on <code>SceneDrawItem</code>.</p>
+<p>One texture stores <strong>O</strong>cclusion (R), <strong>R</strong>oughness (G), <strong>M</strong>etallic (B) — glTF metallic-roughness workflow. Afire names the layer <code>metallicRoughnessMapLayer</code> on <code>SceneDrawItem</code>.</p>
 <table class="table">
 <thead>
 <tr>
 <th>Channel</th>
 <th>glTF role</th>
-<th>Spark usage</th>
+<th>Afire usage</th>
 </tr>
 </thead>
 <tbody>
@@ -1147,14 +1147,14 @@ rough = clamp(orm.g * roughnessFactor, 0.04, 1)
 </code></pre>
 <p>Scalar <code>metallic</code> / <code>roughness</code> on the draw item apply when <strong>no</strong> map is bound. Factors still scale sampled channels when map is present.</p>
 <h3 id="occlusion-on-ambient">Occlusion on ambient</h3>
-<p>Sampled R modulates <code>occlusion</code> — multiplies indirect/ambient terms and IBL when <code>occlusionStrength &gt; 0</code>. Setting strength to <code>0</code> skips AO read (returns <code>0.0</code> occlusion multiplier path). Direct sun is <strong>not</strong> multiplied by AO in Spark — caves may look bright in direct light; AO primarily darkens fill.</p>
+<p>Sampled R modulates <code>occlusion</code> — multiplies indirect/ambient terms and IBL when <code>occlusionStrength &gt; 0</code>. Setting strength to <code>0</code> skips AO read (returns <code>0.0</code> occlusion multiplier path). Direct sun is <strong>not</strong> multiplied by AO in Afire — caves may look bright in direct light; AO primarily darkens fill.</p>
 <h3 id="linear-data">Linear data</h3>
 <p>ORM channels are linear — no sRGB decode, same as normal maps. Author and export as linear PNG or EXR.</p>
 <h3 id="ibl-roughness-coupling">IBL roughness coupling</h3>
-<p><code>sparkPrefilterEnvironment</code> in <code>ibl.glsl</code> uses per-pixel <code>rough</code> from ORM — chrome (low G) gets sharp reflections; rubber (high G) blurs environment specular on metals.</p>
+<p><code>afirePrefilterEnvironment</code> in <code>ibl.glsl</code> uses per-pixel <code>rough</code> from ORM — chrome (low G) gets sharp reflections; rubber (high G) blurs environment specular on metals.</p>
 <h3 id="orm-merge-at-gltf-import-time">ORM merge at glTF import time</h3>
-<p>glTF often ships <strong>separate</strong> occlusion and metallic-roughness textures. Spark merges them into one CPU <code>Texture2D</code> during <code>GltfMaterialLoader::TryLoadTexturesFromMaterial</code> so the GPU still uses a single <code>metallicRoughnessMapLayer</code>:</p>
-<pre><code class="language-cpp">// src/spark/scene/material/GltfMaterial.cpp (lines 387–407)
+<p>glTF often ships <strong>separate</strong> occlusion and metallic-roughness textures. Afire merges them into one CPU <code>Texture2D</code> during <code>GltfMaterialLoader::TryLoadTexturesFromMaterial</code> so the GPU still uses a single <code>metallicRoughnessMapLayer</code>:</p>
+<pre><code class="language-cpp">// src/afire/scene/material/GltfMaterial.cpp (lines 387–407)
 if (mat.occlusion_texture.texture != nullptr &amp;&amp; out.occlusionStrength &gt; 1.0e-6F) {
     // decode occlusion into `occlusion` Texture2D ...
     if (hasMetallicRoughnessTexture) {
@@ -1180,36 +1180,36 @@ float ao = orm.r;
 float rough = clamp(orm.g * push.roughnessFactor, 0.04, 1.0);
 float met = clamp(orm.b * push.metallicFactor, 0.0, 1.0);
 </code></pre>
-<p><strong>Authoring tip:</strong> when exporting from Blender, enable "Pack Occlusion into ORM" or let Spark merge at import — either path ends at one array layer per material.</p>
+<p><strong>Authoring tip:</strong> when exporting from Blender, enable "Pack Occlusion into ORM" or let Afire merge at import — either path ends at one array layer per material.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="one-texture-call-for-three-scalars">One texture() call for three scalars</h3>
 <p><strong>Concept:</strong> Single ORM sample</p>
 <p><strong>Decision:</strong> One <code>vec3 orm</code> read per fragment</p>
 <p><strong>Why:</strong> Saves sampler slots vs three grayscale textures — matches glTF delivery.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> <code>metallicRoughnessMapLayer</code> block</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> <code>metallicRoughnessMapLayer</code> block</p>
 <h3 id="one-sharedptr-on-materialcomponent">One SharedPtr on MaterialComponent</h3>
 <p><strong>Concept:</strong> <code>GetMetallicRoughnessTexture</code></p>
 <p><strong>Decision:</strong> <code>SetMetallicRoughnessTexture</code> + <code>MeshDirty</code></p>
 <p><strong>Why:</strong> Runtime swaps ORM atlas without replacing mesh.</p>
-<p><strong>In Spark:</strong> <code>MaterialComponent.hpp</code></p>
+<p><strong>In Afire:</strong> <code>MaterialComponent.hpp</code></p>
 <h3 id="clamp-roughness-floor-0.04">clamp roughness floor 0.04</h3>
 <p><strong>Concept:</strong> GGX singularity guard</p>
 <p><strong>Decision:</strong> <code>clamp(..., 0.04, 1.0)</code> after sample</p>
 <p><strong>Why:</strong> Prevents specular fireflies on perfectly smooth pixels.</p>
-<p><strong>In Spark:</strong> <code>scene.frag</code> rough clamp</p>
+<p><strong>In Afire:</strong> <code>scene.frag</code> rough clamp</p>
 <h3 id="maxscenetextures-includes-orm">MaxSceneTextures includes ORM</h3>
 <p><strong>Concept:</strong> Shared 16-layer budget</p>
 <p><strong>Decision:</strong> Dedup by pointer identity</p>
 <p><strong>Why:</strong> Many props sharing one ORM atlas must map to one layer index.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmitMaterial.cpp</code> <code>FindOrAddSceneTexture</code></p>
+<p><strong>In Afire:</strong> <code>SceneSubmitMaterial.cpp</code> <code>FindOrAddSceneTexture</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
 <li><code>shaders/scene.frag</code></li>
 <li><code>shaders/ibl.glsl</code></li>
-<li><code>include/spark/ecs/components/rendering/MaterialComponent.hpp</code></li>
-<li><code>src/spark/scene/SceneSubmitMaterial.cpp</code></li>
+<li><code>include/afire/ecs/components/rendering/MaterialComponent.hpp</code></li>
+<li><code>src/afire/scene/SceneSubmitMaterial.cpp</code></li>
 </ul>
 <h3 id="step-1-read-orm-unpack-in-shader">Step 1 — Read ORM unpack in shader</h3>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 436–447)
@@ -1234,7 +1234,7 @@ mat-&gt;SetRoughnessFactor(1.0f);
 mat-&gt;SetOcclusionStrength(1.0f);
 </code></pre>
 <h3 id="step-3-trace-layer-registration">Step 3 — Trace layer registration</h3>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmitMaterial.cpp
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmitMaterial.cpp
 if (mat-&gt;GetMetallicRoughnessTexture()) {
     item.metallicRoughnessMapLayer =
             SceneSubmitDetail::FindOrAddSceneTexture(*resolveTextures, mat-&gt;GetMetallicRoughnessTexture());
@@ -1256,7 +1256,7 @@ if (mat-&gt;GetMetallicRoughnessTexture()) {
 <ul>
 <li><strong>Swapped G and B</strong> — dielectrics look metallic; verify glTF channel order.</li>
 <li><strong>sRGB ORM upload</strong> — wrong roughness response; use linear UNORM.</li>
-<li><strong>AO on direct sun only</strong> — Spark applies AO primarily on ambient/IBL path.</li>
+<li><strong>AO on direct sun only</strong> — Afire applies AO primarily on ambient/IBL path.</li>
 <li><strong>metallicFactor 0 with B=1 in map</strong> — still zero metal if factor zero — understand multiply order.</li>
 <li><strong>ORM layer −1 but expecting map</strong> — forgot <code>&amp;params</code> overload at submit.</li>
 </ul>
@@ -1364,7 +1364,7 @@ if (mat-&gt;GetMetallicRoughnessTexture()) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

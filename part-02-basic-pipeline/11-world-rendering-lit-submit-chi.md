@@ -11,7 +11,7 @@
 
 ## 1. 要解决的问题
 
-第 10 章用 `SceneSubmit.hpp` 里的自由函数讲了 ECS 到 `SceneRenderParams` 的路径。Spark 后来重构了这条路：演示现在调用 **`world.Rendering()`**，这是 `GameWorld` 上的一层薄外观，转发到 `LitScene::Fill` / `LitScene::Submit` 以及内部的 **`LitSceneSubmitter`**。
+第 10 章用 `SceneSubmit.hpp` 里的自由函数讲了 ECS 到 `SceneRenderParams` 的路径。Afire 后来重构了这条路：演示现在调用 **`world.Rendering()`**，这是 `GameWorld` 上的一层薄外观，转发到 `LitScene::Fill` / `LitScene::Submit` 以及内部的 **`LitSceneSubmitter`**。
 
 一长串位置参数（太阳方向、环境光、粒子基向量、精灵排序模式）很容易写错。**`LitSceneSubmitOptions`** 把每帧输入收成一组。视锥剔除通过 `WithSceneForCulling(&scene)` 接入，不必在各个演示里散落临时标志。
 
@@ -22,7 +22,7 @@
 ### WorldRendering 外观
 
 ```cpp
-// include/spark/scene/core/world/WorldRendering.hpp
+// include/afire/scene/core/world/WorldRendering.hpp
 class WorldRendering final : public WorldView {
 public:
     void FillLit(IEngineContext& context, const Matrix4& viewProjection,
@@ -40,7 +40,7 @@ public:
 
 调用方式：`gameWorld.Rendering().SubmitLit(...)`。和其他世界外观一样——`GameWorld` 上不额外存状态。
 
-### 典型演示 OnRender（当前 Spark）
+### 典型演示 OnRender（当前 Afire）
 
 ```cpp
 LitSceneSubmitOptions opts{};
@@ -90,12 +90,12 @@ LitSceneSubmitter::Fill
 | `SubmitStandardLitSceneFromWorld` | 填充再 `SetSceneRenderParams`——优先用 `SubmitLit` |
 | `LitScene::Builder` | 已弃用的链式风格 |
 
-新游戏代码应引用 Spark 里的 **`docs/LIT_RENDER_API.md`**，不要再给 `SceneSubmit::*` 自由函数增加新调用点。
+新游戏代码应引用 Afire 里的 **`docs/LIT_RENDER_API.md`**，不要再给 `SceneSubmit::*` 自由函数增加新调用点。
 
 ### LitSceneSubmitOptions 字段
 
 ```cpp
-// include/spark/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
+// include/afire/scene/submit/LitSceneSubmitOptions.hpp (excerpt)
 struct LitSceneSubmitOptions {
     Vector3 lightDirectionWorld;
     Vector3 lightColor;
@@ -135,12 +135,12 @@ struct LitSceneSubmitOptions {
 
 ## 4. 实现走读
 
-### Spark 文件
+### Afire 文件
 
-- `include/spark/scene/core/world/WorldRendering.hpp`
-- `include/spark/scene/submit/LitSceneSubmitter.hpp`
-- `src/spark/scene/submit/LitSceneSubmitter.cpp`
-- `include/spark/scene/submit/LitSceneSubmitOptions.hpp`
+- `include/afire/scene/core/world/WorldRendering.hpp`
+- `include/afire/scene/submit/LitSceneSubmitter.hpp`
+- `src/afire/scene/submit/LitSceneSubmitter.cpp`
+- `include/afire/scene/submit/LitSceneSubmitOptions.hpp`
 - `docs/LIT_RENDER_API.md`
 
 ### 里程碑检查

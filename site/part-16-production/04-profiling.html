@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 profiling · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> ImGui overlay shows FPS and section timings; RenderDoc groups passes by debug label.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> When timing scene gather, wrap <strong><code>world.Rendering().SubmitLit</code></strong> or <strong><code>FillLit</code></strong> — not only the legacy <strong><code>FillStandardLitSceneFromWorld</code></strong> symbol, which forwards to <strong><code>LitSceneSubmitter</code></strong> anyway.</p>
+<p><strong>Afire API note:</strong> When timing scene gather, wrap <strong><code>world.Rendering().SubmitLit</code></strong> or <strong><code>FillLit</code></strong> — not only the legacy <strong><code>FillStandardLitSceneFromWorld</code></strong> symbol, which forwards to <strong><code>LitSceneSubmitter</code></strong> anyway.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Instrument CPU subsystems with scoped timers around submit and record.</li>
@@ -1068,11 +1068,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Optimization without measurement is folklore. <strong>Profiling</strong> splits CPU time (physics, SceneSubmit, command record) and GPU time (shadow, scene, SSAO, tonemap) so you fix the real bottleneck.</p>
-<p>Spark passes <code>FrameTiming</code> everywhere and integrates ImGui overlays in demos — you will add labels and timers aligned with the frame graph from Parts IX–X, then save baselines before renderer refactors.</p>
+<p>Afire passes <code>FrameTiming</code> everywhere and integrates ImGui overlays in demos — you will add labels and timers aligned with the frame graph from Parts IX–X, then save baselines before renderer refactors.</p>
 <p>Milestone: F3 overlay shows FPS; one RenderDoc capture with pass labels matching the Part X frame graph.</p>
 <h2 id="b.concept-deep-dive-frametiming-instrumentation">1b. Concept Deep Dive — FrameTiming Instrumentation</h2>
 <h3 id="frametiming-travels-with-every-subsystem-tick">FrameTiming travels with every subsystem tick</h3>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1081,7 +1081,7 @@ struct FrameTiming {
 </code></pre>
 <p>Engine computes timing once per frame; <code>OnUpdate</code>, physics, editor panels, and demos receive the same struct — consistent denominators for scoped timers and FPS overlays.</p>
 <h3 id="demofoundation-fps-overlay-pattern">DemoFoundation FPS overlay pattern</h3>
-<p>Spark demos toggle an ImGui FPS overlay via F3 (<code>ToggleDemoFpsOverlayVisible</code>). Wrap expensive sections with scoped timers logged to the overlay:</p>
+<p>Afire demos toggle an ImGui FPS overlay via F3 (<code>ToggleDemoFpsOverlayVisible</code>). Wrap expensive sections with scoped timers logged to the overlay:</p>
 <pre><code class="language-text">Frame N:
 physics.Simulate2D     0.4 ms
 FillSceneFromWorld     1.2 ms
@@ -1096,7 +1096,7 @@ VulkanRenderer::DrawFrame  8.1 ms
 <p>Guessing bottlenecks wastes weeks. Split frame cost:</p>
 <pre><code class="language-text">T_frame ≈ T_physics + T_submit + T_record + T_gpu + T_present
 </code></pre>
-<p>Optimize the <strong>largest</strong> term first — disable SSAO when CPU submit dominates, reduce shadow resolution when GPU scene pass dominates. Spark separates physics (Part XIV) from <code>FillSceneFromWorld</code> from <code>RecordSceneCommandBuffer</code> from GPU passes.</p>
+<p>Optimize the <strong>largest</strong> term first — disable SSAO when CPU submit dominates, reduce shadow resolution when GPU scene pass dominates. Afire separates physics (Part XIV) from <code>FillSceneFromWorld</code> from <code>RecordSceneCommandBuffer</code> from GPU passes.</p>
 <h3 id="frametiming-as-shared-clock">FrameTiming as shared clock</h3>
 <pre><code class="language-cpp">struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
@@ -1140,50 +1140,50 @@ else → present or driver overhead
 </code></pre>
 <p>Compare after renderer refactor — 20% regression without feature change signals accidental sync insert or descriptor churn. Include <code>quality</code> and <code>resolution</code> in every baseline.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="frametiming-passed-to-all-subsystems">FrameTiming passed to all subsystems</h3>
 <p><strong>Concept:</strong> Measure before optimize</p>
 <p><strong>Decision:</strong> Single timing struct from engine loop.</p>
 <p><strong>Why:</strong> Consistent dt for sim, audio, and profiling — no duplicate clocks.</p>
-<p><strong>In Spark:</strong> <code>include/spark/engine/FrameTiming.hpp</code> and <code>Engine.cpp</code> line 188.</p>
+<p><strong>In Afire:</strong> <code>include/afire/engine/FrameTiming.hpp</code> and <code>Engine.cpp</code> line 188.</p>
 <h3 id="scopedtimer-stats-fields">ScopedTimer → stats fields</h3>
 <p><strong>Concept:</strong> CPU scoped timers</p>
 <p><strong>Decision:</strong> RAII scoped timers writing into <code>FrameStats</code>.</p>
 <p><strong>Why:</strong> Low overhead pattern encourages wide instrumentation without macro soup.</p>
-<p><strong>In Spark:</strong> Add to game <code>Update</code> and <code>VulkanRenderer</code> record paths in your fork.</p>
+<p><strong>In Afire:</strong> Add to game <code>Update</code> and <code>VulkanRenderer</code> record paths in your fork.</p>
 <h3 id="optional-query-pool-per-renderer">Optional query pool per renderer</h3>
 <p><strong>Concept:</strong> GPU timestamp queries</p>
 <p><strong>Decision:</strong> Disabled by default in retail builds.</p>
 <p><strong>Why:</strong> Mobile TBDR drivers vary timestamp support; retail should pay zero query cost.</p>
-<p><strong>In Spark:</strong> Gate <code>Record*Pass</code> timestamp writes behind developer tools.</p>
+<p><strong>In Afire:</strong> Gate <code>Record*Pass</code> timestamp writes behind developer tools.</p>
 <h3 id="label-pass-name">Label = pass name</h3>
 <p><strong>Concept:</strong> Debug utils labels</p>
 <p><strong>Decision:</strong> RenderDoc tree matches Part IX–X frame graph names.</p>
 <p><strong>Why:</strong> Faster student debugging — pass boundaries visible without guessing.</p>
-<p><strong>In Spark:</strong> Insert in <code>VulkanRenderer</code> <code>Record*</code> functions.</p>
+<p><strong>In Afire:</strong> Insert in <code>VulkanRenderer</code> <code>Record*</code> functions.</p>
 <h3 id="json-per-demo-milestone">JSON per demo milestone</h3>
 <p><strong>Concept:</strong> Regression baselines</p>
 <p><strong>Decision:</strong> Store baseline JSON tagged to git commit.</p>
 <p><strong>Why:</strong> Optional CI step — fail build on &gt;15% GPU regression on reference machine.</p>
-<p><strong>In Spark:</strong> Time of Day demo default camera.</p>
+<p><strong>In Afire:</strong> Time of Day demo default camera.</p>
 <h3 id="f3-overlay-toggle-in-engine">F3 overlay toggle in Engine</h3>
 <p><strong>Concept:</strong> ImGui stats overlay</p>
 <p><strong>Decision:</strong> Hotkey toggles overlay without recompile.</p>
 <p><strong>Why:</strong> Demos stay instrumented; retail strips the code path entirely.</p>
-<p><strong>In Spark:</strong> <code>Engine.cpp</code> lines 160–162.</p>
+<p><strong>In Afire:</strong> <code>Engine.cpp</code> lines 160–162.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/FrameTiming.hpp</code></li>
+<li><code>include/afire/engine/FrameTiming.hpp</code></li>
 <li><code>src/Engine.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-read-frametiming-struct">Step 1 — Read FrameTiming struct</h3>
 <p>Minimal today — extend with a stats sidecar in your fork.</p>
 <p><em>Per-frame timing passed to subsystems</em></p>
-<pre><code class="language-cpp">// include/spark/engine/FrameTiming.hpp (lines 7–11)
+<pre><code class="language-cpp">// include/afire/engine/FrameTiming.hpp (lines 7–11)
 struct FrameTiming {
     float deltaTimeSeconds = 0.0F;
     float totalTimeSeconds = 0.0F;
@@ -1218,7 +1218,7 @@ vkCmdBeginDebugLabelEXT(cmd, &amp;label);
 vkCmdEndDebugLabelEXT(cmd);
 </code></pre>
 <h3 id="step-5-wire-f3-overlay-toggle">Step 5 — Wire F3 overlay toggle</h3>
-<p>Spark already toggles demo FPS overlay:</p>
+<p>Afire already toggles demo FPS overlay:</p>
 <pre><code class="language-cpp">// src/Engine.cpp (lines 160–162)
 if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F4)) {
     ToggleDemoFpsOverlayVisible();
@@ -1253,7 +1253,7 @@ if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFr
 <li>Add scoped timers to physics simulate and compare to submit ms — which dominates in your demo?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Profiling combines CPU scoped timers, optional GPU timestamps, debug labels, and ImGui overlay. Spark uses <code>FrameTiming</code> as the shared clock for simulation and instrumentation. JSON baselines prevent optimizing the wrong subsystem.</p>
+<p>Profiling combines CPU scoped timers, optional GPU timestamps, debug labels, and ImGui overlay. Afire uses <code>FrameTiming</code> as the shared clock for simulation and instrumentation. JSON baselines prevent optimizing the wrong subsystem.</p>
 <hr>
 <p>Next: <a href="05-shipping.html">Game Templates</a>.</p>
 </div>
@@ -1360,7 +1360,7 @@ if (input-&gt;IsKeyPressedThisFrame(GLFW_KEY_F3) || input-&gt;IsKeyPressedThisFr
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

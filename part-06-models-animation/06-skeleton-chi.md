@@ -41,7 +41,7 @@ Vertex on elbow influenced 70% by "Forearm" bone, 30% by "UpperArm"
 
 **调色板：** 每帧为每个关节算一张 4×4 矩阵，再上传到 GPU（第 9 章）。
 
-**MaxJoints 上限（Spark 里是 128）：** 关节超过 128 的 glTF 会导入失败。报错提到关节数时，查 `Skeleton::MaxJoints` 和 `VulkanSceneDescriptors::kMaxSkinJoints`。
+**MaxJoints 上限（Afire 里是 128）：** 关节超过 128 的 glTF 会导入失败。报错提到关节数时，查 `Skeleton::MaxJoints` 和 `VulkanSceneDescriptors::kMaxSkinJoints`。
 
 ## 1b. 概念深挖 — 绑定姿势、动画和蒙皮矩阵
 
@@ -53,7 +53,7 @@ Vertex on elbow influenced 70% by "Forearm" bone, 30% by "UpperArm"
 2. 乘上 **动画后的关节变换**（`worldJoint`）
 3. 再乘上任何 **场景图校正**（`jointGlobalPrefix`，glTF 骨架偏移）
 
-Spark 把这些合成每个关节一张调色板矩阵：
+Afire 把这些合成每个关节一张调色板矩阵：
 
 ```text
 palette[j] = jointGlobalPrefix[j] × worldJoint[j] × inverseBind[j]
@@ -63,10 +63,10 @@ palette[j] = jointGlobalPrefix[j] × worldJoint[j] × inverseBind[j]
 
 ### jointGlobalPrefix — glTF 骨架的坑
 
-glTF 蒙皮经常挂在一个变换不是单位矩阵的场景节点下面。Spark 在导入时把这个烘进 `inverseBind`（`GltfSkinNodeLoader`），也可能再存 `jointGlobalPrefix`，这样在关节局部空间制作的动画片段仍然能和世界空间里的网格对齐：
+glTF 蒙皮经常挂在一个变换不是单位矩阵的场景节点下面。Afire 在导入时把这个烘进 `inverseBind`（`GltfSkinNodeLoader`），也可能再存 `jointGlobalPrefix`，这样在关节局部空间制作的动画片段仍然能和世界空间里的网格对齐：
 
 ```cpp
-// src/spark/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
+// src/afire/scene/assets/gltf/GltfSkinNodeLoader.cpp (lines 99–105)
     cgltf_node_transform_world(skinNode, wm);
     const Matrix4 bakeWorld = Matrix4FromCgltf(wm);
     Matrix4 invBake{};
@@ -80,10 +80,10 @@ glTF 蒙皮经常挂在一个变换不是单位矩阵的场景节点下面。Spa
 
 ### BuildPaletteFromPose — 蒙皮在 CPU 上的心脏
 
-每一帧（或绑定姿势），Spark 把关节的 **局部姿势** 变成 **世界矩阵**，再变成 **蒙皮调色板**：
+每一帧（或绑定姿势），Afire 把关节的 **局部姿势** 变成 **世界矩阵**，再变成 **蒙皮调色板**：
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 255–276)
+// src/afire/animation/Skeleton.cpp (lines 255–276)
 void Skeleton::BuildPaletteFromPose(
         const Array<Transform>& pose,
         Matrix4* outPalette,
@@ -129,7 +129,7 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 ### 按拓扑求值
 
-`ComputeJointWorldMatrices` 解开父链：父节点必须先于子节点就绪。Spark 用带 `done[]` 守卫的迭代 `SolveWorldMatrix`，应付顺序乱的关节列表。
+`ComputeJointWorldMatrices` 解开父链：父节点必须先于子节点就绪。Afire 用带 `done[]` 守卫的迭代 `SolveWorldMatrix`，应付顺序乱的关节列表。
 
 ### MaxJoints = 128
 
@@ -141,7 +141,7 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 带 jointParents 和 inverseBind 的 Skeleton 类
 
@@ -151,7 +151,7 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 **原因：** 一种 CPU 类型同时持有层级、片段和调色板构建器。Animator 读 `SharedPtr<Skeleton>`。
 
-**在 Spark 中：** `include/spark/animation/Skeleton.hpp`
+**在 Afire 中：** `include/afire/animation/Skeleton.hpp`
 
 ### BuildPaletteFromPose
 
@@ -161,7 +161,7 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 **原因：** 用 glTF 场景图来的 jointGlobalPrefix，把绑定空间校正集中在一处。
 
-**在 Spark 中：** `Skeleton::BuildPaletteFromPose` — Skeleton.cpp
+**在 Afire 中：** `Skeleton::BuildPaletteFromPose` — Skeleton.cpp
 
 ### ComputeJointWorldMatrices
 
@@ -171,7 +171,7 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 **原因：** 能处理未排序的 glTF 关节数组，导入时不必强制严格的拓扑顺序。
 
-**在 Spark 中：** `Skeleton.cpp` — SolveWorldMatrix 辅助函数
+**在 Afire 中：** `Skeleton.cpp` — SolveWorldMatrix 辅助函数
 
 ### 导入和 GPU 上的静态上限
 
@@ -181,24 +181,24 @@ GPU 调色板一项：`skinMatrix[j] = jointGlobalPrefix[j] * worldJoint[j] * in
 
 **原因：** 和蒙皮 SSBO 尺寸、scene.vert 的 jointCount 守卫一致。
 
-**在 Spark 中：** `Skeleton::MaxJoints`，加上 skinned_mesh_gltf 的 jointCount 检查
+**在 Afire 中：** `Skeleton::MaxJoints`，加上 skinned_mesh_gltf 的 jointCount 检查
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/animation/Skeleton.hpp`
-- `src/spark/animation/Skeleton.cpp`
-- `src/spark/scene/skinned_mesh_gltf.cpp`
+- `include/afire/animation/Skeleton.hpp`
+- `src/afire/animation/Skeleton.cpp`
+- `src/afire/scene/skinned_mesh_gltf.cpp`
 
 ### 步骤 1 — 读 Skeleton 的公开 API
 
 *MaxJoints、片段查询、SampleClipPose、BuildPaletteFromPose。*
 
 ```cpp
-// include/spark/animation/Skeleton.hpp (lines 18–50)
+// include/afire/animation/Skeleton.hpp (lines 18–50)
 /**
  * Joint hierarchy + inverse bind matrices + sampled glTF animations.
  * Palettes are computed in bind/character space for the vertex shader (world = model * skinnedPos).
@@ -239,7 +239,7 @@ public:
 *静止姿势，再加上平移 / 缩放 / 旋转通道采样。*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 208–244)
+// src/afire/animation/Skeleton.cpp (lines 208–244)
 void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array<Transform>& outPose) const {
     if (jointCount == 0 || clipIndex >= clips.GetSize()) {
         outPose.Clear();
@@ -284,7 +284,7 @@ void Skeleton::SampleClipPose(std::uint32_t clipIndex, float timeSec, Array<Tran
 *ComputeJointWorldMatrices：解开父链。*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 189–206)
+// src/afire/animation/Skeleton.cpp (lines 189–206)
 void Skeleton::ComputeJointWorldMatrices(
         std::uint32_t jc,
         const Array<std::int32_t>& parents,
@@ -310,7 +310,7 @@ void Skeleton::ComputeJointWorldMatrices(
 *局部 → 世界 → prefix * world * inverseBind。*
 
 ```cpp
-// src/spark/animation/Skeleton.cpp (lines 248–269)
+// src/afire/animation/Skeleton.cpp (lines 248–269)
 void Skeleton::BuildPaletteFromPose(
         const Array<Transform>& pose,
         Matrix4* outPalette,
@@ -340,7 +340,7 @@ void Skeleton::BuildPaletteFromPose(
 *拒绝关节数为零或超过 MaxJoints 的蒙皮。*
 
 ```cpp
-// src/spark/scene/skinned_mesh_gltf.cpp (lines 541–546)
+// src/afire/scene/skinned_mesh_gltf.cpp (lines 541–546)
     cgltf_skin* skin = skinNode->skin;
     const std::uint32_t jointCount = static_cast<std::uint32_t>(skin->joints_count);
     if (jointCount == 0 || jointCount > Skeleton::MaxJoints) {
@@ -366,7 +366,7 @@ void Skeleton::BuildPaletteFromPose(
 - **关节顺序错了** — 父索引必须和 glTF skin.joints 数组顺序一致。
 - **缺逆绑定** — 网格会塌掉或炸开；确认 inverseBindMatrices 访问器已加载。
 - **超过 128 个关节** — 导入失败；简化骨骼，或在 C++、SSBO 大小和 GLSL 里一致地提高上限。
-- **欧拉旋转关键帧** — Spark 对四元数做球面插值；确认 glTF 旋转是四元数通道。
+- **欧拉旋转关键帧** — Afire 对四元数做球面插值；确认 glTF 旋转是四元数通道。
 
 ## 7. 练习
 

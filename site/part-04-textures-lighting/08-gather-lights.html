@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 gather lights · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> Each frame, <code>SceneSubmit</code> fills <code>SceneRenderParams</code> with sun, punctual lights, and resolved profile settings before GPU upload.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Lit scenes submit with <strong><code>world.Rendering().SubmitLit</code></strong> and <strong><code>LitSceneSubmitOptions</code></strong> (Part II Chapter 11). This chapter walks the light-gather steps inside <strong><code>LitSceneSubmitter</code></strong>; <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for the same fill.</p>
+<p><strong>Afire API note:</strong> Lit scenes submit with <strong><code>world.Rendering().SubmitLit</code></strong> and <strong><code>LitSceneSubmitOptions</code></strong> (Part II Chapter 11). This chapter walks the light-gather steps inside <strong><code>LitSceneSubmitter</code></strong>; <strong><code>FillStandardLitSceneFromWorld</code></strong> is the legacy name for the same fill.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Trace ECS components to <code>SceneRenderParams</code> light fields.</li>
@@ -1075,7 +1075,7 @@
 <li>Resolves lighting profiles and time-of-day</li>
 <li>Hands off to Vulkan writers</li>
 </ol>
-<p>If gathering runs after GPU record, or clears arrays mid-frame, lights pop or lag one frame. Spark centralizes this in <strong>scene submit</strong> — the same pipeline that builds draw lists and texture arrays.</p>
+<p>If gathering runs after GPU record, or clears arrays mid-frame, lights pop or lag one frame. Afire centralizes this in <strong>scene submit</strong> — the same pipeline that builds draw lists and texture arrays.</p>
 <h3 id="what-gather-lights-means-beginner">What "gather lights" means (beginner)</h3>
 <p>The GPU does not know about your ECS <code>PointLightComponent</code> objects. <strong>Gather</strong> = translate game objects into flat arrays the shader can loop:</p>
 <pre><code class="language-text">Frame start:
@@ -1092,7 +1092,7 @@ SceneSubmit::GatherLights(world, params)
 <li>Culling disabled lights on CPU saves GPU loop iterations.</li>
 <li>One upload per frame (<code>VulkanSceneUniformWriter</code>) instead of per-entity descriptor updates.</li>
 </ul>
-<p><strong>Order matters in Spark:</strong></p>
+<p><strong>Order matters in Afire:</strong></p>
 <pre><code class="language-text">OnUpdate (gameplay)
   → Animator updates joint palettes
 SceneSubmit::Gather
@@ -1105,7 +1105,7 @@ VulkanRenderer::Record
 <h2 id="b.concept-deep-dive-scenesubmit-light-gather-loop">1b. Concept Deep Dive — SceneSubmit Light Gather Loop</h2>
 <h3 id="fillstandardlitscenefromworld-clears-and-rebuilds">FillStandardLitSceneFromWorld clears and rebuilds</h3>
 <p>Each submit pass starts from a clean snapshot — lights do not accumulate across frames:</p>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (excerpt)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (excerpt)
 params.pointLights.Clear();
 params.spotLights.Clear();
 const ResolvedSceneLighting resolvedLighting = SceneLightingResolver::Resolve(params);
@@ -1261,41 +1261,41 @@ params.pointLights.PushBack(gpu);
 <h3 id="demos-vs-ecs">Demos vs ECS</h3>
 <p>Some demos push lights manually into <code>params.pointLights</code> without ECS — same structs, same GPU path. Production uses ECS; demos teach the snapshot contract.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="clear-lights-each-submit">Clear lights each submit</h3>
 <p><strong>Concept:</strong> Submit order</p>
 <p><strong>Decision:</strong> <code>pointLights.Clear()</code> at frame start</p>
 <p><strong>Why:</strong> Stale lights from destroyed entities otherwise persist.</p>
-<p><strong>In Spark:</strong> <code>SceneSubmit.cpp</code> beginning.</p>
+<p><strong>In Afire:</strong> <code>SceneSubmit.cpp</code> beginning.</p>
 <h3 id="resolver-after-ecs-directional">Resolver after ECS directional</h3>
 <p><strong>Concept:</strong> SceneLightingResolver</p>
 <p><strong>Decision:</strong> ECS sun first, ToD may replace direction/color</p>
 <p><strong>Why:</strong> Gameplay can place sun entity; profile animates day/night over it.</p>
-<p><strong>In Spark:</strong> Resolver call order in submit.</p>
+<p><strong>In Afire:</strong> Resolver call order in submit.</p>
 <h3 id="resolved-struct-side-channel">Resolved struct side channel</h3>
 <p><strong>Concept:</strong> ResolvedSceneLighting</p>
 <p><strong>Decision:</strong> Return resolved values separate from mutating params</p>
 <p><strong>Why:</strong> Renderer needs shadow tuning without re-parsing profile enum.</p>
-<p><strong>In Spark:</strong> <code>SceneLightingResolver.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SceneLightingResolver.hpp</code>.</p>
 <h3 id="single-writer-for-ubo-lighting-fields">Single writer for UBO lighting fields</h3>
 <p><strong>Concept:</strong> VulkanSceneUniformWriter</p>
 <p><strong>Decision:</strong> All <code>lightDir</code> / ambient packing in one class</p>
 <p><strong>Why:</strong> Avoid duplicate UBO writes from shadow and scene passes.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneUniformWriter.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneUniformWriter.cpp</code>.</p>
 <h3 id="shared-snapshot-for-textures-lights">Shared snapshot for textures + lights</h3>
 <p><strong>Concept:</strong> SceneRenderParams</p>
 <p><strong>Decision:</strong> One struct per frame for entire scene pass</p>
 <p><strong>Why:</strong> Texture upload and light SSBO read same frame index.</p>
-<p><strong>In Spark:</strong> <code>VulkanDeferredUploadBatch</code> + clustered lights.</p>
+<p><strong>In Afire:</strong> <code>VulkanDeferredUploadBatch</code> + clustered lights.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmitLighting.cpp</code></li>
-<li><code>include/spark/render/lighting/SceneLightingResolver.hpp</code></li>
-<li><code>src/spark/render/lighting/SceneLightingResolver.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
-<li><code>src/spark/render/scene/VulkanClusteredForwardLights.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmitLighting.cpp</code></li>
+<li><code>include/afire/render/lighting/SceneLightingResolver.hpp</code></li>
+<li><code>src/afire/render/lighting/SceneLightingResolver.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>src/afire/render/scene/VulkanClusteredForwardLights.cpp</code></li>
 </ul>
 <h3 id="step-1-log-submit-counts">Step 1 — Log submit counts</h3>
 <p>Each frame log <code>pointLights.GetSize()</code>, <code>lightIntensity</code>, profile enum.</p>
@@ -1329,7 +1329,7 @@ params.pointLights.PushBack(gpu);
 <li>Diagram submit → upload → draw on a timeline with fences.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark gathers lighting each frame in scene submit: ECS directional and punctual components fill <code>SceneRenderParams</code>, <code>SceneLightingResolver</code> merges profiles and time-of-day into <code>ResolvedSceneLighting</code>, and <code>VulkanSceneUniformWriter</code> plus <code>VulkanClusteredForwardLights</code> pack GPU resources. Clear punctual arrays every frame, resolve after ECS sun, and treat the snapshot as immutable for the in-flight GPU slot.</p>
+<p>Afire gathers lighting each frame in scene submit: ECS directional and punctual components fill <code>SceneRenderParams</code>, <code>SceneLightingResolver</code> merges profiles and time-of-day into <code>ResolvedSceneLighting</code>, and <code>VulkanSceneUniformWriter</code> plus <code>VulkanClusteredForwardLights</code> pack GPU resources. Clear punctual arrays every frame, resolve after ECS sun, and treat the snapshot as immutable for the in-flight GPU slot.</p>
 <hr>
 <p>Next: <a href="09-clustered-lights.html">Clustered Forward</a>.</p>
 </div>
@@ -1444,7 +1444,7 @@ params.pointLights.PushBack(gpu);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

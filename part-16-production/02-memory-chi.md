@@ -12,7 +12,7 @@
 
 Vulkan 把内存变得**看得见**。标志错了，就会走慢的 UMA 路径，或者在加载时分配失败。**正式策略**把缓冲和图像的创建集中起来，每帧只批量上传一次，为在途帧准备环形资源，并为第九到第十部分搭好的阴影、HDR、后期栈做显存预算。
 
-你会跟上 Spark 的辅助函数，先不引入专有分配器，并为目标硬件写出一份数字预算。
+你会跟上 Afire 的辅助函数，先不引入专有分配器，并为目标硬件写出一份数字预算。
 
 里程碑：ThreeDDemo 玩 60 秒，中间缩放两次，打开校验对象跟踪后退出。泄漏的 `VkDeviceMemory` 为零。
 
@@ -20,10 +20,10 @@ Vulkan 把内存变得**看得见**。标志错了，就会走慢的 UMA 路径�
 
 ### 每次分配都显式选择堆和类型
 
-每个缓冲或图像的需求背后，Vulkan 暴露多种内存类型。Spark 把选择集中起来：
+每个缓冲或图像的需求背后，Vulkan 暴露多种内存类型。Afire 把选择集中起来：
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuBufferImage.cpp
+// src/afire/render/gpu/VulkanGpuBufferImage.cpp
 std::uint32_t VulkanGpuBufferImage::FindMemoryType(
         VkPhysicalDevice physicalDevice,
         const std::uint32_t typeFilter,
@@ -50,7 +50,7 @@ vkAllocateMemory(vkDevice, &allocInfo, nullptr, &bufferMemory);
 vkBindBufferMemory(vkDevice, buffer, bufferMemory, 0);
 ```
 
-集成 GPU（Apple Silicon、Intel UMA）上标志错了往往还能跑，但可能走慢路径。始终沿用 Spark 从第二部分上传开始的模式：暂存 → 拷贝 → 设备本地。
+集成 GPU（Apple Silicon、Intel UMA）上标志错了往往还能跑，但可能走慢路径。始终沿用 Afire 从第二部分上传开始的模式：暂存 → 拷贝 → 设备本地。
 
 ### DeferredUploadBatch 把每帧的 GPU 写入收成一批
 
@@ -68,7 +68,7 @@ Vulkan 通过 `vkGetPhysicalDeviceMemoryProperties` 暴露内存**堆**和**类�
 | CPU 每帧写入 | `HOST_VISIBLE`，常常还有 `HOST_COHERENT` | 统一变量环 |
 | 暂存上传 | `HOST_VISIBLE` → 拷贝 → `DEVICE_LOCAL` | 纹理上传 |
 
-不要假设类型索引 0 能用。始终像 Spark 的 `VulkanGpuBufferImage` 那样调用 `FindMemoryType(typeFilter, properties)`。
+不要假设类型索引 0 能用。始终像 Afire 的 `VulkanGpuBufferImage` 那样调用 `FindMemoryType(typeFilter, properties)`。
 
 ### 暂存上传模式
 
@@ -78,13 +78,13 @@ Vulkan 通过 `vkGetPhysicalDeviceMemoryProperties` 暴露内存**堆**和**类�
 Create HOST_VISIBLE staging buffer → memcpy → cmdCopyBuffer/Image → DEVICE_LOCAL resource
 ```
 
-Spark 在场景命令缓冲录制的**开头**，用 **DeferredUploadBatch** 把每帧的纹理和界面上传收成一批，赶在阴影遍消费已更新的描述符之前。
+Afire 在场景命令缓冲录制的**开头**，用 **DeferredUploadBatch** 把每帧的纹理和界面上传收成一批，赶在阴影遍消费已更新的描述符之前。
 
 一次性的网格上传用 `VulkanRendererGpu.hpp` 里的 `RunOneTimeCommands`：提交、等待空闲、释放临时命令缓冲。
 
 ### 在途帧环形缓冲
 
-`kMaxFramesInFlight = 2` 时，CPU 的第 *N* 帧可能在写统一变量切片，GPU 还在读第 *N-1* 片。Spark 会复制：
+`kMaxFramesInFlight = 2` 时，CPU 的第 *N* 帧可能在写统一变量切片，GPU 还在读第 *N-1* 片。Afire 会复制：
 
 - 按帧索引的场景统一变量缓冲
 - 按帧索引的蒙皮 SSBO
@@ -113,7 +113,7 @@ Scene texture array layers (16 max)
 Mesh + skinning GPU pools
 ```
 
-为了教学清楚，Spark 对每个资源显式 `vkAllocateMemory`。发行引擎可以采用 VMA 或分桶分配器，但**预算算术**不变。阴影分辨率和 SSAO 要绑到画质预设上（第 5 章）。
+为了教学清楚，Afire 对每个资源显式 `vkAllocateMemory`。发行引擎可以采用 VMA 或分桶分配器，但**预算算术**不变。阴影分辨率和 SSAO 要绑到画质预设上（第 5 章）。
 
 | 资源 | 公式 | 1080p 高（约） |
 |----------|---------|----------------------|
@@ -147,7 +147,7 @@ DrawFrame
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### VulkanGpuBufferImage 辅助函数
 
@@ -157,7 +157,7 @@ DrawFrame
 
 **原因：** 演示调用包装函数。内存选择的 bug 只在一处修，全引擎生效。
 
-**在 Spark 中：** `VulkanGpuBufferImage.cpp` 和 `VulkanRendererGpu.hpp`。
+**在 Afire 中：** `VulkanGpuBufferImage.cpp` 和 `VulkanRendererGpu.hpp`。
 
 ### 录制开头的 DeferredUploadBatch
 
@@ -167,7 +167,7 @@ DrawFrame
 
 **原因：** 在阴影和场景遍需要新纹理之前，把屏障和拷贝收成一组。
 
-**在 Spark 中：** `VulkanRenderer::RecordSceneCommandBuffer` 第 211 行。
+**在 Afire 中：** `VulkanRenderer::RecordSceneCommandBuffer` 第 211 行。
 
 ### VulkanFrameSync::kMaxFramesInFlight
 
@@ -177,7 +177,7 @@ DrawFrame
 
 **原因：** 描述符集和统一变量缓冲按 `frameIndex` 索引，和栅栏环对齐。
 
-**在 Spark 中：** `VulkanFrameSync.hpp`。
+**在 Afire 中：** `VulkanFrameSync.hpp`。
 
 ### customMeshPool 加字体图集退役
 
@@ -187,7 +187,7 @@ DrawFrame
 
 **原因：** 命令缓冲还引用着顶点缓冲就销毁它，会出校验错误或 GPU 故障。
 
-**在 Spark 中：** `VulkanRenderer::DrawFrame` 里的退役调用。
+**在 Afire 中：** `VulkanRenderer::DrawFrame` 里的退役调用。
 
 ### 每个画质预设一张显存表
 
@@ -197,7 +197,7 @@ DrawFrame
 
 **原因：** 数字预算避免最低配置内存不足，并和第 5 章的预设连上。
 
-**在 Spark 中：** 画质预设里的阴影贴图尺寸。
+**在 Afire 中：** 画质预设里的阴影贴图尺寸。
 
 ### 统一变量环用 HOST_COHERENT
 
@@ -207,18 +207,18 @@ DrawFrame
 
 **原因：** 一致堆上不必 `vkFlushMappedMemoryRanges`。移植到非一致的移动堆时要重新审计。
 
-**在 Spark 中：** `VulkanGpuBufferImage` 里的 `FindMemoryType` 调用点。
+**在 Afire 中：** `VulkanGpuBufferImage` 里的 `FindMemoryType` 调用点。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/render/gpu/VulkanGpuBufferImage.cpp`
-- `include/spark/render/core/VulkanRendererGpu.hpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/render/core/VulkanFrameSync.hpp`
+- `src/afire/render/gpu/VulkanGpuBufferImage.cpp`
+- `include/afire/render/core/VulkanRendererGpu.hpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/render/core/VulkanFrameSync.hpp`
 
 ### 第 1 步 — 读 FindMemoryType 和 CreateBuffer
 
@@ -227,7 +227,7 @@ DrawFrame
 *FindMemoryType 和 CreateBuffer*
 
 ```cpp
-// src/spark/render/gpu/VulkanGpuBufferImage.cpp (lines 9–51)
+// src/afire/render/gpu/VulkanGpuBufferImage.cpp (lines 9–51)
 std::uint32_t VulkanGpuBufferImage::FindMemoryType(
         VkPhysicalDevice physicalDevice,
         const std::uint32_t typeFilter,
@@ -262,7 +262,7 @@ void VulkanGpuBufferImage::CreateBuffer(
 *帧图之前的延迟上传批*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 201–213)
+// src/afire/render/core/VulkanRenderer.cpp (lines 201–213)
 void VulkanRenderer::RecordSceneCommandBuffer(
         VkCommandBuffer commandBuffer,
         std::uint32_t imageIndex,
@@ -335,7 +335,7 @@ void VulkanRenderer::RecordSceneCommandBuffer(
 
 ## 小结
 
-GPU 显存策略使用 `VulkanGpuBufferImage` 辅助函数、`DeferredUploadBatch` 上传，以及在途帧的复制。Spark 在帧安全结束之后退役动态 GPU 缓冲。
+GPU 显存策略使用 `VulkanGpuBufferImage` 辅助函数、`DeferredUploadBatch` 上传，以及在途帧的复制。Afire 在帧安全结束之后退役动态 GPU 缓冲。
 
 ---
 

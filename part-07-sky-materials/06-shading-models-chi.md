@@ -18,7 +18,7 @@
 
 ### evalBRDF — LitPbr 的核心
 
-Spark 的 PBR 路径用 GGX 法线分布、Smith 几何项和 Schlick 菲涅尔：
+Afire 的 PBR 路径用 GGX 法线分布、Smith 几何项和 Schlick 菲涅尔：
 
 ```glsl
 // shaders/scene.frag (lines 203–237)
@@ -52,10 +52,10 @@ vec3 evalBRDF(vec3 N, vec3 V, vec3 L, vec3 baseColor, float metallic, float roug
 vec3 sunBrdf = evalBRDF(N, V, Ld, base, met, rough, sunRad, sunDiffuseWrap);
 Lo += sunBrdf * sunShadow;
 accumulatePunctualPbr(N, V, base, met, rough, Lo);  // clustered point/spot lights
-vec3 iblSpecular = sparkEvalSpecularIbl(...);
-vec3 iblDiffuse = sparkEvalDiffuseIbl(...);
+vec3 iblSpecular = afireEvalSpecularIbl(...);
+vec3 iblDiffuse = afireEvalDiffuseIbl(...);
 vec3 color = ambient + Lo + iblSpecular + emissive;
-sparkApplyTransmission(...);  // KHR_materials_transmission
+afireApplyTransmission(...);  // KHR_materials_transmission
 outColor = vec4(color, alpha);
 ```
 
@@ -89,7 +89,7 @@ push.toonRimPower = d.toonRimPower;
 
 ### 一条管线，着色器里分支
 
-Spark 保持 **一条** 受光图形管线（`pipelineLit`），在 `scene.frag` 里用 `push.shadingModel` 切换着色。PBR 用 Cook-Torrance 的 `evalBRDF`；卡通用分带的包裹漫反射、阶梯镜面和视线边缘光。
+Afire 保持 **一条** 受光图形管线（`pipelineLit`），在 `scene.frag` 里用 `push.shadingModel` 切换着色。PBR 用 Cook-Torrance 的 `evalBRDF`；卡通用分带的包裹漫反射、阶梯镜面和视线边缘光。
 
 | 阶段 | 两边共享 | 仅 PBR | 仅卡通 |
 |-------|----------------|----------|-----------|
@@ -102,7 +102,7 @@ Spark 保持 **一条** 受光图形管线（`pipelineLit`），在 `scene.frag`
 | `accumulatePunctualPbr` | | ✓ | |
 | `accumulatePunctualToon` | | | ✓ |
 | 半球环境光 | ✓（混合方式不同） | | |
-| `sparkEvalSpecularIbl` | | ✓ | |
+| `afireEvalSpecularIbl` | | ✓ | |
 | 天空光半影补光 | | ✓ | |
 
 ### 共享的取样阶段
@@ -121,7 +121,7 @@ PBR 忽略这些字段；卡通完全忽略 IBL 镜面。
 
 ### IBL 只给 PBR
 
-卡通路径用半球环境补光，在 `sparkEvalSpecularIbl` 之前就退出。风格化角色保持干净，没有油亮的环境反射。这是设计，不是疏忽。
+卡通路径用半球环境补光，在 `afireEvalSpecularIbl` 之前就退出。风格化角色保持干净，没有油亮的环境反射。这是设计，不是疏忽。
 
 ### 提前返回的结构
 
@@ -137,7 +137,7 @@ scene.frag main():
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 绘制项上的 uint8 → 推送常量
 
@@ -147,7 +147,7 @@ scene.frag main():
 
 **原因：** 还没有 SPIR-V 特化常量；按绘制切换很便宜。
 
-**在 Spark 中：** `SceneShadingModel.hpp`、`VulkanSceneOpaquePass.cpp`
+**在 Afire 中：** `SceneShadingModel.hpp`、`VulkanSceneOpaquePass.cpp`
 
 ### `if (shadingModel == 1) { … return; }`
 
@@ -157,7 +157,7 @@ scene.frag main():
 
 **原因：** PBR 路径保持线性；卡通自己管环境混合。
 
-**在 Spark 中：** `scene.frag` 大约第 504–549 行
+**在 Afire 中：** `scene.frag` 大约第 504–549 行
 
 ### N·L 上的 `sunDiffuseWrap`
 
@@ -167,7 +167,7 @@ scene.frag main():
 
 **原因：** 避免曲面上出现单级硬切的赛璐珞。
 
-**在 Spark 中：** `scene.frag` 卡通太阳块
+**在 Afire 中：** `scene.frag` 卡通太阳块
 
 ### 两条路径都乘 `sunShadow`
 
@@ -177,16 +177,16 @@ scene.frag main():
 
 **原因：** 风格化作用在受光项上，不作用在可见性上。
 
-**在 Spark 中：** `scene.frag` 的 `sunShadow` 计算
+**在 Afire 中：** `scene.frag` 的 `sunShadow` 计算
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
 - `shaders/scene.frag`
-- `include/spark/render/scene/SceneShadingModel.hpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `src/spark/demo/ToonShadingDemo.cpp`（可选对照）
+- `include/afire/render/scene/SceneShadingModel.hpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `src/afire/demo/ToonShadingDemo.cpp`（可选对照）
 
 ### 步骤 1 — 找到着色分支
 
@@ -242,8 +242,8 @@ scene.frag main():
     float aoAmb = mix(0.74, 1.0, pow(clamp(dot(N, V), 0.0, 1.0), 0.58));
     ambient *= aoAmb * occlusion;
 
-    vec3 iblSpecular = sparkEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
-    vec3 iblDiffuse = sparkEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
+    vec3 iblSpecular = afireEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
+    vec3 iblDiffuse = afireEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
     if (ubo.iblParams.w > 0.5) {
         ambient = mix(ambient, iblDiffuse, mix(0.55, 0.92, met));
         ambient *= mix(1.0, 0.12, met);
@@ -270,7 +270,7 @@ mat->SetToonRimPower(3.0f);
 ### 步骤 5 — 核对推送常量接线
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp
         push.shadingModel = static_cast<std::int32_t>(d.shadingModel);
         push.toonDiffuseBands = std::clamp(d.toonDiffuseBands, 2, 8);
         push.toonRimIntensity = d.toonRimIntensity;
@@ -292,7 +292,7 @@ mat->SetToonRimPower(3.0f);
 - **卡通没有阴影** — 角色会飘起来；赛璐珞路径上保留 `sunShadow` 相乘。
 - **色带太多** — 看起来接近 PBR；赛璐珞最好读的是 2–4 带。
 - **卡通上的 HDR 自发光** — 色调映射之前可能裁切；风格化预设要封顶 `emissiveIntensity`。
-- **指望卡通也有 IBL 镜面** — Spark 按设计跳过它。
+- **指望卡通也有 IBL 镜面** — Afire 按设计跳过它。
 - **推送字段不对** — `toonDiffuseBands` 在 CPU 上被夹紧；小于 2 的值在着色器里仍然变成 2。
 
 ## 7. 练习

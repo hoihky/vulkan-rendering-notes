@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 二维游戏管线 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1058,20 +1058,20 @@
           <div class="doc-body"><blockquote class="blockquote">
 <p><strong>跟着做的里程碑：</strong> TilemapShowcase2DDemo 或 Platformer2DDemo 能端到端跑起来，带 HUD、动画，通道顺序正确。</p>
 </blockquote>
-<p><strong>Spark API 说明：</strong> 二维集成演示调用 <strong><code>world.Rendering().SubmitLitWithCamera</code></strong>，或带精灵排序选项的 <strong><code>SubmitLit</code></strong>，选项在 <strong><code>LitSceneSubmitOptions</code></strong> 里。自由函数 <strong><code>SubmitStandardLitSceneFromWorld</code></strong> 和 <strong><code>FillStandardLitSceneFromWorld</code></strong> 转发到同一个 <strong><code>LitSceneSubmitter</code></strong> 填充。</p>
+<p><strong>Afire API 说明：</strong> 二维集成演示调用 <strong><code>world.Rendering().SubmitLitWithCamera</code></strong>，或带精灵排序选项的 <strong><code>SubmitLit</code></strong>，选项在 <strong><code>LitSceneSubmitOptions</code></strong> 里。自由函数 <strong><code>SubmitStandardLitSceneFromWorld</code></strong> 和 <strong><code>FillStandardLitSceneFromWorld</code></strong> 转发到同一个 <strong><code>LitSceneSubmitter</code></strong> 填充。</p>
 <p><strong>本章你要学会：</strong></p>
 <ul>
 <li>在一个演示循环里组装瓦片地图、精灵、动画、层、粒子和屏幕 UI。</li>
 <li>经 <code>world.Rendering().SubmitLitWithCamera</code> 提交一份完整的二维快照，玩法里没有 Vulkan。</li>
-<li>用 Spark 的展示演示和平台跳跃演示当集成回归目标。</li>
+<li>用 Afire 的展示演示和平台跳跃演示当集成回归目标。</li>
 </ul>
 <h2 id="section">1. 要解决的问题</h2>
-<p>第十一部分的各项功能单独都能工作，直到你把它们 <strong>集成</strong>：一套更新顺序、一个提交函数、一条从 HDR 到色调映射再到 UI 的呈现链。本章是 <strong>集成里程碑</strong>。没有新的 GPU 代码，而是 Spark 二维演示里那种能发行的循环形状。</p>
+<p>第十一部分的各项功能单独都能工作，直到你把它们 <strong>集成</strong>：一套更新顺序、一个提交函数、一条从 HDR 到色调映射再到 UI 的呈现链。本章是 <strong>集成里程碑</strong>。没有新的 GPU 代码，而是 Afire 二维演示里那种能发行的循环形状。</p>
 <p>跟着做：跑 <code>TilemapShowcase2DDemo</code>，追它 <code>Render</code> 里的提交调用，再在你的引擎里用自己的地图和玩家实体复制这个循环。</p>
 <h2 id="b.hdr">1b. 概念深挖 — 一份快照，完整的 HDR 帧图</h2>
 <h3 id="world.rendering.submitlit">world.Rendering().SubmitLit 是集成枢纽</h3>
-<p>二维游戏管线不是另一套渲染器。它把前面各章装进一次 <code>SceneRenderParams</code> 填充，以及已有的 HDR 帧图。Spark 演示调用 <strong><code>WorldRendering</code></strong> 提交，收集摄像机、灯光、网格、剔除后的精灵、瓦片地图、粒子和屏幕 UI：</p>
-<pre><code class="language-cpp">// src/spark/demo/TilemapShowcase2DDemo.cpp (concept)
+<p>二维游戏管线不是另一套渲染器。它把前面各章装进一次 <code>SceneRenderParams</code> 填充，以及已有的 HDR 帧图。Afire 演示调用 <strong><code>WorldRendering</code></strong> 提交，收集摄像机、灯光、网格、剔除后的精灵、瓦片地图、粒子和屏幕 UI：</p>
+<pre><code class="language-cpp">// src/afire/demo/TilemapShowcase2DDemo.cpp (concept)
 LitSceneSubmitOptions opts{};
 opts.WithDirectionalLight(lightDir, lightColor, lightIntensity)
     .WithSpriteSortMode(SceneSpriteSortMode::SortOrderThenWorldY)
@@ -1123,7 +1123,7 @@ world.Rendering().SubmitLitWithCamera(context, opts);
 <p>平台跳跃循环每帧填 <strong>一份 SceneRenderParams 快照</strong>：摄像机、灯光、网格、精灵、瓦片地图、粒子、屏幕 UI。玩法写组件；提交摊平；渲染器消费。没有子系统直接调用 <code>vkCmdDraw</code>。集成 bug 表现为空数组。在怪 GPU 通道之前，先在提交边界记下大小。TilemapShowcase2DDemo 和 Platformer2DDemo 是你的集成分叉时用来对照的参考循环。把快照不可变当成契约：录制读的是帧开始时拷贝的 <code>pendingScene</code>，不是活的 ECS。</p>
 <p>加字段时给快照结构体布局做版本。模块化引擎里，玩法和渲染器 DLL 边界上的尺寸对不上，会造成隐蔽的损坏。一个 <code>SubmitScene(GameWorld&amp;, SceneRenderParams&amp;)</code> 函数签名，让所有摊平逻辑在代码审阅时找得到。集成测试可以在脚本生成之后断言快照计数：N 个金币、M 个瓦片、一个带预期层的玩家精灵。</p>
 <h3 id="section-5">演示参考循环</h3>
-<p>Spark 带了纵向切片：</p>
+<p>Afire 带了纵向切片：</p>
 <table class="table">
 <thead>
 <tr>
@@ -1161,7 +1161,7 @@ world.Rendering().SubmitLitWithCamera(context, opts);
 <p>剖析时，可以独立关掉粒子或瓦片层，不必重编译：在演示模式里守卫提交遍历，或清空组件列表。</p>
 <p>enableParticles 为假时跳过发射器收集。Platformer2D 为爆炸打开它。精灵数组为空仍然是合法提交，composite2D 可以提早退出。</p>
 <p>第十一部分集成更早部分的标志：<strong>HDR</strong>（第十部分）、<strong>纹理</strong>（第四部分）、<strong>粒子</strong>（第八部分）、<strong>三维上的阴影</strong>（第九部分）、<strong>视锥剔除</strong>（第十二部分第 4 章）。把开关集中在演示参数或 ImGui 里，不要在提交代码里散落 <code>#ifdef</code>。关掉粒子应同时跳过提交收集和录制，不是只在 GPU 上跳过。为“只有二维”和“带地形的 2.5D”测试场景写下默认标志组合，QA 才能复现美术配置。</p>
-<p>集中的 <code>DemoParams</code> 或 <code>EngineToggles</code> 结构体，避免五十个布尔散在全局里。照 Spark 演示头文件的模式做。关掉 HDR、却留着精灵 sRGB 解码，仍然能工作，但会改变美术调节的基线。给 QA 测试矩阵写下标志组合。关掉视锥剔除的标志，有助于在集成分诊时把突然出现的 bug 和排序 bug 分开。</p>
+<p>集中的 <code>DemoParams</code> 或 <code>EngineToggles</code> 结构体，避免五十个布尔散在全局里。照 Afire 演示头文件的模式做。关掉 HDR、却留着精灵 sRGB 解码，仍然能工作，但会改变美术调节的基线。给 QA 测试矩阵写下标志组合。关掉视锥剔除的标志，有助于在集成分诊时把突然出现的 bug 和排序 bug 分开。</p>
 <h3 id="section-8">碰撞与渲染分离</h3>
 <p>瓦片 <strong>渲染</strong> 来自可见瓦片实例；<strong>碰撞</strong> 来自 <code>TilemapGameplayGrid</code>，或由瓦片碰撞标志推出的物理形状（<code>TileCollisionShape::FullCell</code>）。玩家位置来自 <code>TransformComponent</code> 加 <code>Rigidbody2DComponent</code>，玩家实体上只有一个来源。拾取金币隐藏 <code>SpriteComponent</code> 或禁用对象，不删除瓦片层。</p>
 <p>格子编辑之后、该帧提交之前，经 <code>TilemapAutotileComponent::RebuildIfNeeded</code> 重新生成自动瓦片邻居，可破坏地形（以后的玩法）的视觉才能和网格状态一致。</p>
@@ -1183,56 +1183,56 @@ world.Rendering().SubmitLitWithCamera(context, opts);
 <p>每个构建周剖析 <strong>可见精灵数、可见瓦片数、稳定排序毫秒数、SSBO 上传大小</strong>。瓦片收集突然升高，常常是摄像机重构之后块剔除坏了。十分钟试玩能抓住排序闪烁，以及增量时间尖峰造成的动画卡顿。每个里程碑抓一帧 RenderDoc，核对通道顺序：HDR 合成在色调映射之前，HUD 在之后。清单：生成和死亡没有排序瑕疵，拾取金币时层抬高，暂停叠层的 alpha，ImGui 曝光当场调节。</p>
 <p>十分钟浸泡测试能抓住快照数组的内存泄漏：PushBack 却没有 Clear。确认每帧提交开始时 Clear。用 Tracy 或类似标记标出提交子阶段（剔除、排序、瓦片收集），集成合并之后的回归才定位得了。本章里程碑块里印的清单，应在你的引擎分支里逐项勾完，再宣称第十一部分完成。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="submitstandardlitscenefromworld">入口是 SubmitStandardLitSceneFromWorld</h3>
 <p><strong>概念：</strong> 集成快照模型</p>
 <p><strong>决策：</strong> 入口是 SubmitStandardLitSceneFromWorld</p>
 <p><strong>为什么：</strong> 一个函数签名同时覆盖二维和三维演示，减少重复的提交代码路径。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/scene/SceneSubmit.cpp</code>，精灵和瓦片块第 329–371 行。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/scene/SceneSubmit.cpp</code>，精灵和瓦片块第 329–371 行。</p>
 <h3 id="section-11">壳演示的模式切换</h3>
 <p><strong>概念：</strong> 演示参考循环</p>
 <p><strong>决策：</strong> 壳演示的模式切换</p>
 <p><strong>为什么：</strong> 每个演示隔离的 Load、Simulate、Render，回归矩阵干净。</p>
-<p><strong>在 Spark 里：</strong> <code>SparkShellDemo.cpp</code> 的 EnterTilemapShowcase2DDemo 和 EnterPlatformer2DDemo。</p>
+<p><strong>在 Afire 里：</strong> <code>AfireShellDemo.cpp</code> 的 EnterTilemapShowcase2DDemo 和 EnterPlatformer2DDemo。</p>
 <h3 id="viewprojection">二维摄像机辅助给出的 ViewProjection</h3>
 <p><strong>概念：</strong> 摄像机与坐标约定</p>
 <p><strong>决策：</strong> 二维摄像机辅助给出的 ViewProjection</p>
 <p><strong>为什么：</strong> 正交数学集中在一处。提交和剔除共用同一矩阵。</p>
-<p><strong>在 Spark 里：</strong> <code>TilemapShowcase2DDemo::Render</code> 第 647–677 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TilemapShowcase2DDemo::Render</code> 第 647–677 行。</p>
 <h3 id="enableparticles">enableParticles 参数</h3>
 <p><strong>概念：</strong> 跨部分的功能标志</p>
 <p><strong>决策：</strong> enableParticles 参数</p>
 <p><strong>为什么：</strong> Platformer2D 用粒子；纯瓦片展示跳过收集开销。</p>
-<p><strong>在 Spark 里：</strong> <code>LitSceneSubmitOptions</code> 加 <code>WorldRendering::SubmitLitWithCamera</code>（粒子标志的旧路径是 <code>FillStandardLitSceneFromWorld</code>）。</p>
+<p><strong>在 Afire 里：</strong> <code>LitSceneSubmitOptions</code> 加 <code>WorldRendering::SubmitLitWithCamera</code>（粒子标志的旧路径是 <code>FillStandardLitSceneFromWorld</code>）。</p>
 <h3 id="section-12">瓦片定义拥有碰撞形状</h3>
 <p><strong>概念：</strong> 碰撞与渲染分离</p>
 <p><strong>决策：</strong> 瓦片定义拥有碰撞形状</p>
 <p><strong>为什么：</strong> 美术管线标记墙和装饰。一套瓦片集同时驱动物理和 UV。</p>
-<p><strong>在 Spark 里：</strong> <code>TilemapShowcase2DDemo</code> 瓦片集设置第 76–88 行。</p>
+<p><strong>在 Afire 里：</strong> <code>TilemapShowcase2DDemo</code> 瓦片集设置第 76–88 行。</p>
 <h3 id="section-13">写下里程碑门</h3>
 <p><strong>概念：</strong> 试玩与剖析清单</p>
 <p><strong>决策：</strong> 写下里程碑门</p>
 <p><strong>为什么：</strong> 避免带着坏掉的排序或错误的通道目标，把半成品二维栈发出去。</p>
-<p><strong>在 Spark 里：</strong> 第十一部分小结里的里程碑列表。</p>
+<p><strong>在 Afire 里：</strong> 第十一部分小结里的里程碑列表。</p>
 <h2 id="section-14">4. 实现走读</h2>
-<p>按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<p>按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/TilemapShowcase2DDemo.cpp</code></li>
-<li><code>src/spark/demo/Platformer2DDemo.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/TilemapShowcase2DDemo.cpp</code></li>
+<li><code>src/afire/demo/Platformer2DDemo.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="tilemapshowcase2ddemo">步骤 1 — 端到端跑 TilemapShowcase2DDemo</h3>
 <p>寻路、层、动画水面。</p>
 <h3 id="render">步骤 2 — 读展示演示的 Render 提交</h3>
 <p>正交 viewProj 和排序模式。</p>
 <p><em>Render 提交</em></p>
-<pre><code class="language-cpp">// src/spark/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
+<pre><code class="language-cpp">// src/afire/demo/TilemapShowcase2DDemo.cpp (lines 647–677)
 void TilemapShowcase2DDemo::Render(
-        Spark::Scene&amp; /*scene*/,
-        Spark::GameWorld&amp; world,
-        Spark::IEngineContext&amp; context) {
+        Afire::Scene&amp; /*scene*/,
+        Afire::GameWorld&amp; world,
+        Afire::IEngineContext&amp; context) {
     int fbW = 0;
     int fbH = 0;
     context.GetFramebufferSize(fbW, fbH);
@@ -1242,19 +1242,19 @@ void TilemapShowcase2DDemo::Render(
     if (fbH &lt;= 0) {
         fbH = 1;
     }
-    const Spark::Matrix4 viewProj = camera.ViewProjection(static_cast&lt;float&gt;(fbW), static_cast&lt;float&gt;(fbH));
-    Spark::Vector3 pr{};
-    Spark::Vector3 pu{};
+    const Afire::Matrix4 viewProj = camera.ViewProjection(static_cast&lt;float&gt;(fbW), static_cast&lt;float&gt;(fbH));
+    Afire::Vector3 pr{};
+    Afire::Vector3 pu{};
     camera.BillboardBasisWorld(pr, pu);
-    Spark::SubmitStandardLitSceneFromWorld(
+    Afire::SubmitStandardLitSceneFromWorld(
             world,
             context,
             viewProj,
             camera.position,
-            Spark::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
-            Spark::Vector3{0.94F, 0.97F, 1.0F},
+            Afire::Vector3{0.42F, 0.78F, 0.38F}.Normalized(),
+            Afire::Vector3{0.94F, 0.97F, 1.0F},
             0.75F,
-            Spark::Vector3{0.06F, 0.09F, 0.12F},
+            Afire::Vector3{0.06F, 0.09F, 0.12F},
             false,
             pr,
             pu,
@@ -1264,16 +1264,16 @@ void TilemapShowcase2DDemo::Render(
 <h3 id="platformer2ddemo">步骤 3 — 对照 Platformer2DDemo 的提交</h3>
 <p>WithCamera 变体。</p>
 <p><em>平台跳跃的 Render</em></p>
-<pre><code class="language-cpp">// src/spark/demo/Platformer2DDemo.cpp (lines 485–496)
-void Platformer2DDemo::Render(Spark::Scene&amp; /*scene*/, Spark::GameWorld&amp; world, Spark::IEngineContext&amp; context)
+<pre><code class="language-cpp">// src/afire/demo/Platformer2DDemo.cpp (lines 485–496)
+void Platformer2DDemo::Render(Afire::Scene&amp; /*scene*/, Afire::GameWorld&amp; world, Afire::IEngineContext&amp; context)
 {
-    (void)Spark::SubmitStandardLitSceneFromWorldWithCamera(
+    (void)Afire::SubmitStandardLitSceneFromWorldWithCamera(
             world,
             context,
-            Spark::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
-            Spark::Vector3{1.0F, 1.0F, 1.0F},
+            Afire::Vector3{0.28F, 0.88F, 0.38F}.Normalized(),
+            Afire::Vector3{1.0F, 1.0F, 1.0F},
             0.9F,
-            Spark::Vector3{0.18F, 0.20F, 0.26F},
+            Afire::Vector3{0.18F, 0.20F, 0.26F},
             false,
             sceneTime);
 }
@@ -1281,7 +1281,7 @@ void Platformer2DDemo::Render(Spark::Scene&amp; /*scene*/, Spark::GameWorld&amp;
 <h3 id="section-15">步骤 4 — 追完整提交里的精灵和瓦片路径</h3>
 <p>剔除、排序、推入二维绘制。</p>
 <p><em>精灵与瓦片提交</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 329–371)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 329–371)
 const SceneSpriteTileCull spriteTileCull(viewProjection);
 const SceneTilemapSubmitter tilemapSubmitter{};
 
@@ -1346,7 +1346,7 @@ SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
 <li><strong>提交的 viewProj 不等于剔除矩阵</strong> — 屏幕边缘突然出现，或剔除过度。</li>
 <li><strong>判断观感时跳过色调映射</strong> — 始终在后处理链之后评估最终交换链。</li>
 </ul>
-<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Spark 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
+<p><strong>调试流程：</strong> 画面不对时，抓 RenderDoc 并列出 (1) 通道名，(2) 附件格式，(3) 绑定的管线，(4) 一次失败绘制的推送常量或 SSBO 字节。和同一演示上的 Afire 抓帧对照。校验错误带 VUID，去查 Khronos 规范。在 CPU 侧记下快照数组大小（<code>sprites</code>、<code>tilemaps</code>、<code>draws</code>），常常能在进 GPU 调试之前发现提交是空的。</p>
 <p>大多数集成 bug 是空的快照数组，或生成之后排序是旧的。在提交边界打日志。不要从玩法更新循环调用 Vulkan。</p>
 <h2 id="section-22">7. 练习</h2>
 <ol>
@@ -1452,7 +1452,7 @@ SceneSubmitDetail::StableSortSprites(params.sprites, params.spriteSortMode);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

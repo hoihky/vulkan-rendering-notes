@@ -1,12 +1,12 @@
 # Color Spaces
 
-> **Build-Along Milestone:** Albedo samples pass through `sparkSrgbToLinear` before BRDF math; normal and ORM maps stay linear.
+> **Build-Along Milestone:** Albedo samples pass through `afireSrgbToLinear` before BRDF math; normal and ORM maps stay linear.
 
 **You will learn:**
 
 - Distinguish sRGB-encoded albedo from linear data textures.
-- Explain why Spark uses `R8G8B8A8_UNORM` storage with shader-side gamma decode.
-- Apply `sparkSrgbToLinear` consistently for sun, sky, and material color.
+- Explain why Afire uses `R8G8B8A8_UNORM` storage with shader-side gamma decode.
+- Apply `afireSrgbToLinear` consistently for sun, sky, and material color.
 - Avoid double gamma correction in HDR forward rendering.
 
 ## 1. The Problem We Are Solving
@@ -19,7 +19,7 @@ Mix the two and you get:
 - Blown highlights on metals
 - Wrong tint when blending lights
 
-Spark stores textures as **UNORM** (linear 0–1 bytes) but treats albedo art as sRGB-encoded, decoding in the fragment shader via `color_space.glsl`. This chapter explains that contract and where it applies.
+Afire stores textures as **UNORM** (linear 0–1 bytes) but treats albedo art as sRGB-encoded, decoding in the fragment shader via `color_space.glsl`. This chapter explains that contract and where it applies.
 
 ### sRGB vs linear for beginners
 
@@ -33,9 +33,9 @@ Wrong pipeline (common beginner bug):
   × light intensity
   → muddy shadows, wrong highlights
 
-Correct pipeline (Spark):
+Correct pipeline (Afire):
   sample albedo
-  → sparkSrgbToLinear(albedo)   // decode to linear
+  → afireSrgbToLinear(albedo)   // decode to linear
   × BRDF lighting in linear
   → HDR outColor
   → tonemap → gamma encode for monitor
@@ -43,22 +43,22 @@ Correct pipeline (Spark):
 
 | Texture type | Encoding | Decode in shader? |
 |--------------|----------|-------------------|
-| Albedo / base color | sRGB file | **Yes** — `sparkSrgbToLinear` |
+| Albedo / base color | sRGB file | **Yes** — `afireSrgbToLinear` |
 | Normal map | Linear | No |
 | Metallic-roughness (ORM) | Linear | No |
 | HDR emissive (RGBA32F) | Linear HDR | No sRGB decode |
 
 **Double gamma bug:** applying `pow(color, 2.2)` after already decoding sRGB washes out contrast. Decode **once** at albedo sample.
 
-## 1b. Concept Deep Dive — sparkSrgbToLinear Contract
+## 1b. Concept Deep Dive — afireSrgbToLinear Contract
 
 ### Storage vs interpretation
 
-GPU images use `VK_FORMAT_R8G8B8A8_UNORM` — bytes map linearly to 0–1 in the sampler. Art files, however, are **sRGB-encoded**. Spark does not create separate `SRGB` VkFormats for the scene array; decoding happens in GLSL:
+GPU images use `VK_FORMAT_R8G8B8A8_UNORM` — bytes map linearly to 0–1 in the sampler. Art files, however, are **sRGB-encoded**. Afire does not create separate `SRGB` VkFormats for the scene array; decoding happens in GLSL:
 
 ```glsl
 // shaders/color_space.glsl
-vec3 sparkSrgbToLinear(vec3 srgb) {
+vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -71,7 +71,7 @@ This is the accurate piecewise sRGB transfer function — not a single `pow(x, 2
 
 | Sample | Decode? |
 |--------|---------|
-| Base color / albedo layer | **Yes** — `sparkSrgbToLinear(texture(...).rgb)` |
+| Base color / albedo layer | **Yes** — `afireSrgbToLinear(texture(...).rgb)` |
 | Normal map | No — stored linear |
 | Metallic-roughness (ORM) | No |
 | HDR float emissive (`sceneHdrTextures`) | No |
@@ -81,7 +81,7 @@ This is the accurate piecewise sRGB transfer function — not a single `pow(x, 2
 
 ### CPU-side sun and ambient stay linear
 
-`SceneRenderParams::lightColor` and `ambientColor` are already linear RGB when `ApplyTimeOfDayLighting` or manual demos fill them. Do **not** run `sparkSrgbToLinear` on UBO colors — only on texture samples that originated as PNG/JPEG art.
+`SceneRenderParams::lightColor` and `ambientColor` are already linear RGB when `ApplyTimeOfDayLighting` or manual demos fill them. Do **not** run `afireSrgbToLinear` on UBO colors — only on texture samples that originated as PNG/JPEG art.
 
 ### Tonemap is the encode step (Part X)
 
@@ -105,7 +105,7 @@ linear = ((srgb + 0.055) / 1.055)^2.4   otherwise
 
 (Shader uses normalized 0–1 channel values, not 0–255.)
 
-### Spark's storage decision
+### Afire's storage decision
 
 ```cpp
 // GPU image format
@@ -117,12 +117,12 @@ VK_FORMAT_R8G8B8A8_UNORM   // NOT SRGB8_ALPHA8
 | `SRGB8_ALPHA8` format | Hardware decode on sample | Same format for normal/ORM maps is wrong |
 | `UNORM` + shader decode | One array for all map types | Must remember which maps decode |
 
-Spark chooses **UNORM + selective decode** — albedo and sky art yes; normal, metallic-roughness, emissive data no.
+Afire chooses **UNORM + selective decode** — albedo and sky art yes; normal, metallic-roughness, emissive data no.
 
-### sparkSrgbToLinear implementation
+### afireSrgbToLinear implementation
 
 ```glsl
-vec3 sparkSrgbToLinear(vec3 srgb) {
+vec3 afireSrgbToLinear(vec3 srgb) {
     vec3 lo = srgb / 12.92;
     vec3 hi = pow((srgb + vec3(0.055)) / vec3(1.055), vec3(2.4));
     return mix(lo, hi, step(vec3(0.04045), srgb));
@@ -137,20 +137,20 @@ Included from `color_space.glsl` in `scene.frag` and sky paths.
 
 ```glsl
 vec4 tex = texture(sceneTextures, vec3(vTexCoord, float(layer)));
-base *= sparkSrgbToLinear(tex.rgb);
+base *= afireSrgbToLinear(tex.rgb);
 ```
 
 **Equirect sky texture:**
 
 ```glsl
-skyCol = sparkSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
+skyCol = afireSrgbToLinear(tex.rgb) * push.albedoTint.rgb;
 ```
 
 **Not decoded:**
 
 - Normal map XYZ (tangent space vectors)
 - Metallic-roughness packed channels
-- Emissive map when treated as linear HDR emissive mask (Spark multiplies without sRGB on emissive map sample in some paths — verify: emissive map uses raw `.rgb` multiply)
+- Emissive map when treated as linear HDR emissive mask (Afire multiplies without sRGB on emissive map sample in some paths — verify: emissive map uses raw `.rgb` multiply)
 
 Check emissive path:
 
@@ -163,7 +163,7 @@ Emissive maps are typically **linear** (not sRGB) — correct to skip decode.
 ### Linear workflow through the frame
 
 ```text
-sRGB file → CPU RGBA8 → GPU UNORM sample → sparkSrgbToLinear → BRDF → HDR float out
+sRGB file → CPU RGBA8 → GPU UNORM sample → afireSrgbToLinear → BRDF → HDR float out
                                                                               ↓
                                                                     tonemap (Part VIII) → display sRGB
 ```
@@ -178,7 +178,7 @@ Lighting never converts back to sRGB mid-shader. `outColor` is linear HDR until 
 
 | Mistake | Symptom |
 |---------|---------|
-| Albedo painted in linear in Substance | Washed out after `sparkSrgbToLinear` — double decode |
+| Albedo painted in linear in Substance | Washed out after `afireSrgbToLinear` — double decode |
 | Normal map saved as sRGB in exporter | Wrong lighting, purple/green shifts |
 | ORM in sRGB | Metallic channel crushed |
 | Skip decode on albedo | Dark, contrasty materials |
@@ -187,11 +187,11 @@ Author albedo in sRGB (default in art tools). Mark normal/ORM as **non-color dat
 
 ### HDR sun and lights
 
-`ubo.lightColor.rgb * ubo.lightColor.w` is **linear radiance** — not sRGB. Intensity can exceed 1.0. Do not run sun color through `sparkSrgbToLinear` unless you intentionally stored sun color as sRGB bytes on CPU (Spark does not).
+`ubo.lightColor.rgb * ubo.lightColor.w` is **linear radiance** — not sRGB. Intensity can exceed 1.0. Do not run sun color through `afireSrgbToLinear` unless you intentionally stored sun color as sRGB bytes on CPU (Afire does not).
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### UNORM array, shader decode
 
@@ -201,27 +201,27 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** One format for albedo, normal, MR, emissive layers; decode only where needed.
 
-**In Spark:** `VulkanSceneTextureUploader`, header comment.
+**In Afire:** `VulkanSceneTextureUploader`, header comment.
 
 ### color_space.glsl include
 
-**Concept:** sparkSrgbToLinear
+**Concept:** afireSrgbToLinear
 
 **Decision:** Shared function, not inline per sample
 
 **Why:** Single correct implementation; include guard prevents duplicate symbols.
 
-**In Spark:** `shaders/color_space.glsl`.
+**In Afire:** `shaders/color_space.glsl`.
 
 ### Albedo and sky only
 
 **Concept:** Where decode happens
 
-**Decision:** `sparkSrgbToLinear` on base color and equirect sky
+**Decision:** `afireSrgbToLinear` on base color and equirect sky
 
 **Why:** Art textures are sRGB; data maps are linear.
 
-**In Spark:** `scene.frag` albedo and sky branches.
+**In Afire:** `scene.frag` albedo and sky branches.
 
 ### Linear HDR scene output
 
@@ -231,7 +231,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Tonemap pass owns display encoding (Part VIII).
 
-**In Spark:** HDR color attachment format.
+**In Afire:** HDR color attachment format.
 
 ### No CPU gamma on load
 
@@ -241,19 +241,19 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Bytes already represent sRGB encoding from file format.
 
-**In Spark:** `Texture2D::SetPixels`.
+**In Afire:** `Texture2D::SetPixels`.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/color_space.glsl`
 - `shaders/scene.frag` (albedo resolve block)
-- `include/spark/render/scene/VulkanSceneTextureUploader.hpp` (format comment)
+- `include/afire/render/scene/VulkanSceneTextureUploader.hpp` (format comment)
 
 ### Step 1 — Visualize linear vs skip
 
-Temporarily comment `sparkSrgbToLinear` on albedo — scene looks darker and harsher. Restore.
+Temporarily comment `afireSrgbToLinear` on albedo — scene looks darker and harsher. Restore.
 
 ### Step 2 — Solid white albedo
 
@@ -287,15 +287,15 @@ Color space mistakes surface as "lighting feels wrong" — fix gamma before tuni
 
 ## 7. Exercises
 
-1. Plot `sparkSrgbToLinear(x)` for x in [0,1] — compare to `pow(x, 2.2)` approximation.
+1. Plot `afireSrgbToLinear(x)` for x in [0,1] — compare to `pow(x, 2.2)` approximation.
 2. Load same albedo with and without decode — screenshot difference in shadow terminator.
-3. Find all `sparkSrgbToLinear` call sites in Spark shaders (grep).
+3. Find all `afireSrgbToLinear` call sites in Afire shaders (grep).
 4. Explain why sun `lightColor` skips decode in one paragraph.
-5. If switching to `SRGB8_ALPHA8` for albedo only, what happens to normal map layers in the same image? (Cannot share one array format — reinforces Spark design.)
+5. If switching to `SRGB8_ALPHA8` for albedo only, what happens to normal map layers in the same image? (Cannot share one array format — reinforces Afire design.)
 
 ## Summary
 
-Spark stores scene textures as UNORM and decodes sRGB-encoded albedo and sky art in the shader with `sparkSrgbToLinear`. Normal, metallic-roughness, and emissive maps sample as linear data. Keep all BRDF accumulation in linear space; defer display gamma to the tonemap pass.
+Afire stores scene textures as UNORM and decodes sRGB-encoded albedo and sky art in the shader with `afireSrgbToLinear`. Normal, metallic-roughness, and emissive maps sample as linear data. Keep all BRDF accumulation in linear space; defer display gamma to the tonemap pass.
 
 ---
 

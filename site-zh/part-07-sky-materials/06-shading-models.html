@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 着色模型 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1069,7 +1069,7 @@
 <p>引擎应该 <strong>按材质</strong> 选择着色模型，在 <code>scene.frag</code> 里用一个推送常量分支。跟着做：放两个相同的球，一个设 <code>LitPbr</code>，一个设 <code>ToonCel</code>，调色带，直到同一盏太阳和点光源下赛璐珞读起来干净利落。</p>
 <h2 id="b.scene.frag-cook-torrance-pbr">1b. 概念深挖 — scene.frag 里的 Cook-Torrance PBR</h2>
 <h3 id="evalbrdf-litpbr">evalBRDF — LitPbr 的核心</h3>
-<p>Spark 的 PBR 路径用 GGX 法线分布、Smith 几何项和 Schlick 菲涅尔：</p>
+<p>Afire 的 PBR 路径用 GGX 法线分布、Smith 几何项和 Schlick 菲涅尔：</p>
 <pre><code class="language-glsl">// shaders/scene.frag (lines 203–237)
 vec3 evalBRDF(vec3 N, vec3 V, vec3 L, vec3 baseColor, float metallic, float roughness,
         vec3 radiance, float wrapNL) {
@@ -1097,10 +1097,10 @@ vec3 evalBRDF(vec3 N, vec3 V, vec3 L, vec3 baseColor, float metallic, float roug
 vec3 sunBrdf = evalBRDF(N, V, Ld, base, met, rough, sunRad, sunDiffuseWrap);
 Lo += sunBrdf * sunShadow;
 accumulatePunctualPbr(N, V, base, met, rough, Lo);  // clustered point/spot lights
-vec3 iblSpecular = sparkEvalSpecularIbl(...);
-vec3 iblDiffuse = sparkEvalDiffuseIbl(...);
+vec3 iblSpecular = afireEvalSpecularIbl(...);
+vec3 iblDiffuse = afireEvalDiffuseIbl(...);
 vec3 color = ambient + Lo + iblSpecular + emissive;
-sparkApplyTransmission(...);  // KHR_materials_transmission
+afireApplyTransmission(...);  // KHR_materials_transmission
 outColor = vec4(color, alpha);
 </code></pre>
 <h3 id="nl">卡通路径 — 量化 N·L 之后返回</h3>
@@ -1125,7 +1125,7 @@ push.toonRimPower = d.toonRimPower;
 </code></pre>
 <h2 id="section-1">2. 核心概念</h2>
 <h3 id="section-2">一条管线，着色器里分支</h3>
-<p>Spark 保持 <strong>一条</strong> 受光图形管线（<code>pipelineLit</code>），在 <code>scene.frag</code> 里用 <code>push.shadingModel</code> 切换着色。PBR 用 Cook-Torrance 的 <code>evalBRDF</code>；卡通用分带的包裹漫反射、阶梯镜面和视线边缘光。</p>
+<p>Afire 保持 <strong>一条</strong> 受光图形管线（<code>pipelineLit</code>），在 <code>scene.frag</code> 里用 <code>push.shadingModel</code> 切换着色。PBR 用 Cook-Torrance 的 <code>evalBRDF</code>；卡通用分带的包裹漫反射、阶梯镜面和视线边缘光。</p>
 <table class="table">
 <thead>
 <tr>
@@ -1191,7 +1191,7 @@ push.toonRimPower = d.toonRimPower;
 <td></td>
 </tr>
 <tr>
-<td><code>sparkEvalSpecularIbl</code></td>
+<td><code>afireEvalSpecularIbl</code></td>
 <td></td>
 <td>✓</td>
 <td></td>
@@ -1231,7 +1231,7 @@ push.toonRimPower = d.toonRimPower;
 </table>
 <p>PBR 忽略这些字段；卡通完全忽略 IBL 镜面。</p>
 <h3 id="ibl-pbr">IBL 只给 PBR</h3>
-<p>卡通路径用半球环境补光，在 <code>sparkEvalSpecularIbl</code> 之前就退出。风格化角色保持干净，没有油亮的环境反射。这是设计，不是疏忽。</p>
+<p>卡通路径用半球环境补光，在 <code>afireEvalSpecularIbl</code> 之前就退出。风格化角色保持干净，没有油亮的环境反射。这是设计，不是疏忽。</p>
 <h3 id="section-5">提前返回的结构</h3>
 <pre><code class="language-text">scene.frag main():
 sky early-out (push.skyMode != 0)
@@ -1241,34 +1241,34 @@ if (push.shadingModel == ToonCel) { … punctual toon … return; }
 </code></pre>
 <p>把卡通放在提前返回的块里，PBR 路径就不必嵌套一长串 <code>else</code>。</p>
 <h2 id="section-6">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。</p>
 <h3 id="uint8">绘制项上的 uint8 → 推送常量</h3>
 <p><strong>概念：</strong> <code>SceneShadingModel</code> 枚举</p>
 <p><strong>决策：</strong> 每条绘制一个紧凑的 <code>uint8</code>，再拷进推送块</p>
 <p><strong>原因：</strong> 还没有 SPIR-V 特化常量；按绘制切换很便宜。</p>
-<p><strong>在 Spark 中：</strong> <code>SceneShadingModel.hpp</code>、<code>VulkanSceneOpaquePass.cpp</code></p>
+<p><strong>在 Afire 中：</strong> <code>SceneShadingModel.hpp</code>、<code>VulkanSceneOpaquePass.cpp</code></p>
 <h3 id="if-shadingmodel-1.return"><code>if (shadingModel == 1) { … return; }</code></h3>
 <p><strong>概念：</strong> 片元主函数里卡通在 PBR 之前</p>
 <p><strong>决策：</strong> 共享取样之后提前返回</p>
 <p><strong>原因：</strong> PBR 路径保持线性；卡通自己管环境混合。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 大约第 504–549 行</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 大约第 504–549 行</p>
 <h3 id="nl-sundiffusewrap">N·L 上的 <code>sunDiffuseWrap</code></h3>
 <p><strong>概念：</strong> 卡通的包裹漫反射</p>
 <p><strong>决策：</strong> 量化色带之前先软化明暗交界</p>
 <p><strong>原因：</strong> 避免曲面上出现单级硬切的赛璐珞。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 卡通太阳块</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 卡通太阳块</p>
 <h3 id="sunshadow">两条路径都乘 <code>sunShadow</code></h3>
 <p><strong>概念：</strong> 共享的阴影相乘</p>
 <p><strong>决策：</strong> 赛璐珞角色仍然接收 CSM</p>
 <p><strong>原因：</strong> 风格化作用在受光项上，不作用在可见性上。</p>
-<p><strong>在 Spark 中：</strong> <code>scene.frag</code> 的 <code>sunShadow</code> 计算</p>
+<p><strong>在 Afire 中：</strong> <code>scene.frag</code> 的 <code>sunShadow</code> 计算</p>
 <h2 id="section-7">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
 <li><code>shaders/scene.frag</code></li>
-<li><code>include/spark/render/scene/SceneShadingModel.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code></li>
-<li><code>src/spark/demo/ToonShadingDemo.cpp</code>（可选对照）</li>
+<li><code>include/afire/render/scene/SceneShadingModel.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code></li>
+<li><code>src/afire/demo/ToonShadingDemo.cpp</code>（可选对照）</li>
 </ul>
 <h3 id="section-8">步骤 1 — 找到着色分支</h3>
 <p><em>卡通路径：分带漫反射、镜面边缘、边缘高光。</em></p>
@@ -1317,8 +1317,8 @@ ambient += ubo.ambientProbe.rgb * ubo.ambientProbe.w * base * mix(0.35, 0.12, me
 float aoAmb = mix(0.74, 1.0, pow(clamp(dot(N, V), 0.0, 1.0), 0.58));
 ambient *= aoAmb * occlusion;
 
-vec3 iblSpecular = sparkEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
-vec3 iblDiffuse = sparkEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
+vec3 iblSpecular = afireEvalSpecularIbl(sceneTextures, N, V, base, met, rough, occlusion);
+vec3 iblDiffuse = afireEvalDiffuseIbl(sceneTextures, N, base, met, aoAmb * occlusion);
 if (ubo.iblParams.w &gt; 0.5) {
     ambient = mix(ambient, iblDiffuse, mix(0.55, 0.92, met));
     ambient *= mix(1.0, 0.12, met);
@@ -1335,7 +1335,7 @@ mat-&gt;SetToonRimIntensity(0.6f);
 mat-&gt;SetToonRimPower(3.0f);
 </code></pre>
 <h3 id="section-11">步骤 5 — 核对推送常量接线</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneOpaquePass.cpp
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneOpaquePass.cpp
 push.shadingModel = static_cast&lt;std::int32_t&gt;(d.shadingModel);
 push.toonDiffuseBands = std::clamp(d.toonDiffuseBands, 2, 8);
 push.toonRimIntensity = d.toonRimIntensity;
@@ -1351,7 +1351,7 @@ push.toonRimPower = d.toonRimPower;
 <li><strong>卡通没有阴影</strong> — 角色会飘起来；赛璐珞路径上保留 <code>sunShadow</code> 相乘。</li>
 <li><strong>色带太多</strong> — 看起来接近 PBR；赛璐珞最好读的是 2–4 带。</li>
 <li><strong>卡通上的 HDR 自发光</strong> — 色调映射之前可能裁切；风格化预设要封顶 <code>emissiveIntensity</code>。</li>
-<li><strong>指望卡通也有 IBL 镜面</strong> — Spark 按设计跳过它。</li>
+<li><strong>指望卡通也有 IBL 镜面</strong> — Afire 按设计跳过它。</li>
 <li><strong>推送字段不对</strong> — <code>toonDiffuseBands</code> 在 CPU 上被夹紧；小于 2 的值在着色器里仍然变成 2。</li>
 </ul>
 <h2 id="section-15">7. 练习</h2>
@@ -1446,7 +1446,7 @@ push.toonRimPower = d.toonRimPower;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

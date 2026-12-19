@@ -21,7 +21,7 @@
 这个组件包三件事：生成器设置（细分、范围、噪声）、可变的 `heightSamples[]`，以及兜底反照率染色。着色贴图放在同级的 `MaterialComponent` 上，和静态网格同一套分法：
 
 ```cpp
-// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
+// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 37–48)
 void TerrainComponent::RegenerateMesh(GameObject& owner) {
     EnsureHeightBuffer(owner);
     SharedPtr<Mesh> mesh = MakeShared<Mesh>(Utf8String("ProceduralTerrain"));
@@ -113,7 +113,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### TerrainComponent 在 OnAttach 时重建
 
@@ -123,7 +123,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 实体激活的第一帧就有合法网格，演示里不会踩到惰性初始化的坑。
 
-**在 Spark 里：** `TerrainComponent.cpp` 第 20–22 行。
+**在 Afire 里：** `TerrainComponent.cpp` 第 20–22 行。
 
 ### 单一重建函数
 
@@ -133,7 +133,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 笔刷、重置和挂载共用上传路径，自定义池行为一致。
 
-**在 Spark 里：** `TerrainComponent::RegenerateMesh` 第 37–49 行。
+**在 Afire 里：** `TerrainComponent::RegenerateMesh` 第 37–49 行。
 
 ### 局部与世界两套变体
 
@@ -143,7 +143,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 世界 API 对得上编辑器相机拾取；局部 API 对得上物体空间里的程序化工具。
 
-**在 Spark 里：** `TerrainComponent.hpp` 第 47–51 行。
+**在 Afire 里：** `TerrainComponent.hpp` 第 47–51 行。
 
 ### 在高度网格上走三角形
 
@@ -153,7 +153,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 坡面上准确，不必用解析高度场的射线步进近似。
 
-**在 Spark 里：** cpp 中的 `TerrainComponent::TryRaycastWorld`。
+**在 Afire 里：** cpp 中的 `TerrainComponent::TryRaycastWorld`。
 
 ### ResetHeightsToProcedural
 
@@ -163,7 +163,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 一次调用就能从雕刻试验回到演示基线。
 
-**在 Spark 里：** `TerrainComponent.hpp` 第 31 行。
+**在 Afire 里：** `TerrainComponent.hpp` 第 31 行。
 
 ### 材质单独用 MaterialComponent
 
@@ -173,17 +173,17 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 
 **原因：** 和所有网格同一套拆分，地形不是特殊着色情况。
 
-**在 Spark 里：** TerrainDemo 的实体搭建。
+**在 Afire 里：** TerrainDemo 的实体搭建。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/ecs/components/rendering/TerrainComponent.hpp`
-- `src/spark/ecs/components/rendering/TerrainComponent.cpp`
-- `include/spark/demo/TerrainDemo.hpp`
+- `include/afire/ecs/components/rendering/TerrainComponent.hpp`
+- `src/afire/ecs/components/rendering/TerrainComponent.cpp`
+- `include/afire/demo/TerrainDemo.hpp`
 
 ### 步骤 1 — 读 TerrainComponent 的公开 API
 
@@ -192,7 +192,7 @@ MaterialComponent* m = terrainObject->AddComponent<MaterialComponent>(...);
 *TerrainComponent API*
 
 ```cpp
-// include/spark/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
+// include/afire/ecs/components/rendering/TerrainComponent.hpp (lines 17–51)
 class TerrainComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Terrain;
@@ -237,7 +237,7 @@ public:
 *RegenerateMesh*
 
 ```cpp
-// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
+// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 20–49)
 void TerrainComponent::OnAttach(GameObject& owner) {
     RegenerateMesh(owner);
 }
@@ -277,7 +277,7 @@ void TerrainComponent::RegenerateMesh(GameObject& owner) {
 *ApplyHeightBrushLocal*
 
 ```cpp
-// src/spark/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
+// src/afire/ecs/components/rendering/TerrainComponent.cpp (lines 149–179)
 void TerrainComponent::ApplyHeightBrushLocal(GameObject& owner, Vector2 centerXZ, float radiusXZ, float deltaY) {
   // ...
             const float t = 1.0F - dist / radiusXZ;
@@ -317,7 +317,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject& owner, Vector2 centerXZ
 
 **帧图提醒：** 模拟和组件更新发生在 `OnUpdate`；快照填充发生在 `OnRender` 或专门的提交阶段；GPU 工作在 `PresentFrame`。第十一篇和第十二篇都不会从玩法代码里新增 Vulkan 调用，只是往快照上加数组，并在 `VulkanRenderer` 里增加录制槽。每增加一种绘制，都对照第十篇的 HDR 顺序：世界内容进 HDR 子通道，屏幕 UI 放在色调映射之后。
 
-`RegenerateMesh` 走的上传路径和第 1 章初次构建相同，都是 Custom 槽。最终样子由第七篇的材质决定，光有几何时场景通道里是灰的。Spark 基线里笔刷雕刻是同步的。规划编辑器功能时，把 `RegenerateMesh` 的毫秒数当成硬性体验预算。
+`RegenerateMesh` 走的上传路径和第 1 章初次构建相同，都是 Custom 槽。最终样子由第七篇的材质决定，光有几何时场景通道里是灰的。Afire 基线里笔刷雕刻是同步的。规划编辑器功能时，把 `RegenerateMesh` 的毫秒数当成硬性体验预算。
 
 ## 6. 坑与调试
 
@@ -327,7 +327,7 @@ void TerrainComponent::ApplyHeightBrushLocal(GameObject& owner, Vector2 centerXZ
 - **高细分下每一笔都整网重建** — 会卡帧；正式项目要规划分块。
 - **射线 maxDistance 太短** — 掠射角下会打不中远处地形。
 
-**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
 
 开发时每次松开笔刷都对比 `heightSamples.GetSize()` 和 `HeightSampleCount(settings)`。数量分叉时，尺寸不匹配的提前返回看起来像笔刷坏了，代码其实是对的。
 

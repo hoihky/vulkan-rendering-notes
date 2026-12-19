@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 sprites · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Hybrid games render <strong>3D meshes</strong> and <strong>2D billboards</strong> in the same camera view. A world sprite is a textured quad transformed in world space — not a screen-space HUD element. It must respect HDR lighting headroom (Part X), depth occlusion against terrain and props, and the same texture array as PBR materials (Part IV).</p>
-<p>Spark implements world sprites as <strong>instanced draws</strong> over a baked unit quad, with per-sprite data in mapped SSBOs recorded by <code>VulkanSpritePass</code> inside the HDR subpass. Your build-along milestone: submit one textured sprite, capture a frame in RenderDoc, and confirm it draws into the float16 scene target with depth testing against a mesh occluder.</p>
+<p>Afire implements world sprites as <strong>instanced draws</strong> over a baked unit quad, with per-sprite data in mapped SSBOs recorded by <code>VulkanSpritePass</code> inside the HDR subpass. Your build-along milestone: submit one textured sprite, capture a frame in RenderDoc, and confirm it draws into the float16 scene target with depth testing against a mesh occluder.</p>
 <h3 id="d-sprites-in-a-3d-world-beginner">2D sprites in a 3D world (beginner)</h3>
 <p>A <strong>sprite</strong> here is a flat rectangle with a picture on it — like a cardboard cutout of a grass tuft or a character in a 2.5D game. It is placed at a <strong>3D world position</strong> but rendered as a quad that typically <strong>billboards</strong> (faces the camera).</p>
 <pre><code class="language-text">3D mesh tree     = full model with depth and lighting
@@ -1081,11 +1081,11 @@ Screen UI        = drawn in 2D screen space AFTER tonemap (Part XI later chapter
 <li>Accumulate HDR brightness for glowing effects.</li>
 </ul>
 <h3 id="instancing-one-quad-many-sprites">Instancing: one quad, many sprites</h3>
-<p>Instead of 100 draw calls for 100 grass sprites, Spark stores per-sprite data (position, UV rect, color) in a <strong>storage buffer</strong> and draws the shared unit quad <strong>100 instances</strong> in one or few draws. The vertex shader reads instance ID to fetch the correct transform and UV offset.</p>
+<p>Instead of 100 draw calls for 100 grass sprites, Afire stores per-sprite data (position, UV rect, color) in a <strong>storage buffer</strong> and draws the shared unit quad <strong>100 instances</strong> in one or few draws. The vertex shader reads instance ID to fetch the correct transform and UV offset.</p>
 <h2 id="b.concept-deep-dive-instanced-quads-in-the-hdr-subpass">1b. Concept Deep Dive — Instanced Quads in the HDR Subpass</h2>
 <h3 id="scenespritedraw-is-a-flat-snapshot-not-live-ecs">SceneSpriteDraw is a flat snapshot, not live ECS</h3>
 <p>Submit walks <code>SpriteComponent</code> entities and appends plain structs to <code>SceneRenderParams::sprites</code>. Gameplay never touches Vulkan — the renderer reads <code>pendingScene</code> once per frame slot:</p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 18–39)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 18–39)
 void FillSpriteInstanceGpu(const SceneSpriteDraw&amp; sprite, VulkanSpriteInstanceGpu&amp; out) noexcept {
     std::memcpy(out.model, sprite.model.m, sizeof(out.model));
     out.uvRect[0] = sprite.uvRect.x;
@@ -1099,7 +1099,7 @@ void FillSpriteInstanceGpu(const SceneSpriteDraw&amp; sprite, VulkanSpriteInstan
 </code></pre>
 <p>One indexed draw with <code>gl_InstanceIndex</code> expands to N sprites — CPU cost is a memcpy loop, not N pipeline binds.</p>
 <h3 id="shared-unit-quad-unique-instance-transforms">Shared unit quad, unique instance transforms</h3>
-<p>Spark bakes four corners of a unit quad into the scene vertex buffer (<code>spriteQuadFirstIndex</code>, six indices). Each instance <code>model</code> matrix scales, rotates, and translates that template into world space. Tilemap draws share the same index range — corrupt quad upload breaks both systems.</p>
+<p>Afire bakes four corners of a unit quad into the scene vertex buffer (<code>spriteQuadFirstIndex</code>, six indices). Each instance <code>model</code> matrix scales, rotates, and translates that template into world space. Tilemap draws share the same index range — corrupt quad upload breaks both systems.</p>
 <h3 id="hdr-pass-depth-test-not-swapchain">HDR pass + depth test, not swapchain</h3>
 <p>World sprites target RGBA16F inside the HDR subpass with depth write/read against terrain and props. They are <strong>not</strong> screen-space HUD (Chapter 6). Capture RenderDoc: sprite draws appear on float16 color attachment, occluded by closer opaque meshes.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1140,15 +1140,15 @@ void FillSpriteInstanceGpu(const SceneSpriteDraw&amp; sprite, VulkanSpriteInstan
 </tbody>
 </table>
 <p>Gameplay never calls Vulkan. Demos attach <code>SpriteComponent</code>, set UV rect and texture, and let submit flatten the world. The renderer copies <code>pendingScene</code> once per frame slot — same immutability contract as mesh draw items from Part VII.</p>
-<p>When debugging missing sprites, print each draw's <code>textureLayer</code> and <code>uvRect</code> after submit. A layer of −1 with zero tint alpha discards early in <code>sprite.frag</code>. Compare Spark <code>Platformer2DDemo</code> coin entities for a minimal working setup.</p>
+<p>When debugging missing sprites, print each draw's <code>textureLayer</code> and <code>uvRect</code> after submit. A layer of −1 with zero tint alpha discards early in <code>sprite.frag</code>. Compare Afire <code>Platformer2DDemo</code> coin entities for a minimal working setup.</p>
 <h3 id="instance-ssbo-packing">Instance SSBO packing</h3>
 <p><code>VulkanSpritePass</code> owns <strong>per-flight mapped SSBOs</strong> (<code>instanceMapped[frameIndex]</code>). At record time, each <code>SceneSpriteDraw</code> is converted by <code>FillSpriteInstanceGpu</code> into a <code>VulkanSpriteInstanceGpu</code> struct whose layout matches <code>sprite_instance.glsl</code>. The vertex shader reads:</p>
 <pre><code class="language-glsl">SpriteInstanceGpu inst = instances[spriteBatch.instanceBase + uint(gl_InstanceIndex)];
 </code></pre>
-<p><strong>Instancing</strong> means one indexed draw call expands to N sprites: shared topology (six indices), unique per-instance model matrix, tint, UV bounds, layer, and lighting params. CPU cost scales with sprite count as a memcpy loop, not as N separate pipeline creations. Spark resets <code>instanceWriteCursor</code> at the start of each frame slot so stale instances never leak across flights.</p>
+<p><strong>Instancing</strong> means one indexed draw call expands to N sprites: shared topology (six indices), unique per-instance model matrix, tint, UV bounds, layer, and lighting params. CPU cost scales with sprite count as a memcpy loop, not as N separate pipeline creations. Afire resets <code>instanceWriteCursor</code> at the start of each frame slot so stale instances never leak across flights.</p>
 <p>Study <code>sprite_instance.glsl</code> next to <code>VulkanSpriteInstanceGpu</code> — field order and std430 padding must match.</p>
 <h3 id="shared-unit-quad-topology">Shared unit quad topology</h3>
-<p>Sprites do not upload unique vertex buffers per entity. During <code>VulkanRenderer::CreateSceneGeometry</code>, Spark appends four corners of a <strong>unit quad</strong> in the XY plane at Z=0 to the same interleaved VB that holds the unit cube and ground plane:</p>
+<p>Sprites do not upload unique vertex buffers per entity. During <code>VulkanRenderer::CreateSceneGeometry</code>, Afire appends four corners of a <strong>unit quad</strong> in the XY plane at Z=0 to the same interleaved VB that holds the unit cube and ground plane:</p>
 <pre><code class="language-text">local corners: (-0.5,-0.5,0) … (0.5,0.5,0)
 UV: (0,0) … (1,1)
 </code></pre>
@@ -1199,57 +1199,57 @@ UV: (0,0) … (1,1)
 <p>SceneBlendMode selects among pipelines created in CreateGraphicsPipeline loop — default vs additive. Record path should batch consecutive sprites sharing blend mode and texture to minimize pipeline binds. Premultiplied alpha assets need matching blend func or fringes appear dark.</p>
 <p>Compare VkPipelineDepthStencilStateCreateInfo between scene lit pipeline and sprite pipeline in RenderDoc pipeline state panes — depthWriteEnable differs. For ground decals coplanar with terrain, artists use render layer and slight polygon offset in model matrix; depth test still prevents drawing behind hills. Additive sprites for muzzle flash may use depthTest OFF in their blend pipeline variant — confirm in VulkanSpritePass CreateGraphicsPipeline loop per SceneBlendMode.</p>
 <h3 id="texture-array-and-srgb-decode">Texture array and sRGB decode</h3>
-<p>Sprites sample the same <code>sampler2DArray sceneTextures</code> binding as PBR meshes (set 0, binding 1). Submit registers atlas PNGs into <code>SceneRenderParams::sceneTextures</code> and stores the layer index on each draw. In <code>sprite.frag</code>, <code>sampleBase()</code> calls <code>texture(sceneTextures, vec3(vTex, float(vLayer)))</code> then <strong><code>sparkSrgbToLinear</code></strong> before tint multiply — identical color workflow to Part IV albedo sampling.</p>
+<p>Sprites sample the same <code>sampler2DArray sceneTextures</code> binding as PBR meshes (set 0, binding 1). Submit registers atlas PNGs into <code>SceneRenderParams::sceneTextures</code> and stores the layer index on each draw. In <code>sprite.frag</code>, <code>sampleBase()</code> calls <code>texture(sceneTextures, vec3(vTex, float(vLayer)))</code> then <strong><code>afireSrgbToLinear</code></strong> before tint multiply — identical color workflow to Part IV albedo sampling.</p>
 <p>The vertex shader remaps unit-quad UVs into atlas space with half-texel inset (<code>sprite.vert</code> lines 25–29) to reduce bleeding when neighboring atlas cells differ. If <code>textureLayer &lt; 0</code>, the fragment shader skips the sample and outputs <code>vTint</code> alone — useful for debug overlays and flat-color placeholders while iterating on transform and sort order.</p>
 <p>findOrAddTexture in submit deduplicates by pointer equality on SharedPtr<texture2d>. Two loads of same path create distinct layers if pointers differ — cache textures in GameWorld registry like Platformer2DDemo. Mip generation at upload reduces shimmer on minified distant sprites in 2.5D scenes.</texture2d></p>
-<p>Part IV texture upload chooses sRGB vs UNORM format; sprite.frag always decode albedo with sparkSrgbToLinear before tint and lighting. Debugging washed sprites: verify PNG is sRGB authored, decode runs once, and HDR exposure is not applied twice. Array layer clamp in fragment shader prevents out-of-range when texture deregistered but draw remains one frame stale.</p>
+<p>Part IV texture upload chooses sRGB vs UNORM format; sprite.frag always decode albedo with afireSrgbToLinear before tint and lighting. Debugging washed sprites: verify PNG is sRGB authored, decode runs once, and HDR exposure is not applied twice. Array layer clamp in fragment shader prevents out-of-range when texture deregistered but draw remains one frame stale.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="flat-array-on-scenerenderparams">Flat array on SceneRenderParams</h3>
 <p><strong>Concept:</strong> SceneSpriteDraw snapshot record</p>
 <p><strong>Decision:</strong> Flat array on SceneRenderParams</p>
 <p><strong>Why:</strong> Renderer reads one contiguous list per frame; no virtual calls or component lookups during command recording.</p>
-<p><strong>In Spark:</strong> <code>include/spark/engine/SceneRenderParams.hpp</code> — <code>SceneSpriteDraw</code> at lines 108–128.</p>
+<p><strong>In Afire:</strong> <code>include/afire/engine/SceneRenderParams.hpp</code> — <code>SceneSpriteDraw</code> at lines 108–128.</p>
 <h3 id="fillspriteinstancegpu-mapped-per-flight-buffer">FillSpriteInstanceGpu + mapped per-flight buffer</h3>
 <p><strong>Concept:</strong> Instance SSBO packing</p>
 <p><strong>Decision:</strong> FillSpriteInstanceGpu + mapped per-flight buffer</p>
 <p><strong>Why:</strong> Host-visible coherent memory avoids staging for dynamic sprite counts; cursor reset prevents cross-frame garbage.</p>
-<p><strong>In Spark:</strong> <code>src/spark/render/sprites2d/VulkanSpritePass.cpp</code> — <code>FillSpriteInstanceGpu</code> lines 18–40.</p>
+<p><strong>In Afire:</strong> <code>src/afire/render/sprites2d/VulkanSpritePass.cpp</code> — <code>FillSpriteInstanceGpu</code> lines 18–40.</p>
 <h3 id="embed-quad-in-createscenegeometry">Embed quad in CreateSceneGeometry</h3>
 <p><strong>Concept:</strong> Shared unit quad topology</p>
 <p><strong>Decision:</strong> Embed quad in CreateSceneGeometry</p>
 <p><strong>Why:</strong> Zero extra buffer binds at runtime; tilemap pass reuses the same quad index range.</p>
-<p><strong>In Spark:</strong> <code>src/spark/render/core/VulkanRenderer.cpp</code> — sprite verts lines 692–725.</p>
+<p><strong>In Afire:</strong> <code>src/afire/render/core/VulkanRenderer.cpp</code> — sprite verts lines 692–725.</p>
 <h3 id="composite2dpass-after-opaque-scene">composite2DPass after opaque scene</h3>
 <p><strong>Concept:</strong> HDR scene subpass placement</p>
 <p><strong>Decision:</strong> composite2DPass after opaque scene</p>
 <p><strong>Why:</strong> Single HDR subpass keeps depth attachment valid for 2D/3D compositing before particles.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> lines 303–327 — tilemapCtx + spriteCtx.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> lines 303–327 — tilemapCtx + spriteCtx.</p>
 <h3 id="dedicated-sprite-pipelines-per-blend-mode">Dedicated sprite pipelines per blend mode</h3>
 <p><strong>Concept:</strong> Alpha blending and depth policy</p>
 <p><strong>Decision:</strong> Dedicated sprite pipelines per blend mode</p>
 <p><strong>Why:</strong> Separates depth-write policy and blend attachments from mesh pipelines without duplicating shader code.</p>
-<p><strong>In Spark:</strong> <code>VulkanSpritePass::CreateGraphicsPipeline</code> — depth lines 226–232.</p>
+<p><strong>In Afire:</strong> <code>VulkanSpritePass::CreateGraphicsPipeline</code> — depth lines 226–232.</p>
 <h3 id="reuse-scene-descriptor-set-layout">Reuse scene descriptor set layout</h3>
 <p><strong>Concept:</strong> Texture array and sRGB decode</p>
 <p><strong>Decision:</strong> Reuse scene descriptor set layout</p>
 <p><strong>Why:</strong> One texture array for meshes, sprites, and tilemaps — submit assigns layers consistently.</p>
-<p><strong>In Spark:</strong> <code>shaders/sprite.frag</code> — <code>sampleBase()</code> lines 21–28.</p>
+<p><strong>In Afire:</strong> <code>shaders/sprite.frag</code> — <code>sampleBase()</code> lines 21–28.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/render/sprites2d/VulkanSpritePass.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanSpritePass.cpp</code></li>
 <li><code>shaders/sprite.vert</code></li>
 <li><code>shaders/sprite.frag</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-read-scenespritedraw-fields">Step 1 — Read SceneSpriteDraw fields</h3>
 <p>Note sort keys used in Chapter 5 stable sort.</p>
 <p><em>SceneSpriteDraw</em></p>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 108–128)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 108–128)
 struct SceneSpriteDraw {
     Matrix4 model = Matrix4::Identity;
     Vector4 tint{1.0F, 1.0F, 1.0F, 1.0F};
@@ -1275,7 +1275,7 @@ struct SceneSpriteDraw {
 <h3 id="step-2-trace-instance-packing">Step 2 — Trace instance packing</h3>
 <p>Follow SceneSpriteDraw into SSBO layout.</p>
 <p><em>FillSpriteInstanceGpu</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 18–40)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 18–40)
 void FillSpriteInstanceGpu(const SceneSpriteDraw&amp; sprite, VulkanSpriteInstanceGpu&amp; out) noexcept {
     std::memcpy(out.model, sprite.model.m, sizeof(out.model));
     out.tint[0] = sprite.tint.x;
@@ -1326,7 +1326,7 @@ void main() {
 <h3 id="step-4-locate-hdr-composite-record-slot">Step 4 — Locate HDR composite record slot</h3>
 <p>composite2DPass after opaque scene.</p>
 <p><em>composite2DPass</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 303–327)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 303–327)
 if (sceneParamsValid &amp;&amp; frameIndex &lt; sceneDescriptors.DescriptorSetCount()) {
     const VulkanTilemapRecordContext tilemapCtx{
             .scene = &amp;pendingScene,
@@ -1356,7 +1356,7 @@ if (sceneParamsValid &amp;&amp; frameIndex &lt; sceneDescriptors.DescriptorSetCo
 <h3 id="step-5-inspect-pipeline-depthblend-state">Step 5 — Inspect pipeline depth/blend state</h3>
 <p>Depth test ON, write OFF.</p>
 <p><em>sprite depth</em></p>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanSpritePass.cpp (lines 226–232)
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanSpritePass.cpp (lines 226–232)
 VkPipelineDepthStencilStateCreateInfo ds{};
 ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 ds.depthTestEnable = VK_TRUE;
@@ -1374,7 +1374,7 @@ vec4 sampleBase() {
         return vTint;
     }
     vec4 tex = texture(sceneTextures, vec3(vTex, float(vLayer)));
-    tex.rgb = sparkSrgbToLinear(tex.rgb);
+    tex.rgb = afireSrgbToLinear(tex.rgb);
     return tex * vTint;
 }
 
@@ -1407,9 +1407,9 @@ void main() {
 <li><strong>Depth write ON for sprites</strong> — later transparent sprites fail depth and disappear.</li>
 <li><strong>Forgetting sRGB decode</strong> — atlas colors look washed out in HDR linear space.</li>
 <li><strong>One VkDraw per sprite without instancing</strong> — CPU record cost explodes past a few hundred sprites.</li>
-<li><strong>Wrong UV rect orientation</strong> — Spark uses bottom-left origin for uniform-grid atlases (Chapter 3); Tiled exports may need Y flip at import.</li>
+<li><strong>Wrong UV rect orientation</strong> — Afire uses bottom-left origin for uniform-grid atlases (Chapter 3); Tiled exports may need Y flip at import.</li>
 </ul>
-<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Spark capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
+<p><strong>Debugging workflow:</strong> when visuals wrong, capture RenderDoc and list (1) pass name, (2) attachment format, (3) bound pipeline, (4) push/SSBO bytes for one failing draw. Compare with Afire capture on the same demo. Validation errors include VUID — search Khronos spec. CPU-side logging of snapshot array sizes (<code>sprites</code>, <code>tilemaps</code>, <code>draws</code>) often finds empty submit before GPU debugging.</p>
 <h2 id="exercises">7. Exercises</h2>
 <ol>
 <li>Log <code>params.sprites.GetSize()</code> each frame in a 2D demo — correlate with RenderDoc draw instance counts.</li>
@@ -1526,7 +1526,7 @@ void main() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -6,7 +6,7 @@
 
 - Explain shadow mapping as a two-pass depth compare from light space.
 - Place shadow passes before the HDR scene pass in the frame graph.
-- Identify Spark's directional and punctual shadow pass objects.
+- Identify Afire's directional and punctual shadow pass objects.
 - Relate texel footprint to shadow map resolution and cascade count.
 
 ## 1. The Problem We Are Solving
@@ -15,7 +15,7 @@ Every direct-light shading model asks the same question: **Is this point visible
 
 **Shadow mapping** trades exactness for speed: render the scene from the light's viewpoint, store the nearest depth per texel, then during the main pass compare each shaded point's light-space depth against that texture. Wrong answers appear as blocky edges, acne, or detached shadows — but the core recipe is stable across decades of engines.
 
-You already have opaque mesh drawing with depth testing from earlier parts. Part IX adds offscreen depth images, depth-only pipelines, matrix upload for `worldToShadowClip`, and a visibility multiplier in the sun term. Spark implements the full path — you will trace it top-down before writing your own.
+You already have opaque mesh drawing with depth testing from earlier parts. Part IX adds offscreen depth images, depth-only pipelines, matrix upload for `worldToShadowClip`, and a visibility multiplier in the sun term. Afire implements the full path — you will trace it top-down before writing your own.
 
 ### Shadows in plain English
 
@@ -55,12 +55,12 @@ Light's view (shadow pass)          Player's view (main pass)
 
 You already have depth testing on the main pass from Part II. Shadow mapping adds a **second depth buffer** from the light's point of view.
 
-## 1b. Concept Deep Dive — Spark's Two-Pass Shadow Recipe
+## 1b. Concept Deep Dive — Afire's Two-Pass Shadow Recipe
 
 ### Frame graph: shadow before HDR scene
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp — RecordSceneCommandBuffer
+// src/afire/render/core/VulkanRenderer.cpp — RecordSceneCommandBuffer
 RecordShadowMapPass(commandBuffer, frameIndex);   // depth-only, offscreen
 hdrTonemapPass.BeginColorAttachmentBarrierIfNeeded(...);
 // ... opaque scene pass, sprites, particles ...
@@ -122,10 +122,10 @@ ndc       = clipLight.xyz / clipLight.w          // perspective or ortho
 uv        = ndc.xy * 0.5 + 0.5                   // [0,1]²
 refDepth  = ndc.z                                  // after bias (Ch. 8)
 mapDepth  = texture(shadowMap, uv).r
-visible   = (refDepth <= mapDepth)                 // Spark: lower Z = closer
+visible   = (refDepth <= mapDepth)                 // Afire: lower Z = closer
 ```
 
-**Handedness** must match between shadow pass projection and scene compare. Spark applies a linear Z-flip matrix when building `worldToShadowClip` so Vulkan's `[0,1]` depth range agrees with stored texels. **Y-flip** depends on viewport convention — Spark checks `ubo.viewportSize.w` and may flip V when sampling.
+**Handedness** must match between shadow pass projection and scene compare. Afire applies a linear Z-flip matrix when building `worldToShadowClip` so Vulkan's `[0,1]` depth range agrees with stored texels. **Y-flip** depends on viewport convention — Afire checks `ubo.viewportSize.w` and may flip V when sampling.
 
 The eye camera never renders occluders behind the viewer that still cast shadows **in front** of the camera. Only a light-space depth pass sees those silhouettes.
 
@@ -134,14 +134,14 @@ The eye camera never renders occluders behind the viewer that still cast shadows
 
 Shadow passes need **no color buffer**. Rasterization writes clip-space **Z** into a depth image; the fragment shader can be empty or omitted entirely.
 
-| Property | Typical Spark value | Why |
+| Property | Typical Afire value | Why |
 |----------|---------------------|-----|
 | Format | `VK_FORMAT_D32_SFLOAT` | Stable compare; avoids 16-bit banding when tuning bias |
 | Usage | `DEPTH_STENCIL_ATTACHMENT \| SAMPLED` | Write in pass, read in scene shader |
 | Final layout | `DEPTH_STENCIL_READ_ONLY_OPTIMAL` | Legal layout for `sampler2D` fetch |
 | Compare sampler | `compareEnable = false` | Manual compare in GLSL for MoltenVK portability |
 
-Pipeline state highlights: `depthTestEnable = true`, `depthWriteEnable = true`, `depthCompareOp = LESS`, **no** color attachments, cull mode usually back-face. After `vkCmdEndRenderPass`, the depth image must be in a layout the lit pass can sample — Spark sets this in the attachment description's `finalLayout`.
+Pipeline state highlights: `depthTestEnable = true`, `depthWriteEnable = true`, `depthCompareOp = LESS`, **no** color attachments, cull mode usually back-face. After `vkCmdEndRenderPass`, the depth image must be in a layout the lit pass can sample — Afire sets this in the attachment description's `finalLayout`.
 
 
 ### Frame graph placement
@@ -183,7 +183,7 @@ When profiling, measure **fill rate** (caster triangles × map resolution) separ
 | Shadow volumes | Stencil / extra geometry | Sharp when exact | Silhouette extraction; fill cost |
 | Ray tracing | BVH traversal | Physically correct penumbra | Hardware / denoise dependency |
 
-Spark uses **forward PBR** with shadow maps because the same mesh buffers, skinning path, and draw lists serve both lit and shadow passes. Ray-traced shadows can replace the compare later, but the **visibility term** in the BRDF remains: multiply direct light by `shadow ∈ [0,1]`.
+Afire uses **forward PBR** with shadow maps because the same mesh buffers, skinning path, and draw lists serve both lit and shadow passes. Ray-traced shadows can replace the compare later, but the **visibility term** in the BRDF remains: multiply direct light by `shadow ∈ [0,1]`.
 
 
 ### RenderDoc shadow debugging workflow
@@ -203,7 +203,7 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
@@ -216,7 +216,7 @@ No bias removes acne **and** Peter panning on all surfaces simultaneously; no si
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Dedicated pass objects per light class
 
@@ -226,7 +226,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Directional CSM and punctual spot/point maps use different projections, atlas layouts, and slot tables. Separate `VulkanDirectionalShadowPass` and `VulkanPunctualShadowPass` classes own render passes, images, pipelines, and record functions — the HDR scene pass stays a consumer, not a producer, of depth targets.
 
-**In Spark:** `include/spark/render/shadow/VulkanDirectionalShadowPass.hpp` and `VulkanPunctualShadowPass.hpp`.
+**In Afire:** `include/afire/render/shadow/VulkanDirectionalShadowPass.hpp` and `VulkanPunctualShadowPass.hpp`.
 
 ### Single depth attachment render pass
 
@@ -236,7 +236,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Omitting color attachments simplifies load/store and guarantees no accidental color writes. `finalLayout = DEPTH_STENCIL_READ_ONLY_OPTIMAL` on the attachment description transitions the image for shader read when the pass ends.
 
-**In Spark:** `VulkanDirectionalShadowPass::CreateResources` lines 104–112 — depth attachment with read-only final layout.
+**In Afire:** `VulkanDirectionalShadowPass::CreateResources` lines 104–112 — depth attachment with read-only final layout.
 
 ### RecordShadowMapPass before HDR begin
 
@@ -246,7 +246,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Uploads finish first; shadow maps populate and transition; then the HDR subpass samples them. Centralizing the call at line 213 makes pass order auditable in one glance.
 
-**In Spark:** `VulkanRenderer::RecordSceneCommandBuffer` — `RecordShadowMapPass` immediately after upload record.
+**In Afire:** `VulkanRenderer::RecordSceneCommandBuffer` — `RecordShadowMapPass` immediately after upload record.
 
 ### Shared mesh bindings via VulkanShadowRecordContext
 
@@ -256,7 +256,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Casters reuse static/custom VBs, index buffers, and skin SSBO from the opaque scene pass. Only pipeline, push constants (`lightViewProj`), and cull state differ — no duplicate geometry on CPU.
 
-**In Spark:** `RecordShadowMapPass` builds `VulkanShadowRecordContext` with the same buffers as `VulkanSceneOpaqueRecordContext`.
+**In Afire:** `RecordShadowMapPass` builds `VulkanShadowRecordContext` with the same buffers as `VulkanSceneOpaqueRecordContext`.
 
 ### Fixed atlas sizes with documented caps
 
@@ -266,7 +266,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Directional CSM packs into a known atlas; punctual caps (`kMaxSpotShadowMaps = 4`, `kMaxPointShadowMaps = 2`) bound worst-case GPU memory. Documented constants let gameplay code reason about shadow slot assignment.
 
-**In Spark:** `punctual_shadows.glsl` constants and directional `kMapSize` in `VulkanDirectionalShadowPass.cpp`.
+**In Afire:** `punctual_shadows.glsl` constants and directional `kMapSize` in `VulkanDirectionalShadowPass.cpp`.
 
 ### Manual depth compare in GLSL
 
@@ -274,33 +274,33 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Manual depth compare in GLSL
 
-**Why:** Spark avoids `sampler2DShadow` hardware compare for MoltenVK / portability subset compatibility. Scene and punctual includes implement PCF with explicit `refZ <= mapZ` tests.
+**Why:** Afire avoids `sampler2DShadow` hardware compare for MoltenVK / portability subset compatibility. Scene and punctual includes implement PCF with explicit `refZ <= mapZ` tests.
 
-**In Spark:** `scene.frag` comment at binding 3: depth compare in shader, not shadow sampler.
+**In Afire:** `scene.frag` comment at binding 3: depth compare in shader, not shadow sampler.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `src/spark/render/shadow/VulkanDirectionalShadowPass.cpp`
-- `src/spark/render/shadow/VulkanPunctualShadowPass.cpp`
-- `src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowPass.cpp`
+- `src/afire/render/shadow/VulkanPunctualShadowPass.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
 - `shaders/shadow_depth.vert`
 - `shaders/scene.frag`
-- `include/spark/render/lighting/SceneLightingProfile.hpp`
+- `include/afire/render/lighting/SceneLightingProfile.hpp`
 
-### Step 1 — Trace pass order in Spark
+### Step 1 — Trace pass order in Afire
 
 Open `VulkanRenderer::RecordSceneCommandBuffer`. After deferred uploads and custom mesh uploads, **`RecordShadowMapPass`** runs — still outside the HDR render pass. This single call site is the frame-graph anchor for all of Part IX.
 
 *Shadow pass slot before HDR work*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 211–214)
+// src/afire/render/core/VulkanRenderer.cpp (lines 211–214)
     deferredUploadBatch.Record(commandBuffer, device(), sceneTextureUploader, screenUi);
     customMeshPool.RecordUploads(commandBuffer);
     RecordShadowMapPass(commandBuffer, frameIndex);
@@ -314,7 +314,7 @@ Open `VulkanRenderer::RecordSceneCommandBuffer`. After deferred uploads and cust
 *Depth-only attachment and subpass*
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowPass.cpp (lines 104–120)
+// src/afire/render/shadow/VulkanDirectionalShadowPass.cpp (lines 104–120)
     VkAttachmentDescription depthAttachment{};
     depthAttachment.format = depthFormat;
     depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -341,7 +341,7 @@ Open `VulkanRenderer::RecordSceneCommandBuffer`. After deferred uploads and cust
 *Shadow record entry point and context*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 624–647)
+// src/afire/render/core/VulkanRenderer.cpp (lines 624–647)
 void VulkanRenderer::RecordShadowMapPass(VkCommandBuffer commandBuffer, std::uint32_t frameIndex) {
     if (frameIndex >= sceneDescriptors.DescriptorSetCount()) {
         return;
@@ -370,12 +370,12 @@ void VulkanRenderer::RecordShadowMapPass(VkCommandBuffer commandBuffer, std::uin
 
 ### Step 4 — Read the cascade math trace comment
 
-Before editing matrices, read Spark's documented pipeline from `lightDir` → CPU `worldToShadowClip` → shadow push constants → scene PCF. This comment is the authoritative checklist when shadows look offset or swimming.
+Before editing matrices, read Afire's documented pipeline from `lightDir` → CPU `worldToShadowClip` → shadow push constants → scene PCF. This comment is the authoritative checklist when shadows look offset or swimming.
 
 *End-to-end shadow data path trace*
 
 ```cpp
-// src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–20)
+// src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp (lines 13–20)
 /*
  * Shadow pipeline trace (single directional cascade):
  * 1) VulkanSceneUniformWriter: lightDir = normalize(scene.lightDirectionWorld) — toward sun.
@@ -393,7 +393,7 @@ Shadow matrices for sampling upload during `WriteUniformBuffer` — **before** c
 *CPU shadow state before GPU record*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 649–668)
+// src/afire/render/core/VulkanRenderer.cpp (lines 649–668)
 void VulkanRenderer::WriteUniformBuffer(std::uint32_t frameIndex) {
     void* const uniformMapped = sceneDescriptors.UniformMapped(frameIndex);
     if (!sceneParamsValid || uniformMapped == nullptr) {
@@ -432,7 +432,7 @@ Add a `RecordShadowMaps(cmd, frameIndex)` call in the same position: after resou
 
 ### Step 8 — Document your depth convention
 
-Write down: ortho vs perspective per light type, NDC Z range, whether you flip Y at sample time, and whether compare uses `<=` or `>=`. Spark's Z-flip matrix and viewport flag exist because mismatches here produce **inverted or swimming** shadows with otherwise correct geometry.
+Write down: ortho vs perspective per light type, NDC Z range, whether you flip Y at sample time, and whether compare uses `<=` or `>=`. Afire's Z-flip matrix and viewport flag exist because mismatches here produce **inverted or swimming** shadows with otherwise correct geometry.
 
 ## 5. How This Connects to the Rest of Your Engine
 
@@ -450,12 +450,12 @@ Part **IV** directional and punctual light code supplies radiance; Part IX multi
 1. Draw the data flow: mesh VB → shadow pass → depth image → scene FS compare.
 2. Capture RenderDoc on ThreeDDemo; list every pass before the HDR opaque draws.
 3. Compare pipeline create info: list three differences between scene lit and shadow depth pipelines.
-4. Estimate world texel size at 10 m from camera given Spark's directional atlas dimensions.
+4. Estimate world texel size at 10 m from camera given Afire's directional atlas dimensions.
 5. Write a one-paragraph explanation of why the light must render occluders the eye cannot see.
 
 ## Summary
 
-Shadow mapping is a light-space depth pre-pass plus a depth compare in the lit shader. Spark records directional and punctual shadow passes before the HDR subpass, shares mesh bindings with the opaque scene pass, and uploads cascade matrices on the CPU before command buffer recording.
+Shadow mapping is a light-space depth pre-pass plus a depth compare in the lit shader. Afire records directional and punctual shadow passes before the HDR subpass, shares mesh bindings with the opaque scene pass, and uploads cascade matrices on the CPU before command buffer recording.
 
 ---
 

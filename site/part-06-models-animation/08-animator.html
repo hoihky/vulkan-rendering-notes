@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 animator · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1059,7 +1059,7 @@
 <blockquote class="blockquote">
 <p><strong>Build-Along Milestone:</strong> Skinned character loops walk animation with smooth clip crossfade on manual switch.</p>
 </blockquote>
-<p><strong>Spark API note:</strong> Joint palettes must be finalized in <strong><code>OnUpdate</code> before</strong> <strong><code>world.Rendering().SubmitLit</code></strong> runs in <strong><code>OnRender</code></strong>. Legacy docs say “before <code>FillStandardLitSceneFromWorld</code>” — that name delegates to the same <strong><code>LitSceneSubmitter</code></strong> gather.</p>
+<p><strong>Afire API note:</strong> Joint palettes must be finalized in <strong><code>OnUpdate</code> before</strong> <strong><code>world.Rendering().SubmitLit</code></strong> runs in <strong><code>OnRender</code></strong>. Legacy docs say “before <code>FillStandardLitSceneFromWorld</code>” — that name delegates to the same <strong><code>LitSceneSubmitter</code></strong> gather.</p>
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Advance clip time with loop modes on AnimatorComponent.</li>
@@ -1088,13 +1088,13 @@ world × inverseBind → jointPalette[i]
 <p><strong>Loop modes:</strong> <code>Loop</code> (walk cycle), <code>Once</code> (attack), <code>Hold</code> (freeze last frame).</p>
 <h2 id="b.concept-deep-dive-clip-playback-and-crossfade">1b. Concept Deep Dive — Clip Playback and Crossfade</h2>
 <h3 id="update-priority-fsm-before-animator">Update priority: FSM before Animator</h3>
-<pre><code class="language-cpp">// include/spark/ecs/GameComponent.hpp (concept)
+<pre><code class="language-cpp">// include/afire/ecs/GameComponent.hpp (concept)
 ComponentUpdatePriority::AnimationDriver = 100;   // Character3DAnimFsm
 ComponentUpdatePriority::AnimatorPlayback = 200;    // AnimatorComponent
 </code></pre>
 <p>FSM selects clip index on frame N; Animator advances time and samples keys <strong>after</strong> FSM runs — same entity, ordered by priority.</p>
 <h3 id="computejointpalette-crossfade-blends-two-poses">ComputeJointPalette — crossfade blends two poses</h3>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t paletteMax) const {
     if (crossfade.active &amp;&amp; crossfade.duration &gt; 1.0e-4F) {
         const float blend = crossfade.elapsed / crossfade.duration;
@@ -1110,7 +1110,7 @@ void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, std::uint32_t p
 </code></pre>
 <p><code>SetClipIndexWithCrossfade</code> sets <code>crossfade.fromClip</code>, <code>crossfade.elapsed</code>, and <code>crossfade.duration</code> — locomotion FSM calls this when switching idle→walk so feet do not pop.</p>
 <h3 id="skinnedmeshpalette-at-submit-animator-or-bind-pose">SkinnedMeshPalette at submit — animator or bind pose</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/detail/SkinnedMeshPalette.cpp
+<pre><code class="language-cpp">// src/afire/scene/submit/detail/SkinnedMeshPalette.cpp
 bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
     if (animator != nullptr &amp;&amp; animator-&gt;GetSkeleton()) {
         animator-&gt;ComputeJointPalette(outPalette, paletteMax);
@@ -1125,7 +1125,7 @@ bool SkinnedMeshPalette::TryFill(..., const AnimatorComponent* animator, ...) {
 </code></pre>
 <p>Static props with skinned mesh but no animation still render correctly in bind pose — useful for editor placement before clips are assigned.</p>
 <h3 id="animloopmode-controls-time-at-end-of-clip">AnimLoopMode controls time at end of clip</h3>
-<pre><code class="language-cpp">// include/spark/animation/AnimLoopMode.hpp
+<pre><code class="language-cpp">// include/afire/animation/AnimLoopMode.hpp
 enum class AnimLoopMode : std::uint8_t {
     Loop = 0,   // wrap time with fmod
     Once = 1,   // clamp at duration, IsClipFinished() returns true
@@ -1145,39 +1145,39 @@ enum class AnimLoopMode : std::uint8_t {
 <h3 id="clip-lookup-by-name">Clip lookup by name</h3>
 <p>Skeleton exposes exact and case-insensitive name search — FSM and tooling resolve idle/walk/run without hard-coded indices when clip tables differ per asset.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="animatorcomponent-with-speed-loop-mode">AnimatorComponent with speed + loop mode</h3>
 <p><strong>Concept:</strong> Clip playback on OnUpdate</p>
 <p><strong>Decision:</strong> AnimatorComponent with speed + loop mode</p>
 <p><strong>Why:</strong> Separates <strong>time advancement</strong> from <strong>clip selection</strong> (FSM's job).</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/animation/AnimatorComponent.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/animation/AnimatorComponent.hpp</code></p>
 <h3 id="setclipindexwithcrossfade">SetClipIndexWithCrossfade</h3>
 <p><strong>Concept:</strong> Crossfade between clips</p>
 <p><strong>Decision:</strong> SetClipIndexWithCrossfade</p>
 <p><strong>Why:</strong> Default 0.2s blend; FSM sets crossfade duration per character weight.</p>
-<p><strong>In Spark:</strong> <code>AnimatorComponent.cpp</code> — CrossfadeState + ComputeBlendedPalette</p>
+<p><strong>In Afire:</strong> <code>AnimatorComponent.cpp</code> — CrossfadeState + ComputeBlendedPalette</p>
 <h3 id="public-palette-api-for-submit">Public palette API for submit</h3>
 <p><strong>Concept:</strong> ComputeJointPalette pipeline</p>
 <p><strong>Decision:</strong> Public palette API for submit</p>
 <p><strong>Why:</strong> Scene code stays thin — one call fills SceneDrawItem.jointPalette array.</p>
-<p><strong>In Spark:</strong> <code>AnimatorComponent::ComputeJointPalette</code></p>
+<p><strong>In Afire:</strong> <code>AnimatorComponent::ComputeJointPalette</code></p>
 <h3 id="model-swap-without-respawning-entity">Model swap without respawning entity</h3>
 <p><strong>Concept:</strong> RetargetSkeleton</p>
 <p><strong>Decision:</strong> Model swap without respawning entity</p>
 <p><strong>Why:</strong> Preserves GameObject hierarchy; updates skeleton pointer and clip index.</p>
-<p><strong>In Spark:</strong> <code>CharacterCameraDemo::ApplyAvatarModel</code> — RetargetSkeleton call</p>
+<p><strong>In Afire:</strong> <code>CharacterCameraDemo::ApplyAvatarModel</code> — RetargetSkeleton call</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/animation/AnimatorComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/animation/AnimatorComponent.cpp</code></li>
-<li><code>include/spark/animation/Skeleton.hpp</code></li>
+<li><code>include/afire/ecs/components/animation/AnimatorComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/animation/AnimatorComponent.cpp</code></li>
+<li><code>include/afire/animation/Skeleton.hpp</code></li>
 </ul>
 <h3 id="step-1-read-animatorcomponent-api">Step 1 — Read AnimatorComponent API</h3>
 <p><em>OnUpdate, crossfade, ComputeJointPalette, clip queries.</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
+<pre><code class="language-cpp">// include/afire/ecs/components/animation/AnimatorComponent.hpp (lines 18–55)
 class AnimatorComponent final : public GameComponent {
 public:
     static constexpr ComponentKind TypeKind = ComponentKind::Animator;
@@ -1219,7 +1219,7 @@ public:
 </code></pre>
 <h3 id="step-2-trace-time-advancement">Step 2 — Trace time advancement</h3>
 <p><em>OnUpdate — AdvanceCrossfade + AdvancePrimaryTime.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 13–35)
 void AnimatorComponent::OnUpdate(const FrameTiming&amp; timing, GameObject&amp; /*owner*/, IEngineContext&amp; /*context*/) {
     if (!skeleton || skeleton-&gt;GetClipCount() == 0) {
         return;
@@ -1246,7 +1246,7 @@ void AnimatorComponent::AdvanceCrossfade_(const float deltaSeconds) {
 </code></pre>
 <h3 id="step-3-study-crossfade-request">Step 3 — Study crossfade request</h3>
 <p><em>SetClipIndexWithCrossfade — captures fromClip/fromTime.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 66–81)
 void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const float crossfadeDurationSec) {
     if (!skeleton || c &gt;= skeleton-&gt;GetClipCount()) {
         SetClipIndex(c);
@@ -1266,7 +1266,7 @@ void AnimatorComponent::SetClipIndexWithCrossfade(const std::uint32_t c, const f
 </code></pre>
 <h3 id="step-4-follow-computejointpalette">Step 4 — Follow ComputeJointPalette</h3>
 <p><em>Crossfade branch vs SampleClipPose + BuildPaletteFromPose.</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
+<pre><code class="language-cpp">// src/afire/ecs/components/animation/AnimatorComponent.cpp (lines 120–146)
 void AnimatorComponent::ComputeJointPalette(Matrix4* outPalette, const std::uint32_t paletteMax) const {
     if (outPalette == nullptr || !skeleton || skeleton-&gt;GetJointCount() == 0) {
         return;
@@ -1313,7 +1313,7 @@ anim.SetLoopMode(AnimLoopMode::Loop);
 from jointPalette each draw. <strong>Skeleton</strong> owns clip data imported from glTF.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
-<li><strong>Euler interpolation</strong> — Spark slerps quaternions on rotation channels; do not lerp Euler keys manually.</li>
+<li><strong>Euler interpolation</strong> — Afire slerps quaternions on rotation channels; do not lerp Euler keys manually.</li>
 <li><strong>Instant clip switches</strong> — use crossfade for locomotion changes.</li>
 <li><strong>Sampling before clip assigned</strong> — invalid clip index → bind pose flash; validate clip count on spawn.</li>
 <li><strong>Tick after submit</strong> — palette one frame stale; respect UpdatePriority ordering.</li>
@@ -1420,7 +1420,7 @@ from jointPalette each draw. <strong>Skeleton</strong> owns clip data imported f
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 引擎架构一览 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1056,25 +1056,25 @@
             <h1>02 引擎架构一览</h1>
           </header>
           <div class="doc-body"><blockquote class="blockquote">
-<p><strong>同步动手里程碑：</strong> 你能说出 Spark 的四层，列出 <code>VulkanRenderer</code> 组合了什么，并说明为什么要有 <code>IEngineContext</code>。</p>
+<p><strong>同步动手里程碑：</strong> 你能说出 Afire 的四层，列出 <code>VulkanRenderer</code> 组合了什么，并说明为什么要有 <code>IEngineContext</code>。</p>
 </blockquote>
 <p><strong>你将学会：</strong></p>
 <ul>
-<li>把 Spark 的模块对应到平台、游戏、渲染前端和渲染后端。</li>
+<li>把 Afire 的模块对应到平台、游戏、渲染前端和渲染后端。</li>
 <li>用 <code>IEngineContext</code> 和 <code>IFramePresenter</code> 解释依赖倒置。</li>
 <li>顺着一帧，从 GLFW 轮询追到 <code>vkQueuePresentKHR</code>。</li>
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>第 1 章给出了三层心智模型：模拟 → 描述 → 呈现。这一章补上<strong>模块边界</strong>——用文件夹和类把这个模型钉在代码里。</p>
-<p>没有边界的话，一份 Vulkan 教程会塌成单个 <code>main.cpp</code>，里面混着 GLFW 回调、玩法和 <code>vkCreateGraphicsPipeline</code>。每加一个功能都是一次合并冲突。Spark 把职责拆成包含关系明确的小类型，避开这件事。第 I 部分你的任务不是背下每一个类，而是知道<strong>哪一层拥有哪件事</strong>，这样你在做自己的引擎时还能在仓库里找路。</p>
+<p>没有边界的话，一份 Vulkan 教程会塌成单个 <code>main.cpp</code>，里面混着 GLFW 回调、玩法和 <code>vkCreateGraphicsPipeline</code>。每加一个功能都是一次合并冲突。Afire 把职责拆成包含关系明确的小类型，避开这件事。第 I 部分你的任务不是背下每一个类，而是知道<strong>哪一层拥有哪件事</strong>，这样你在做自己的引擎时还能在仓库里找路。</p>
 <p>阅读时把这两个头文件并排打开：</p>
 <ul>
-<li><code>include/spark/engine/IEngineContext.hpp</code> —— 游戏代码可以调用什么</li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code> —— GPU 后端拥有什么</li>
+<li><code>include/afire/engine/IEngineContext.hpp</code> —— 游戏代码可以调用什么</li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code> —— GPU 后端拥有什么</li>
 </ul>
 <p>它们 <code>#include</code> 列表的差别，就是这套架构。</p>
 <h3 id="section-1">给初学者的四层</h3>
-<p>Spark 把代码分成你应该早点记住的几层：</p>
+<p>Afire 把代码分成你应该早点记住的几层：</p>
 <pre><code class="language-text">┌─────────────────────────────────────────────┐
 │  Platform (GLFW, files, time)               │
 ├─────────────────────────────────────────────┤
@@ -1127,9 +1127,9 @@
         → DrawFrame → RecordSceneCommandBuffer
 </code></pre>
 <p>在一个 3000 行的文件里迷路时，先问：<strong>我在哪一层？</strong> 如果玩法在调 <code>vkCmdDraw</code>，架构已经漏了。</p>
-<h2 id="b.spark">1b. 概念深挖 —— Spark 怎样守住层边界</h2>
+<h2 id="b.afire">1b. 概念深挖 —— Afire 怎样守住层边界</h2>
 <h3 id="section-3">接口是编译期的防火墙</h3>
-<p>Spark 的四层不只是文件夹名字，它们是<strong>包含图上的约束</strong>。把 <code>IGame.hpp</code> 和 <code>VulkanRenderer.hpp</code> 并排打开：游戏头文件列的是 ECS 和数学类型；渲染器头文件拉进十几个通道类和 <code>&lt;vulkan/vulkan.h&gt;</code>。如果某个示例直接 <code>#include</code> 渲染器，你一改阴影通道，每个玩法 <code>.cpp</code> 都要重编，几天之内就会出现循环依赖。</p>
+<p>Afire 的四层不只是文件夹名字，它们是<strong>包含图上的约束</strong>。把 <code>IGame.hpp</code> 和 <code>VulkanRenderer.hpp</code> 并排打开：游戏头文件列的是 ECS 和数学类型；渲染器头文件拉进十几个通道类和 <code>&lt;vulkan/vulkan.h&gt;</code>。如果某个示例直接 <code>#include</code> 渲染器，你一改阴影通道，每个玩法 <code>.cpp</code> 都要重编，几天之内就会出现循环依赖。</p>
 <p>依赖倒置用两个窄端口解决这件事：<code>IEngineContext</code>（游戏调用的）和 <code>IFramePresenter</code>（循环用来做 GPU 工作的）。<code>EngineContext</code> 是一个<strong>门面</strong>，它同时认识 <code>Window</code> 和 <code>IFramePresenter</code>，但既不暴露 Vulkan 类型，也不暴露内部通道对象。<code>VulkanRenderer</code> 实现呈现器，并拥有组合关系——设备上下文、帧同步、不透明通道、色调映射——而不是从游戏代码继承下来。</p>
 <p><code>Engine::Impl</code> 里的构造顺序从依赖图的底部往上：先是窗口（surface 扩展），然后是渲染器（它在内部把 Vulkan 拉起来），再把输入和上下文接到两边。<code>Engine.cpp</code> 里没有 Vulkan 调用；渲染器构造函数是触发实例和设备初始化的唯一入口。</p>
 <h3 id="section-4">一帧、四层（包含关系隐含在图里）</h3>
@@ -1189,7 +1189,7 @@ explicit Impl(UniquePtr&lt;IGame&gt; ownedGame)
 }
 </code></pre>
 <h3 id="section-6">游戏契约 —— 模拟与快照</h3>
-<pre><code class="language-cpp">// include/spark/engine/IGame.hpp
+<pre><code class="language-cpp">// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -1202,7 +1202,7 @@ public:
 </code></pre>
 <h3 id="section-7">渲染器组合各个通道；设备上下文是它的成员</h3>
 <p><code>VulkanRenderer</code> 不是一块整料——它聚合职责集中的子系统，并把启动交给 <code>VulkanDeviceContext</code>：</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWindow), boundWindow(&amp;inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -1221,14 +1221,14 @@ VulkanRenderer::VulkanRenderer(Window&amp; inAppWindow) : deviceContext(inAppWin
 EngineContext            VulkanRenderer
 (facade)                 (implements)
 </code></pre>
-<p><code>IGame::OnUpdate</code> 永远看不到 <code>VkDevice</code>。<code>VulkanRenderer</code> 从不查询 <code>GameObject</code> 组件——它只读 <code>SceneRenderParams</code>。两边都依赖声明在 <code>include/spark/engine/</code> 下的接口。这就是<strong>依赖倒置原则</strong>：稳定的抽象坐在易变的实现之间。</p>
-<h3 id="spark">Spark 的目录布局</h3>
-<p>Spark 在仓库里照着四层模型来放代码：</p>
+<p><code>IGame::OnUpdate</code> 永远看不到 <code>VkDevice</code>。<code>VulkanRenderer</code> 从不查询 <code>GameObject</code> 组件——它只读 <code>SceneRenderParams</code>。两边都依赖声明在 <code>include/afire/engine/</code> 下的接口。这就是<strong>依赖倒置原则</strong>：稳定的抽象坐在易变的实现之间。</p>
+<h3 id="afire">Afire 的目录布局</h3>
+<p>Afire 在仓库里照着四层模型来放代码：</p>
 <table class="table">
 <thead>
 <tr>
 <th>层</th>
-<th>Spark 路径</th>
+<th>Afire 路径</th>
 <th>可以包含 Vulkan 吗？</th>
 </tr>
 </thead>
@@ -1255,14 +1255,14 @@ EngineContext            VulkanRenderer
 </tr>
 </tbody>
 </table>
-<p>给你自己的引擎的规则：只有 <code>render/backend/</code> 树下的文件（Spark 用的是 <code>render/core/</code> 和 <code>render/gpu/</code>）才可以 <code>#include &lt;vulkan/vulkan.h&gt;</code>。</p>
+<p>给你自己的引擎的规则：只有 <code>render/backend/</code> 树下的文件（Afire 用的是 <code>render/core/</code> 和 <code>render/gpu/</code>）才可以 <code>#include &lt;vulkan/vulkan.h&gt;</code>。</p>
 <h3 id="section-10">帧的各个阶段</h3>
 <p>每一帧都经过代价可以量出来的几个阶段：</p>
 <table class="table">
 <thead>
 <tr>
 <th>阶段</th>
-<th>Spark 调用</th>
+<th>Afire 调用</th>
 <th>典型工作</th>
 </tr>
 </thead>
@@ -1297,13 +1297,13 @@ EngineContext            VulkanRenderer
 <pre><code class="language-text">Poll → BeginFrame → OnUpdate → OnRender → PresentFrame
 ↑ simulation only    ↑ snapshot    ↑ all Vk* work
 </code></pre>
-<p>Spark 在主线程上录制命令缓冲。Vulkan 允许工作线程录制（第 XVI 部分）；在那之前，单线程让调试保持简单。</p>
+<p>Afire 在主线程上录制命令缓冲。Vulkan 允许工作线程录制（第 XVI 部分）；在那之前，单线程让调试保持简单。</p>
 <h3 id="section-11">初始化依赖图</h3>
 <p>GPU 对象必须按依赖顺序创建：</p>
 <pre><code class="language-text">Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
 → VkSwapchainKHR → VkRenderPass → VkPipeline → VkCommandBuffer
 </code></pre>
-<p>销毁时走<strong>相反</strong>的顺序。Spark 把左半支集中在 <code>VulkanDeviceContext</code> 的构造函数里，交换链重建则放在 <code>RecreateSwapchain()</code>。像 <code>VUID-vkDestroyDevice-device-00378</code> 这样的验证错误，通常意味着你违反了这张图。</p>
+<p>销毁时走<strong>相反</strong>的顺序。Afire 把左半支集中在 <code>VulkanDeviceContext</code> 的构造函数里，交换链重建则放在 <code>RecreateSwapchain()</code>。像 <code>VUID-vkDestroyDevice-device-00378</code> 这样的验证错误，通常意味着你违反了这张图。</p>
 <h3 id="section-12">组合，而不是一整块</h3>
 <p><code>VulkanRenderer</code> 不是一个包办一切的巨型类。它<strong>组合</strong>职责集中的子系统：</p>
 <table class="table">
@@ -1338,42 +1338,42 @@ EngineContext            VulkanRenderer
 </table>
 <p>每个子系统的公开 API 都很窄。加功能（粒子、UI）时，你加一个通道对象，而不是把渲染器文件胀到一万行。</p>
 <h2 id="section-13">3. 设计决策</h2>
-<p>下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。</p>
+<p>下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。</p>
 <h3 id="ienginecontext-vulkanrenderer">游戏代码依赖 IEngineContext，不依赖 VulkanRenderer</h3>
 <p><strong>对应概念：</strong> 依赖倒置</p>
 <p><strong>决策：</strong> 向 <code>IGame</code> 暴露 <code>IEngineContext</code>，而不是 <code>VulkanRenderer&amp;</code></p>
 <p><strong>原因：</strong> 示例和单元测试可以换上一个空的呈现器。游戏头文件里没有 GPU 类型，所以你改着色器时，玩法的编译时间仍然很快。</p>
-<p><strong>在 Spark 里：</strong> <code>include/spark/engine/IGame.hpp</code> —— <code>OnUpdate</code> 和 <code>OnRender</code> 只接收 <code>IEngineContext&amp;</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>include/afire/engine/IGame.hpp</code> —— <code>OnUpdate</code> 和 <code>OnRender</code> 只接收 <code>IEngineContext&amp;</code>。</p>
 <h3 id="enginecontext">EngineContext 是一层薄门面</h3>
 <p><strong>对应概念：</strong> 四层布局</p>
 <p><strong>决策：</strong> <code>EngineContext</code> 把 <code>SetSceneRenderParams</code> 转给呈现器，游戏代码不必包含 <code>VulkanRenderer.hpp</code></p>
 <p><strong>原因：</strong> 门面是唯一同时认识 <code>Window</code> 和 <code>IFramePresenter</code> 的地方。游戏调用一个方法；后端收到快照。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/engine/EngineContext.cpp</code> —— 通过委托给 <code>VulkanRenderer</code> 来实现 <code>IEngineContext</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/engine/EngineContext.cpp</code> —— 通过委托给 <code>VulkanRenderer</code> 来实现 <code>IEngineContext</code>。</p>
 <h3 id="vulkanrenderer-iframepresenter">VulkanRenderer 实现 IFramePresenter</h3>
 <p><strong>对应概念：</strong> 帧阶段</p>
 <p><strong>决策：</strong> <code>PresentFrame()</code> 是 <code>Engine::Run</code> 里唯一的 GPU 入口</p>
 <p><strong>原因：</strong> 循环不该直接调 <code>DrawFrame</code>。尺寸变化、截图和录像的挂钩都活在呈现器接口上——所有示例共用一份稳定契约。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer</code> 继承 <code>IFramePresenter</code>；<code>Engine::Impl</code> 保存 <code>UniquePtr&lt;VulkanRenderer&gt;</code>，并把它传给 <code>EngineContext</code>。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer</code> 继承 <code>IFramePresenter</code>；<code>Engine::Impl</code> 保存 <code>UniquePtr&lt;VulkanRenderer&gt;</code>，并把它传给 <code>EngineContext</code>。</p>
 <h3 id="devicecontext-renderer">DeviceContext 与 Renderer 分开</h3>
 <p><strong>对应概念：</strong> 初始化依赖图</p>
 <p><strong>决策：</strong> <code>VulkanDeviceContext</code> 拥有实例、设备和交换链；<code>VulkanRenderer</code> 拥有通道和命令缓冲</p>
 <p><strong>原因：</strong> 重建交换链会频繁碰到设备级资源。把 <code>VulkanDeviceContext</code> 隔开，重建逻辑就不会混进场景通道的代码。</p>
-<p><strong>在 Spark 里：</strong> <code>VulkanRenderer</code> 把 <code>VulkanDeviceContext deviceContext</code> 当作成员；构造函数接收 <code>Window&amp;</code>，并先建好上下文。</p>
+<p><strong>在 Afire 里：</strong> <code>VulkanRenderer</code> 把 <code>VulkanDeviceContext deviceContext</code> 当作成员；构造函数接收 <code>Window&amp;</code>，并先建好上下文。</p>
 <h3 id="igame-engine">示例实现 IGame，不改 Engine</h3>
 <p><strong>对应概念：</strong> 组合</p>
 <p><strong>决策：</strong> <code>Engine</code> 是封闭的；游戏实现 <code>IGame</code>，或继承 <code>Game</code></p>
 <p><strong>原因：</strong> 你不会为了一个新示例去分叉 <code>Engine.cpp</code>。<code>ThreeDDemo</code>、<code>SkyDemo</code> 等只重写虚函数挂钩。</p>
-<p><strong>在 Spark 里：</strong> <code>src/spark/demo/</code> —— 每个示例都是 <code>IGame</code> 的子类，由 <code>SparkDemo</code> 的 main 启动。</p>
+<p><strong>在 Afire 里：</strong> <code>src/afire/demo/</code> —— 每个示例都是 <code>IGame</code> 的子类，由 <code>AfireDemo</code> 的 main 启动。</p>
 <h2 id="section-14">4. 实现导读</h2>
-<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。</p>
-<h3 id="spark-1">本章会碰到的 Spark 文件</h3>
+<p>按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。</p>
+<h3 id="afire-1">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/Engine.hpp</code></li>
+<li><code>include/afire/engine/Engine.hpp</code></li>
 <li><code>src/Engine.cpp</code></li>
-<li><code>include/spark/engine/IEngineContext.hpp</code></li>
-<li><code>include/spark/engine/IFramePresenter.hpp</code></li>
-<li><code>include/spark/render/core/VulkanRenderer.hpp</code></li>
-<li><code>include/spark/render/core/VulkanDeviceContext.hpp</code></li>
+<li><code>include/afire/engine/IEngineContext.hpp</code></li>
+<li><code>include/afire/engine/IFramePresenter.hpp</code></li>
+<li><code>include/afire/render/core/VulkanRenderer.hpp</code></li>
+<li><code>include/afire/render/core/VulkanDeviceContext.hpp</code></li>
 </ul>
 <h3 id="engine">第 1 步 —— 读 Engine 的构造顺序</h3>
 <p><code>Engine::Impl</code> 按依赖顺序构造子系统：先窗口，再渲染器（它创建 Vulkan），然后是输入和上下文。</p>
@@ -1388,7 +1388,7 @@ explicit Impl(UniquePtr&lt;IGame&gt; ownedGame)
     renderer-&gt;GetImGuiLayer().InstallPlatformCallbacks(window);
     engineContext-&gt;BindImGuiLayer(renderer-&gt;GetImGuiLayer());
     Ui::UiSystem::Get().BindImGuiLayer(&amp;renderer-&gt;GetImGuiLayer());
-    Ui::UiSystem::Get().RegisterSparkNativeBackend();
+    Ui::UiSystem::Get().RegisterAfireNativeBackend();
     Ui::UiSystem::Get().RegisterDearImguiBackend();
     window.SetFramebufferResizeCallback([this](int /*width*/, int /*height*/) {
         renderer-&gt;NotifySwapchainResize();
@@ -1398,7 +1398,7 @@ explicit Impl(UniquePtr&lt;IGame&gt; ownedGame)
 <p>注意：<strong><code>Engine.cpp</code> 里没有 Vulkan 调用</strong>。设备初始化是由渲染器构造函数在内部触发的。</p>
 <h3 id="igame">第 2 步 —— 看 IGame 的挂钩</h3>
 <p>游戏契约是四个虚方法。模拟和构建快照故意分开。</p>
-<pre><code class="language-cpp">// include/spark/engine/IGame.hpp
+<pre><code class="language-cpp">// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -1409,10 +1409,10 @@ public:
     virtual void OnRender(IRenderFrame&amp; frame, IEngineContext&amp; context) = 0;
 };
 </code></pre>
-<p><strong>同步动手：</strong> 打开 <code>src/spark/demo/</code> 里的任意文件，找到它调用 <code>context.SetSceneRenderParams(...)</code> 的地方。这个调用属于 <code>OnRender</code>，不属于 <code>OnUpdate</code>。</p>
+<p><strong>同步动手：</strong> 打开 <code>src/afire/demo/</code> 里的任意文件，找到它调用 <code>context.SetSceneRenderParams(...)</code> 的地方。这个调用属于 <code>OnRender</code>，不属于 <code>OnUpdate</code>。</p>
 <h3 id="drawframe">第 3 步 —— 从呈现器追到 DrawFrame</h3>
 <p><code>PresentFrame</code> 是公开名字；<code>DrawFrame</code> 是内部实现，里面有获取、录制、提交、呈现。</p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
 void VulkanRenderer::PresentFrame() {
     DrawFrame();
 }
@@ -1483,9 +1483,9 @@ void VulkanRenderer::DrawFrame() {
 <li>找到 <code>NotifySwapchainResize</code> —— 解释为什么尺寸变化走一个标志，而不是在 GLFW 回调里直接重建。</li>
 </ol>
 <h2 id="section-19">小结</h2>
-<p>Spark 的架构是用接口连起来的四层：平台、游戏、渲染前端、渲染后端。<code>Engine</code> 把它们接在一起；<code>IGame</code> 对 Vulkan 一无所知；<code>VulkanRenderer</code> 对 ECS 一无所知。第 I 部分你打开的每一个文件，都应该能放进图上的某一个框。</p>
+<p>Afire 的架构是用接口连起来的四层：平台、游戏、渲染前端、渲染后端。<code>Engine</code> 把它们接在一起；<code>IGame</code> 对 Vulkan 一无所知；<code>VulkanRenderer</code> 对 ECS 一无所知。第 I 部分你打开的每一个文件，都应该能放进图上的某一个框。</p>
 <hr>
-<p>下一章：<a href="03-building-spark.html">编译参考工程</a>。</p>
+<p>下一章：<a href="03-building-afire.html">编译参考工程</a>。</p>
 </div>
           <footer class="doc-footer">
             <p>由 <strong>hoihky</strong> 使用 <strong>MDWeb</strong> 生成，并借助 <strong>AI</strong> 协助</p>
@@ -1510,7 +1510,7 @@ void VulkanRenderer::DrawFrame() {
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖 —— Spark 怎样守住层边界</a>
+                          <a href="#1b-afire">1b. 概念深挖 —— Afire 怎样守住层边界</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1542,7 +1542,7 @@ void VulkanRenderer::DrawFrame() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">Spark 的目录布局</a>
+                          <a href="#afire">Afire 的目录布局</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1586,7 +1586,7 @@ void VulkanRenderer::DrawFrame() {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

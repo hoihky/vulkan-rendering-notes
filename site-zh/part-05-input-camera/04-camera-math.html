@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 摄像机数学 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1072,7 +1072,7 @@
 <li><strong>投影</strong> — 摄像机空间 → 裁剪空间（透视或正交）</li>
 </ul>
 <p>着色器做 <code>viewProj * vec4(worldPos, 1)</code>。一次转置的乘法会把场景转起来。裁剪空间 Y 翻转错一次，图像会上下颠倒。用了 OpenGL 风格的深度范围，深度测试就会坏。</p>
-<p>Spark 把数学集中在 <code>Matrix4</code>，并提供 <strong>针对 Vulkan</strong> 的 <code>*Vulkan</code> 辅助函数。本章是第五部分每个摄像机装置的数值基础。</p>
+<p>Afire 把数学集中在 <code>Matrix4</code>，并提供 <strong>针对 Vulkan</strong> 的 <code>*Vulkan</code> 辅助函数。本章是第五部分每个摄像机装置的数值基础。</p>
 <h3 id="section-1">三维图形里的摄像机是什么？</h3>
 <p><strong>摄像机</strong> 不是 GPU 上的特殊引擎对象。它是两张矩阵，把三维世界点变成二维屏幕位置：</p>
 <pre><code class="language-text">world position  →  [VIEW]  →  camera-relative  →  [PROJECTION]  →  clip space
@@ -1107,7 +1107,7 @@
 </tr>
 </tbody>
 </table>
-<p>Spark 的 <code>Matrix4::PerspectiveVulkan(fovY, aspect, near, far)</code> 用 <strong>Vulkan 深度范围 [0, 1]</strong>——不是 OpenGL 的 [-1, 1]。用错辅助函数会把深度反过来或裁掉。</p>
+<p>Afire 的 <code>Matrix4::PerspectiveVulkan(fovY, aspect, near, far)</code> 用 <strong>Vulkan 深度范围 [0, 1]</strong>——不是 OpenGL 的 [-1, 1]。用错辅助函数会把深度反过来或裁掉。</p>
 <h3 id="lookat">LookAt 的直觉</h3>
 <p><code>Matrix4::LookAt(eye, target, up)</code> 建立视图矩阵：</p>
 <ul>
@@ -1122,7 +1122,7 @@ Follow cam:  eye behind player offset, target = player position
 <p>第五部分的每种模式都建在同一份上传到场景 UBO 的 <code>viewProj</code> 之上。</p>
 <h2 id="b.matrix4-vulkan">1b. 概念深入 — Matrix4 的 Vulkan 辅助函数</h2>
 <h3 id="glsl">列主序存储对齐 GLSL</h3>
-<p>Spark 按 <strong>列主序</strong> 存 <code>Matrix4::m[16]</code>——与 GLSL <code>mat4</code> 期望的布局相同。顶点着色器做：</p>
+<p>Afire 按 <strong>列主序</strong> 存 <code>Matrix4::m[16]</code>——与 GLSL <code>mat4</code> 期望的布局相同。顶点着色器做：</p>
 <pre><code class="language-glsl">gl_Position = ubo.viewProj * push.model * vec4(inPosition, 1.0);
 </code></pre>
 <p>在 CPU 上转置（从带行主序习惯的 GLM 导入时很常见）会让场景旋转或镜像。</p>
@@ -1157,7 +1157,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
 | m[3]  m[7]  m[11] m[15] |
 </code></pre>
 <h3 id="section-5">右手坐标系</h3>
-<p>Spark 用 <strong>Y 向上、右手</strong> 的世界：</p>
+<p>Afire 用 <strong>Y 向上、右手</strong> 的世界：</p>
 <ul>
 <li>摄像机的 <strong>前方</strong>：通常是 <strong>−Z</strong>（OpenGL/Vulkan 约定）</li>
 <li><strong>右</strong>：+X</li>
@@ -1176,7 +1176,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
     return r;
 }
 </code></pre>
-<p>退化情形：<code>f</code> 与 <code>up</code> 平行——Spark 在 <code>FlyCamera::ViewMatrix</code> 里回退到另一条 up 向量。</p>
+<p>退化情形：<code>f</code> 与 <code>up</code> 平行——Afire 在 <code>FlyCamera::ViewMatrix</code> 里回退到另一条 up 向量。</p>
 <h3 id="vulkan-z">透视投影（Vulkan 的 Z）</h3>
 <pre><code class="language-cpp">static Matrix4 Perspective(float fovYRad, float aspect, float nearZ, float farZ) {
     const float tanHalf = tan(fovYRad * 0.5f);
@@ -1197,7 +1197,7 @@ return Matrix4::LookAt(position, position + f, worldUp);
     return r;
 }
 </code></pre>
-<p>Vulkan 帧缓冲的 Y <strong>向下</strong> 增长；不把 Y 缩放取负，视口高度为正时世界 +Y 会看起来反了。配合 Spark 的渲染器 <strong>始终</strong> 用 <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code>——除非你清楚整条管线，否则不要改成把视口高度取负。</p>
+<p>Vulkan 帧缓冲的 Y <strong>向下</strong> 增长；不把 Y 缩放取负，视口高度为正时世界 +Y 会看起来反了。配合 Afire 的渲染器 <strong>始终</strong> 用 <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code>——除非你清楚整条管线，否则不要改成把视口高度取负。</p>
 <h3 id="section-6">正交投影</h3>
 <pre><code class="language-cpp">static Matrix4 OrthographicVulkan(float left, float right, float bottom, float top,
 float nearZ, float farZ);
@@ -1254,39 +1254,39 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
 </code></pre>
 <p>交换链调整大小 → 宽高比变 → 投影必须每帧更新。</p>
 <h2 id="section-10">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-11">原生列主序</h3>
 <p><strong>概念：</strong> 存储布局</p>
 <p><strong>决策：</strong> 头文件里写明 <code>m[c*4+r]</code></p>
 <p><strong>原因：</strong> GPU 上传时零转置；对齐 GLSL 规范。</p>
-<p><strong>Spark 中：</strong> <code>Matrix4.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>Matrix4.hpp</code>。</p>
 <h3 id="vulkan-z-01">Vulkan 的 Z 为 [0,1]</h3>
 <p><strong>概念：</strong> 透视投影</p>
 <p><strong>决策：</strong> <code>m[10]</code>、<code>m[14]</code> 用 Vulkan 深度公式</p>
 <p><strong>原因：</strong> 对齐渲染通道里远平面深度缓冲清除值 1.0。</p>
-<p><strong>Spark 中：</strong> <code>Perspective</code> 的注释和实现。</p>
+<p><strong>Afire 中：</strong> <code>Perspective</code> 的注释和实现。</p>
 <h3 id="vulkan-y">在矩阵里做 *Vulkan 的 Y 取负</h3>
 <p><strong>概念：</strong> PerspectiveVulkan</p>
 <p><strong>决策：</strong> 翻转 <code>m[5]</code>，不翻转视口高度</p>
 <p><strong>原因：</strong> <code>vkCmdSetViewport</code> 里视口高度为正；矩阵吸收 NDC 的 Y 约定。</p>
-<p><strong>Spark 中：</strong> 全部三维演示都用 <code>PerspectiveVulkan</code>。</p>
+<p><strong>Afire 中：</strong> 全部三维演示都用 <code>PerspectiveVulkan</code>。</p>
 <h3 id="viewproj-proj-view">viewProj = proj * view</h3>
 <p><strong>概念：</strong> 组合</p>
 <p><strong>决策：</strong> 与 <code>CameraComponent::ViewProjection</code> 相同</p>
 <p><strong>原因：</strong> 手动装置和 ECS 一致。</p>
-<p><strong>Spark 中：</strong> <code>ThreeDDemo</code>、<code>CameraComponent.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>ThreeDDemo</code>、<code>CameraComponent.cpp</code>。</p>
 <h3 id="camerapositionworld">单独的 cameraPositionWorld</h3>
 <p><strong>概念：</strong> 视图矩阵之外</p>
 <p><strong>决策：</strong> 在 <code>SceneRenderParams</code> 里显式存眼睛位置</p>
 <p><strong>原因：</strong> 着色器的镜面、雾、天空需要世界位置——投影相乘之后，从视图矩阵里抽出来并不平凡。</p>
-<p><strong>Spark 中：</strong> 第 10 章。</p>
+<p><strong>Afire 中：</strong> 第 10 章。</p>
 <h2 id="section-12">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/math/Matrix4.hpp</code></li>
-<li><code>include/spark/math/Constants.hpp</code>（<code>DegreesToRadians</code>）</li>
-<li><code>include/spark/ecs/components/camera/CameraComponent.cpp</code></li>
-<li><code>src/spark/scene/Camera2D.cpp</code>（正交）</li>
+<li><code>include/afire/math/Matrix4.hpp</code></li>
+<li><code>include/afire/math/Constants.hpp</code>（<code>DegreesToRadians</code>）</li>
+<li><code>include/afire/ecs/components/camera/CameraComponent.cpp</code></li>
+<li><code>src/afire/scene/Camera2D.cpp</code>（正交）</li>
 </ul>
 <h3 id="section-13">步骤 1 — 单位链</h3>
 <p>设 <code>view = Identity</code>，<code>proj = PerspectiveVulkan(60°, 16/9, 0.1, 100)</code>。位于 (0,0,-5) 的物体应出现在中心。</p>
@@ -1317,10 +1317,10 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
 <li>用已知的平移 × 旋转给 <code>Matrix4::operator*</code> 写单元测试。</li>
 <li>截图同一场景，画出 FOV 45° 与 90° 的效果。</li>
 <li><code>OrthographicVulkan</code> 何时病态（near ≈ far）？</li>
-<li>从视图矩阵的列抽出摄像机前方——Spark 的 −Z 前方对应哪一列的符号？</li>
+<li>从视图矩阵的列抽出摄像机前方——Afire 的 −Z 前方对应哪一列的符号？</li>
 </ol>
 <h2 id="section-20">小结</h2>
-<p>Spark 摄像机用列主序 <code>Matrix4</code>，视图用 <code>LookAt</code>，投影用 <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code>，以符合 Vulkan 的深度和 Y 约定。用帧缓冲宽高比组合 <code>viewProj = projection * view</code>。让这份数学在 C++、UBO 上传和 <code>scene.vert</code> 里一致——转置或用错 Vulkan 变体会弄坏整条三维管线。</p>
+<p>Afire 摄像机用列主序 <code>Matrix4</code>，视图用 <code>LookAt</code>，投影用 <code>PerspectiveVulkan</code> / <code>OrthographicVulkan</code>，以符合 Vulkan 的深度和 Y 约定。用帧缓冲宽高比组合 <code>viewProj = projection * view</code>。让这份数学在 C++、UBO 上传和 <code>scene.vert</code> 里一致——转置或用错 Vulkan 变体会弄坏整条三维管线。</p>
 <hr>
 <p>下一章：<a href="05-fly-camera.html">飞行摄像机</a>。</p>
 </div>
@@ -1443,7 +1443,7 @@ const float aspect = static_cast&lt;float&gt;(fbW) / std::max(fbH, 1);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

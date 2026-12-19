@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 blend depth · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1069,8 +1069,8 @@
 <p>Wrong blend mode makes fire look like muddy alpha-cutout cards. Wrong depth settings make particles draw through walls or block the world. Particle VFX needs <strong>additive HDR blend</strong> with <strong>depth test but no depth write</strong>.</p>
 <p>Build along: read <code>CreateGraphicsPipeline</code> blend and depth structs in <code>VulkanParticlePass.cpp</code> and verify behavior in a scene with occluders (ParticleDemo reference cube).</p>
 <h2 id="b.concept-deep-dive-pipeline-state-in-creategraphicspipeline">1b. Concept Deep Dive — Pipeline State in CreateGraphicsPipeline</h2>
-<h3 id="additive-color-blend-exact-spark-values">Additive color blend (exact Spark values)</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
+<h3 id="additive-color-blend-exact-afire-values">Additive color blend (exact Afire values)</h3>
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 271–279)
 blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
 blendAtt.blendEnable = VK_TRUE;
 blendAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
@@ -1181,36 +1181,36 @@ ds.depthCompareOp = VK_COMPARE_OP_LESS;
 <h3 id="hdr-attachment">HDR attachment</h3>
 <p>Pipeline targets the same HDR render pass as scene lit draws — additive energy accumulates in linear space before tonemap compresses highlights.</p>
 <h3 id="alpha-channel-write-mask">Alpha channel write mask</h3>
-<p>Spark writes RGB only (<code>colorWriteMask</code> without alpha bit) — swapchain alpha is irrelevant for HDR offscreen target.</p>
+<p>Afire writes RGB only (<code>colorWriteMask</code> without alpha bit) — swapchain alpha is irrelevant for HDR offscreen target.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="src_alpha-one">SRC_ALPHA, ONE</h3>
 <p><strong>Concept:</strong> Additive color blend</p>
 <p><strong>Decision:</strong> Not standard alpha-over (<code>SRC_ALPHA</code>, <code>ONE_MINUS_SRC_ALPHA</code>)</p>
 <p><strong>Why:</strong> Fire and magic read as emissive glow; alpha-over darkens and looks like smoke cards.</p>
-<p><strong>In Spark:</strong> <code>CreateGraphicsPipeline</code> <code>blendAtt</code></p>
+<p><strong>In Afire:</strong> <code>CreateGraphicsPipeline</code> <code>blendAtt</code></p>
 <h3 id="less-compare-depthwriteenable-false">LESS compare, depthWriteEnable FALSE</h3>
 <p><strong>Concept:</strong> Depth test on, write off</p>
 <p><strong>Decision:</strong> Read depth, never write</p>
 <p><strong>Why:</strong> Particles hide behind geometry but do not block each other's depth order perfectly — acceptable for additive VFX.</p>
-<p><strong>In Spark:</strong> <code>VkPipelineDepthStencilStateCreateInfo</code> <code>ds</code></p>
+<p><strong>In Afire:</strong> <code>VkPipelineDepthStencilStateCreateInfo</code> <code>ds</code></p>
 <h3 id="cull_mode_none">CULL_MODE_NONE</h3>
 <p><strong>Concept:</strong> No face culling</p>
 <p><strong>Decision:</strong> Disable cull for particle pipeline only</p>
 <p><strong>Why:</strong> Billboard quads are camera-aligned; wrong cull mode makes half the particles vanish.</p>
-<p><strong>In Spark:</strong> <code>rast.cullMode</code> in <code>CreateGraphicsPipeline</code></p>
+<p><strong>In Afire:</strong> <code>rast.cullMode</code> in <code>CreateGraphicsPipeline</code></p>
 <h3 id="hdrrenderpass-at-pipeline-create">hdrRenderPass at pipeline create</h3>
 <p><strong>Concept:</strong> HDR attachment</p>
 <p><strong>Decision:</strong> <code>particlePass.CreateGraphicsPipeline(device, hdrTonemapPass.HdrRenderPass())</code></p>
 <p><strong>Why:</strong> Tonemap pass later compresses accumulated glow; particles must write linear HDR color.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> init</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> init</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/sprites2d/VulkanParticlePass.cpp</code></li>
+<li><code>src/afire/render/sprites2d/VulkanParticlePass.cpp</code></li>
 </ul>
 <h3 id="step-1-read-depth-stencil-state">Step 1 — Read depth stencil state</h3>
-<pre><code class="language-cpp">// src/spark/render/sprites2d/VulkanParticlePass.cpp
+<pre><code class="language-cpp">// src/afire/render/sprites2d/VulkanParticlePass.cpp
 VkPipelineDepthStencilStateCreateInfo ds{};
 ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
 ds.depthTestEnable = VK_TRUE;
@@ -1280,7 +1280,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 <li>Switch to standard alpha blend (<code>SRC_ALPHA</code>, <code>ONE_MINUS_SRC_ALPHA</code>) — compare fire appearance vs additive.</li>
 <li>RenderDoc: inspect color blend attachment state on particle pipeline.</li>
 <li>Enable depth write on particle pipeline — describe sorting artifacts on ground plane.</li>
-<li>List three differences between particle and sprite blend state in Spark.</li>
+<li>List three differences between particle and sprite blend state in Afire.</li>
 </ol>
 <h2 id="summary">Summary</h2>
 <p>Particle pipeline uses additive <code>SRC_ALPHA</code>/<code>ONE</code> blending, depth test <code>LESS</code> with write disabled, and no culling — tuned for HDR glow occluded by scene geometry.</p>
@@ -1310,7 +1310,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#additive-color-blend-exact-spark-values">Additive color blend (exact Spark values)</a>
+                          <a href="#additive-color-blend-exact-afire-values">Additive color blend (exact Afire values)</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1370,7 +1370,7 @@ rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

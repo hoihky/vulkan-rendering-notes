@@ -19,10 +19,10 @@ Build along: diff `pipelineSky` vs `pipelineLit` create info and verify sort ord
 
 ### Same shaders, different fixed-function state
 
-Spark compiles `scene.vert` / `scene.frag` once but creates **two** `VkPipeline` objects differing only in rasterizer and depth stencil:
+Afire compiles `scene.vert` / `scene.frag` once but creates **two** `VkPipeline` objects differing only in rasterizer and depth stencil:
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 128–160)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 128–160)
 VkPipelineRasterizationStateCreateInfo rasterizer{};
 rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;           // lit meshes
 
@@ -43,7 +43,7 @@ depthStencilSky.depthWriteEnable = VK_FALSE;
 ### Per-draw pipeline bind in opaque pass
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 109–126)
 for (each SceneDrawItem d) {
     const bool isSky = (d.skyMode != SceneSkyMode::None);
     if (isSky) {
@@ -71,7 +71,7 @@ Submit sorts sky draws **first** in the draw list so they establish background c
 
 ### Shared shaders, different pipeline
 
-Spark uses the **same** `scene.vert` / `scene.frag` modules for lit meshes and sky, but creates `pipelineSky` with different depth/raster state. Record loop binds sky pipeline when `d.skyMode != None`.
+Afire uses the **same** `scene.vert` / `scene.frag` modules for lit meshes and sky, but creates `pipelineSky` with different depth/raster state. Record loop binds sky pipeline when `d.skyMode != None`.
 
 
 ### Depth test off for sky
@@ -90,7 +90,7 @@ Spark uses the **same** `scene.vert` / `scene.frag` modules for lit meshes and s
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Duplicate create info with depthStencilSky
 
@@ -100,7 +100,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Minimal shader duplication; only depth and cull defaults differ from pipelineLit.
 
-**In Spark:** `src/spark/render/scene/VulkanScenePipeline.cpp`
+**In Afire:** `src/afire/render/scene/VulkanScenePipeline.cpp`
 
 ### gl_Position.z = w * (1 - 1e-4) when skyMode != 0
 
@@ -108,9 +108,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** gl_Position.z = w * (1 - 1e-4) when skyMode != 0
 
-**Why:** Keeps sky at far plane when depth test is enabled in other engines; Spark disables test entirely.
+**Why:** Keeps sky at far plane when depth test is enabled in other engines; Afire disables test entirely.
 
-**In Spark:** `shaders/scene.vert` lines 124–128
+**In Afire:** `shaders/scene.vert` lines 124–128
 
 ### Toggle pipelineSky / pipelineLit in draw loop
 
@@ -120,7 +120,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids separate render pass; sky and opaque share HDR target and descriptor set.
 
-**In Spark:** `VulkanSceneOpaquePass::Record`
+**In Afire:** `VulkanSceneOpaquePass::Record`
 
 ### Sky first, then mesh slot layers
 
@@ -130,18 +130,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Deterministic order across platforms; transparent pass excludes sky items.
 
-**In Spark:** `SceneSubmitDrawPartition.cpp` DrawSortKey
+**In Afire:** `SceneSubmitDrawPartition.cpp` DrawSortKey
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/render/scene/VulkanScenePipeline.cpp`
-- `src/spark/render/scene/VulkanSceneOpaquePass.cpp`
-- `include/spark/render/scene/VulkanSceneRaster.hpp`
+- `src/afire/render/scene/VulkanScenePipeline.cpp`
+- `src/afire/render/scene/VulkanSceneOpaquePass.cpp`
+- `include/afire/render/scene/VulkanSceneRaster.hpp`
 - `shaders/scene.vert`
 
 ### Step 1 — Inspect sky pipeline create info
@@ -149,7 +149,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *rasterizerSky cull none; depthStencilSky test/write disabled.*
 
 ```cpp
-// src/spark/render/scene/VulkanScenePipeline.cpp (lines 127–152)
+// src/afire/render/scene/VulkanScenePipeline.cpp (lines 127–152)
     VkPipelineRasterizationStateCreateInfo rasterizerSky{};
     rasterizerSky.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     rasterizerSky.polygonMode = VK_POLYGON_MODE_FILL;
@@ -199,7 +199,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *Bind pipelineSky when draw is sky; apply raster override.*
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 56–80)
     bool skyPipelineBound = false;
     ModelPushConstants push{};
     SceneMeshGeometryBinding bound = SceneMeshGeometryBinding::None;
@@ -232,7 +232,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *DrawSortKey — sky items sort before mesh layers.*
 
 ```cpp
-// src/spark/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
+// src/afire/scene/SceneSubmitDrawPartition.cpp (lines 29–34)
 int DrawSortKey(const SceneDrawItem& it) {
     if (it.skyMode != SceneSkyMode::None) {
         return -100;
@@ -249,7 +249,7 @@ Demos call `StableSortDrawItems(drawList)` before pushing into `params.draws`.
 *VulkanSceneApplyRasterState — CULL_MODE_NONE for sky.*
 
 ```cpp
-// include/spark/render/scene/VulkanSceneRaster.hpp (lines 17–33)
+// include/afire/render/scene/VulkanSceneRaster.hpp (lines 17–33)
 /** Sets dynamic cull/front-face state required by <c>VulkanScenePipeline</c> before each indexed draw. */
 inline void VulkanSceneApplyRasterState(
         VkCommandBuffer commandBuffer,
@@ -283,7 +283,7 @@ when flattening ECS into `params.draws`. Part **X** tonemap runs after this HDR 
 - **Sky after opaque draws** — wastes fill rate tinting the whole screen wrong; sort key must be lowest.
 - **Depth write on sky** — z-fighting with distant terrain; keep depthStencilSky write disabled.
 - **Back-face cull on sphere** — invisible from interior; force CULL_MODE_NONE.
-- **Separate render pass for sky** — valid but Spark avoids extra pass; match one-pass pattern unless profiling demands split.
+- **Separate render pass for sky** — valid but Afire avoids extra pass; match one-pass pattern unless profiling demands split.
 
 ## 7. Exercises
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 spatial audio · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,12 +1067,12 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>A footstep at full volume when the enemy is across the map breaks immersion. <strong>Spatial audio</strong> positions sources in world space, pans stereo by listener orientation, and attenuates by distance.</p>
-<p>Spark keeps Vulkan out of audio entirely. You will wire <code>ProcessAudioListeners</code> before <code>SoundCueComponent::FlushTo</code>, attach listeners to cameras, and place looped cues on world entities.</p>
+<p>Afire keeps Vulkan out of audio entirely. You will wire <code>ProcessAudioListeners</code> before <code>SoundCueComponent::FlushTo</code>, attach listeners to cameras, and place looped cues on world entities.</p>
 <p>Milestone: torch loop fades with distance as you walk away; pickup cue plays centered (mono).</p>
 <h2 id="b.concept-deep-dive-listener-resolution">1b. Concept Deep Dive — Listener Resolution</h2>
 <h3 id="processaudiolisteners-before-flushto">ProcessAudioListeners before FlushTo</h3>
-<p>Spatial pan and attenuation need a frame-local listener pose. Spark resolves it once per tick before cue flush:</p>
-<pre><code class="language-cpp">// src/spark/audio/SoundSubsystem.cpp
+<p>Spatial pan and attenuation need a frame-local listener pose. Afire resolves it once per tick before cue flush:</p>
+<pre><code class="language-cpp">// src/afire/audio/SoundSubsystem.cpp
 void ProcessSoundCues(GameWorld&amp; world, IEngineContext&amp; context) {
     ProcessAudioListeners(world);
     ProcessAmbientZones(world);
@@ -1087,7 +1087,7 @@ void ProcessSoundCues(GameWorld&amp; world, IEngineContext&amp; context) {
 </code></pre>
 <p><strong>Order matters:</strong> listener pose must be current before any cue computes relative direction.</p>
 <h3 id="priority-based-audiolistenercomponent">Priority-based AudioListenerComponent</h3>
-<pre><code class="language-cpp">// src/spark/audio/AudioSpatial.cpp
+<pre><code class="language-cpp">// src/afire/audio/AudioSpatial.cpp
 void ProcessAudioListeners(const GameWorld&amp; world) noexcept {
     world.ForEachActiveGameObject([&amp;](GameObject* o) {
         const AudioListenerComponent* listener = o-&gt;GetComponent&lt;AudioListenerComponent&gt;();
@@ -1105,7 +1105,7 @@ void ProcessAudioListeners(const GameWorld&amp; world) noexcept {
 <p><code>spatialBlend = 0</code> → centered mono (UI pickup chime). <code>spatialBlend = 1</code> → full world attenuation and stereo pan (torch loop). Vulkan stays out of this path entirely.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="listener-pose-resolution">Listener pose resolution</h3>
-<p>Spatial audio needs a <strong>listener</strong> — position and orthonormal basis (right, up, forward). Spark does <strong>not</strong> expose <code>SoundEngine::SetListener</code>. Instead:</p>
+<p>Spatial audio needs a <strong>listener</strong> — position and orthonormal basis (right, up, forward). Afire does <strong>not</strong> expose <code>SoundEngine::SetListener</code>. Instead:</p>
 <ol>
 <li><code>ProcessAudioListeners(world)</code> scans <code>AudioListenerComponent</code> — highest <strong>priority</strong> enabled listener wins.</li>
 <li>Writes <code>AudioListenerPose</code> into frame storage.</li>
@@ -1161,46 +1161,46 @@ ForEach SoundCueComponent → FlushTo(audio)
 <h3 id="d-vs-3d-spatial-authoring">2D vs 3D spatial authoring</h3>
 <p>Side-scrollers often use <strong>XY</strong> gameplay with <code>spatialBlend &lt; 1</code>. 3D demos use full <code>QueueAtWorld</code> with world position from <code>TransformComponent</code>. Sound engine stays <strong>dimension-agnostic</strong> — it only sees <code>Vector3</code> positions.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="audiolistenercomponent-processaudiolisteners">AudioListenerComponent + ProcessAudioListeners</h3>
 <p><strong>Concept:</strong> Listener pose resolution</p>
 <p><strong>Decision:</strong> AudioListenerComponent + ProcessAudioListeners</p>
 <p><strong>Why:</strong> Multiple cameras exist in editor and split-screen prototypes — priority beats hardcoding listener to main camera only.</p>
-<p><strong>In Spark:</strong> <code>src/spark/audio/AudioSpatial.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/audio/AudioSpatial.cpp</code>.</p>
 <h3 id="queue-on-component-flushto-on-subsystem">Queue on component, FlushTo on subsystem</h3>
 <p><strong>Concept:</strong> SoundCueComponent queue pattern</p>
 <p><strong>Decision:</strong> Queue on component, FlushTo on subsystem</p>
 <p><strong>Why:</strong> Gameplay systems should not hunt for SoundEngine — they mutate components; one subsystem knows flush order.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/audio/SoundCueComponent.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/audio/SoundCueComponent.hpp</code>.</p>
 <h3 id="per-request-minmax-on-soundplayrequest">Per-request min/max on SoundPlayRequest</h3>
 <p><strong>Concept:</strong> Distance attenuation and stereo pan</p>
 <p><strong>Decision:</strong> Per-request min/max on SoundPlayRequest</p>
 <p><strong>Why:</strong> Designer-tunable curves without recompiling mixer code.</p>
-<p><strong>In Spark:</strong> <code>SoundCueComponent::QueueAtWorld</code> parameters; mixer lines 113–133.</p>
+<p><strong>In Afire:</strong> <code>SoundCueComponent::QueueAtWorld</code> parameters; mixer lines 113–133.</p>
 <h3 id="listeners-before-cues">Listeners before cues</h3>
 <p><strong>Concept:</strong> ProcessSoundCues ordering</p>
 <p><strong>Decision:</strong> Listeners before cues</p>
 <p><strong>Why:</strong> Spatial math requires current pose — ordering bug sounds like listener one frame behind camera.</p>
-<p><strong>In Spark:</strong> <code>src/spark/audio/SoundSubsystem.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>src/afire/audio/SoundSubsystem.cpp</code>.</p>
 <h3 id="spatialblend-field-on-soundplayrequest">spatialBlend field on SoundPlayRequest</h3>
 <p><strong>Concept:</strong> 2D vs 3D spatial authoring</p>
 <p><strong>Decision:</strong> spatialBlend field on SoundPlayRequest</p>
 <p><strong>Why:</strong> One code path serves platformer UI blips and 3D torch loops.</p>
-<p><strong>In Spark:</strong> <code>SoundCueComponent.cpp</code> FlushTo branch on spatialBlend.</p>
+<p><strong>In Afire:</strong> <code>SoundCueComponent.cpp</code> FlushTo branch on spatialBlend.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/audio/AudioSpatial.cpp</code></li>
-<li><code>include/spark/ecs/components/audio/SoundCueComponent.hpp</code></li>
-<li><code>src/spark/audio/SoundSubsystem.cpp</code></li>
-<li><code>src/spark/audio/SoundMixer.cpp</code></li>
+<li><code>src/afire/audio/AudioSpatial.cpp</code></li>
+<li><code>include/afire/ecs/components/audio/SoundCueComponent.hpp</code></li>
+<li><code>src/afire/audio/SoundSubsystem.cpp</code></li>
+<li><code>src/afire/audio/SoundMixer.cpp</code></li>
 </ul>
 <h3 id="step-1-read-listener-resolution">Step 1 — Read listener resolution</h3>
 <p>Trace component priority scan and camera fallback.</p>
 <p><em>ProcessAudioListeners — component priority + camera fallback</em></p>
-<pre><code class="language-cpp">// src/spark/audio/AudioSpatial.cpp (lines 37–79)
+<pre><code class="language-cpp">// src/afire/audio/AudioSpatial.cpp (lines 37–79)
 void ProcessAudioListeners(const GameWorld&amp; world) noexcept {
     gFrameListener.valid = false;
     bool found = false;
@@ -1231,7 +1231,7 @@ void ProcessAudioListeners(const GameWorld&amp; world) noexcept {
 </code></pre>
 <h3 id="step-3-study-soundcuecomponent-flush">Step 3 — Study SoundCueComponent flush</h3>
 <p><em>FlushTo — spatial vs mono paths</em></p>
-<pre><code class="language-cpp">// src/spark/ecs/components/audio/SoundCueComponent.cpp (lines 38–58)
+<pre><code class="language-cpp">// src/afire/ecs/components/audio/SoundCueComponent.cpp (lines 38–58)
 void SoundCueComponent::FlushTo(SoundEngine* engine) noexcept {
     if (engine == nullptr || !engine-&gt;IsRunning()) {
         pending.Clear();
@@ -1252,7 +1252,7 @@ void SoundCueComponent::FlushTo(SoundEngine* engine) noexcept {
 </code></pre>
 <h3 id="step-4-wire-processsoundcues-in-onupdate">Step 4 — Wire ProcessSoundCues in OnUpdate</h3>
 <p><em>ProcessSoundCues — listeners, ambient, cue flush</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundSubsystem.cpp (lines 13–28)
+<pre><code class="language-cpp">// src/afire/audio/SoundSubsystem.cpp (lines 13–28)
 void ProcessSoundCues(GameWorld&amp; world, IEngineContext&amp; context) {
     ProcessAudioListeners(world);
     ProcessAmbientZones(world);
@@ -1273,7 +1273,7 @@ void ProcessSoundCues(GameWorld&amp; world, IEngineContext&amp; context) {
 <p>Walk away — volume should fall to near silence at maxDistance.</p>
 <h3 id="step-6-inspect-spatial-mix-math">Step 6 — Inspect spatial mix math</h3>
 <p><em>Spatial gain — falloff, pan, accumulate</em></p>
-<pre><code class="language-cpp">// src/spark/audio/SoundMixer.cpp (lines 109–136)
+<pre><code class="language-cpp">// src/afire/audio/SoundMixer.cpp (lines 109–136)
 if (v.spatialBlend &gt; 1.0e-4F) {
     const AudioListenerPose&amp; listener = GetFrameAudioListenerPoseConst();
     if (listener.valid) {
@@ -1290,11 +1290,11 @@ if (v.spatialBlend &gt; 1.0e-4F) {
 <h3 id="step-7-one-shot-pickup-cue">Step 7 — One-shot pickup cue</h3>
 <p>On coin collect (edge triggered): <code>cue-&gt;Queue(pickupClip, 1.0f);</code> — spatialBlend 0.</p>
 <h3 id="step-8-audit-include-boundaries">Step 8 — Audit include boundaries</h3>
-<pre><code class="language-bash">rg 'vulkan.h' include/spark/audio include/spark/ecs/components/audio
+<pre><code class="language-bash">rg 'vulkan.h' include/afire/audio include/afire/ecs/components/audio
 </code></pre>
 <p>Expect <strong>zero</strong> hits.</p>
 <h2 id="how-this-connects-to-the-rest-of-your-engine">5. How This Connects to the Rest of Your Engine</h2>
-<p>Part <strong>V</strong> camera resolution feeds listener fallback when no <code>AudioListenerComponent</code>. Part <strong>XIII</strong> editor can expose cue fields in inspector. Chapter 4 exposes <code>spark_world_process_sound_cues</code> to C# — same native order.</p>
+<p>Part <strong>V</strong> camera resolution feeds listener fallback when no <code>AudioListenerComponent</code>. Part <strong>XIII</strong> editor can expose cue fields in inspector. Chapter 4 exposes <code>afire_world_process_sound_cues</code> to C# — same native order.</p>
 <p>Part <strong>XIV</strong> physics events should call <code>Queue</code> on edge — not from inside <code>PhysicsWorld2D::Simulate</code>.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
@@ -1313,7 +1313,7 @@ if (v.spatialBlend &gt; 1.0e-4F) {
 <li>Log <code>(dist, falloff, pan)</code> once per second while circling torch — verify maxDistance tuning.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spatial audio resolves AudioListenerPose each frame, then flushes SoundCueComponent queues into SoundMixer spatial one-shots. Spark separates listener components, cue queueing, and PCM mix.</p>
+<p>Spatial audio resolves AudioListenerPose each frame, then flushes SoundCueComponent queues into SoundMixer spatial one-shots. Afire separates listener components, cue queueing, and PCM mix.</p>
 <hr>
 <p>Next: <a href="03-ai-steering.html">AI Steering</a>.</p>
 </div>
@@ -1408,7 +1408,7 @@ if (v.spatialBlend &gt; 1.0e-4F) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

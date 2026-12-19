@@ -13,7 +13,7 @@
 
 直接光照和阴影贴图解决的是 **太阳是否照到**。间接环境光仍会均匀填满缝隙，室内墙角看起来像露天停车场。**SSAO** 在视空间里对每个像素周围采样深度，近似短距离的环境阴影。
 
-它物理上并不精确，但便宜，调好了很有说服力。Spark 在 `VulkanScreenSpaceEffectsPass` 里实现 SSAO，夹在 HDR 场景通道和色调映射之间。你要顺着深度拷贝、合成，以及渲染器选择 SSAO 输出作为色调映射输入的那条分支走一遍。
+它物理上并不精确，但便宜，调好了很有说服力。Afire 在 `VulkanScreenSpaceEffectsPass` 里实现 SSAO，夹在 HDR 场景通道和色调映射之间。你要顺着深度拷贝、合成，以及渲染器选择 SSAO 输出作为色调映射输入的那条分支走一遍。
 
 ## 1b. 概念深挖 — 色调映射之前的屏幕空间环境光遮蔽
 
@@ -22,7 +22,7 @@
 HDR 通道期间，主场景深度绑成 `DEPTH_STENCIL_ATTACHMENT_OPTIMAL`，并不是所有驱动都能安全地对它做随机核采样。`RecordDepthCopy` 把场景深度转到传输源，拷进每个在飞帧的 `depthSampleImage`，再恢复布局：
 
 ```cpp
-// src/spark/render/post/VulkanScreenSpaceEffectsPass.cpp (lines 525–536)
+// src/afire/render/post/VulkanScreenSpaceEffectsPass.cpp (lines 525–536)
     barriers[0].oldLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     barriers[0].image = sceneDepth.image;
@@ -40,7 +40,7 @@ SSAO 在色调映射之前的 **线性 HDR** 里跑。显示编码之后再乘�
 推送常量带着调节参数，不必重建管线：
 
 ```cpp
-// include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp — PostPushConstants
+// include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp — PostPushConstants
 float ssaoRadius = 0.35F;
 float ssaoBias = 0.02F;
 float ssaoStrength = 0.65F;
@@ -76,7 +76,7 @@ SSAO **不是** 物理正确的全局光照，它是便宜的知觉提示。它�
 | 法线 | 由深度重建，或来自场景 UBO | 决定采样核朝向 |
 | 场景 UBO | 集合 0 绑定 0 | 逆投影辅助 |
 
-SSAO 期间，主场景深度仍 **只当附件**。Spark 在 `RecordDepthCopy` 里把深度拷到一张 `SAMPLED` 图像，避免活深度缓冲上的布局风险。
+SSAO 期间，主场景深度仍 **只当附件**。Afire 在 `RecordDepthCopy` 里把深度拷到一张 `SAMPLED` 图像，避免活深度缓冲上的布局风险。
 
 SSAO 在色调映射之前的 **线性 HDR** 里跑。显示编码之后再做 AO，对比会错。
 
@@ -89,7 +89,7 @@ SSAO 质量取决于 **世界或视空间单位下的采样半径**：
 occlusion ≈ Σ weight(i) * [样本 i 的深度比表面更近？]
 ```
 
-半径太小，只剩亚像素噪声。半径太大，薄前景后面的背景会被误遮蔽。Spark 用推送常量暴露 `ssaoRadius`、`ssaoBias`、`ssaoStrength`（默认值在 `PostPushConstants`）。
+半径太小，只剩亚像素噪声。半径太大，薄前景后面的背景会被误遮蔽。Afire 用推送常量暴露 `ssaoRadius`、`ssaoBias`、`ssaoStrength`（默认值在 `PostPushConstants`）。
 
 **偏移** 把样本推离表面，减轻平地上的自遮蔽条纹。**强度** 决定环境光被拿掉多少，常见 0.5–0.8。
 
@@ -101,10 +101,10 @@ occlusion ≈ Σ weight(i) * [样本 i 的深度比表面更近？]
 | 手法 | 取舍 |
 |-----------|----------|
 | 半分辨率 SSAO | 采样次数约减到四分之一；需要双边上采样 |
-| 旋转采样核 | 减轻条带；Spark 按像素旋转偏移 |
-| 时间累积 | 更稳；需要运动矢量（Spark 是单帧） |
+| 旋转采样核 | 减轻条带；Afire 按像素旋转偏移 |
+| 时间累积 | 更稳；需要运动矢量（Afire 是单帧） |
 
-Spark 的合成跑在 **全分辨率**，但半径可调，演示场景在集成显卡上仍能接受。
+Afire 的合成跑在 **全分辨率**，但半径可调，演示场景在集成显卡上仍能接受。
 
 
 ### 合成模型
@@ -134,7 +134,7 @@ ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled
 从反照率文件追一个纹素到显示器：
 
 ```text
-sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
+sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → gamma → UNORM 交换链
 ```
 
 多做一次 `pow(..., 2.2)`，或者漏掉解码，对比都会发灰。HDR 余量只有在色调映射之前、浮点缓冲里的太阳值 **超过 1.0** 时才有用。用 RenderDoc 的纹理检视确认。
@@ -149,13 +149,13 @@ sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × 曝光 → ACES → g
 
 ### 实操深度
 
-Spark 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Spark 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
+Afire 的参考演示（**ThreeDDemo**、**TerrainDemo**、**TimeOfDayDemo**）用来在你合并子系统之前，单独验证每一条渲染约定。每做完一步就跑与本章对应的演示。Afire 看起来对、你的移植不对时，几乎总是结构体布局、通道顺序或矩阵约定出了问题，而不是缺了某个 Vulkan 特性。
 
-**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Spark 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
+**描述符集 0** 装着场景 UBO、纹理数组、阴影贴图和点光源阴影 SSBO。绑定出错时，用 RenderDoc 的管线状态，按同一个绘制序号对照 Afire 绑了什么。加阴影或 HDR 时常见的回归是：重建了描述符集布局，交换链重建之后却忘了重新绑定阴影贴图视图。
 
 **在飞帧索引**必须前后一致：CPU 写 UBO 槽 *i* 时，GPU 可能还在读上一帧提交留下的槽 *i*。`WriteUniformBuffer(frameIndex)` 上传的阴影矩阵，必须和传给 `RecordShadowMapPass`、以及场景通道描述符绑定的 `frameIndex` 是同一个。索引混用会让阴影晚一帧，看起来像时间滤波的 bug。
 
-扩展 Spark 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
+扩展 Afire 时，优先把 **纯 CPU 模块**（级联数学、渲染体积解析）写成不依赖 Vulkan 实例就能单测的代码。GPU 录制函数只消费预先算好的数组，不要在紧的绘制循环里再算视锥角点。
 
 
 ### 为什么要拷深度
@@ -198,7 +198,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### VulkanScreenSpaceEffectsPass
 
@@ -208,7 +208,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 专用类拥有深度拷贝、合成渲染通道、管线和暂存目标，`scene.frag` 不必塞进多通道 AO 逻辑。
 
-**在 Spark 里：** 头文件注释：'SSAO composite pass (HDR → scratch, before tonemap)'。
+**在 Afire 里：** 头文件注释：'SSAO composite pass (HDR → scratch, before tonemap)'。
 
 ### 深度拷到采样图
 
@@ -218,7 +218,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景深度缓冲继续按附件布局绑定；SSAO 拷到 `depthSampleImage`，随机核读取才安全。
 
-**在 Spark 里：** `VulkanScreenSpaceEffectsPass.cpp` 里的 `RecordDepthCopy`。
+**在 Afire 里：** `VulkanScreenSpaceEffectsPass.cpp` 里的 `RecordDepthCopy`。
 
 ### 用推送常量调节
 
@@ -228,7 +228,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** `PostPushConstants` 带开关、半径、偏移、强度、depthFlipV。在 ImGui 里改，不必重建管线。
 
-**在 Spark 里：** `VulkanScreenSpaceEffectsPass.hpp` 第 76–85 行。
+**在 Afire 里：** `VulkanScreenSpaceEffectsPass.hpp` 第 76–85 行。
 
 ### 每个在飞帧一张 HDR 暂存目标
 
@@ -238,7 +238,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 单独的 RGBA16F 避免合成时对场景 HDR 做读改写；色调映射描述符切换输入视图。
 
-**在 Spark 里：** `UpdateTonemapDescriptor(device, frameIndex, ssaoOutputView)`。
+**在 Afire 里：** `UpdateTonemapDescriptor(device, frameIndex, ssaoOutputView)`。
 
 ### pendingScene.ssaoEnabled
 
@@ -248,7 +248,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 渲染器在第 334 行分支。关闭时零开销：不 `Record`，色调映射直接用原始 HDR。
 
-**在 Spark 里：** `const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;`
+**在 Afire 里：** `const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;`
 
 ### 默认全分辨率，半径可调
 
@@ -256,9 +256,9 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **决策：** 默认全分辨率，半径可调
 
-**为什么：** Spark 在演示里优先清晰，不引入半分辨率上采样的复杂度。半径默认 0.35 世界单位。
+**为什么：** Afire 在演示里优先清晰，不引入半分辨率上采样的复杂度。半径默认 0.35 世界单位。
 
-**在 Spark 里：** `PostPushConstants::ssaoRadius = 0.35F`。
+**在 Afire 里：** `PostPushConstants::ssaoRadius = 0.35F`。
 
 ### 包含 color_space.glsl
 
@@ -268,7 +268,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景和 UI 里采样反照率的路径共用一个 sRGB 解码函数。
 
-**在 Spark 里：** `shaders/color_space.glsl` 的 sparkSrgbToLinear。
+**在 Afire 里：** `shaders/color_space.glsl` 的 afireSrgbToLinear。
 
 ### VulkanHdrTonemapPass 与 VulkanScreenSpaceEffectsPass 分开
 
@@ -278,19 +278,19 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 
 **为什么：** 场景模块从不引入交换链呈现通道，只拿 HDR 句柄。
 
-**在 Spark 里：** `include/spark/render/post/` 的模块拆分。
+**在 Afire 里：** `include/afire/render/post/` 的模块拆分。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一台小型引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。整本书都在扩展同一台小型引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp`
-- `src/spark/render/post/VulkanScreenSpaceEffectsPass.cpp`
-- `src/spark/render/core/VulkanRenderer.cpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `src/spark/scene/RenderVolumes.cpp`
+- `include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp`
+- `src/afire/render/post/VulkanScreenSpaceEffectsPass.cpp`
+- `src/afire/render/core/VulkanRenderer.cpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `src/afire/scene/RenderVolumes.cpp`
 
 ### 步骤 1 — 读 ScreenSpaceEffectsPass 头文件
 
@@ -299,7 +299,7 @@ SSAO 暂存图（开启时）应当是被调制过的 HDR，强度为零时才�
 *SSAO 通道结构与 PostPushConstants*
 
 ```cpp
-// include/spark/render/post/VulkanScreenSpaceEffectsPass.hpp (lines 15–85)
+// include/afire/render/post/VulkanScreenSpaceEffectsPass.hpp (lines 15–85)
 /** SSAO composite pass (HDR → scratch, before tonemap). */
 class VulkanScreenSpaceEffectsPass {
 public:
@@ -380,7 +380,7 @@ private:
 *SSAO 开启路径，以及色调映射描述符更新*
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 334–353)
+// src/afire/render/core/VulkanRenderer.cpp (lines 334–353)
     const bool ssaoActive = sceneParamsValid && pendingScene.ssaoEnabled;
     if (ssaoActive && frameIndex < sceneDescriptors.DescriptorSetCount() && hdrTonemapPass.HasFlight(frameIndex) &&
         screenSpaceEffectsPass.HasFlight(frameIndex)) {
@@ -454,7 +454,7 @@ SSAO 依赖第 1 章的 **HDR 深度**。第十二部分的地形能从地面接
 
 ## 小结
 
-SSAO 根据屏幕空间里邻近深度把环境光压暗。Spark 拷贝场景深度供采样，经 VulkanScreenSpaceEffectsPass 合成进 HDR 暂存图，开启时再把暂存图送给色调映射。
+SSAO 根据屏幕空间里邻近深度把环境光压暗。Afire 拷贝场景深度供采样，经 VulkanScreenSpaceEffectsPass 合成进 HDR 暂存图，开启时再把暂存图送给色调映射。
 
 ---
 

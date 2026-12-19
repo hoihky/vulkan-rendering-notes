@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Part VII complete — showcase sphere validates maps, scalars, submit, and shading under fixed lights.
 
-**Spark API note:** MaterialShowcase and other lit demos submit through **`world.Rendering().SubmitLit`**. The design decision below still names **`FillStandardLitSceneFromWorld`** because that legacy entry forwards to the same **`LitSceneSubmitter`** path you exercise in the showcase.
+**Afire API note:** MaterialShowcase and other lit demos submit through **`world.Rendering().SubmitLit`**. The design decision below still names **`FillStandardLitSceneFromWorld`** because that legacy entry forwards to the same **`LitSceneSubmitter`** path you exercise in the showcase.
 
 **You will learn:**
 
@@ -22,7 +22,7 @@ Finish Part VII by running MaterialShowcase3DDemo and documenting your baseline 
 ### Demo purpose
 
 ```cpp
-// include/spark/demo/MaterialShowcase3DDemo.hpp
+// include/afire/demo/MaterialShowcase3DDemo.hpp
 /**
  * Single LitPbr sphere whose material is edited at runtime (texture toggles, metallic/roughness,
  * emissive presets). Directional + point + spot lights. F1 fly, ESC menu.
@@ -34,7 +34,7 @@ Uses `Mesh::CreateSkySphere` (high segment count) as showcase geometry — smoot
 ### ApplyMaterialState — runtime toggles
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 169–187)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 169–187)
 void MaterialShowcase3DDemo::ApplyMaterialState() {
     showcaseMaterial->SetShadingModel(SceneShadingModel::LitPbr);
     showcaseMaterial->SetBaseColorTexture(useBaseMap ? baseColorTex : SharedPtr<Texture2D>{});
@@ -91,7 +91,7 @@ After every `scene.frag` edit, run showcase and verify: specular footprint, norm
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### One MaterialComponent target
 
@@ -101,7 +101,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** ApplyMaterialState centralizes all toggles — keys 1–5 and Q/E/R/F/Z/X map to parameters.
 
-**In Spark:** `MaterialShowcase3DDemo::ApplyMaterialState`
+**In Afire:** `MaterialShowcase3DDemo::ApplyMaterialState`
 
 ### High-segment sphere
 
@@ -111,7 +111,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Shows normal and specular variation across curved surface — better than cube for BRDF debug.
 
-**In Spark:** `MaterialShowcase3DDemo::Load` sphereMesh
+**In Afire:** `MaterialShowcase3DDemo::Load` sphereMesh
 
 ### On-screen key legend
 
@@ -119,9 +119,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** On-screen key legend
 
-**Why:** Documents toggles without external docs — pattern from other Spark shell demos.
+**Why:** Documents toggles without external docs — pattern from other Afire shell demos.
 
-**In Spark:** helpText TextOverlayComponent
+**In Afire:** helpText TextOverlayComponent
 
 ### world.Rendering().SubmitLit
 
@@ -131,48 +131,48 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Same path production scenes use — showcase validates real gather, not a fork.
 
-**In Spark:** `MaterialShowcase3DDemo` Render path
+**In Afire:** `MaterialShowcase3DDemo` Render path
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/demo/MaterialShowcase3DDemo.cpp`
-- `include/spark/demo/MaterialShowcase3DDemo.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
+- `src/afire/demo/MaterialShowcase3DDemo.cpp`
+- `include/afire/demo/MaterialShowcase3DDemo.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
 
 ### Step 1 — Study Load() spawn
 
 *Ground + showcase sphere + procedural textures + MaterialComponent.*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 268–312)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 268–312)
 void MaterialShowcase3DDemo::Load(GameWorld& w, IEngineContext& /*context*/) {
     roots.Clear();
     roots.Reserve(8);
 
     sphereMesh = MakeShared<Mesh>(Utf8String("MatShowSphere"));
     *sphereMesh = Mesh::CreateSkySphere(0.72F, 18, 32);
-    w.RegisterMesh(sphereMesh, "spark/demo/matshow_sphere");
+    w.RegisterMesh(sphereMesh, "afire/demo/matshow_sphere");
 
     groundMesh = MakeShared<Mesh>(Utf8String("MatShowGround"));
     *groundMesh = Mesh::CreateGroundPlane(kSceneGroundHalfExtent);
-    w.RegisterMesh(groundMesh, "spark/demo/matshow_ground");
+    w.RegisterMesh(groundMesh, "afire/demo/matshow_ground");
 
     baseColorTex = MakeShared<Texture2D>(Utf8String("MatShowBase"));
     if (!DemoAssets::TryLoadBrickTexture(*baseColorTex)) {
         *baseColorTex = Texture2D::CreateCheckerboard(128, 16, Vector3{0.92F, 0.35F, 0.28F}, Vector3{0.18F, 0.22F, 0.55F});
     }
-    w.RegisterTexture(baseColorTex, "spark/demo/matshow_base");
+    w.RegisterTexture(baseColorTex, "afire/demo/matshow_base");
     normalTex = MakeShared<Texture2D>(Utf8String("MatShowNormal"));
     *normalTex = BuildTangentNormalRipples(128, Utf8String("MatShowNormalData"));
-    w.RegisterTexture(normalTex, "spark/demo/matshow_normal");
+    w.RegisterTexture(normalTex, "afire/demo/matshow_normal");
     emissiveTex = MakeShared<Texture2D>(Utf8String("MatShowEmissive"));
     *emissiveTex = BuildEmissiveLayerMap(128, Utf8String("MatShowEmissiveData"));
-    w.RegisterTexture(emissiveTex, "spark/demo/matshow_emissive");
+    w.RegisterTexture(emissiveTex, "afire/demo/matshow_emissive");
 
     GameObject* ground = w.CreateGameObject();
     ground->GetName() = Utf8String("Ground");
@@ -202,7 +202,7 @@ void MaterialShowcase3DDemo::Load(GameWorld& w, IEngineContext& /*context*/) {
 *ApplyMaterialState — toggles maps, tint, metallic, roughness, emissive.*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 168–186)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 168–186)
 void MaterialShowcase3DDemo::ApplyMaterialState() {
     if (showcaseMaterial == nullptr) {
         return;
@@ -228,7 +228,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 *HandleMaterialInput — keys 1–5, Q/E, R/F, Z/X emissive.*
 
 ```cpp
-// src/spark/demo/MaterialShowcase3DDemo.cpp (lines 226–265)
+// src/afire/demo/MaterialShowcase3DDemo.cpp (lines 226–265)
     if (in.IsKeyPressedThisFrame(GLFW_KEY_1)) {
         useBaseMap = !useBaseMap;
     }
@@ -273,7 +273,7 @@ void MaterialShowcase3DDemo::ApplyMaterialState() {
 
 ### Step 3 — Launch demo
 
-Run Spark shell with MaterialShowcase3DDemo. Press **1/2/3** for base/normal/emissive maps, **Q/E** metallic, **R/F** roughness, **Z/X** emissive intensity.
+Run Afire shell with MaterialShowcase3DDemo. Press **1/2/3** for base/normal/emissive maps, **Q/E** metallic, **R/F** roughness, **Z/X** emissive intensity.
 
 ### Step 4 — Break-test normal mapping
 

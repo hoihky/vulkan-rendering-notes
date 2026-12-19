@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>06 camera follow · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="camera-follow">Camera Follow</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You understand three Spark follow patterns: editor orbit on <code>FlyCamera</code>, ECS <code>SpringArm3DComponent</code>, and smooth <code>CameraFollow3DComponent</code>.</p>
+<p><strong>Build-Along Milestone:</strong> You understand three Afire follow patterns: editor orbit on <code>FlyCamera</code>, ECS <code>SpringArm3DComponent</code>, and smooth <code>CameraFollow3DComponent</code>.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1067,13 +1067,13 @@
 <li>Choose between standalone rigs and ECS component ticks.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
-<p>A free fly camera (Chapter 5) does not follow the player. Games need cameras that <strong>track targets</strong> — smoothly, with offset, sometimes with collision-shortened arms. Spark implements follow at three levels:</p>
+<p>A free fly camera (Chapter 5) does not follow the player. Games need cameras that <strong>track targets</strong> — smoothly, with offset, sometimes with collision-shortened arms. Afire implements follow at three levels:</p>
 <table class="table">
 <thead>
 <tr>
 <th>Pattern</th>
 <th>Use case</th>
-<th>Spark type</th>
+<th>Afire type</th>
 </tr>
 </thead>
 <tbody>
@@ -1118,7 +1118,7 @@ camera looks at target
 <tr>
 <th>Pattern</th>
 <th>Who moves?</th>
-<th>Spark</th>
+<th>Afire</th>
 </tr>
 </thead>
 <tbody>
@@ -1158,7 +1158,7 @@ camera looks at target
 <thead>
 <tr>
 <th>Need</th>
-<th>Spark type</th>
+<th>Afire type</th>
 </tr>
 </thead>
 <tbody>
@@ -1283,40 +1283,40 @@ if (lookAtTarget) {
 <h3 id="pan-vs-orbit-editor">Pan vs orbit (editor)</h3>
 <p><code>PanFlyCamera</code> moves position in camera-right and camera-up plane without changing yaw/pitch — middle-mouse pan in editor. Orbit changes orientation <strong>and</strong> recomputes position on sphere.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="orbit-as-flycamera-helper">Orbit as FlyCamera helper</h3>
 <p><strong>Concept:</strong> Editor orbit</p>
 <p><strong>Decision:</strong> Free function in <code>SceneEditor3DDemo_detail.hpp</code></p>
 <p><strong>Why:</strong> Reuses <code>AddLook</code> / <code>Forward</code>; no duplicate yaw/pitch state.</p>
-<p><strong>In Spark:</strong> Inline helper header.</p>
+<p><strong>In Afire:</strong> Inline helper header.</p>
 <h3 id="spring-arm-as-ecs-component">Spring arm as ECS component</h3>
 <p><strong>Concept:</strong> SpringArm3D</p>
 <p><strong>Decision:</strong> Tick updates child camera transform</p>
 <p><strong>Why:</strong> Designer places arm + camera objects in hierarchy; yaw from input system.</p>
-<p><strong>In Spark:</strong> <code>SpringArm3DComponent.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>SpringArm3DComponent.cpp</code>.</p>
 <h3 id="exponential-smooth-follow">Exponential smooth follow</h3>
 <p><strong>Concept:</strong> CameraFollow3D</p>
 <p><strong>Decision:</strong> <code>t = rate * dt</code> lerp, not fixed time constant spring</p>
 <p><strong>Why:</strong> Frame-rate independent first-order lag; simple tuning.</p>
-<p><strong>In Spark:</strong> <code>CameraFollow3DComponent::Tick</code>.</p>
+<p><strong>In Afire:</strong> <code>CameraFollow3DComponent::Tick</code>.</p>
 <h3 id="lookat-via-quaternion-shortest-arc">LookAt via quaternion shortest arc</h3>
 <p><strong>Concept:</strong> lookAtTarget</p>
 <p><strong>Decision:</strong> Align camera −Z to <code>toTarget</code></p>
 <p><strong>Why:</strong> Matches <code>CameraComponent</code> forward convention.</p>
-<p><strong>In Spark:</strong> <code>FromShortestArc({0,0,-1}, toTarget)</code>.</p>
+<p><strong>In Afire:</strong> <code>FromShortestArc({0,0,-1}, toTarget)</code>.</p>
 <h3 id="ground-probe-on-arm">Ground probe on arm</h3>
 <p><strong>Concept:</strong> Spring arm length</p>
 <p><strong>Decision:</strong> Shorten arm when floor hit</p>
 <p><strong>Why:</strong> Reduce camera clipping through terrain without full collision solver.</p>
-<p><strong>In Spark:</strong> <code>SpringArm3DComponent</code> probe logic.</p>
+<p><strong>In Afire:</strong> <code>SpringArm3DComponent</code> probe logic.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/demo/SceneEditor3DDemo_detail.hpp</code></li>
-<li><code>include/spark/ecs/components/camera/SpringArm3DComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/camera/SpringArm3DComponent.cpp</code></li>
-<li><code>include/spark/ecs/components/camera/CameraFollow3DComponent.hpp</code></li>
-<li><code>src/spark/ecs/components/camera/CameraFollow3DComponent.cpp</code></li>
+<li><code>include/afire/demo/SceneEditor3DDemo_detail.hpp</code></li>
+<li><code>include/afire/ecs/components/camera/SpringArm3DComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/camera/SpringArm3DComponent.cpp</code></li>
+<li><code>include/afire/ecs/components/camera/CameraFollow3DComponent.hpp</code></li>
+<li><code>src/afire/ecs/components/camera/CameraFollow3DComponent.cpp</code></li>
 </ul>
 <h3 id="step-1-editor-orbit">Step 1 — Editor orbit</h3>
 <p>Run <code>SceneEditor3DDemo</code>, Alt+LMB drag — mesh orbits in view, distance constant.</p>
@@ -1348,7 +1348,7 @@ if (lookAtTarget) {
 <li>Wire <code>CameraFollow3D</code> to moving physics body — measure lag in meters.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark follows targets through editor orbit on <code>FlyCamera</code>, ECS <code>SpringArm3DComponent</code> for third-person offset and ground-aware length, and <code>CameraFollow3DComponent</code> for smoothed position with optional look-at. Each pattern updates position (and rotation) before <code>CameraComponent</code> builds view matrices. Choose the pattern that matches your control scheme and entity hierarchy.</p>
+<p>Afire follows targets through editor orbit on <code>FlyCamera</code>, ECS <code>SpringArm3DComponent</code> for third-person offset and ground-aware length, and <code>CameraFollow3DComponent</code> for smoothed position with optional look-at. Each pattern updates position (and rotation) before <code>CameraComponent</code> builds view matrices. Choose the pattern that matches your control scheme and entity hierarchy.</p>
 <hr>
 <p>Next: <a href="07-character-camera.html">Character Camera Rig</a>.</p>
 </div>
@@ -1451,7 +1451,7 @@ if (lookAtTarget) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

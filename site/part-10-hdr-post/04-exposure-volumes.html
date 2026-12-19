@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>04 exposure volumes · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1068,11 +1068,11 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Global exposure works for uniform outdoor scenes; <strong>interiors, caves, and cinematic beats</strong> need local brightness control. Constantly rebalancing every light entity is fragile — artists want <strong>invisible regions</strong> that push exposure toward target values when the camera enters them.</p>
-<p><strong>Post-process volumes</strong> solve this on the CPU: test camera position against authored bounds, pick the winning volume, write <code>SceneRenderParams.exposure</code>, and pass the resolved value into <code>RecordTonemap</code>. Spark uses <code>PostProcessVolumeComponent</code> and <code>ApplyRegionalRenderVolumes</code> — no extra render pass required.</p>
+<p><strong>Post-process volumes</strong> solve this on the CPU: test camera position against authored bounds, pick the winning volume, write <code>SceneRenderParams.exposure</code>, and pass the resolved value into <code>RecordTonemap</code>. Afire uses <code>PostProcessVolumeComponent</code> and <code>ApplyRegionalRenderVolumes</code> — no extra render pass required.</p>
 <h2 id="b.concept-deep-dive-cpu-volume-resolve-gpu-tonemap-multiply">1b. Concept Deep Dive — CPU Volume Resolve, GPU Tonemap Multiply</h2>
 <h3 id="volumes-mutate-scenerenderparams-not-vulkan-objects">Volumes mutate SceneRenderParams, not Vulkan objects</h3>
 <p>Gameplay never calls Vulkan for exposure tweaks. Each frame <code>ApplyRegionalRenderVolumes</code> walks ECS, tests camera position against oriented box/sphere bounds, and writes overrides into the render snapshot before uniform upload:</p>
-<pre><code class="language-cpp">// src/spark/scene/volume/RenderVolumes.cpp (lines 88–114)
+<pre><code class="language-cpp">// src/afire/scene/volume/RenderVolumes.cpp (lines 88–114)
 world.ForEachActiveGameObject([&amp;](GameObject* o) {
     const PostProcessVolumeComponent* post = o-&gt;GetComponent&lt;PostProcessVolumeComponent&gt;();
     if (post == nullptr || !post-&gt;IsEnabled()) return;
@@ -1115,13 +1115,13 @@ RecordTonemap(..., exposure)
 </code></pre>
 <p>Gameplay code never calls Vulkan — volumes affect <strong>parameters</strong>, not GPU objects. <code>ApplyRegionalRenderVolumes</code> in <code>RenderVolumes.cpp</code> walks ECS components after camera position is known.</p>
 <h3 id="point-in-volume-tests">Point-in-volume tests</h3>
-<p>Spark supports <strong>box</strong> and <strong>sphere</strong> shapes oriented with the GameObject transform:</p>
+<p>Afire supports <strong>box</strong> and <strong>sphere</strong> shapes oriented with the GameObject transform:</p>
 <pre><code class="language-text">Box:    |localCam| &lt;= halfExtents per axis (in volume space)
 Sphere: |localCam| &lt;= radius
 </code></pre>
 <p><code>PointInsideVolume</code> transforms camera world position to volume local space using inverse transform. Oriented boxes allow corridor-shaped regions without mesh colliders.</p>
 <h3 id="priority-overlap">Priority overlap</h3>
-<p>When multiple volumes contain the camera, <strong>highest priority wins</strong> — not blend by default in Spark's regional resolve:</p>
+<p>When multiple volumes contain the camera, <strong>highest priority wins</strong> — not blend by default in Afire's regional resolve:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1152,17 +1152,17 @@ Sphere: |localCam| &lt;= radius
 <p>Reloading a level should reproduce the same exposure behavior without re-placing volumes manually.</p>
 <h3 id="linear-workflow-audit">Linear workflow audit</h3>
 <p>Trace one texel from albedo file to monitor:</p>
-<pre><code class="language-text">sRGB PNG → sparkSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
+<pre><code class="language-text">sRGB PNG → afireSrgbToLinear → BRDF → RGBA16F → × exposure → ACES → gamma → UNORM swapchain
 </code></pre>
 <p>Any extra <code>pow(..., 2.2)</code> or missing decode step washes out contrast. HDR headroom only helps if sun values <strong>exceed 1.0</strong> in the float buffer before tonemap — verify in RenderDoc texture inspect.</p>
 <h3 id="post-pass-isolation">Post pass isolation</h3>
 <p>Tonemap and SSAO share the <strong>fullscreen triangle</strong> pattern but target different render passes and input views. Keeping them in separate classes prevents scene code from accidentally binding swapchain during world draw. Each post pass owns its push constants — exposure vs ssaoRadius — avoiding UBO reallocation per frame.</p>
 <h3 id="operational-depth-and-demo-validation">Operational depth and demo validation</h3>
 <h3 id="operational-depth">Operational depth</h3>
-<p>Spark's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Spark looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
-<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Spark's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
+<p>Afire's reference demos (<strong>ThreeDDemo</strong>, <strong>TerrainDemo</strong>, <strong>TimeOfDayDemo</strong>) exist to validate each rendering contract in isolation before you merge subsystems in your engine. Run the demo that matches this chapter's topic after every implementation step — if Afire looks correct and your port does not, the bug is almost always struct layout, pass order, or matrix convention rather than a missing Vulkan feature.</p>
+<p><strong>Descriptor set 0</strong> carries the scene UBO, texture arrays, shadow maps, and punctual shadow SSBO. When debugging binding errors, use RenderDoc's pipeline state view to compare Afire's bound descriptors against yours for the same draw index. A common regression when adding shadows or HDR is recreating the descriptor set layout without re-binding shadow map views after swapchain recreate.</p>
 <p><strong>Frame-in-flight indexing</strong> must stay consistent: CPU writes UBO slot <em>i</em> while GPU may read slot <em>i</em> from the previous frame's submit. Shadow matrices uploaded in <code>WriteUniformBuffer(frameIndex)</code> must match the <code>frameIndex</code> passed to <code>RecordShadowMapPass</code> and the scene pass descriptor bind — mixing indices produces one-frame-late shadows that look like temporal filtering bugs.</p>
-<p>When extending Spark's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
+<p>When extending Afire's pattern, prefer <strong>pure CPU modules</strong> (cascade math, render volume resolve) that you can unit-test without Vulkan instances. GPU record functions should consume precomputed arrays — not re-derive frustum corners inside tight draw loops.</p>
 <h3 id="volume-shapes-and-transforms">Volume shapes and transforms</h3>
 <p>Box volumes use oriented half-extents from component × GameObject transform scale. Sphere volumes use max scale component as radius. <code>PointInsideVolume</code> transforms camera to local space — same helper serves fog (Chapter 5).</p>
 <p>Priority is <strong>strict greater-wins</strong> — not distance-weighted blend. Design levels so special volumes have higher priority numbers than global defaults.</p>
@@ -1186,62 +1186,62 @@ Sphere: |localCam| &lt;= radius
 <h3 id="exposure-animation-for-gameplay">Exposure animation for gameplay</h3>
 <p>Flashbang or cave exit sequences can animate <code>PostProcessVolumeComponent</code> exposure over time on CPU — no shader recompile. Interpolate exposure during resolve or lerp component field before <code>ApplyRegionalRenderVolumes</code>. Keep UI post-tonemap so HUD stays readable during brightness punch.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="postprocessvolumecomponent">PostProcessVolumeComponent</h3>
 <p><strong>Concept:</strong> Post volume data model</p>
 <p><strong>Decision:</strong> PostProcessVolumeComponent</p>
 <p><strong>Why:</strong> ECS component on empty GameObject; transform scale defines world bounds. Keeps post authoring in the same entity model as lights and fog.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp</code>.</p>
 <h3 id="rendervolumes-module">RenderVolumes module</h3>
 <p><strong>Concept:</strong> CPU resolve each frame</p>
 <p><strong>Decision:</strong> RenderVolumes module</p>
 <p><strong>Why:</strong> Single function <code>ApplyRegionalRenderVolumes</code> mutates <code>SceneRenderParams</code> during submit — before GPU uniform write.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/RenderVolumes.cpp</code> lines 55–115.</p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/RenderVolumes.cpp</code> lines 55–115.</p>
 <h3 id="shared-volumeregions-helper">Shared VolumeRegions helper</h3>
 <p><strong>Concept:</strong> Point-in-volume tests</p>
 <p><strong>Decision:</strong> Shared VolumeRegions helper</p>
 <p><strong>Why:</strong> Same point-in-volume math serves fog volumes (Chapter 5) — one implementation, two component types.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/VolumeRegions.cpp</code> (used by RenderVolumes).</p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/VolumeRegions.cpp</code> (used by RenderVolumes).</p>
 <h3 id="strict-priority-winner">Strict priority winner</h3>
 <p><strong>Concept:</strong> Priority overlap</p>
 <p><strong>Decision:</strong> Strict priority winner</p>
 <p><strong>Why:</strong> Predictable for designers — higher number beats lower. Document in level design guide; avoid huge default volumes swallowing specials.</p>
-<p><strong>In Spark:</strong> Priority compare in <code>ApplyRegionalRenderVolumes</code> post loop.</p>
+<p><strong>In Afire:</strong> Priority compare in <code>ApplyRegionalRenderVolumes</code> post loop.</p>
 <h3 id="tonemap-reads-resolved-exposure-only">Tonemap reads resolved exposure only</h3>
 <p><strong>Concept:</strong> Exposure vs light intensity</p>
 <p><strong>Decision:</strong> Tonemap reads resolved exposure only</p>
 <p><strong>Why:</strong> Decouples display grading from physical light energies — <code>RecordTonemap</code> last parameter.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer.cpp</code> line 362 <code>resolvedLighting.exposure</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer.cpp</code> line 362 <code>resolvedLighting.exposure</code>.</p>
 <h3 id="component-fields-serialized-in-scene-files">Component fields serialized in scene files</h3>
 <p><strong>Concept:</strong> Serialization and authoring</p>
 <p><strong>Decision:</strong> Component fields serialized in scene files</p>
 <p><strong>Why:</strong> Round-trip through editor ensures cave/dungeon beats survive load/save.</p>
-<p><strong>In Spark:</strong> Part XIII scene serialization hooks for PostProcessVolumeComponent.</p>
+<p><strong>In Afire:</strong> Part XIII scene serialization hooks for PostProcessVolumeComponent.</p>
 <h3 id="color_space.glsl-include">color_space.glsl include</h3>
 <p><strong>Concept:</strong> Linear workflow audit</p>
 <p><strong>Decision:</strong> color_space.glsl include</p>
 <p><strong>Why:</strong> Single sRGB decode function shared across scene and UI paths that sample albedo.</p>
-<p><strong>In Spark:</strong> <code>shaders/color_space.glsl</code> sparkSrgbToLinear.</p>
+<p><strong>In Afire:</strong> <code>shaders/color_space.glsl</code> afireSrgbToLinear.</p>
 <h3 id="separate-vulkanhdrtonemappass-and-vulkanscreenspaceeffectspass">Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</h3>
 <p><strong>Concept:</strong> Post pass isolation</p>
 <p><strong>Decision:</strong> Separate VulkanHdrTonemapPass and VulkanScreenSpaceEffectsPass</p>
 <p><strong>Why:</strong> Scene module never imports swapchain present pass — only HDR handle.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/post/</code> module split.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/post/</code> module split.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp</code></li>
-<li><code>src/spark/scene/RenderVolumes.cpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>src/spark/scene/VolumeRegions.cpp</code></li>
+<li><code>include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp</code></li>
+<li><code>src/afire/scene/RenderVolumes.cpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>src/afire/scene/VolumeRegions.cpp</code></li>
 </ul>
 <h3 id="step-1-read-postprocessvolumecomponent">Step 1 — Read PostProcessVolumeComponent</h3>
 <p>Note fields: shape, halfExtents, priority, optional SSAO and exposure overrides with <code>has*</code> guard flags.</p>
 <p><em>Post volume component API</em></p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/PostProcessVolumeComponent.hpp (lines 9–60)
 /** Regional post-process overrides (SSAO, exposure) blended into &lt;c&gt;SceneRenderParams&lt;/c&gt;. */
 class PostProcessVolumeComponent final : public GameComponent {
 public:
@@ -1298,7 +1298,7 @@ private:
 <h3 id="step-2-trace-rendervolumes-resolve">Step 2 — Trace RenderVolumes resolve</h3>
 <p><code>ApplyRegionalRenderVolumes</code> tests camera against fog and post volumes independently — post block sets <code>params.exposure</code> and <code>params.ssaoEnabled</code> when overrides present.</p>
 <p><em>Post-process volume priority resolve</em></p>
-<pre><code class="language-cpp">// src/spark/scene/RenderVolumes.cpp (lines 88–114)
+<pre><code class="language-cpp">// src/afire/scene/RenderVolumes.cpp (lines 88–114)
 bool postFound = false;
 std::int32_t postPriority = 0;
 world.ForEachActiveGameObject([&amp;](GameObject* o) {
@@ -1330,7 +1330,7 @@ world.ForEachActiveGameObject([&amp;](GameObject* o) {
 <h3 id="step-3-follow-exposure-to-tonemap">Step 3 — Follow exposure to tonemap</h3>
 <p>Resolved lighting carries exposure into <code>RecordTonemap</code>. Grep <code>resolvedLighting.exposure</code> to see full CPU chain from params to push constants.</p>
 <p><em>Tonemap record with exposure argument</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 355–362)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 355–362)
 hdrTonemapPass.RecordTonemap(
         commandBuffer,
         imageIndex,
@@ -1355,11 +1355,11 @@ hdrTonemapPass.RecordTonemap(
 <p>Part <strong>III</strong> std140 UBO rules govern cascade arrays. Part <strong>VIII</strong> particles typically skip shadow receive. Validation layers should stay enabled until shadow and HDR passes are stable.</p>
 <h2 id="pitfalls-and-debugging">6. Pitfalls and Debugging</h2>
 <ul>
-<li><p><strong>Instant snap at boundary</strong> — add edge fade if artists report harsh transitions (Spark uses strict inside/outside).</p>
+<li><p><strong>Instant snap at boundary</strong> — add edge fade if artists report harsh transitions (Afire uses strict inside/outside).</p>
 </li>
 <li><p><strong>Huge default volume swallowing specials</strong> — priority ordering and smaller interior volumes fix this.</p>
 </li>
-<li><p><strong>Exposure documented as EV vs linear</strong> — Spark uses linear multiplier; document for designers (2× = one stop brighter).</p>
+<li><p><strong>Exposure documented as EV vs linear</strong> — Afire uses linear multiplier; document for designers (2× = one stop brighter).</p>
 </li>
 <li><p><strong>Expecting volume to darken sun without ambient override</strong> — exposure is tonemap-side unless ambient scale also overridden.</p>
 </li>
@@ -1377,7 +1377,7 @@ hdrTonemapPass.RecordTonemap(
 <li>Document linear exposure slider range your artists should use (0.25–2.0).</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Exposure volumes are CPU-resolved regions that write post settings into SceneRenderParams each frame. Spark uses PostProcessVolumeComponent, strict priority on overlap, and passes resolved exposure to RecordTonemap.</p>
+<p>Exposure volumes are CPU-resolved regions that write post settings into SceneRenderParams each frame. Afire uses PostProcessVolumeComponent, strict priority on overlap, and passes resolved exposure to RecordTonemap.</p>
 <hr>
 <p>Next: <a href="05-fog.html">Fog Volumes</a>.</p>
 </div>
@@ -1524,7 +1524,7 @@ hdrTonemapPass.RecordTonemap(
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

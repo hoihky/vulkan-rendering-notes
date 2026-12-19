@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 particle arch · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1067,7 +1067,7 @@
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Fire, sparks, snow, and hit effects need hundreds of <strong>short-lived quads</strong> facing the camera. Treating each as a full mesh draw with material push constants wastes CPU time, complicates sorting, and bloats <code>SceneDrawItem</code> arrays.</p>
-<p>A dedicated <strong>particle pipeline</strong> simulates on CPU, flattens to a compact instance array, and draws in one pass with additive blending. Build along: trace Spark's path from <code>ParticleEmitterComponent</code> through <code>SceneRenderParams::particles</code> to <code>VulkanParticlePass::Record</code>.</p>
+<p>A dedicated <strong>particle pipeline</strong> simulates on CPU, flattens to a compact instance array, and draws in one pass with additive blending. Build along: trace Afire's path from <code>ParticleEmitterComponent</code> through <code>SceneRenderParams::particles</code> to <code>VulkanParticlePass::Record</code>.</p>
 <h3 id="what-are-particles-beginner">What are particles? (beginner)</h3>
 <p><strong>Particles</strong> are cheap visual effects made of many small <strong>billboards</strong> (quads that always face the camera):</p>
 <ul>
@@ -1080,7 +1080,7 @@
 <li>A size</li>
 <li>A lifetime (spawn → age → die)</li>
 </ul>
-<p>You do <strong>not</strong> import a glTF model per spark. You simulate hundreds of lightweight structs on CPU and draw them as textured quads in <strong>one</strong> GPU pass.</p>
+<p>You do <strong>not</strong> import a glTF model per afire. You simulate hundreds of lightweight structs on CPU and draw them as textured quads in <strong>one</strong> GPU pass.</p>
 <pre><code class="language-text">Analogy: particles = confetti pieces
 mesh drawing = cardboard cutout shapes
 </code></pre>
@@ -1091,7 +1091,7 @@ mesh drawing = cardboard cutout shapes
 <li>Rebind pipeline state unnecessarily</li>
 <li>Waste push constant bandwidth</li>
 </ul>
-<p>Spark instead:</p>
+<p>Afire instead:</p>
 <ol>
 <li><code>ParticleEmitterComponent::OnUpdate</code> — spawn, move, kill particles on CPU.</li>
 <li>Submit copies alive particles to <code>SceneRenderParams::particles[]</code>.</li>
@@ -1099,10 +1099,10 @@ mesh drawing = cardboard cutout shapes
 <li>Additive blend into <strong>HDR buffer</strong> (bright sparks accumulate).</li>
 </ol>
 <p>Particles run <strong>after</strong> opaque scene geometry in the HDR pass so they depth-test against the world but glow on top.</p>
-<h2 id="b.concept-deep-dive-sparks-particle-pipeline-end-to-end">1b. Concept Deep Dive — Spark's Particle Pipeline End-to-End</h2>
+<h2 id="b.concept-deep-dive-afires-particle-pipeline-end-to-end">1b. Concept Deep Dive — Afire's Particle Pipeline End-to-End</h2>
 <h3 id="three-layer-separation-in-production-code">Three-layer separation in production code</h3>
-<p>Spark keeps simulation, snapshot, and GPU draw in three distinct types:</p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+<p>Afire keeps simulation, snapshot, and GPU draw in three distinct types:</p>
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 class ParticleEmitterComponent final : public GameComponent {
     void OnUpdate(...) override;  // CPU sim: spawn, integrate, kill
     void CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const;
@@ -1111,7 +1111,7 @@ private:
     Array&lt;SimParticle&gt; slots{};
 };
 </code></pre>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
 struct SceneParticleInstance {
     Vector3 position{};
     float size = 0.1F;
@@ -1121,7 +1121,7 @@ Array&lt;SceneParticleInstance&gt; particles;
 Vector3 particleCameraRight{1.0F, 0.0F, 0.0F};
 Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
 </code></pre>
-<pre><code class="language-cpp">// include/spark/render/sprites2d/VulkanParticlePass.hpp
+<pre><code class="language-cpp">// include/afire/render/sprites2d/VulkanParticlePass.hpp
 void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
             const SceneRenderParams&amp; scene, bool sceneParamsValid) const;
 </code></pre>
@@ -1130,7 +1130,7 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 <p><code>SimParticle</code> carries <code>velocity</code> for integration, but <code>SceneParticleInstance</code> exports only <code>{ position, size, color }</code> — size and color are already age-interpolated in <code>CollectInstances</code>. The GPU billboard pass has no use for velocity; keeping the snapshot small reduces upload bytes and keeps the particle shader push-free.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <h3 id="simulation-vs-rendering-split">Simulation vs rendering split</h3>
-<p>Spark simulates particles on CPU inside <code>ParticleEmitterComponent::OnUpdate</code>. Rendering never reads live ECS state — submit copies a flat <code>Array&lt;SceneParticleInstance&gt;</code> into <code>SceneRenderParams</code> each frame, immutable for the GPU slot.</p>
+<p>Afire simulates particles on CPU inside <code>ParticleEmitterComponent::OnUpdate</code>. Rendering never reads live ECS state — submit copies a flat <code>Array&lt;SceneParticleInstance&gt;</code> into <code>SceneRenderParams</code> each frame, immutable for the GPU slot.</p>
 <pre><code class="language-text">┌─────────────────────┐     OnUpdate      ┌──────────────────┐
 │ ParticleEmitter     │ ────────────────► │ SimParticle[]    │
 │ + Transform         │                   │ (velocity, age)  │
@@ -1181,33 +1181,33 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 <h3 id="why-not-scene.frag">Why not scene.frag?</h3>
 <p>Particles skip the lit mesh pipeline entirely — no BRDF, no textures, no skinning, no push constant bloat. A separate <code>particle.vert</code> / <code>particle.frag</code> pair keeps <code>scene.frag</code> maintainable.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="particleemittercomponent-owns-sim">ParticleEmitterComponent owns sim</h3>
 <p><strong>Concept:</strong> Simulation vs rendering split</p>
 <p><strong>Decision:</strong> <code>ComponentKind::ParticleEmitter</code> on <code>GameObject</code></p>
 <p><strong>Why:</strong> Gameplay attaches emitters to entities; renderer stays agnostic — same pattern as <code>MeshComponent</code> → submit.</p>
-<p><strong>In Spark:</strong> <code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></p>
 <h3 id="minimal-snapshot-struct">Minimal snapshot struct</h3>
 <p><strong>Concept:</strong> <code>SceneParticleInstance</code> record</p>
 <p><strong>Decision:</strong> Three fields only on snapshot</p>
 <p><strong>Why:</strong> Interpolate size/color on CPU during <code>CollectInstances</code>; GPU only billboards and soft-disc alpha.</p>
-<p><strong>In Spark:</strong> <code>SceneParticleInstance</code> in <code>SceneRenderParams.hpp</code></p>
+<p><strong>In Afire:</strong> <code>SceneParticleInstance</code> in <code>SceneRenderParams.hpp</code></p>
 <h3 id="basis-vectors-in-scenerenderparams">Basis vectors in SceneRenderParams</h3>
 <p><strong>Concept:</strong> Camera-facing billboards</p>
 <p><strong>Decision:</strong> <code>particleCameraRight</code>, <code>particleCameraUp</code> per frame</p>
 <p><strong>Why:</strong> One normalized basis shared by all particles — avoids storing rotation per instance.</p>
-<p><strong>In Spark:</strong> Filled from active camera in submit or demo</p>
+<p><strong>In Afire:</strong> Filled from active camera in submit or demo</p>
 <h3 id="dedicated-vulkanparticlepass">Dedicated VulkanParticlePass</h3>
 <p><strong>Concept:</strong> Additive HDR pass</p>
 <p><strong>Decision:</strong> Separate pipeline, blend, vertex layout</p>
 <p><strong>Why:</strong> No special cases in <code>scene.frag</code> or opaque pass record loop.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></li>
 </ul>
 <h3 id="step-1-read-the-data-flow-diagram">Step 1 — Read the data-flow diagram</h3>
 <pre><code class="language-text">GameObject + TransformComponent + ParticleEmitterComponent
@@ -1216,7 +1216,7 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 → VulkanParticlePass::Record → HDR framebuffer
 </code></pre>
 <h3 id="step-2-inspect-sceneparticleinstance">Step 2 — Inspect SceneParticleInstance</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 /** One billboard particle instance (CPU sim → Vulkan particle pass). */
 struct SceneParticleInstance {
     Vector3 position{};
@@ -1225,7 +1225,7 @@ struct SceneParticleInstance {
 };
 </code></pre>
 <h3 id="step-3-read-emitter-component-header">Step 3 — Read emitter component header</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 /**
  * CPU particle emitter: spawns, simulates, and exposes instances for SceneRenderParams::particles.
  * Expects a TransformComponent on the same GameObject (emission origin = world translation).
@@ -1237,7 +1237,7 @@ public:
     void CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const;
 </code></pre>
 <h3 id="step-4-locate-particles-array-in-scene-params">Step 4 — Locate particles array in scene params</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 /** Billboard particles (additive pass). Filled from ParticleEmitterComponent. */
 static constexpr std::uint32_t MaxParticles = 8192;
 Array&lt;SceneParticleInstance&gt; particles;
@@ -1298,7 +1298,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-concept-deep-dive-sparks-particle-pipeline-end-to-end">1b. Concept Deep Dive — Spark's Particle Pipeline End-to-End</a>
+                          <a href="#1b-concept-deep-dive-afires-particle-pipeline-end-to-end">1b. Concept Deep Dive — Afire's Particle Pipeline End-to-End</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1358,7 +1358,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

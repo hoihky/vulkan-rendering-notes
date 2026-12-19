@@ -13,7 +13,7 @@
 
 第 1–2 章同步保存和加载场景。十个实体没问题，正式关卡有几百个网格、蒙皮角色和纹理数组时就不可接受。一次 `LoadSceneFromFile` 一直堵到每个 `TryRestore` 都成功，会卡住同一条线程：输入、物理（第十四篇）、UI 面板 tick，以及 `PresentFrame`。
 
-Spark 的 **异步加载** 把三件事拆开：(1) 把字节解析成 `SceneDocument`，(2) 在主线程上应用实体图和同步组件，(3) 等 `GameWorldAssetLoader` 的 IO 完成后再做延迟恢复。`SceneManager` 拥有这个生命周期。你拿一个 `SceneInstanceId`，每个引擎 tick 调用 `Pump()`，在重新绑定编辑器选择之前轮询 `IsSceneReady`。
+Afire 的 **异步加载** 把三件事拆开：(1) 把字节解析成 `SceneDocument`，(2) 在主线程上应用实体图和同步组件，(3) 等 `GameWorldAssetLoader` 的 IO 完成后再做延迟恢复。`SceneManager` 拥有这个生命周期。你拿一个 `SceneInstanceId`，每个引擎 tick 调用 `Pump()`，在重新绑定编辑器选择之前轮询 `IsSceneReady`。
 
 里程碑：异步加载一个带 glTF 引用的场景；状态行先显示 “Loading scene (async assets)…”，再变成 “Loaded N entities”，主线程不会连续多帧卡住。
 
@@ -40,7 +40,7 @@ Each frame: SceneManager::Pump()
 `TryRestore` 需要的 glTF 还没进缓存时，处理器返回 false，记录进入 `pendingComponents`：
 
 ```cpp
-// src/spark/scene/core/SceneManager.cpp
+// src/afire/scene/core/SceneManager.cpp
 void SceneManager::RetryPendingComponents(LoadedSceneInstance& instance) {
     for (each pending record) {
         const IComponentSnapshotHandler* handler =
@@ -79,7 +79,7 @@ bool SceneManager::IsSceneReady(const SceneInstanceId id) const noexcept {
 
 大场景要解析几千行，并触发网格和纹理 IO。把这些同步放进 `LoadSceneFromFile`，会卡住同样调用 `PresentFrame` 的线程：能看见的卡顿、输入延迟，以及 macOS MoltenVK 上的交换链超时。
 
-**异步加载** 把文档解析和资源请求移出关键路径，同时把 ECS 变更和 GPU 资源创建留在主线程。Spark 的规则要求它们在主线程。用户会立刻看到带变换的实体；纹理和蒙皮网格在随后几帧里补齐。
+**异步加载** 把文档解析和资源请求移出关键路径，同时把 ECS 变更和 GPU 资源创建留在主线程。Afire 的规则要求它们在主线程。用户会立刻看到带变换的实体；纹理和蒙皮网格在随后几帧里补齐。
 
 ### SceneManager 的职责
 
@@ -89,7 +89,7 @@ bool SceneManager::IsSceneReady(const SceneInstanceId id) const noexcept {
 
 ### 解析与 Apply 的线程
 
-Spark 的异步入口在调用线程（常常是主线程）把文件读进 `SceneDocument`，然后 `BeginLoadSceneInternal` 立刻跑 Apply，但组件会挂起，直到资源到达。重的文件 IO 在你的引擎里可以挪到工作线程；**Apply 和 GameObject 创建留在主线程**。
+Afire 的异步入口在调用线程（常常是主线程）把文件读进 `SceneDocument`，然后 `BeginLoadSceneInternal` 立刻跑 Apply，但组件会挂起，直到资源到达。重的文件 IO 在你的引擎里可以挪到工作线程；**Apply 和 GameObject 创建留在主线程**。
 
 不要从工作线程调用 `world.CreateGameObject`。那会和 Update、物理、渲染快照抢。
 
@@ -121,7 +121,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### BeginLoadSceneAsync 加 IsSceneReady 轮询
 
@@ -131,7 +131,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** 主线程保持响应；资源经现有加载器流进来。
 
-**在 Spark 里：** `src/spark/scene/SceneManager.cpp`
+**在 Afire 里：** `src/afire/scene/SceneManager.cpp`
 
 ### 带 pendingComponents 的 LoadedSceneInstance 表
 
@@ -141,7 +141,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** 把每个文件的加载状态封起来；演示持有 SceneInstanceId 句柄。
 
-**在 Spark 里：** `include/spark/scene/SceneManager.hpp`
+**在 Afire 里：** `include/afire/scene/SceneManager.hpp`
 
 ### ApplyDocumentInstance 只在主线程
 
@@ -151,7 +151,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** 和同步加载同一条 Apply 路径，差别只在调度。
 
-**在 Spark 里：** `SceneManager::ApplyDocumentInstance`
+**在 Afire 里：** `SceneManager::ApplyDocumentInstance`
 
 ### 每次 Pump 都 RetryPendingComponents
 
@@ -161,7 +161,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** Skinned_mesh 和异步资源在不堵住第一帧的情况下解开。
 
-**在 Spark 里：** `SceneManager::RetryPendingComponents`
+**在 Afire 里：** `SceneManager::RetryPendingComponents`
 
 ### 在根上 TagSubtreeSceneInstance
 
@@ -171,7 +171,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** 整批销毁已加载内容；以后支持叠加的多场景。
 
-**在 Spark 里：** `SceneManager::UnloadScene`
+**在 Afire 里：** `SceneManager::UnloadScene`
 
 ### Pump 合并 assetLoader 和实例收尾
 
@@ -181,17 +181,17 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 
 **原因：** 引擎 tick 里所有异步场景工作只有一个调用点。
 
-**在 Spark 里：** `SceneManager::Pump`
+**在 Afire 里：** `SceneManager::Pump`
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `src/spark/scene/SceneManager.cpp`
-- `include/spark/scene/SceneManager.hpp`
-- `src/spark/demo/SceneEditor3DDemo.cpp`
+- `src/afire/scene/SceneManager.cpp`
+- `include/afire/scene/SceneManager.hpp`
+- `src/afire/demo/SceneEditor3DDemo.cpp`
 
 ### 步骤 1 — 读 BeginLoadSceneAsync 入口
 
@@ -200,7 +200,7 @@ BeginLoad → ApplyDocumentInstance → Pump loops → IsSceneReady
 *BeginLoadSceneAsync 重载*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 133–203)
+// src/afire/scene/SceneManager.cpp (lines 133–203)
 SceneInstanceId SceneManager::BeginLoadSceneAsync(const char* path, const SceneLoadOptions& options) {
     SceneDocument document;
     SceneDeserializer deserializer;
@@ -228,7 +228,7 @@ SceneInstanceId SceneManager::BeginLoadSceneAsync(
 *ApplyDocumentInstance 流水线*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 57–131)
+// src/afire/scene/SceneManager.cpp (lines 57–131)
 void SceneManager::ApplyDocumentInstance(
         const SceneDocument& document, LoadedSceneInstance& instance, const SceneLoadOptions& options) {
     SceneApplyContext ctx{};
@@ -256,7 +256,7 @@ void SceneManager::ApplyDocumentInstance(
 *挂起组件重试*
 
 ```cpp
-// src/spark/scene/SceneManager.cpp (lines 57–87)
+// src/afire/scene/SceneManager.cpp (lines 57–87)
 void SceneManager::RetryPendingComponents(LoadedSceneInstance& instance) {
     for (std::size_t i = 0; i < instance.pendingComponents.GetSize(); ++i) {
         PendingComponentRestore pending = instance.pendingComponents[i];
@@ -285,12 +285,12 @@ void SceneManager::RetryPendingComponents(LoadedSceneInstance& instance) {
 *从编辑器菜单异步加载*
 
 ```cpp
-// src/spark/demo/SceneEditor3DDemo.cpp (lines 1053–1084)
+// src/afire/demo/SceneEditor3DDemo.cpp (lines 1053–1084)
 ClearPlaced(w);
 ClearUserLights(w);
 pendingLoadDocument = document;
-Spark::SceneLoadOptions options{};
-options.assetsRoot = SPARK_ASSETS_DIR;
+Afire::SceneLoadOptions options{};
+options.assetsRoot = AFIRE_ASSETS_DIR;
 options.additive = true;
 loadedSceneId = sceneManager->BeginLoadSceneAsync(document, path, options);
 sceneLoadInProgress = true;
@@ -298,7 +298,7 @@ if (sceneManager->IsSceneReady(loadedSceneId)) {
     FinalizeAsyncSceneLoad(w);
     sceneLoadInProgress = false;
 } else {
-    SetStatusMessage(Spark::Utf8String("Loading scene (async assets)…"));
+    SetStatusMessage(Afire::Utf8String("Loading scene (async assets)…"));
 }
 ```
 
@@ -345,7 +345,7 @@ if (sceneLoadInProgress && sceneManager->IsSceneReady(loadedSceneId)) {
 
 ## 小结
 
-异步加载先立刻应用 SceneDocument，再经 Pump 和延迟处理器解开资源。Spark 通过 SceneManager 露出 BeginLoadSceneAsync 和 SceneInstanceId。每帧不 Pump 的话，pendingComponents 永远排不空，IsSceneReady 会一直是 false。
+异步加载先立刻应用 SceneDocument，再经 Pump 和延迟处理器解开资源。Afire 通过 SceneManager 露出 BeginLoadSceneAsync 和 SceneInstanceId。每帧不 Pump 的话，pendingComponents 永远排不空，IsSceneReady 会一直是 false。
 
 ---
 

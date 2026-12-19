@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>07 skinned gltf · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1091,7 +1091,7 @@ Per-entity components:
 <p><strong>Not the same as rigid glTF:</strong> rigid uses 4 weights of 0; skinned needs <code>scene.vert</code> skinning branch (<code>push.useSkinning</code>).</p>
 <h2 id="b.concept-deep-dive-skinned-import-and-ecs-wiring">1b. Concept Deep Dive — Skinned Import and ECS Wiring</h2>
 <h3 id="skinnedmeshvertex-rigid-layout-plus-joints">SkinnedMesh::Vertex — rigid layout plus joints</h3>
-<pre><code class="language-cpp">// include/spark/scene/mesh/SkinnedMesh.hpp
+<pre><code class="language-cpp">// include/afire/scene/mesh/SkinnedMesh.hpp
 struct Vertex {
     Vector3 position;
     Vector3 normal;
@@ -1105,7 +1105,7 @@ struct Vertex {
 </code></pre>
 <p>Importer normalizes weights when glTF data does not sum to 1.0. Joint indices reference <code>Skeleton</code> joint array order from glTF skin.</p>
 <h3 id="tryloadskinnedcharacterfromgltf-find-skin-node-build-mesh-skeleton">TryLoadSkinnedCharacterFromGltf — find skin node, build mesh + skeleton</h3>
-<pre><code class="language-cpp">// src/spark/scene/mesh/skinned_mesh_gltf.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/mesh/skinned_mesh_gltf.cpp (concept)
 // 1. cgltf_parse file
 // 2. Scan scene for first node with mesh + skin
 // 3. GltfSkinNodeLoader::TryBuildSkinNode → SkinnedMesh + Skeleton
@@ -1124,7 +1124,7 @@ go-&gt;AddComponent&lt;AnimatorComponent&gt;(asset.skeleton, asset.walkClipIndex
 </code></pre>
 <p><code>SkinnedMeshComponent</code> holds <code>SharedPtr&lt;SkinnedMesh&gt;</code> + optional <code>SharedPtr&lt;Skeleton&gt;</code> for bind pose when no animator runs.</p>
 <h3 id="scenesubmit-skinned-gather">SceneSubmit skinned gather</h3>
-<pre><code class="language-cpp">// src/spark/scene/submit/SceneSubmit.cpp (concept)
+<pre><code class="language-cpp">// src/afire/scene/submit/SceneSubmit.cpp (concept)
 baseItem.mesh = SceneMeshSlot::Custom;
 baseItem.skinnedMesh = smc.GetMesh();
 baseItem.jointPalette.Resize(jointCount);
@@ -1143,40 +1143,40 @@ SkinnedMeshPalette::TryFill(smc, anim, baseItem.jointPalette.GetData(), Skeleton
 <h3 id="bind-alignment-offsets">Bind alignment offsets</h3>
 <p>SkinnedGltfAsset carries <code>bindUpAlignment</code> and <code>bindFacingYawOffset</code> — CharacterCameraDemo rotates visual root so varied glTF bind poses stand upright on the ground plane.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="skinnedmeshvertex-with-joints4-weights4">SkinnedMesh::Vertex with joints[4] + weights[4]</h3>
 <p><strong>Concept:</strong> SkinnedMesh vertex layout</p>
 <p><strong>Decision:</strong> SkinnedMesh::Vertex with joints[4] + weights[4]</p>
 <p><strong>Why:</strong> Matches scene.vert packed joint fetch; AppendRigidMeshAsSkinned upgrades rigid for testing.</p>
-<p><strong>In Spark:</strong> <code>include/spark/scene/SkinnedMesh.hpp</code></p>
+<p><strong>In Afire:</strong> <code>include/afire/scene/SkinnedMesh.hpp</code></p>
 <h3 id="separate-from-rigid-tryloadfromgltf">Separate from rigid TryLoadFromGltf</h3>
 <p><strong>Concept:</strong> TryLoadSkinnedCharacterFromGltf</p>
 <p><strong>Decision:</strong> Separate from rigid TryLoadFromGltf</p>
 <p><strong>Why:</strong> Keeps skin weights out of rigid Mesh path; one function returns mesh + skeleton + clips.</p>
-<p><strong>In Spark:</strong> <code>src/spark/scene/skinned_mesh_gltf.cpp</code></p>
+<p><strong>In Afire:</strong> <code>src/afire/scene/skinned_mesh_gltf.cpp</code></p>
 <h3 id="skinnedmeshcomponent-animatorcomponent">SkinnedMeshComponent + AnimatorComponent</h3>
 <p><strong>Concept:</strong> ECS component trio</p>
 <p><strong>Decision:</strong> SkinnedMeshComponent + AnimatorComponent</p>
 <p><strong>Why:</strong> Scene submit requires both mesh and animator; missing either skips skinned draw.</p>
-<p><strong>In Spark:</strong> <code>SkinnedSubmitSink::OnSkinnedDrawable</code> — SceneSubmit.cpp</p>
+<p><strong>In Afire:</strong> <code>SkinnedSubmitSink::OnSkinnedDrawable</code> — SceneSubmit.cpp</p>
 <h3 id="jointpalette-on-scenedrawitem">jointPalette on SceneDrawItem</h3>
 <p><strong>Concept:</strong> Submit skinned draw items</p>
 <p><strong>Decision:</strong> jointPalette on SceneDrawItem</p>
 <p><strong>Why:</strong> Palette computed at submit — not stored on component — avoids stale GPU data if tick order wrong.</p>
-<p><strong>In Spark:</strong> <code>item.jointPalette.Resize(jc)</code> + ComputeJointPalette</p>
+<p><strong>In Afire:</strong> <code>item.jointPalette.Resize(jc)</code> + ComputeJointPalette</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/scene/SkinnedMesh.hpp</code></li>
-<li><code>src/spark/scene/skinned_mesh_gltf.cpp</code></li>
-<li><code>src/spark/scene/SceneSubmit.cpp</code></li>
-<li><code>src/spark/demo/CharacterCameraDemo.cpp</code></li>
+<li><code>include/afire/scene/SkinnedMesh.hpp</code></li>
+<li><code>src/afire/scene/skinned_mesh_gltf.cpp</code></li>
+<li><code>src/afire/scene/SceneSubmit.cpp</code></li>
+<li><code>src/afire/demo/CharacterCameraDemo.cpp</code></li>
 </ul>
 <h3 id="step-1-read-skinnedmesh-vertex">Step 1 — Read SkinnedMesh vertex</h3>
 <p><em>Position, normal, UV, tangent, four bone influences.</em></p>
-<pre><code class="language-cpp">// include/spark/scene/SkinnedMesh.hpp (lines 17–31)
+<pre><code class="language-cpp">// include/afire/scene/SkinnedMesh.hpp (lines 17–31)
 /**
  * Mesh with up to 4 bone influences per vertex (glTF JOINTS_0 / WEIGHTS_0).
  * Vertices are stored in bind pose; GPU applies joint palette * inverse bind.
@@ -1195,7 +1195,7 @@ public:
 </code></pre>
 <h3 id="step-2-open-skinned-import-entry">Step 2 — Open skinned import entry</h3>
 <p><em>Parse glTF, find skinned node, validate joint count.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/skinned_mesh_gltf.cpp (lines 472–546)
+<pre><code class="language-cpp">// src/afire/scene/skinned_mesh_gltf.cpp (lines 472–546)
 bool TryLoadSkinnedCharacterFromGltf(
         const char* path,
         SkinnedMesh&amp; outMesh,
@@ -1274,7 +1274,7 @@ bool TryLoadSkinnedCharacterFromGltf(
 </code></pre>
 <h3 id="step-3-load-bundle-from-cache">Step 3 — Load bundle from cache</h3>
 <p><em>LoadSkinnedGltf → SharedPtr mesh + skeleton + walkClipIndex.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/GameWorldAssetCache.cpp (lines 97–123)
+<pre><code class="language-cpp">// src/afire/scene/GameWorldAssetCache.cpp (lines 97–123)
 SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
     SkinnedGltfAsset empty{};
     if (path == nullptr || path[0] == '\0') {
@@ -1305,27 +1305,27 @@ SkinnedGltfAsset GameWorldAssetCache::LoadSkinnedGltf(const char* path) {
 </code></pre>
 <h3 id="step-4-spawn-character-components">Step 4 — Spawn character components</h3>
 <p><em>SkinnedMeshComponent + Character3DAnimFsm + AnimatorComponent + Material.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 943–958)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 943–958)
 if (characterVisual == nullptr) {
     characterVisual = characterRoot-&gt;GetWorld().CreateGameObject();
-    characterVisual-&gt;GetName() = Spark::Utf8String("PlayerVisual");
+    characterVisual-&gt;GetName() = Afire::Utf8String("PlayerVisual");
     characterVisual-&gt;SetParent(characterRoot);
-    characterVisualTr = characterVisual-&gt;AddComponent&lt;Spark::TransformComponent&gt;();
-    characterSkinnedMesh = characterVisual-&gt;AddComponent&lt;Spark::SkinnedMeshComponent&gt;(asset.mesh);
-    charAnimFsm = characterVisual-&gt;AddComponent&lt;Spark::Character3DAnimFsmComponent&gt;();
-    playerAnimator = characterVisual-&gt;AddComponent&lt;Spark::AnimatorComponent&gt;(
+    characterVisualTr = characterVisual-&gt;AddComponent&lt;Afire::TransformComponent&gt;();
+    characterSkinnedMesh = characterVisual-&gt;AddComponent&lt;Afire::SkinnedMeshComponent&gt;(asset.mesh);
+    charAnimFsm = characterVisual-&gt;AddComponent&lt;Afire::Character3DAnimFsmComponent&gt;();
+    playerAnimator = characterVisual-&gt;AddComponent&lt;Afire::AnimatorComponent&gt;(
             asset.skeleton, asset.walkClipIndex, 1.0F);
     if (asset.baseColorTexture) {
-        characterMaterial = characterVisual-&gt;AddComponent&lt;Spark::MaterialComponent&gt;(
-                asset.baseColorTexture, Spark::Vector3::One);
+        characterMaterial = characterVisual-&gt;AddComponent&lt;Afire::MaterialComponent&gt;(
+                asset.baseColorTexture, Afire::Vector3::One);
         characterMaterial-&gt;SetMetallic(0.0F);
         characterMaterial-&gt;SetRoughness(0.55F);
     } else {
-        characterMaterial = characterVisual-&gt;AddComponent&lt;Spark::MaterialComponent&gt;();
+        characterMaterial = characterVisual-&gt;AddComponent&lt;Afire::MaterialComponent&gt;();
 </code></pre>
 <h3 id="step-5-trace-submit-palette-fill">Step 5 — Trace submit palette fill</h3>
 <p><em>SkinnedSubmitSink — skinnedMesh, jointPalette, ComputeJointPalette.</em></p>
-<pre><code class="language-cpp">// src/spark/scene/SceneSubmit.cpp (lines 288–319)
+<pre><code class="language-cpp">// src/afire/scene/SceneSubmit.cpp (lines 288–319)
 void OnSkinnedDrawable(GameObject* /*object*/,
         const SkinnedMeshComponent&amp; smc,
         const MaterialComponent* mat,
@@ -1361,23 +1361,23 @@ void OnSkinnedDrawable(GameObject* /*object*/,
 </code></pre>
 <h3 id="step-6-apply-bind-alignment">Step 6 — Apply bind alignment</h3>
 <p><em>bindUpAlignment + yaw offset on character root rotation.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 866–941)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 866–941)
 humanModelBindFix = asset.bindUpAlignment.Normalized();
-humanModelYawOffset = isFox ? -Spark::HalfPi : asset.bindFacingYawOffset;
+humanModelYawOffset = isFox ? -Afire::HalfPi : asset.bindFacingYawOffset;
 rig.characterFacingYawOffset = humanModelYawOffset;
 rig.characterRootBindOrientation = humanModelBindFix;
 
-Spark::Vector3 alignedMin{};
-Spark::Vector3 alignedMax{};
+Afire::Vector3 alignedMin{};
+Afire::Vector3 alignedMax{};
 bool haveBounds = false;
 float minAlignY = 0.0F;
 {
-    const Spark::Array&lt;Spark::SkinnedMesh::Vertex&gt;&amp; sv = asset.mesh-&gt;GetVertices();
+    const Afire::Array&lt;Afire::SkinnedMesh::Vertex&gt;&amp; sv = asset.mesh-&gt;GetVertices();
     if (!sv.IsEmpty()) {
         haveBounds = true;
         bool first = true;
         for (std::size_t vi = 0; vi &lt; sv.GetSize(); ++vi) {
-            const Spark::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
+            const Afire::Vector3 p = humanModelBindFix.RotateVector(sv[vi].position);
             if (first) {
                 alignedMin = p;
                 alignedMax = p;
@@ -1403,7 +1403,7 @@ if (haveBounds) {
     sc = kTargetHeightM / h;
 }
 
-Spark::Vector3 visualLocalOffset{};
+Afire::Vector3 visualLocalOffset{};
 if (haveBounds) {
     characterVisualFootOffsetY = -minAlignY * sc;
     visualLocalOffset = {
@@ -1429,19 +1429,19 @@ if (haveBounds) {
     rig.thirdPersonCameraLift = 0.5F;
 }
 
-characterAvatarHudName = isFox ? Spark::Utf8String("Khronos Fox")
-                               : Spark::Utf8String("Khronos CesiumMan robot");
+characterAvatarHudName = isFox ? Afire::Utf8String("Khronos Fox")
+                               : Afire::Utf8String("Khronos CesiumMan robot");
 
 characterRootTr-&gt;SetUniformScale(1.0F);
 characterRootTr-&gt;SetRotation(
-        (Spark::Quaternion::FromAxisAngle(
-                 Spark::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
+        (Afire::Quaternion::FromAxisAngle(
+                 Afire::Vector3::UnitY, rig.characterVisualYaw + humanModelYawOffset)
          * humanModelBindFix)
                 .Normalized());
 </code></pre>
 <h3 id="step-7-configure-locomotion-clips-from-skeleton">Step 7 — Configure locomotion clips from skeleton</h3>
 <p><em>ConfigureLocomotionFromSkeleton after spawn.</em></p>
-<pre><code class="language-cpp">// src/spark/demo/CharacterCameraDemo.cpp (lines 976–981)
+<pre><code class="language-cpp">// src/afire/demo/CharacterCameraDemo.cpp (lines 976–981)
 if (charAnimFsm != nullptr) {
     charAnimFsm-&gt;ClearManualClip();
     charAnimFsm-&gt;ConfigureLocomotionFromSkeleton(*asset.skeleton, asset.walkClipIndex);
@@ -1563,7 +1563,7 @@ if (charAnimFsm != nullptr) {
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

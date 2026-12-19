@@ -20,7 +20,7 @@ Build along: trace Record from `scene.particles` through scratchVertices to `vkC
 ### Host-visible 10 MB vertex ring
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 13–15, 106–117)
 constexpr VkDeviceSize kParticleVertexBytes = 10 * 1024 * 1024;
 constexpr std::uint32_t kParticleFloatsPerVertex = 10;
 // CreateBuffer(... HOST_VISIBLE | HOST_COHERENT, vertexBuffer, vertexBufferMemory);
@@ -55,7 +55,7 @@ Record returns immediately when `!sceneParamsValid`, pipeline is null, `scene.pa
 
 ### Host-visible vertex ring
 
-Spark maps a 10 MB host-coherent vertex buffer once. Record memcpy's expanded quads each frame — no staging copy or device-local buffer for particles.
+Afire maps a 10 MB host-coherent vertex buffer once. Record memcpy's expanded quads each frame — no staging copy or device-local buffer for particles.
 
 
 ### CPU quad expansion
@@ -74,7 +74,7 @@ ParticleUniformGpu holds viewProj, cameraPos, cameraRight, cameraUp — one desc
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### HOST_VISIBLE | HOST_COHERENT VB
 
@@ -84,7 +84,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Particle count varies wildly; memcpy is simpler than ring-buffered device uploads at this scale.
 
-**In Spark:** `VulkanParticlePass::CreateGpuResources` vertex buffer
+**In Afire:** `VulkanParticlePass::CreateGpuResources` vertex buffer
 
 ### Expand at Record not in shader
 
@@ -92,9 +92,9 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Expand at Record not in shader
 
-**Why:** Procedural VS with SSBO is future work; Spark chooses explicit expansion for clarity and MoltenVK safety.
+**Why:** Procedural VS with SSBO is future work; Afire chooses explicit expansion for clarity and MoltenVK safety.
 
-**In Spark:** `VulkanParticlePass::Record` scratchVertices loop
+**In Afire:** `VulkanParticlePass::Record` scratchVertices loop
 
 ### Four attribute locations
 
@@ -104,7 +104,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Corner offset lets VS reconstruct billboard without instancing API — one vkCmdDraw for all verts.
 
-**In Spark:** `kParticleFloatsPerVertex = 10`
+**In Afire:** `kParticleFloatsPerVertex = 10`
 
 ### Descriptor set per frame in flight
 
@@ -114,24 +114,24 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoids GPU race on uniform writes — same pattern as scene descriptors.
 
-**In Spark:** `uniformBuffers[frameIndex]` in Record
+**In Afire:** `uniformBuffers[frameIndex]` in Record
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/render/sprites2d/VulkanParticlePass.hpp`
-- `src/spark/render/sprites2d/VulkanParticlePass.cpp`
+- `include/afire/render/sprites2d/VulkanParticlePass.hpp`
+- `src/afire/render/sprites2d/VulkanParticlePass.cpp`
 
 ### Step 1 — Read pass public API
 
 *CreateGpuResources, CreateGraphicsPipeline, Record.*
 
 ```cpp
-// include/spark/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
+// include/afire/render/sprites2d/VulkanParticlePass.hpp (lines 13–31)
 /** GPU particle billboards rendered into the HDR pass. */
 class VulkanParticlePass {
 public:
@@ -158,7 +158,7 @@ public:
 *Descriptor layout, pool, UBO buffers per frame.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 19–40)
 void VulkanParticlePass::CreateGpuResources(
         const VkPhysicalDevice physicalDevice,
         const VkDevice device,
@@ -188,7 +188,7 @@ void VulkanParticlePass::CreateGpuResources(
 *Read particle.vert.spv and particle.frag.spv from shader loader.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 119–122)
     const Array<char> pv = shaders.ReadSpvFile("particle.vert.spv");
     const Array<char> pf = shaders.ReadSpvFile("particle.frag.spv");
     vertModule = shaders.CreateShaderModule(pv);
@@ -200,7 +200,7 @@ void VulkanParticlePass::CreateGpuResources(
 *Skip if empty; clamp count by MaxParticles and vertex buffer capacity.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 322–344)
 void VulkanParticlePass::Record(
         const VkCommandBuffer commandBuffer,
         const std::uint32_t frameIndex,
@@ -231,7 +231,7 @@ void VulkanParticlePass::Record(
 *Build scratchVertices, memcpy to mapped VB, bind pipeline, vkCmdDraw.*
 
 ```cpp
-// src/spark/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
+// src/afire/render/sprites2d/VulkanParticlePass.cpp (lines 362–412)
     scratchVertices.Clear();
     const float corners[4][2] = { {-1.0F, -1.0F}, {1.0F, -1.0F}, {1.0F, 1.0F}, {-1.0F, 1.0F}};
     const std::uint32_t idx0[] = {0, 1, 2, 0, 2, 3};

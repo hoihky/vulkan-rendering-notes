@@ -2,7 +2,7 @@
 
 > **Build-Along Milestone:** Each frame, `SceneSubmit` fills `SceneRenderParams` with sun, punctual lights, and resolved profile settings before GPU upload.
 
-**Spark API note:** Lit scenes submit with **`world.Rendering().SubmitLit`** and **`LitSceneSubmitOptions`** (Part II Chapter 11). This chapter walks the light-gather steps inside **`LitSceneSubmitter`**; **`FillStandardLitSceneFromWorld`** is the legacy name for the same fill.
+**Afire API note:** Lit scenes submit with **`world.Rendering().SubmitLit`** and **`LitSceneSubmitOptions`** (Part II Chapter 11). This chapter walks the light-gather steps inside **`LitSceneSubmitter`**; **`FillStandardLitSceneFromWorld`** is the legacy name for the same fill.
 
 **You will learn:**
 
@@ -20,7 +20,7 @@ Lights originate in gameplay — sun entity, torches, flashlights. The GPU reads
 3. Resolves lighting profiles and time-of-day
 4. Hands off to Vulkan writers
 
-If gathering runs after GPU record, or clears arrays mid-frame, lights pop or lag one frame. Spark centralizes this in **scene submit** — the same pipeline that builds draw lists and texture arrays.
+If gathering runs after GPU record, or clears arrays mid-frame, lights pop or lag one frame. Afire centralizes this in **scene submit** — the same pipeline that builds draw lists and texture arrays.
 
 ### What "gather lights" means (beginner)
 
@@ -42,7 +42,7 @@ Frame start:
 - Culling disabled lights on CPU saves GPU loop iterations.
 - One upload per frame (`VulkanSceneUniformWriter`) instead of per-entity descriptor updates.
 
-**Order matters in Spark:**
+**Order matters in Afire:**
 
 ```text
 OnUpdate (gameplay)
@@ -64,7 +64,7 @@ If lights flicker or are one frame late, check whether gather runs **after** tra
 Each submit pass starts from a clean snapshot — lights do not accumulate across frames:
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (excerpt)
+// src/afire/scene/submit/SceneSubmit.cpp (excerpt)
 params.pointLights.Clear();
 params.spotLights.Clear();
 const ResolvedSceneLighting resolvedLighting = SceneLightingResolver::Resolve(params);
@@ -234,7 +234,7 @@ Some demos push lights manually into `params.pointLights` without ECS — same s
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Clear lights each submit
 
@@ -244,7 +244,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Stale lights from destroyed entities otherwise persist.
 
-**In Spark:** `SceneSubmit.cpp` beginning.
+**In Afire:** `SceneSubmit.cpp` beginning.
 
 ### Resolver after ECS directional
 
@@ -254,7 +254,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Gameplay can place sun entity; profile animates day/night over it.
 
-**In Spark:** Resolver call order in submit.
+**In Afire:** Resolver call order in submit.
 
 ### Resolved struct side channel
 
@@ -264,7 +264,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Renderer needs shadow tuning without re-parsing profile enum.
 
-**In Spark:** `SceneLightingResolver.hpp`.
+**In Afire:** `SceneLightingResolver.hpp`.
 
 ### Single writer for UBO lighting fields
 
@@ -274,7 +274,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Avoid duplicate UBO writes from shadow and scene passes.
 
-**In Spark:** `VulkanSceneUniformWriter.cpp`.
+**In Afire:** `VulkanSceneUniformWriter.cpp`.
 
 ### Shared snapshot for textures + lights
 
@@ -284,18 +284,18 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Texture upload and light SSBO read same frame index.
 
-**In Spark:** `VulkanDeferredUploadBatch` + clustered lights.
+**In Afire:** `VulkanDeferredUploadBatch` + clustered lights.
 
 ## 4. Implementation Walkthrough
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSubmitLighting.cpp`
-- `include/spark/render/lighting/SceneLightingResolver.hpp`
-- `src/spark/render/lighting/SceneLightingResolver.cpp`
-- `src/spark/render/scene/VulkanSceneUniformWriter.cpp`
-- `src/spark/render/scene/VulkanClusteredForwardLights.cpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSubmitLighting.cpp`
+- `include/afire/render/lighting/SceneLightingResolver.hpp`
+- `src/afire/render/lighting/SceneLightingResolver.cpp`
+- `src/afire/render/scene/VulkanSceneUniformWriter.cpp`
+- `src/afire/render/scene/VulkanClusteredForwardLights.cpp`
 
 ### Step 1 — Log submit counts
 
@@ -345,7 +345,7 @@ Gathering is the **CPU front door** for all lighting data.
 
 ## Summary
 
-Spark gathers lighting each frame in scene submit: ECS directional and punctual components fill `SceneRenderParams`, `SceneLightingResolver` merges profiles and time-of-day into `ResolvedSceneLighting`, and `VulkanSceneUniformWriter` plus `VulkanClusteredForwardLights` pack GPU resources. Clear punctual arrays every frame, resolve after ECS sun, and treat the snapshot as immutable for the in-flight GPU slot.
+Afire gathers lighting each frame in scene submit: ECS directional and punctual components fill `SceneRenderParams`, `SceneLightingResolver` merges profiles and time-of-day into `ResolvedSceneLighting`, and `VulkanSceneUniformWriter` plus `VulkanClusteredForwardLights` pack GPU resources. Clear punctual arrays every frame, resolve after ECS sun, and treat the snapshot as immutable for the in-flight GPU slot.
 
 ---
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 vulkan lifecycle · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1062,13 +1062,13 @@
 <p><strong>You will learn:</strong></p>
 <ul>
 <li>Destroy Vulkan objects in reverse dependency order after device idle.</li>
-<li>Map handles to Spark owner classes.</li>
+<li>Map handles to Afire owner classes.</li>
 <li>Distinguish swapchain recreate from full application shutdown.</li>
 </ul>
 <h2 id="the-problem-we-are-solving">1. The Problem We Are Solving</h2>
 <p>Vulkan handle types have strict parent/child rules. When validation reports obscure errors at exit or resize, engineers need a <strong>lifecycle cheat sheet</strong> — not another tutorial chapter.</p>
-<p>Use this appendix during Part I bootstrap audits and Part XVI teardown reviews. Spark centralizes device/swapchain in <code>VulkanDeviceContext</code> and partial teardown in <code>RecreateSwapchain</code>.</p>
-<p>Appendix chapter 01 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Spark names.</p>
+<p>Use this appendix during Part I bootstrap audits and Part XVI teardown reviews. Afire centralizes device/swapchain in <code>VulkanDeviceContext</code> and partial teardown in <code>RecreateSwapchain</code>.</p>
+<p>Appendix chapter 01 supports active development — bookmark it. When stuck mid-chapter on Parts XV–XVI, grep appendix first before re-reading entire prior part. Keep local notes column for your renamed types alongside Afire names.</p>
 <p>Schedule 30-minute appendix refresh after any PR touching <code>SceneSubmit</code>, descriptor layouts, or <code>RecreateSwapchain</code>.</p>
 <p>Print the lifecycle reference table and tape it next to your monitor during Part XVI hardening week — resize bugs and exit leaks are easier when destroy order is visible without switching PDF pages.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
@@ -1085,7 +1085,7 @@
               → VkCommandPool → VkCommandBuffer
                 → VkSemaphore / VkFence
 </code></pre>
-<p>Spark centralizes early steps in <code>VulkanDeviceContext</code>; <code>VulkanRenderer</code> owns passes and pipelines. Demos never call <code>vkCreateDevice</code> directly.</p>
+<p>Afire centralizes early steps in <code>VulkanDeviceContext</code>; <code>VulkanRenderer</code> owns passes and pipelines. Demos never call <code>vkCreateDevice</code> directly.</p>
 <h3 id="destruction-order-inside-out">Destruction order (inside-out)</h3>
 <p>After <code>vkDeviceWaitIdle</code>, destroy in <strong>reverse</strong> creation order:</p>
 <pre><code class="language-text">WaitIdle
@@ -1133,7 +1133,7 @@
 <thead>
 <tr>
 <th>Handle</th>
-<th>Spark owner</th>
+<th>Afire owner</th>
 </tr>
 </thead>
 <tbody>
@@ -1190,40 +1190,40 @@
 <p>Keep a personal checklist pasted next to <code>Shutdown()</code> — tick each <code>vkDestroy*</code>.</p>
 <h3 id="raii-vs-manual-order">RAII vs manual order</h3>
 <p>RAII wrappers (<code>UniqueVkBuffer</code>) help but <strong>member declaration order</strong> still defines destroy order in C++. Pass objects as members destroyed before <code>VulkanDeviceContext</code> in renderer destructor.</p>
-<p>Spark mixes explicit <code>Destroy()</code> methods on passes with context destructor — read destructor body when adding new pass member.</p>
+<p>Afire mixes explicit <code>Destroy()</code> methods on passes with context destructor — read destructor body when adding new pass member.</p>
 <h3 id="debug-messenger-lifetime">Debug messenger lifetime</h3>
-<p><code>VkDebugUtilsMessengerEXT</code> must be destroyed <strong>before</strong> <code>vkDestroyInstance</code> — Spark creates in VulkanDeviceContext bootstrap. Leaked messenger spam CI logs with validation on every test process exit.</p>
+<p><code>VkDebugUtilsMessengerEXT</code> must be destroyed <strong>before</strong> <code>vkDestroyInstance</code> — Afire creates in VulkanDeviceContext bootstrap. Leaked messenger spam CI logs with validation on every test process exit.</p>
 <p>Validation layers themselves are not VkObjects — but messenger callback must not call Vulkan after instance teardown begins.</p>
 <h3 id="surface-before-swapchain-destroy">Surface before swapchain destroy</h3>
 <p>Destroy swapchain <strong>before</strong> surface on shutdown, but surface outlives swapchain on resize (same surface, new swapchain). Confusing these two paths causes "surface lost" on Android if you destroy surface during recreate.</p>
 <h3 id="semaphore-vs-fence-quick-ref">Semaphore vs fence quick ref</h3>
 <p><strong>Fence</strong> CPU waits for GPU (frame completion). <strong>Semaphore</strong> GPU-GPU sync between acquire/submit/present queue operations. Destroy fences after wait, semaphores after device idle on shutdown.</p>
-<p>Mixing up which to wait causes validation or deadlock — Spark <code>VulkanFrameSync</code> encapsulates; copy pattern not individual vkWait calls scattered in gameplay.</p>
+<p>Mixing up which to wait causes validation or deadlock — Afire <code>VulkanFrameSync</code> encapsulates; copy pattern not individual vkWait calls scattered in gameplay.</p>
 <h3 id="object-naming">Object naming</h3>
 <p><code>VK_EXT_debug_utils</code> object names appear in validation messages — name swapchain images <code>SwapchainImage[i]</code> when learning; speeds correlation with RenderDoc captures.</p>
 <h3 id="quick-reference-usage-pattern">Quick reference usage pattern</h3>
 <p>Use appendix chapters during <strong>debugging</strong>, not first read — open lifecycle when validation reports destroy order; open descriptor map when shadows black; open SceneRenderParams when draw missing despite visible entity.</p>
-<p>Keep local copy of binding table CSV updated when forking shaders — appendix lags code if you diverge from Spark.</p>
+<p>Keep local copy of binding table CSV updated when forking shaders — appendix lags code if you diverge from Afire.</p>
 <h3 id="grep-first-workflow">Grep-first workflow</h3>
 <pre><code class="language-bash">rg 'SceneDrawItem' src/scene/SceneSubmit.cpp
 rg 'binding = 0' shaders/
-rg 'RecreateSwapchain' src/spark/render/
+rg 'RecreateSwapchain' src/afire/render/
 </code></pre>
 <p>Three greps resolve most student blockers — teach juniors grep before asking for help.</p>
 <h3 id="cross-link-to-book-parts">Cross-link to book parts</h3>
 <p>Each appendix section maps to prior parts — when extending engine, update appendix notes in same PR as code so next reader inherits accurate binding indices and component gather list.</p>
 <p>Stale appendix worse than none — wrong binding number wastes hours.</p>
 <h3 id="printable-cheat-sheet">Printable cheat sheet</h3>
-<p>Export markdown sections to single PDF "Spark GPU Quick Ref" for desk — lifecycle diagram one page, binding table one page, demo catalog one page.</p>
+<p>Export markdown sections to single PDF "Afire GPU Quick Ref" for desk — lifecycle diagram one page, binding table one page, demo catalog one page.</p>
 <p>Physical printouts survive IDE crashes during all-nighters.</p>
 <h3 id="fork-naming">Fork naming</h3>
-<p>When renaming Spark types in your engine, keep appendix role table (camera block, draw arrays) even if struct renamed — conceptual map survives rebrand from Spark to your studio engine name.</p>
+<p>When renaming Afire types in your engine, keep appendix role table (camera block, draw arrays) even if struct renamed — conceptual map survives rebrand from Afire to your studio engine name.</p>
 <h3 id="production-debugging-discipline">Production debugging discipline</h3>
 <p>When shipping milestone fails, bisect: validation on/off, ImGui on/off, single demo mode, default quality preset. Half of "retail build broken" reports trace to missing assets copy step not renderer logic.</p>
 <p>Keep a <code>known-good</code> git tag with attached RenderDoc capture and profiler JSON — compare against feature branch when investigating regressions introduced during Part XVI hardening work.</p>
 <h3 id="build-along-diff-habit">Build-along diff habit</h3>
-<p>After each chapter section, <code>diff</code> your engine against Spark for the cited file — not wholesale copy, but line-by-line understanding. Book teaches patterns; your class names may differ. If behavior diverges, fix data contract before reading next chapter — compound errors across Parts IX–XVI are painful to unwind.</p>
-<p>Maintain a personal changelog mapping your fork file → Spark equivalent — appendix references assume Spark paths.</p>
+<p>After each chapter section, <code>diff</code> your engine against Afire for the cited file — not wholesale copy, but line-by-line understanding. Book teaches patterns; your class names may differ. If behavior diverges, fix data contract before reading next chapter — compound errors across Parts IX–XVI are painful to unwind.</p>
+<p>Maintain a personal changelog mapping your fork file → Afire equivalent — appendix references assume Afire paths.</p>
 <h3 id="appendix-chapter-1-maintenance">Appendix chapter 1 maintenance</h3>
 <p>Appendix chapter 01 goes stale when you fork shaders or rename components — schedule appendix review in same PR as binding layout or SceneSubmit gather changes. Future you (and teammates) grep appendix PDF at 2am during milestone crunch — accuracy saves hours.</p>
 <p>Print binding table and lifecycle diagram for desk reference; update sticky notes when adding binding 10+ in custom forward+ passes.</p>
@@ -1233,7 +1233,7 @@ rg 'RecreateSwapchain' src/spark/render/
 <tr>
 <th>Phase</th>
 <th>VkObject</th>
-<th>Spark owner</th>
+<th>Afire owner</th>
 <th>Create trigger</th>
 <th>Destroy trigger</th>
 </tr>
@@ -1370,7 +1370,7 @@ rg 'RecreateSwapchain' src/spark/render/
 <p>If leak appears only after resize session, bug is in <strong>RecreateSwapchain cleanup</strong> branch — not Shutdown. Reproduce: resize only, exit, compare leak list.</p>
 <p>Document ritual in <code>CONTRIBUTING.md</code> — new engineers run on day one.</p>
 <h3 id="recreateswapchain-partial-teardown-checklist">RecreateSwapchain partial teardown checklist</h3>
-<p>When validation fires <strong>during resize</strong> (not exit), walk this ordered checklist against Spark <code>RecreateSwapchain</code>:</p>
+<p>When validation fires <strong>during resize</strong> (not exit), walk this ordered checklist against Afire <code>RecreateSwapchain</code>:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1473,8 +1473,8 @@ rg 'RecreateSwapchain' src/spark/render/
 </tr>
 </tbody>
 </table>
-<p>Spark <code>VulkanFrameSync</code> owns fence ring — do not destroy individual fences mid-session except shutdown. RecreateSwapchain waits idle — implicitly waits all fences.</p>
-<p><strong>Deadlock pattern:</strong> CPU waits on fence never signaled because command buffer never submitted — happens when acquire OUT_OF_DATE returns early without advancing frame index; verify Spark early-return path does not skip fence signal schedule.</p>
+<p>Afire <code>VulkanFrameSync</code> owns fence ring — do not destroy individual fences mid-session except shutdown. RecreateSwapchain waits idle — implicitly waits all fences.</p>
+<p><strong>Deadlock pattern:</strong> CPU waits on fence never signaled because command buffer never submitted — happens when acquire OUT_OF_DATE returns early without advancing frame index; verify Afire early-return path does not skip fence signal schedule.</p>
 <p>Name fences <code>FrameFence[i]</code> in debug utils — validation "fence in use" messages correlate to frame index.</p>
 <h3 id="instance-and-layer-enumeration-quick-ref">Instance and layer enumeration quick ref</h3>
 <table class="table">
@@ -1482,7 +1482,7 @@ rg 'RecreateSwapchain' src/spark/render/
 <tr>
 <th>Step</th>
 <th>API</th>
-<th>Spark location</th>
+<th>Afire location</th>
 </tr>
 </thead>
 <tbody>
@@ -1516,49 +1516,49 @@ rg 'RecreateSwapchain' src/spark/render/
 <p>Validation layers are <strong>not</strong> VkObjects — disable in retail by omitting layer names at instance create, not by failing to destroy layers.</p>
 <p>MoltenVK on macOS may report different memory heap layout — lifecycle order identical; budget spreadsheet values differ (appendix ch02 VRAM row notes unified memory).</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="vulkandevicecontext-bootstrap">VulkanDeviceContext bootstrap</h3>
 <p><strong>Concept:</strong> Creation order (outside-in)</p>
 <p><strong>Decision:</strong> VulkanDeviceContext bootstrap</p>
 <p><strong>Why:</strong> One code path creates instance through swapchain — demos cannot skip queue family selection.</p>
-<p><strong>In Spark:</strong> <code>include/spark/render/core/VulkanDeviceContext.hpp</code>.</p>
+<p><strong>In Afire:</strong> <code>include/afire/render/core/VulkanDeviceContext.hpp</code>.</p>
 <h3 id="recreateswapchain-partial-teardown">RecreateSwapchain partial teardown</h3>
 <p><strong>Concept:</strong> Recreate vs full shutdown</p>
 <p><strong>Decision:</strong> RecreateSwapchain partial teardown</p>
 <p><strong>Why:</strong> Resize must not recreate device — too slow; rebuild extent-sized attachments only.</p>
-<p><strong>In Spark:</strong> <code>VulkanRenderer::RecreateSwapchain</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanRenderer::RecreateSwapchain</code>.</p>
 <h3 id="pass-destroy-before-device">Pass Destroy() before device</h3>
 <p><strong>Concept:</strong> Destruction order (inside-out)</p>
 <p><strong>Decision:</strong> Pass Destroy() before device</p>
 <p><strong>Why:</strong> Each pass frees pipelines in <code>Destroy(device)</code>; renderer calls all passes then context.</p>
-<p><strong>In Spark:</strong> ShadowPass, HdrTonemapPass destructors.</p>
+<p><strong>In Afire:</strong> ShadowPass, HdrTonemapPass destructors.</p>
 <h3 id="no-vkdevice-in-gameplay">No VkDevice in gameplay</h3>
 <p><strong>Concept:</strong> Single owner rule</p>
 <p><strong>Decision:</strong> No VkDevice in gameplay</p>
 <p><strong>Why:</strong> Enforced by include policy — only <code>render/core</code> and <code>render/gpu</code> include vulkan.h.</p>
-<p><strong>In Spark:</strong> Part I architecture rule.</p>
+<p><strong>In Afire:</strong> Part I architecture rule.</p>
 <h3 id="explicit-pass-destroy-for-teaching">Explicit pass Destroy for teaching</h3>
 <p><strong>Concept:</strong> RAII vs manual order</p>
 <p><strong>Decision:</strong> Explicit pass Destroy for teaching</p>
 <p><strong>Why:</strong> Clearer in debugger than implicit destructor chain alone for learners.</p>
-<p><strong>In Spark:</strong> VulkanRenderer shutdown sequence.</p>
+<p><strong>In Afire:</strong> VulkanRenderer shutdown sequence.</p>
 <h3 id="contributing.md-exit-validation-ritual">CONTRIBUTING.md exit validation ritual</h3>
 <p><strong>Concept:</strong> Full lifecycle reference table</p>
 <p><strong>Decision:</strong> CONTRIBUTING.md exit validation ritual</p>
 <p><strong>Why:</strong> Leaks after resize differ from exit leaks — ritual catches both.</p>
-<p><strong>In Spark:</strong> VulkanDeviceContext destructor order.</p>
+<p><strong>In Afire:</strong> VulkanDeviceContext destructor order.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
 <p>Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.</p>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+Afire is the reference implementation you can build, run, and diff against.</p>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>include/spark/render/core/VulkanDeviceContext.hpp</code></li>
-<li><code>src/spark/render/core/VulkanRenderer.cpp</code></li>
+<li><code>include/afire/render/core/VulkanDeviceContext.hpp</code></li>
+<li><code>src/afire/render/core/VulkanRenderer.cpp</code></li>
 </ul>
 <h3 id="step-1-trace-recreateswapchain-partial-teardown">Step 1 — Trace RecreateSwapchain partial teardown</h3>
 <p>Compare what survives vs full shutdown — note device persists.</p>
 <p><em>WaitIdle and swapchain cleanup start</em></p>
-<pre><code class="language-cpp">// src/spark/render/core/VulkanRenderer.cpp (lines 96–110)
+<pre><code class="language-cpp">// src/afire/render/core/VulkanRenderer.cpp (lines 96–110)
 void VulkanRenderer::RecreateSwapchain() {
     deviceContext.WaitDeviceIdle();
 
@@ -1619,7 +1619,7 @@ Insert into RecreateSwapchain list if extent-sized.</p>
 <li>Intentionally leak VkImageView; document VUID and fix in team doc.</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Create outside-in; destroy inside-out after vkDeviceWaitIdle. Spark centralizes device/swapchain in VulkanDeviceContext and partial teardown in RecreateSwapchain. Lifecycle table plus recreate partial checklist and sync destroy timing cover both resize and exit validation failures.</p>
+<p>Create outside-in; destroy inside-out after vkDeviceWaitIdle. Afire centralizes device/swapchain in VulkanDeviceContext and partial teardown in RecreateSwapchain. Lifecycle table plus recreate partial checklist and sync destroy timing cover both resize and exit validation failures.</p>
 <hr>
 <p>Next: <a href="02-scene-params-ref.html">SceneRenderParams Field Reference</a>.</p>
 </div>
@@ -1770,7 +1770,7 @@ Insert into RecreateSwapchain list if extent-sized.</p>
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>02 GPU 纹理上传 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1073,7 +1073,7 @@
 <li><strong>布局转换</strong>（UNDEFINED → TRANSFER_DST → SHADER_READ_ONLY）</li>
 <li>供着色器绑定的 <strong>采样器</strong> 和 <strong>图像视图</strong></li>
 </ol>
-<p>Spark 用 <code>VulkanSceneTextureUploader</code> 包住这些：一张二维数组图集，16 层，每层 512×512 纹素，单级 mip。本章走创建、每帧脏标记，以及命令缓冲录制。</p>
+<p>Afire 用 <code>VulkanSceneTextureUploader</code> 包住这些：一张二维数组图集，16 层，每层 512×512 纹素，单级 mip。本章走创建、每帧脏标记，以及命令缓冲录制。</p>
 <h3 id="gpu">把像素送上 GPU（入门）</h3>
 <p>CPU 的 <code>Texture2D</code> 字节在内存里。GPU 纹理单元读的是显卡上的 <strong>显存</strong>。不能直接 <code>memcpy</code>——Vulkan 要求显式上传路径：</p>
 <pre><code class="language-text">1. Create VkImage (GPU memory, device-local)
@@ -1108,11 +1108,11 @@
 </tbody>
 </table>
 <p><strong>屏障</strong>（<code>vkCmdPipelineBarrier</code>）告诉驱动：拷贝完成之后着色器才能采样——跳过它会触发校验错误，或采到垃圾纹素。</p>
-<p>Spark 在每帧场景绘制 <strong>之前</strong>，于 <code>deferredUploadBatch.Record</code> 里批量上传——只有 <strong>脏</strong> 层（内容指纹变了）才会再拷一次。</p>
+<p>Afire 在每帧场景绘制 <strong>之前</strong>，于 <code>deferredUploadBatch.Record</code> 里批量上传——只有 <strong>脏</strong> 层（内容指纹变了）才会再拷一次。</p>
 <h2 id="b.vulkanscenetextureuploader">1b. 概念深入 — VulkanSceneTextureUploader 的生命周期</h2>
 <h3 id="section-1">固定的图集尺寸</h3>
-<p>Spark 把全部场景材质打进一张设备本地的二维数组：</p>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneTextureUploader.hpp
+<p>Afire 把全部场景材质打进一张设备本地的二维数组：</p>
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneTextureUploader.hpp
 class VulkanSceneTextureUploader {
 public:
     static constexpr std::uint32_t kLayerSize = 1024;
@@ -1158,7 +1158,7 @@ bool pendingLayerDirty[kLayerCount]{};
 <p><code>Sampler()</code> 是给 PBR 材质的三线性；<code>SpriteSampler()</code> 是给清晰 2D/UI 层的最近邻，它们绑的是同一张数组视图。描述符绑定点 1 用 PBR 采样器；精灵通道可以按绘制覆盖。</p>
 <h2 id="section-4">2. 核心概念</h2>
 <h3 id="section-5">为什么用二维纹理数组</h3>
-<p>Spark 不建 16 张独立 <code>VkImage</code>、也不做 16 个描述符绑定，而是把材质打进 <strong>一张数组图像</strong>：</p>
+<p>Afire 不建 16 张独立 <code>VkImage</code>、也不做 16 个描述符绑定，而是把材质打进 <strong>一张数组图像</strong>：</p>
 <pre><code class="language-text">sceneTextures CPU[0..15]  →  GPU array layers 0..15
 same width, height, format
 </code></pre>
@@ -1225,13 +1225,13 @@ stagingSize = layerPitch * 16 = 16 MB
 <p><code>PrepareUploads</code> 把每个重采样后的层 <code>memcpy</code> 到 <code>stagingMapped + i * layerPitch</code>。<code>RecordUploads</code> 为每层发一条 <code>VkBufferImageCopy</code>，<code>bufferOffset</code> 与之对应。</p>
 <h3 id="section-8">布局转换（屏障）</h3>
 <p>Vulkan 图像有一台 <strong>布局</strong> 状态机。采样要求 <code>SHADER_READ_ONLY_OPTIMAL</code>；拷贝要求 <code>TRANSFER_DST_OPTIMAL</code>。</p>
-<p>Spark 用 <code>VulkanRendererGpu::SceneTexBarrier</code>——一个辅助函数，为全部数组层发出带正确 <code>VkImageMemoryBarrier</code> 的 <code>vkCmdPipelineBarrier</code>：</p>
+<p>Afire 用 <code>VulkanRendererGpu::SceneTexBarrier</code>——一个辅助函数，为全部数组层发出带正确 <code>VkImageMemoryBarrier</code> 的 <code>vkCmdPipelineBarrier</code>：</p>
 <pre><code class="language-text">Initial create:  UNDEFINED → TRANSFER_DST  (first white fill)
 Per-frame upload: SHADER_READ_ONLY → TRANSFER_DST → SHADER_READ_ONLY
 </code></pre>
 <p>布局错了 → 校验错误，或采样损坏。</p>
 <h3 id="gpu-mipmap">没有 GPU mipmap</h3>
-<p>Spark <strong>不</strong> 调用 <code>vkCmdBlitImage</code>，也不生成 mip。采样器使用 <code>minLod = maxLod = 0</code>。远处闪烁靠这些缓解：</p>
+<p>Afire <strong>不</strong> 调用 <code>vkCmdBlitImage</code>，也不生成 mip。采样器使用 <code>minLod = maxLod = 0</code>。远处闪烁靠这些缓解：</p>
 <ul>
 <li>512² 图集分辨率（中距离道具够用）</li>
 <li>单级 mip 上的线性过滤</li>
@@ -1261,39 +1261,39 @@ Draw:
 </code></pre>
 <p><code>VulkanDeferredUploadBatch</code> 提早调用 <code>PrepareUploads</code>，再在该帧命令缓冲里、渲染通道之前调用 <code>RecordUploads</code>。</p>
 <h2 id="section-11">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="section-12">固定 512² 的图集层</h3>
 <p><strong>概念：</strong> 二维纹理数组</p>
 <p><strong>决策：</strong> <code>kLayerSize = 512</code>，<code>kLayerCount = 16</code></p>
 <p><strong>原因：</strong> 显存可预期（16 MB 颜色加上开销）；着色器里 <code>clamp(layer, 0, 15)</code> 简单；符合移动端预算的教学设定。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneTextureUploader.hpp</code> 里的常量。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneTextureUploader.hpp</code> 里的常量。</p>
 <h3 id="unorm-srgb">用 UNORM 而不是 SRGB 格式</h3>
 <p><strong>概念：</strong> 图像创建参数</p>
 <p><strong>决策：</strong> 存储用 <code>VK_FORMAT_R8G8B8A8_UNORM</code>；sRGB 在着色器里解码</p>
 <p><strong>原因：</strong> 反照率、法线、ORM 数据纹理用同一格式；只有反照率需要伽马解码（第 5 章）。</p>
-<p><strong>Spark 中：</strong> 上传器头文件里的注释；片元着色器里的 <code>sparkSrgbToLinear</code>。</p>
+<p><strong>Afire 中：</strong> 上传器头文件里的注释；片元着色器里的 <code>afireSrgbToLinear</code>。</p>
 <h3 id="section-13">单块暂存缓冲放下所有层</h3>
 <p><strong>概念：</strong> 暂存缓冲布局</p>
 <p><strong>决策：</strong> 整张图集一块 16 MB 的映射缓冲</p>
 <p><strong>原因：</strong> 一次分配；在一次 <code>RecordUploads</code> 里顺序拷贝。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneTextureUploader.cpp</code> 的 <code>CreateResources</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneTextureUploader.cpp</code> 的 <code>CreateResources</code>。</p>
 <h3 id="cpu">CPU 最近邻重采样</h3>
 <p><strong>概念：</strong> 没有 GPU mipmap</p>
 <p><strong>决策：</strong> 在 <code>PrepareUploads</code> 里调用 <code>Texture2D::ResampleNearest(512, 512)</code></p>
 <p><strong>原因：</strong> 快；风格化美术像素锐利；需要时可以换成双线性。</p>
-<p><strong>Spark 中：</strong> <code>PrepareUploads</code> 循环。</p>
+<p><strong>Afire 中：</strong> <code>PrepareUploads</code> 循环。</p>
 <h3 id="section-14">初始填白</h3>
 <p><strong>概念：</strong> 布局转换</p>
 <p><strong>决策：</strong> 暂存缓冲 <code>memset</code> 成 255，在 <code>CreateResources</code> 时上传全部层</p>
 <p><strong>原因：</strong> 未分配的层采到白色（中性相乘），而不是黑色或垃圾。</p>
-<p><strong>Spark 中：</strong> <code>CreateResources</code> 里一次性命令缓冲。</p>
+<p><strong>Afire 中：</strong> <code>CreateResources</code> 里一次性命令缓冲。</p>
 <h2 id="section-15">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/render/scene/VulkanSceneTextureUploader.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneTextureUploader.cpp</code></li>
-<li><code>include/spark/render/gpu/VulkanGpuBufferImage.hpp</code>（辅助函数）</li>
-<li><code>src/spark/render/scene/VulkanDeferredUploadBatch.cpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneTextureUploader.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneTextureUploader.cpp</code></li>
+<li><code>include/afire/render/gpu/VulkanGpuBufferImage.hpp</code>（辅助函数）</li>
+<li><code>src/afire/render/scene/VulkanDeferredUploadBatch.cpp</code></li>
 </ul>
 <h3 id="section-16">步骤 1 — 初始化时创建资源</h3>
 <p><code>VkDevice</code> 就绪之后：</p>
@@ -1329,7 +1329,7 @@ Draw:
 <h2 id="section-22">7. 练习</h2>
 <ol>
 <li>算出数组图像的精确显存（512×512×16×4 字节）再加上暂存（主机）。</li>
-<li>改一层的像素——确认 16 层都会拷贝（Spark 当前行为）。</li>
+<li>改一层的像素——确认 16 层都会拷贝（Afire 当前行为）。</li>
 <li>在 <code>NeedsUpload</code> 里加日志，列出哪一层的指纹变了。</li>
 <li>为 <code>SceneTexBarrier</code> 草拟屏障的 <code>srcStageMask</code> / <code>dstStageMask</code>（传输对片元着色器）。</li>
 <li>比较画质：高分辨率照片最近邻与双线性重采样到 512²。</li>
@@ -1438,7 +1438,7 @@ Draw:
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

@@ -12,7 +12,7 @@
 
 火、火花、雪和命中效果需要成百上千个**短命四边形**，并且面向摄像机。把每一个都当成带材质推送常量的完整网格绘制，会浪费 CPU、让排序变复杂，还会把 `SceneDrawItem` 数组撑大。
 
-专用的**粒子管线**在 CPU 上模拟，压成紧凑的实例数组，再在一次通道里用加法混合画出来。跟着做：顺着 Spark 的路径，从 `ParticleEmitterComponent` 经 `SceneRenderParams::particles` 到 `VulkanParticlePass::Record`。
+专用的**粒子管线**在 CPU 上模拟，压成紧凑的实例数组，再在一次通道里用加法混合画出来。跟着做：顺着 Afire 的路径，从 `ParticleEmitterComponent` 经 `SceneRenderParams::particles` 到 `VulkanParticlePass::Record`。
 
 ### 什么是粒子？（入门）
 
@@ -42,7 +42,7 @@ Analogy: particles = confetti pieces
 - 不必要地重绑管线状态
 - 浪费推送常量带宽
 
-Spark 改为：
+Afire 改为：
 
 1. `ParticleEmitterComponent::OnUpdate`——在 CPU 上生成、移动、杀死粒子。
 2. 提交把活着的粒子复制进 `SceneRenderParams::particles[]`。
@@ -51,14 +51,14 @@ Spark 改为：
 
 粒子在 HDR 通道里跑在不透明场景几何**之后**，所以它们对世界做深度测试，但辉光叠在上面。
 
-## 1b. 概念深挖——Spark 粒子管线从头到尾
+## 1b. 概念深挖——Afire 粒子管线从头到尾
 
 ### 正式代码里的三层分离
 
-Spark 把模拟、快照和 GPU 绘制放在三种不同的类型里：
+Afire 把模拟、快照和 GPU 绘制放在三种不同的类型里：
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 class ParticleEmitterComponent final : public GameComponent {
     void OnUpdate(...) override;  // CPU sim: spawn, integrate, kill
     void CollectInstances(Array<SceneParticleInstance>& out) const;
@@ -69,7 +69,7 @@ private:
 ```
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
+// include/afire/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
 struct SceneParticleInstance {
     Vector3 position{};
     float size = 0.1F;
@@ -81,7 +81,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
 ```
 
 ```cpp
-// include/spark/render/sprites2d/VulkanParticlePass.hpp
+// include/afire/render/sprites2d/VulkanParticlePass.hpp
 void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
             const SceneRenderParams& scene, bool sceneParamsValid) const;
 ```
@@ -96,7 +96,7 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 
 ### 模拟与渲染分开
 
-Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲染从不读活的 ECS 状态。提交每帧把扁平的 `Array<SceneParticleInstance>` 复制进 `SceneRenderParams`，对 GPU 槽位来说是不可变的。
+Afire 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲染从不读活的 ECS 状态。提交每帧把扁平的 `Array<SceneParticleInstance>` 复制进 `SceneRenderParams`，对 GPU 槽位来说是不可变的。
 
 ```text
 ┌─────────────────────┐     OnUpdate      ┌──────────────────┐
@@ -139,7 +139,7 @@ Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲�
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。
 
 ### ParticleEmitterComponent 拥有模拟
 
@@ -149,7 +149,7 @@ Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲�
 
 **原因：** 玩法把发射器挂到实体上；渲染器保持无关。模式和 `MeshComponent` → 提交一样。
 
-**Spark 中：** `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
+**Afire 中：** `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
 
 ### 最小快照结构
 
@@ -159,7 +159,7 @@ Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲�
 
 **原因：** 在 `CollectInstances` 期间于 CPU 上插值尺寸和颜色；GPU 只做公告板和柔边圆盘 alpha。
 
-**Spark 中：** `SceneRenderParams.hpp` 里的 `SceneParticleInstance`
+**Afire 中：** `SceneRenderParams.hpp` 里的 `SceneParticleInstance`
 
 ### 基向量放在 SceneRenderParams
 
@@ -169,7 +169,7 @@ Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲�
 
 **原因：** 一套归一化基向量给所有粒子共用，不必每个实例存旋转。
 
-**Spark 中：** 在提交或演示里从活动摄像机填入
+**Afire 中：** 在提交或演示里从活动摄像机填入
 
 ### 专用的 VulkanParticlePass
 
@@ -179,15 +179,15 @@ Spark 在 `ParticleEmitterComponent::OnUpdate` 里于 CPU 上模拟粒子。渲�
 
 **原因：** `scene.frag` 和不透明通道的录制循环里不必写特例。
 
-**Spark 中：** `include/spark/render/sprites2d/VulkanParticlePass.hpp`
+**Afire 中：** `include/afire/render/sprites2d/VulkanParticlePass.hpp`
 
 ## 4. 实现走读
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp`
-- `include/spark/engine/SceneRenderParams.hpp`
-- `include/spark/render/sprites2d/VulkanParticlePass.hpp`
+- `include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp`
+- `include/afire/engine/SceneRenderParams.hpp`
+- `include/afire/render/sprites2d/VulkanParticlePass.hpp`
 
 ### 步骤 1——读数据流图
 
@@ -201,7 +201,7 @@ GameObject + TransformComponent + ParticleEmitterComponent
 ### 步骤 2——查看 SceneParticleInstance
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
 /** One billboard particle instance (CPU sim → Vulkan particle pass). */
 struct SceneParticleInstance {
     Vector3 position{};
@@ -213,7 +213,7 @@ struct SceneParticleInstance {
 ### 步骤 3——读发射器组件头文件
 
 ```cpp
-// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 /**
  * CPU particle emitter: spawns, simulates, and exposes instances for SceneRenderParams::particles.
  * Expects a TransformComponent on the same GameObject (emission origin = world translation).
@@ -228,7 +228,7 @@ public:
 ### 步骤 4——在场景参数里找到粒子数组
 
 ```cpp
-// include/spark/engine/SceneRenderParams.hpp
+// include/afire/engine/SceneRenderParams.hpp
     /** Billboard particles (additive pass). Filled from ParticleEmitterComponent. */
     static constexpr std::uint32_t MaxParticles = 8192;
     Array<SceneParticleInstance> particles;

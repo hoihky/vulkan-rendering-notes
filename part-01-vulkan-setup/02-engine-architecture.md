@@ -1,10 +1,10 @@
 # Engine Architecture at a Glance
 
-> **Build-Along Milestone:** You can name Spark's four layers, list what `VulkanRenderer` composes, and explain why `IEngineContext` exists.
+> **Build-Along Milestone:** You can name Afire's four layers, list what `VulkanRenderer` composes, and explain why `IEngineContext` exists.
 
 **You will learn:**
 
-- Map Spark modules to platform, game, render-frontend, and render-backend layers.
+- Map Afire modules to platform, game, render-frontend, and render-backend layers.
 - Explain dependency inversion via `IEngineContext` and `IFramePresenter`.
 - Trace one frame from GLFW poll to `vkQueuePresentKHR`.
 
@@ -12,18 +12,18 @@
 
 Chapter 1 introduced the three-layer mental model: simulate → describe → present. This chapter adds **module boundaries** — the folders and classes that enforce that model in code.
 
-Without boundaries, a Vulkan tutorial collapses into a single `main.cpp` that mixes GLFW callbacks, gameplay, and `vkCreateGraphicsPipeline`. Every feature becomes a merge conflict. Spark avoids that by splitting responsibilities into small types with explicit includes. Your job in Part I is not to memorize every class, but to know **which layer owns which concern** so you can navigate the repo while building your own engine.
+Without boundaries, a Vulkan tutorial collapses into a single `main.cpp` that mixes GLFW callbacks, gameplay, and `vkCreateGraphicsPipeline`. Every feature becomes a merge conflict. Afire avoids that by splitting responsibilities into small types with explicit includes. Your job in Part I is not to memorize every class, but to know **which layer owns which concern** so you can navigate the repo while building your own engine.
 
 Open these two headers side by side while you read:
 
-- `include/spark/engine/IEngineContext.hpp` — what game code may call
-- `include/spark/render/core/VulkanRenderer.hpp` — what the GPU backend owns
+- `include/afire/engine/IEngineContext.hpp` — what game code may call
+- `include/afire/render/core/VulkanRenderer.hpp` — what the GPU backend owns
 
 The difference in their `#include` lists is the architecture.
 
 ### Four layers for beginners
 
-Spark organizes code into layers you should memorize early:
+Afire organizes code into layers you should memorize early:
 
 ```text
 ┌─────────────────────────────────────────────┐
@@ -60,11 +60,11 @@ GLFW poll
 
 When you get lost in a 3,000-line file, ask: **which layer am I in?** If gameplay is calling `vkCmdDraw`, architecture has leaked.
 
-## 1b. Concept Deep Dive — How Spark Enforces Layer Boundaries
+## 1b. Concept Deep Dive — How Afire Enforces Layer Boundaries
 
 ### Interfaces as compile-time firewalls
 
-Spark's four layers are not just folder names — they are **include-graph constraints**. Open `IGame.hpp` and `VulkanRenderer.hpp` side by side: the game header lists ECS and math types; the renderer header pulls in a dozen pass classes and `<vulkan/vulkan.h>`. If a demo `#include`s the renderer directly, every gameplay `.cpp` recompiles when you touch a shadow pass, and circular dependencies appear within days.
+Afire's four layers are not just folder names — they are **include-graph constraints**. Open `IGame.hpp` and `VulkanRenderer.hpp` side by side: the game header lists ECS and math types; the renderer header pulls in a dozen pass classes and `<vulkan/vulkan.h>`. If a demo `#include`s the renderer directly, every gameplay `.cpp` recompiles when you touch a shadow pass, and circular dependencies appear within days.
 
 Dependency inversion solves this with two narrow ports: `IEngineContext` (what games call) and `IFramePresenter` (what the loop calls for GPU work). `EngineContext` is a **facade** that knows both `Window` and `IFramePresenter` but exposes neither Vulkan type nor internal pass objects. `VulkanRenderer` implements the presenter and owns composition — device context, frame sync, opaque pass, tonemap — rather than inheriting from game code.
 
@@ -111,7 +111,7 @@ Construction order in `Engine::Impl` mirrors the dependency graph from the botto
 ### Game contract — simulation vs snapshot
 
 ```cpp
-// include/spark/engine/IGame.hpp
+// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -128,7 +128,7 @@ public:
 `VulkanRenderer` is not a monolith — it aggregates focused subsystems while delegating bootstrap to `VulkanDeviceContext`:
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 43–49)
+// src/afire/render/core/VulkanRenderer.cpp (lines 43–49)
 VulkanRenderer::VulkanRenderer(Window& inAppWindow) : deviceContext(inAppWindow), boundWindow(&inAppWindow) {
     shaderLoader.SetDevice(device());
 
@@ -154,26 +154,26 @@ High-level game code depends on **abstractions**, not Vulkan classes:
                  (facade)                 (implements)
 ```
 
-`IGame::OnUpdate` never sees `VkDevice`. `VulkanRenderer` never queries `GameObject` components — it reads `SceneRenderParams` only. Both sides depend on interfaces declared under `include/spark/engine/`. That is the **Dependency Inversion Principle**: stable abstractions sit between volatile implementations.
+`IGame::OnUpdate` never sees `VkDevice`. `VulkanRenderer` never queries `GameObject` components — it reads `SceneRenderParams` only. Both sides depend on interfaces declared under `include/afire/engine/`. That is the **Dependency Inversion Principle**: stable abstractions sit between volatile implementations.
 
-### Spark folder layout
+### Afire folder layout
 
-Spark mirrors the four-layer model in its repository:
+Afire mirrors the four-layer model in its repository:
 
-| Layer | Spark paths | May include Vulkan? |
+| Layer | Afire paths | May include Vulkan? |
 |-------|------------|---------------------|
 | Platform | `render/platform/Window.hpp`, `engine/GlfwInput.hpp` | Surface extensions only |
 | Game | `ecs/`, `scene/`, `demo/*Demo.cpp` | Never |
 | Frontend | `engine/SceneRenderParams.hpp`, `scene/SceneSubmit.hpp` | Never |
 | Backend | `render/core/`, `render/gpu/`, `render/present/` | Yes |
 
-Rule for your engine: only files under a `render/backend/` tree (Spark uses `render/core/` and `render/gpu/`) may `#include <vulkan/vulkan.h>`.
+Rule for your engine: only files under a `render/backend/` tree (Afire uses `render/core/` and `render/gpu/`) may `#include <vulkan/vulkan.h>`.
 
 ### Frame phases
 
 Each frame passes through distinct phases with measurable cost:
 
-| Phase | Spark call | Typical work |
+| Phase | Afire call | Typical work |
 |-------|-----------|--------------|
 | Poll | `window.PollEvents()` | GLFW/OS events |
 | Input | `input->BeginFrame()` | Edge-triggered keys |
@@ -186,7 +186,7 @@ Poll → BeginFrame → OnUpdate → OnRender → PresentFrame
          ↑ simulation only    ↑ snapshot    ↑ all Vk* work
 ```
 
-Spark records command buffers on the main thread. Vulkan allows worker-thread recording (Part XVI); until then, one thread keeps debugging simple.
+Afire records command buffers on the main thread. Vulkan allows worker-thread recording (Part XVI); until then, one thread keeps debugging simple.
 
 ### Initialization dependency graph
 
@@ -197,7 +197,7 @@ Window → VkInstance → VkSurfaceKHR → VkPhysicalDevice → VkDevice
     → VkSwapchainKHR → VkRenderPass → VkPipeline → VkCommandBuffer
 ```
 
-Destroy in **reverse** order. Spark centralizes the left branch in `VulkanDeviceContext`'s constructor and swapchain recreation in `RecreateSwapchain()`. Validation errors like `VUID-vkDestroyDevice-device-00378` usually mean you violated this graph.
+Destroy in **reverse** order. Afire centralizes the left branch in `VulkanDeviceContext`'s constructor and swapchain recreation in `RecreateSwapchain()`. Validation errors like `VUID-vkDestroyDevice-device-00378` usually mean you violated this graph.
 
 ### Composition over monolith
 
@@ -215,7 +215,7 @@ Each subsystem has a narrow public API. When you add a feature (particles, UI), 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### Game code depends on IEngineContext, not VulkanRenderer
 
@@ -225,7 +225,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Demos and unit tests can substitute a null presenter. Game headers stay free of GPU types, so compile times for gameplay stay fast when you touch shaders.
 
-**In Spark:** `include/spark/engine/IGame.hpp` — `OnUpdate` and `OnRender` take `IEngineContext&` only.
+**In Afire:** `include/afire/engine/IGame.hpp` — `OnUpdate` and `OnRender` take `IEngineContext&` only.
 
 ### EngineContext is a thin facade
 
@@ -235,7 +235,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** The facade is the only place that knows both `Window` and `IFramePresenter`. Games call one method; the backend receives the snapshot.
 
-**In Spark:** `src/spark/engine/EngineContext.cpp` — implements `IEngineContext` by delegating to `VulkanRenderer`.
+**In Afire:** `src/afire/engine/EngineContext.cpp` — implements `IEngineContext` by delegating to `VulkanRenderer`.
 
 ### VulkanRenderer implements IFramePresenter
 
@@ -245,7 +245,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** The loop should not call `DrawFrame` directly. Resize, screenshot, and video capture hooks live on the presenter interface — one stable contract for all demos.
 
-**In Spark:** `VulkanRenderer` inherits `IFramePresenter`; `Engine::Impl` stores `UniquePtr<VulkanRenderer>` and passes it to `EngineContext`.
+**In Afire:** `VulkanRenderer` inherits `IFramePresenter`; `Engine::Impl` stores `UniquePtr<VulkanRenderer>` and passes it to `EngineContext`.
 
 ### DeviceContext separated from Renderer
 
@@ -255,7 +255,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Swapchain recreation touches device-level resources frequently. Isolating `VulkanDeviceContext` keeps recreate logic out of scene-pass code.
 
-**In Spark:** `VulkanRenderer` holds `VulkanDeviceContext deviceContext` as a member; constructor takes `Window&` and builds context first.
+**In Afire:** `VulkanRenderer` holds `VulkanDeviceContext deviceContext` as a member; constructor takes `Window&` and builds context first.
 
 ### Demos implement IGame, not Engine
 
@@ -265,20 +265,20 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** You never fork `Engine.cpp` for a new demo. `ThreeDDemo`, `SkyDemo`, etc. only override virtual hooks.
 
-**In Spark:** `src/spark/demo/` — each demo is an `IGame` subclass launched from `SparkDemo` main.
+**In Afire:** `src/afire/demo/` — each demo is an `IGame` subclass launched from `AfireDemo` main.
 
 ## 4. Implementation Walkthrough
 
-Follow these steps in order. You are extending the same mini-engine throughout the book; Spark is the reference implementation you can build, run, and diff against.
+Follow these steps in order. You are extending the same mini-engine throughout the book; Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/engine/Engine.hpp`
+- `include/afire/engine/Engine.hpp`
 - `src/Engine.cpp`
-- `include/spark/engine/IEngineContext.hpp`
-- `include/spark/engine/IFramePresenter.hpp`
-- `include/spark/render/core/VulkanRenderer.hpp`
-- `include/spark/render/core/VulkanDeviceContext.hpp`
+- `include/afire/engine/IEngineContext.hpp`
+- `include/afire/engine/IFramePresenter.hpp`
+- `include/afire/render/core/VulkanRenderer.hpp`
+- `include/afire/render/core/VulkanDeviceContext.hpp`
 
 ### Step 1 — Read Engine construction order
 
@@ -296,7 +296,7 @@ Follow these steps in order. You are extending the same mini-engine throughout t
         renderer->GetImGuiLayer().InstallPlatformCallbacks(window);
         engineContext->BindImGuiLayer(renderer->GetImGuiLayer());
         Ui::UiSystem::Get().BindImGuiLayer(&renderer->GetImGuiLayer());
-        Ui::UiSystem::Get().RegisterSparkNativeBackend();
+        Ui::UiSystem::Get().RegisterAfireNativeBackend();
         Ui::UiSystem::Get().RegisterDearImguiBackend();
         window.SetFramebufferResizeCallback([this](int /*width*/, int /*height*/) {
             renderer->NotifySwapchainResize();
@@ -311,7 +311,7 @@ Notice: **no Vulkan calls in `Engine.cpp`**. The renderer constructor triggers d
 The game contract is four virtual methods. Simulation and snapshot building are separate on purpose.
 
 ```cpp
-// include/spark/engine/IGame.hpp
+// include/afire/engine/IGame.hpp
 class IGame {
 public:
     virtual ~IGame() = default;
@@ -323,14 +323,14 @@ public:
 };
 ```
 
-**Build-along:** Open any file in `src/spark/demo/` and find where it calls `context.SetSceneRenderParams(...)`. That call belongs in `OnRender`, not `OnUpdate`.
+**Build-along:** Open any file in `src/afire/demo/` and find where it calls `context.SetSceneRenderParams(...)`. That call belongs in `OnRender`, not `OnUpdate`.
 
 ### Step 3 — Trace presenter to DrawFrame
 
 `PresentFrame` is the public name; `DrawFrame` is the internal implementation with acquire, record, submit, present.
 
 ```cpp
-// src/spark/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
+// src/afire/render/core/VulkanRenderer.cpp (lines 386–388, 398–415)
 void VulkanRenderer::PresentFrame() {
     DrawFrame();
 }
@@ -396,8 +396,8 @@ If you feel lost later, return to this chapter's layer diagram and ask: *which b
 
 ## Summary
 
-Spark's architecture is four layers connected by interfaces: platform, game, render frontend, render backend. `Engine` wires them together; `IGame` stays ignorant of Vulkan; `VulkanRenderer` stays ignorant of ECS. Every Part I file you open should fit one box on the diagram.
+Afire's architecture is four layers connected by interfaces: platform, game, render frontend, render backend. `Engine` wires them together; `IGame` stays ignorant of Vulkan; `VulkanRenderer` stays ignorant of ECS. Every Part I file you open should fit one box on the diagram.
 
 ---
 
-Next: [Building the Reference Project](03-building-spark.md).
+Next: [Building the Reference Project](03-building-afire.md).

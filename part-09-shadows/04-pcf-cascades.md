@@ -42,7 +42,7 @@ float rot01 = shadowPcfRotation01(gl_FragCoord.xy);
 float sh = sampleSunShadowPcf(shadowMap, uv, refZ, texel, penumbraScale, rot01);
 ```
 
-`g` is a grazing-light factor (low N·L → wider kernel). Per-pixel rotation breaks axis-aligned blockiness from the shadow map grid. Spark uses `sampler2D` with manual compare (not `sampler2DShadow`) for MoltenVK compatibility.
+`g` is a grazing-light factor (low N·L → wider kernel). Per-pixel rotation breaks axis-aligned blockiness from the shadow map grid. Afire uses `sampler2D` with manual compare (not `sampler2DShadow`) for MoltenVK compatibility.
 
 ### Cascade blend at split boundaries
 
@@ -75,7 +75,7 @@ Scale texel size by cascade atlas scale when sampling sub-rectangles.
 
 ### Cascade selection
 
-Spark uses **world-space distance** from the camera to `vWorldPos` compared against `ubo.cascadeSplits` — not view-space Z. Distance thresholds stay intuitive when the camera tilts without moving forward.
+Afire uses **world-space distance** from the camera to `vWorldPos` compared against `ubo.cascadeSplits` — not view-space Z. Distance thresholds stay intuitive when the camera tilts without moving forward.
 
 ```glsl
 int selectShadowCascade(float distFromCamera) {
@@ -109,25 +109,25 @@ After each milestone, verify four contracts before adding features:
 | Format | Texture viewer | D32 / RGBA16F as documented |
 | Visual | Demo run | No swimming, acne, or black pass |
 
-When output disagrees with Spark, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
+When output disagrees with Afire, diff **data paths** (struct fields, matrix multiply order, binding indices) — not just Vulkan object names. Validation VUID strings link to spec language for the exact contract violated.
 
 
 ### Matrix and space conventions
 
-Spark uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
+Afire uses **column-major** `mat4` in GLSL matching C++ `Matrix4` storage. World-to-shadow transforms apply as:
 
 ```text
 clip = worldToShadowClip * vec4(P_world, 1)
 ```
 
-Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Spark uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
+Normal vectors for bias use world-space **N** dotted with light direction **L** — not tangent space. Cascade selection in Afire uses **camera distance** from `length(vWorldPos - cameraPos)`, not clip-space Z, so split thresholds stay intuitive when the camera tilts.
 
-Document your engine's handedness (Y-up, Z-forward) beside Spark's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
+Document your engine's handedness (Y-up, Z-forward) beside Afire's when porting cascade math — a transposed multiply shows up as shadows sliding opposite camera motion.
 
 
 ### Directional 5×5 PCF kernel
 
-Spark's sun shadow uses a **Gaussian-weighted 5×5 PCF** with per-pixel rotation — not a naive 3×3 axis-aligned grid:
+Afire's sun shadow uses a **Gaussian-weighted 5×5 PCF** with per-pixel rotation — not a naive 3×3 axis-aligned grid:
 
 ```glsl
 float kShadowPcfW5[5] = float[](0.0625, 0.25, 0.375, 0.25, 0.0625);
@@ -138,7 +138,7 @@ float kShadowPcfW5[5] = float[](0.0625, 0.25, 0.375, 0.25, 0.0625);
 
 ### Manual compare for portability
 
-`layout(set=0, binding=3) uniform sampler2D shadowMap` — **not** `sampler2DShadow`. Spark compares depths manually (`refZ <= mapZ`) for MoltenVK and `VK_KHR_portability_subset` compatibility. Hardware compare samplers behave differently across drivers; manual compare matches across Spark targets.
+`layout(set=0, binding=3) uniform sampler2D shadowMap` — **not** `sampler2DShadow`. Afire compares depths manually (`refZ <= mapZ`) for MoltenVK and `VK_KHR_portability_subset` compatibility. Hardware compare samplers behave differently across drivers; manual compare matches across Afire targets.
 
 
 ### Atlas-aware UV mapping
@@ -163,7 +163,7 @@ Directional CSM atlas at 2048² D32 ≈ 16 MB per flight target. Four spot 512²
 bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 ```
 
-PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Spark's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
+PCF sample cost scales with scene resolution × kernel taps × cascade blend bands. Afire's 5×5 directional PCF with cascade blend is ~25–50 extra depth fetches per pixel in worst case — profile before enabling on mobile targets.
 
 Reduce cost: lower atlas resolution on far cascades only (requires split atlas sizes), fewer punctual shadow slots, or smaller PCF kernel on distant LOD materials.
 
@@ -175,7 +175,7 @@ Directional shadow multiplies the sun BRDF term after `blendSunShadowCascades` r
 
 ### selectShadowCascade distance metric
 
-Spark selects cascade by **Euclidean distance** from camera to `vWorldPos` compared against `ubo.cascadeSplits` — not view-space Z. Distance thresholds correlate with artist intuition when walking forward through splits; view-Z splits can shift when looking up/down without moving forward.
+Afire selects cascade by **Euclidean distance** from camera to `vWorldPos` compared against `ubo.cascadeSplits` — not view-space Z. Distance thresholds correlate with artist intuition when walking forward through splits; view-Z splits can shift when looking up/down without moving forward.
 
 False-color debug: output `float(selectShadowCascade(dist)) / 3.0` as RGB in scene pass temporarily — verify index increments at split distances logged from CPU.
 
@@ -187,7 +187,7 @@ Directional sun uses 5×5 Gaussian-weighted kernel in `scene.frag`; punctual use
 
 ### blendSunShadowCascades detail
 
-Near split boundaries, Spark lerps between cascade *i* and *i±1* shadow results using `smoothstep` over a band proportional to split distance × `blendFrac`. Minimum blend length `kMinBlendM = 0.35` meters prevents zero-width blend when splits are close. Cost: up to three full PCF evaluations per pixel in blend zones — watch GPU cost on 4K with 5×5 kernels.
+Near split boundaries, Afire lerps between cascade *i* and *i±1* shadow results using `smoothstep` over a band proportional to split distance × `blendFrac`. Minimum blend length `kMinBlendM = 0.35` meters prevents zero-width blend when splits are close. Cost: up to three full PCF evaluations per pixel in blend zones — watch GPU cost on 4K with 5×5 kernels.
 
 Disable blend temporarily when debugging raw cascade seams — re-enable after splits and biases stabilize.
 
@@ -210,7 +210,7 @@ Before enabling PCF, implement single-tap compare — stairstepped shadow edges 
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### 3×3 grid PCF default
 
@@ -220,7 +220,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Start with a regular kernel for predictability; upgrade to rotated Poisson for punctual lights later.
 
-**In Spark:** Directional PCF in scene fragment; punctual uses `samplePunctualShadowPcf3` in `punctual_shadows.glsl`.
+**In Afire:** Directional PCF in scene fragment; punctual uses `samplePunctualShadowPcf3` in `punctual_shadows.glsl`.
 
 ### View-space depth thresholds
 
@@ -230,7 +230,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Compare abs view Z against UBO split distances — stable across camera orientations when splits are stored in view space.
 
-**In Spark:** `worldToShadowClip[cascade]` selected in scene.frag from UBO splits.
+**In Afire:** `worldToShadowClip[cascade]` selected in scene.frag from UBO splits.
 
 ### UBO shadowParams
 
@@ -240,7 +240,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Expose constant and slope terms in the scene UBO so ImGui sliders can tune without recompile.
 
-**In Spark:** `ubo.shadowParams` used in directional and punctual shadow helpers.
+**In Afire:** `ubo.shadowParams` used in directional and punctual shadow helpers.
 
 ### Shared GLSL include
 
@@ -250,7 +250,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Keep PCF helpers in an include file consumed by `scene.frag` — avoids duplicating bias math.
 
-**In Spark:** `shaders/punctual_shadows.glsl` for spot/point; directional helpers in scene shading includes.
+**In Afire:** `shaders/punctual_shadows.glsl` for spot/point; directional helpers in scene shading includes.
 
 ### RenderDoc-first debugging
 
@@ -260,7 +260,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Capture one known-good frame from ThreeDDemo before changing splits, bias, or HDR order — regression compare pass list and bound descriptors each milestone.
 
-**In Spark:** Demo README capture instructions; compare against Spark reference captures.
+**In Afire:** Demo README capture instructions; compare against Afire reference captures.
 
 ### Trace comment in cascade math
 
@@ -268,24 +268,24 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Decision:** Trace comment in cascade math
 
-**Why:** Spark documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
+**Why:** Afire documents CPU→GPU shadow path in source comments — update your port's equivalent when conventions change.
 
-**In Spark:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
+**In Afire:** `VulkanDirectionalShadowCascadeMath.cpp` lines 13–20 pipeline trace.
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
 - `shaders/punctual_shadows.glsl`
 - `shaders/scene.frag`
-- `src/spark/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
+- `src/afire/render/shadow/VulkanDirectionalShadowCascadeMath.cpp`
 
 ### Step 1 — Read punctual PCF helper
 
-Spark rotates the PCF kernel per pixel to reduce banding. Study the margin clamp that prevents atlas edge bleed.
+Afire rotates the PCF kernel per pixel to reduce banding. Study the margin clamp that prevents atlas edge bleed.
 
 *Rotated 3×3 PCF*
 
@@ -416,7 +416,7 @@ Part **III** std140 UBO rules govern cascade arrays. Part **VIII** particles typ
 
 ## Summary
 
-PCF softens shadow edges by averaging depth compares; CSM adds cascade selection and atlas-aware UVs. Spark separates directional and punctual PCF helpers in GLSL includes.
+PCF softens shadow edges by averaging depth compares; CSM adds cascade selection and atlas-aware UVs. Afire separates directional and punctual PCF helpers in GLSL includes.
 
 ---
 

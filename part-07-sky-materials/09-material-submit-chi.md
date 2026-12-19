@@ -2,7 +2,7 @@
 
 > **跟着做的里程碑：** 示例走标准提交；绘制数量和纹理层数量在帧与帧之间稳定。
 
-**Spark API 说明：** 生产示例调用 **`world.Rendering().SubmitLit`**，并带上 **`LitSceneSubmitOptions`**（第二部分第 11 章）。旧的自由函数 **`FillStandardLitSceneFromWorld`** 仍然存在，并转到同一个 **`LitSceneSubmitter`** 收集。下面追内部步骤时，片段仍用那个旧名字。
+**Afire API 说明：** 生产示例调用 **`world.Rendering().SubmitLit`**，并带上 **`LitSceneSubmitOptions`**（第二部分第 11 章）。旧的自由函数 **`FillStandardLitSceneFromWorld`** 仍然存在，并转到同一个 **`LitSceneSubmitter`** 收集。下面追内部步骤时，片段仍用那个旧名字。
 
 **本章你会学会：**
 
@@ -24,7 +24,7 @@
 - 绑定的管线、描述符集、顶点缓冲
 - 带矩阵和材质下标的推送常量
 
-**提交** 就是翻译层。每帧一次，Spark 遍历 ECS，建出一个平坦、对 GPU 友好的结构：`SceneRenderParams`。
+**提交** 就是翻译层。每帧一次，Afire 遍历 ECS，建出一个平坦、对 GPU 友好的结构：`SceneRenderParams`。
 
 ```text
 GameWorld (ECS)  ──submit──►  SceneRenderParams  ──record──►  Vulkan commands
@@ -70,7 +70,7 @@ world.Rendering().SubmitLit(context, viewProjection, cameraPositionWorld, opts);
 ### 按指针身份去重纹理
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (lines 68–124)
 std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Texture2D>& tex, ...) {
     if (!tex) return -1;
     SharedPtr<Texture2D> resolved = tex->ResolveAtlasUv(uvScale, uvOffset);
@@ -85,7 +85,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Te
             return static_cast<std::int32_t>(i);  // dedupe hit
     }
     if (targetArray.GetSize() >= maxLayers) {
-        std::fprintf(stderr, "Spark: scene texture limit reached\n");
+        std::fprintf(stderr, "Afire: scene texture limit reached\n");
         return -1;
     }
     const std::int32_t layer = static_cast<std::int32_t>(targetArray.GetSize());
@@ -99,7 +99,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Te
 ### PopulateSkyDrawItem — 和标准材质路径分开
 
 ```cpp
-// src/spark/scene/submit/SceneSubmitMaterial.cpp (concept)
+// src/afire/scene/submit/SceneSubmitMaterial.cpp (concept)
 void PopulateSkyDrawItem(SceneDrawItem& item, const SkyComponent& sky,
         const MaterialComponent* mat, const Matrix4& world, SceneRenderParams& params) {
     item.skyMode = sky.GetSkyMode();
@@ -118,7 +118,7 @@ void PopulateSkyDrawItem(SceneDrawItem& item, const SkyComponent& sky,
 ### FillStandardLitSceneFromWorld 的编排
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (concept)
+// src/afire/scene/submit/SceneSubmit.cpp (concept)
 sceneForCulling->ForEachSky([&](..., const SkyComponent& sk, ...) {
     SceneDrawItem item{};
     PopulateSkyDrawItem(item, sk, mc, mat, world, params);
@@ -165,7 +165,7 @@ layout(push_constant) uniform Push {
 `PushRigidMeshDraws` 把 `MultiMaterialComponent` 加 `MeshSubmesh` 接到平坦的 `SceneDrawItem` 数组：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 77–115)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 77–115)
 void PushRigidMeshDraws(
         Array<SceneDrawItem>& drawList,
         SceneDrawItem baseItem,
@@ -203,7 +203,7 @@ void PushRigidMeshDraws(
 Vulkan 通道不会按材质重新绑定描述符。`VulkanSceneOpaquePass::Record` 为每次绘制写一个 `ModelPushConstants`：
 
 ```cpp
-// src/spark/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
+// src/afire/render/scene/VulkanSceneOpaquePass.cpp (lines 149–183)
         push.textureLayer = d.textureLayer;
         push.metallic = d.metallic;
         push.roughness = d.roughness;
@@ -233,7 +233,7 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的概念，并标出 Afire 落在哪里。
 
 ### 单一收集入口
 
@@ -243,7 +243,7 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 **原因：** 示例在填完相机之后调用一个函数，避免把 ECS 遍历复制多份。
 
-**在 Spark 中：** `src/spark/scene/SceneSubmit.cpp`
+**在 Afire 中：** `src/afire/scene/SceneSubmit.cpp`
 
 ### SharedPtr 上的指针相等
 
@@ -253,7 +253,7 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 **原因：** 同一纹理用在很多绘制上时层下标稳定；同时遵守 MaxSceneTextures 上限。
 
-**在 Spark 中：** `SceneSubmitMaterial.cpp`
+**在 Afire 中：** `SceneSubmitMaterial.cpp`
 
 ### 先天空，再拆透明
 
@@ -263,7 +263,7 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 **原因：** 不透明通道拿到排好序的绘制；透明拷进单独数组并按深度排序。
 
-**在 Spark 中：** `SceneSubmitDrawPartition.cpp`
+**在 Afire 中：** `SceneSubmitDrawPartition.cpp`
 
 ### 每个可见网格一个回调
 
@@ -273,24 +273,24 @@ ECS MaterialComponent / MultiMaterialComponent (CPU textures)
 
 **原因：** 视锥剔除复用同一套 sink 接口，被剔除路径上的材质应用也一样。
 
-**在 Spark 中：** `SceneSubmit.cpp` 的 RigidDrawableSubmitSink
+**在 Afire 中：** `SceneSubmit.cpp` 的 RigidDrawableSubmitSink
 
 ## 4. 实现走读
 
-按顺序做。整本书你都在扩展同一台迷你引擎；Spark 是可以编译、运行、对照差异的参考实现。
+按顺序做。整本书你都在扩展同一台迷你引擎；Afire 是可以编译、运行、对照差异的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/scene/SceneSubmitMaterial.cpp`
-- `include/spark/scene/SceneSubmit.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/scene/SceneSubmitMaterial.cpp`
+- `include/afire/scene/SceneSubmit.hpp`
 
 ### 步骤 1 — 打开 ApplyMaterialComponentToSceneDrawItem
 
 *拷贝标量，并为法线 / ORM / 自发光登记纹理层。*
 
 ```cpp
-// src/spark/scene/SceneSubmitMaterial.cpp (lines 14–95)
+// src/afire/scene/SceneSubmitMaterial.cpp (lines 14–95)
 void ApplyMaterialComponentToSceneDrawItemImpl(SceneDrawItem& item, const MaterialComponent* mat) noexcept {
     if (mat == nullptr) {
         return;
@@ -327,7 +327,7 @@ std::int32_t FindOrAddSceneTexture(SceneRenderParams& params, const SharedPtr<Te
     if (params.sceneTextures.GetSize() >= SceneRenderParams::MaxSceneTextures) {
         std::fprintf(
                 stderr,
-                "Spark: scene texture limit (%u) reached; dropping \"%s\"\n",
+                "Afire: scene texture limit (%u) reached; dropping \"%s\"\n",
                 SceneRenderParams::MaxSceneTextures,
                 tex->GetName().CStr());
         return -1;
@@ -380,7 +380,7 @@ void ApplyMaterialComponentToSceneDrawItem(
 *RigidDrawableSubmitSink：天空分支对比标准材质配对。*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 64–108)
+// src/afire/scene/SceneSubmit.cpp (lines 64–108)
     void OnDrawable(
             GameObject* o,
             const MeshComponent& mc,

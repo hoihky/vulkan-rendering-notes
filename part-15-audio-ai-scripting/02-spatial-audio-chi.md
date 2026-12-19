@@ -12,7 +12,7 @@
 
 敌人在地图另一头，脚步声却还是满音量，沉浸感就破了。**空间音频**把声源放在世界空间里，按听者朝向做立体声声像，再按距离衰减。
 
-Spark 让 Vulkan 完全不进音频。你会在 `SoundCueComponent::FlushTo` 之前接上 `ProcessAudioListeners`，把听者挂到相机上，再把循环提示放在世界实体上。
+Afire 让 Vulkan 完全不进音频。你会在 `SoundCueComponent::FlushTo` 之前接上 `ProcessAudioListeners`，把听者挂到相机上，再把循环提示放在世界实体上。
 
 里程碑：走开时火把循环声随距离变弱；拾取提示从正中播放（单声道）。
 
@@ -20,10 +20,10 @@ Spark 让 Vulkan 完全不进音频。你会在 `SoundCueComponent::FlushTo` 之
 
 ### FlushTo 之前先 ProcessAudioListeners
 
-空间声像和衰减需要这一帧的听者姿态。Spark 在刷新提示之前，每拍解析一次：
+空间声像和衰减需要这一帧的听者姿态。Afire 在刷新提示之前，每拍解析一次：
 
 ```cpp
-// src/spark/audio/SoundSubsystem.cpp
+// src/afire/audio/SoundSubsystem.cpp
 void ProcessSoundCues(GameWorld& world, IEngineContext& context) {
     ProcessAudioListeners(world);
     ProcessAmbientZones(world);
@@ -42,7 +42,7 @@ void ProcessSoundCues(GameWorld& world, IEngineContext& context) {
 ### 按优先级选 AudioListenerComponent
 
 ```cpp
-// src/spark/audio/AudioSpatial.cpp
+// src/afire/audio/AudioSpatial.cpp
 void ProcessAudioListeners(const GameWorld& world) noexcept {
     world.ForEachActiveGameObject([&](GameObject* o) {
         const AudioListenerComponent* listener = o->GetComponent<AudioListenerComponent>();
@@ -66,7 +66,7 @@ void ProcessAudioListeners(const GameWorld& world) noexcept {
 
 ### 听者姿态的解析
 
-空间音频需要一个**听者**：位置，以及一组正交基（右、上、前）。Spark **不**暴露 `SoundEngine::SetListener`。它的做法是：
+空间音频需要一个**听者**：位置，以及一组正交基（右、上、前）。Afire **不**暴露 `SoundEngine::SetListener`。它的做法是：
 
 1. `ProcessAudioListeners(world)` 扫描 `AudioListenerComponent`，优先级最高且已启用的听者胜出。
 2. 把 `AudioListenerPose` 写进这一帧的存储。
@@ -126,7 +126,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### AudioListenerComponent 加 ProcessAudioListeners
 
@@ -136,7 +136,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 **原因：** 编辑器和分屏原型里会有多台相机。用优先级，比把听者写死在主相机上更合适。
 
-**在 Spark 中：** `src/spark/audio/AudioSpatial.cpp`。
+**在 Afire 中：** `src/afire/audio/AudioSpatial.cpp`。
 
 ### 组件上排队，子系统里 FlushTo
 
@@ -146,7 +146,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 **原因：** 玩法系统不该到处找 SoundEngine。它们改组件；只有一个子系统知道刷新顺序。
 
-**在 Spark 中：** `include/spark/ecs/components/audio/SoundCueComponent.hpp`。
+**在 Afire 中：** `include/afire/ecs/components/audio/SoundCueComponent.hpp`。
 
 ### SoundPlayRequest 上按请求设置的最小 / 最大距离
 
@@ -156,7 +156,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 **原因：** 设计师可以调曲线，不必重编混音器。
 
-**在 Spark 中：** `SoundCueComponent::QueueAtWorld` 的参数；混音器第 113–133 行。
+**在 Afire 中：** `SoundCueComponent::QueueAtWorld` 的参数；混音器第 113–133 行。
 
 ### 先听者，后提示
 
@@ -166,7 +166,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 **原因：** 空间计算需要当前姿态。顺序错了，听起来就像听者比相机晚一帧。
 
-**在 Spark 中：** `src/spark/audio/SoundSubsystem.cpp`。
+**在 Afire 中：** `src/afire/audio/SoundSubsystem.cpp`。
 
 ### SoundPlayRequest 上的 spatialBlend 字段
 
@@ -176,18 +176,18 @@ ForEach SoundCueComponent → FlushTo(audio)
 
 **原因：** 一条代码路径同时服务横版界面提示和三维火把循环。
 
-**在 Spark 中：** `SoundCueComponent.cpp` 里 FlushTo 按 spatialBlend 分支。
+**在 Afire 中：** `SoundCueComponent.cpp` 里 FlushTo 按 spatialBlend 分支。
 
 ## 4. 实现走读
 
-按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Spark 是你可以对照着编译、运行和 diff 的参考实现。
+按顺序做下面这些步骤。整本书都在扩展同一套小型引擎；Afire 是你可以对照着编译、运行和 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/audio/AudioSpatial.cpp`
-- `include/spark/ecs/components/audio/SoundCueComponent.hpp`
-- `src/spark/audio/SoundSubsystem.cpp`
-- `src/spark/audio/SoundMixer.cpp`
+- `src/afire/audio/AudioSpatial.cpp`
+- `include/afire/ecs/components/audio/SoundCueComponent.hpp`
+- `src/afire/audio/SoundSubsystem.cpp`
+- `src/afire/audio/SoundMixer.cpp`
 
 ### 第 1 步 — 读听者解析
 
@@ -196,7 +196,7 @@ ForEach SoundCueComponent → FlushTo(audio)
 *ProcessAudioListeners：组件优先级加相机回退*
 
 ```cpp
-// src/spark/audio/AudioSpatial.cpp (lines 37–79)
+// src/afire/audio/AudioSpatial.cpp (lines 37–79)
 void ProcessAudioListeners(const GameWorld& world) noexcept {
     gFrameListener.valid = false;
     bool found = false;
@@ -234,7 +234,7 @@ cameraGo->AddComponent<AudioListenerComponent>()->SetPriority(10);
 *FlushTo：空间路径和单声道路径*
 
 ```cpp
-// src/spark/ecs/components/audio/SoundCueComponent.cpp (lines 38–58)
+// src/afire/ecs/components/audio/SoundCueComponent.cpp (lines 38–58)
 void SoundCueComponent::FlushTo(SoundEngine* engine) noexcept {
     if (engine == nullptr || !engine->IsRunning()) {
         pending.Clear();
@@ -259,7 +259,7 @@ void SoundCueComponent::FlushTo(SoundEngine* engine) noexcept {
 *ProcessSoundCues：听者、环境、提示刷新*
 
 ```cpp
-// src/spark/audio/SoundSubsystem.cpp (lines 13–28)
+// src/afire/audio/SoundSubsystem.cpp (lines 13–28)
 void ProcessSoundCues(GameWorld& world, IEngineContext& context) {
     ProcessAudioListeners(world);
     ProcessAmbientZones(world);
@@ -288,7 +288,7 @@ cue->QueueAtWorld(torchLoop, 0.6f, transform.GetWorldPosition(), 1.0f, 1.0f, 24.
 *空间增益：衰减、声像、累加*
 
 ```cpp
-// src/spark/audio/SoundMixer.cpp (lines 109–136)
+// src/afire/audio/SoundMixer.cpp (lines 109–136)
     if (v.spatialBlend > 1.0e-4F) {
         const AudioListenerPose& listener = GetFrameAudioListenerPoseConst();
         if (listener.valid) {
@@ -310,14 +310,14 @@ cue->QueueAtWorld(torchLoop, 0.6f, transform.GetWorldPosition(), 1.0f, 1.0f, 24.
 ### 第 8 步 — 审计头文件边界
 
 ```bash
-rg 'vulkan.h' include/spark/audio include/spark/ecs/components/audio
+rg 'vulkan.h' include/afire/audio include/afire/ecs/components/audio
 ```
 
 预期是**零**处命中。
 
 ## 5. 和引擎其余部分的关系
 
-没有 `AudioListenerComponent` 时，**第五部分**的相机解析给听者回退供数。**第十三部分**的编辑器可以在检查器里露出提示字段。第 4 章把 `spark_world_process_sound_cues` 暴露给 C#，原生顺序不变。
+没有 `AudioListenerComponent` 时，**第五部分**的相机解析给听者回退供数。**第十三部分**的编辑器可以在检查器里露出提示字段。第 4 章把 `afire_world_process_sound_cues` 暴露给 C#，原生顺序不变。
 
 **第十四部分**的物理事件应在边沿上调用 `Queue`，不要从 `PhysicsWorld2D::Simulate` 内部调用。
 
@@ -339,7 +339,7 @@ rg 'vulkan.h' include/spark/audio include/spark/ecs/components/audio
 
 ## 小结
 
-空间音频每帧解析 AudioListenerPose，再把 SoundCueComponent 的队列刷新进 SoundMixer 的空间一次性音效。Spark 把听者组件、提示排队和 PCM 混音拆开。
+空间音频每帧解析 AudioListenerPose，再把 SoundCueComponent 的队列刷新进 SoundMixer 的空间一次性音效。Afire 把听者组件、提示排队和 PCM 混音拆开。
 
 ---
 

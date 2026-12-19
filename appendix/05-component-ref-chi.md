@@ -14,11 +14,11 @@ order: 5
 
 ## 1. 我们要解决的问题
 
-Spark 的 ECS 有几十个组件——学渲染时，要紧的是一个**能用的子集**。这份附录列出变换、网格、材质、相机、光源、天空、粒子、地形、精灵、瓦片地图和音频提示，并给出**提交消费者**的提示。
+Afire 的 ECS 有几十个组件——学渲染时，要紧的是一个**能用的子集**。这份附录列出变换、网格、材质、相机、光源、天空、粒子、地形、精灵、瓦片地图和音频提示，并给出**提交消费者**的提示。
 
 扩展引擎时用它：如果一个组件在 SceneSubmit 里没有一行，它就不会出现在屏幕上。
 
-附录第 5 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Spark 名字旁边留一列本地笔记，记下你改过的类型名。
+附录第 5 章是给正在做的开发用的——给它加书签。卡在第 XV–XVI 部分某一章中间时，先在附录里搜，再回去重读前面整部分。在 Afire 名字旁边留一列本地笔记，记下你改过的类型名。
 
 任何改动 `SceneSubmit`、描述符布局或 `RecreateSwapchain` 的 PR 之后，安排 30 分钟刷新附录。
 
@@ -40,7 +40,7 @@ MaterialComponent   ─┘
 
 ### 组件域
 
-Spark 组织在 `include/spark/ecs/components/` 下：
+Afire 组织在 `include/afire/ecs/components/` 下：
 
 | 文件夹 | 例子 |
 |--------|----------|
@@ -206,7 +206,7 @@ C# 互操作必须为每条并行路径调用导出——不只是和渲染有�
 | 碰撞体调试绘制 | 可选 | 物理调试标志 |
 | ImGuiPanelComponent | 是 | 从不进参数 |
 
-`#ifdef SPARK_DEVELOPER_TOOLS` 包住收集分支——零售构建不能引用编辑器组件，也不能链接编辑器翻译单元。
+`#ifdef AFIRE_DEVELOPER_TOOLS` 包住收集分支——零售构建不能引用编辑器组件，也不能链接编辑器翻译单元。
 
 把编辑器组件搬到运行时（例如触发体积的可视化）时，显式收集到调试通道——不是不透明场景通道。
 
@@ -232,11 +232,11 @@ SceneSubmit → reads Transform for modelMatrix
 权威的组件列表：
 
 ```bash
-rg 'enum class ComponentKind' include/spark/ecs/
-rg 'case ComponentKind::' src/spark/ecene/
+rg 'enum class ComponentKind' include/afire/ecs/
+rg 'case ComponentKind::' src/afire/ecene/
 ```
 
-每个 Kind 映射到序列化、可选的收集、以及 SparkInteropComponents.cpp 里可选的互操作——渲染组件预期有三处搜索命中。
+每个 Kind 映射到序列化、可选的收集、以及 AfireInteropComponents.cpp 里可选的互操作——渲染组件预期有三处搜索命中。
 
 加组件需要：
 
@@ -245,7 +245,7 @@ rg 'case ComponentKind::' src/spark/ecene/
 2. C++ component class header
 3. Serializer in SceneDocumentIO
 4. Gather in SceneSubmit (if renders)
-5. Optional SparkComponentKind interop
+5. Optional AfireComponentKind interop
 6. Row in this appendix table
 ```
 
@@ -261,7 +261,7 @@ world = parentWorld * local
 
 收集用世界矩阵做 modelMatrix——子物体挂在移动平台上时，只用局部是错的。glTF 导入设置父链接；运行时生成必须显式 `SetParent`。
 
-某一轴缩放为零会弄坏光照用的法线矩阵——有 MeshComponent 时在收集里守住，或在调试里断言。蒙皮网格上的非均匀缩放可能需要重算法线——Spark 基线对学习资源假定均匀缩放或很小的倾斜。
+某一轴缩放为零会弄坏光照用的法线矩阵——有 MeshComponent 时在收集里守住，或在调试里断言。蒙皮网格上的非均匀缩放可能需要重算法线——Afire 基线对学习资源假定均匀缩放或很小的倾斜。
 
 把父旋转 90°——如果物理在步进之后读同一个 Transform，子碰撞体和网格都会转——核对调试绘制用的是世界空间。
 
@@ -294,7 +294,7 @@ world = parentWorld * local
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 在哪里落实。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 在哪里落实。
 
 ### SceneSubmit 翻译层
 
@@ -304,7 +304,7 @@ world = parentWorld * local
 
 **原因：** 单一收集模块——渲染器是 O(绘制数)，不靠实体数量的缩放技巧。
 
-**在 Spark 里：** `src/spark/scene/SceneSubmit.cpp`。
+**在 Afire 里：** `src/afire/scene/SceneSubmit.cpp`。
 
 ### 按域分文件夹
 
@@ -314,7 +314,7 @@ world = parentWorld * local
 
 **原因：** 能长到 40 多种组件，而不至于包含关系摊成一片。
 
-**在 Spark 里：** `include/spark/ecs/components/`。
+**在 Afire 里：** `include/afire/ecs/components/`。
 
 ### 提交跳过不完整的
 
@@ -324,7 +324,7 @@ world = parentWorld * local
 
 **原因：** 调试日志里失败得软——避免用空网格画出垃圾。
 
-**在 Spark 里：** RigidDrawableSubmitSink 的守卫。
+**在 Afire 里：** RigidDrawableSubmitSink 的守卫。
 
 ### ForEach 加带类型的取值
 
@@ -334,7 +334,7 @@ world = parentWorld * local
 
 **原因：** 没有反射——显式分支保持编译期安全。
 
-**在 Spark 里：** SceneSubmit.cpp 的网格遍历。
+**在 Afire 里：** SceneSubmit.cpp 的网格遍历。
 
 ### 编程指南里的组件参考
 
@@ -342,9 +342,9 @@ world = parentWorld * local
 
 **决策：** 编程指南里的组件参考
 
-**原因：** Spark 维护一份更长的 Markdown 列表——从你的 wiki 链过去。
+**原因：** Afire 维护一份更长的 Markdown 列表——从你的 wiki 链过去。
 
-**在 Spark 里：** `docs/programming-guide/.../07-game-component-reference.md`。
+**在 Afire 里：** `docs/programming-guide/.../07-game-component-reference.md`。
 
 ### 入职里的五组件追踪实验
 
@@ -354,16 +354,16 @@ world = parentWorld * local
 
 **原因：** 新工程师 45 分钟内从 Transform 追到 GPU——比把第 IV–VII 部分重读一遍快。
 
-**在 Spark 里：** SceneSubmit.cpp 的收集函数。
+**在 Afire 里：** SceneSubmit.cpp 的收集函数。
 
 ## 4. 实现导读
 
-按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Spark 是可以编译、运行、对着 diff 的参考实现。
+按顺序做下面这些步骤。全书你都在扩展同一套迷你引擎；Afire 是可以编译、运行、对着 diff 的参考实现。
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `src/spark/scene/SceneSubmit.cpp`
-- `include/spark/ecs/Ecs.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `include/afire/ecs/Ecs.hpp`
 - `docs/programming-guide/1-overview-architecture/07-game-component-reference.md`
 
 ### 第 1 步 —— 在 SceneSubmit 里搜五个组件
@@ -373,7 +373,7 @@ Transform、MeshComponent、MaterialComponent、SpriteComponent、TerrainCompone
 *提交收集与视锥剔除区域*
 
 ```cpp
-// src/spark/scene/SceneSubmit.cpp (lines 242–260)
+// src/afire/scene/SceneSubmit.cpp (lines 242–260)
     Array<SceneDrawItem> drawList;
     drawList.Reserve(48);
 
@@ -448,4 +448,4 @@ Transform、MeshComponent、MaterialComponent、SpriteComponent、TerrainCompone
 
 ## 小结
 
-核心 ECS 组件喂给构建 SceneRenderParams 的 SceneSubmit 收集函数。Spark 按域组织组件；音频和 AI 使用快照之外的并行子系统。组件收集、序列化、子系统并行路径，以及编辑器 / 运行时拆分，把 Spark 里每一条从 ECS 到 GPU 的路都记下来了。
+核心 ECS 组件喂给构建 SceneRenderParams 的 SceneSubmit 收集函数。Afire 按域组织组件；音频和 AI 使用快照之外的并行子系统。组件收集、序列化、子系统并行路径，以及编辑器 / 运行时拆分，把 Afire 里每一条从 ECS 到 GPU 的路都记下来了。

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10 摄像机写入 UBO · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1129,7 +1129,7 @@
 <p>第五部分到此结束：输入 → 摄像机矩阵 → UBO → 第三部分着色器画出这一帧。</p>
 <h2 id="b.sceneuniformgpu">1b. 概念深入 — SceneUniformGpu 的摄像机字段</h2>
 <h3 id="std140-656">std140 布局（656 字节）</h3>
-<pre><code class="language-cpp">// include/spark/render/scene/VulkanSceneUniformGpu.hpp
+<pre><code class="language-cpp">// include/afire/render/scene/VulkanSceneUniformGpu.hpp
 struct SceneUniformGpu {
     float viewProj[16]{};
     float lightDir[4]{};
@@ -1144,7 +1144,7 @@ static_assert(sizeof(SceneUniformGpu) == 656);
 </code></pre>
 <p>场景描述符集 0 的绑定点 0——每帧按交换链图像更新，经主机可见或持久映射的内存。</p>
 <h3 id="scenerenderparams">写入器从 SceneRenderParams 拷贝</h3>
-<pre><code class="language-cpp">// src/spark/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
+<pre><code class="language-cpp">// src/afire/render/scene/VulkanSceneUniformWriter.cpp (excerpt)
 std::memcpy(u.viewProj, scene.viewProjection.m, sizeof(u.viewProj));
 u.cameraPos[0] = scene.cameraPositionWorld.x;
 u.cameraPos[1] = scene.cameraPositionWorld.y;
@@ -1284,38 +1284,38 @@ vec3 dir = normalize(farW - cam);
 □ invViewProj invert succeeded (non-singular matrix)
 </code></pre>
 <h2 id="section-9">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。</p>
 <h3 id="viewproj-ubo">viewProj 在快照上，不只在 UBO 里</h3>
 <p><strong>概念：</strong> SceneRenderParams</p>
 <p><strong>决策：</strong> CPU 快照携带矩阵；写入器拷贝</p>
 <p><strong>原因：</strong> 阴影 / 簇的 CPU 通道在 GPU 上传之前读同一张矩阵。</p>
-<p><strong>Spark 中：</strong> <code>SceneRenderParams.hpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>SceneRenderParams.hpp</code>。</p>
 <h3 id="camerapos">cameraPos 是单独字段</h3>
 <p><strong>概念：</strong> 着色器视线向量</p>
 <p><strong>决策：</strong> 显式的 Vector3，不从视图矩阵抽出</p>
 <p><strong>原因：</strong> 视图是摄像机变换的逆；世界空间的眼睛是 <strong>摄像机世界</strong> 矩阵的平移列，从视图里抽并不平凡。</p>
-<p><strong>Spark 中：</strong> 所有演示填充路径都设置两者。</p>
+<p><strong>Afire 中：</strong> 所有演示填充路径都设置两者。</p>
 <h3 id="invviewproj">上传时计算 invViewProj</h3>
 <p><strong>概念：</strong> 天空射线</p>
 <p><strong>决策：</strong> 写入器里每帧求逆一次</p>
 <p><strong>原因：</strong> 避免只缓存了 viewProj 时逆过期；处理奇异失败。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneUniformWriter.cpp</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneUniformWriter.cpp</code>。</p>
 <h3 id="viewportsize-ubo">viewportSize 放在同一个 UBO</h3>
 <p><strong>概念：</strong> 天空 NDC 重建</p>
 <p><strong>决策：</strong> 范围和摄像机相关字段打包在一起</p>
 <p><strong>原因：</strong> 逐像素射线需要 <code>gl_FragCoord</code> / 可绘制尺寸，再加上 <code>invViewProj</code>。</p>
-<p><strong>Spark 中：</strong> <code>scene.frag</code> 的天空块。</p>
+<p><strong>Afire 中：</strong> <code>scene.frag</code> 的天空块。</p>
 <h3 id="ubo-1">所有场景绘制共用一个 UBO</h3>
 <p><strong>概念：</strong> 端到端</p>
 <p><strong>决策：</strong> 每帧一个绑定点 0</p>
 <p><strong>原因：</strong> 所有网格每帧共享一台摄像机——前向渲染器的基线。</p>
-<p><strong>Spark 中：</strong> <code>VulkanSceneDescriptors</code>。</p>
+<p><strong>Afire 中：</strong> <code>VulkanSceneDescriptors</code>。</p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark">本章会碰到的 Spark 文件</h3>
+<h3 id="afire">本章会碰到的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/render/scene/VulkanSceneUniformGpu.hpp</code></li>
-<li><code>src/spark/render/scene/VulkanSceneUniformWriter.cpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/render/scene/VulkanSceneUniformGpu.hpp</code></li>
+<li><code>src/afire/render/scene/VulkanSceneUniformWriter.cpp</code></li>
 <li><code>shaders/scene_ubo.glsl</code></li>
 <li><code>shaders/scene.vert</code>、<code>shaders/scene.frag</code></li>
 </ul>
@@ -1348,7 +1348,7 @@ vec3 dir = normalize(farW - cam);
 <li>用数学证明视图矩阵的平移列 ≠ 摄像机世界位置。</li>
 <li>用一张图把 <code>CharacterCameraDemo</code> 从 <code>ViewMatrix()</code> 追到 UBO 字节。</li>
 <li>测量每帧一次 4×4 <code>TryInvert</code> 的代价——可以忽略？</li>
-<li>列出所有读取 <code>ubo.viewProj</code> 或 <code>ubo.cameraPos</code> 的 Spark 着色器（grep）。</li>
+<li>列出所有读取 <code>ubo.viewProj</code> 或 <code>ubo.cameraPos</code> 的 Afire 着色器（grep）。</li>
 </ol>
 <h2 id="section-16">小结</h2>
 <p>摄像机矩阵从装置或 ECS 解析流入 <code>SceneRenderParams::viewProjection</code> 和 <code>cameraPositionWorld</code>，然后 <code>VulkanSceneUniformWriter</code> 拷贝 <code>viewProj</code>，求逆得到 <code>invViewProj</code>，并在场景 UBO 里设置 <code>cameraPos</code>。顶点着色器变换世界位置；片元着色器建立视线向量和天空射线。每帧同时设置矩阵和眼睛位置，使用帧缓冲宽高比，并在 RenderDoc 里验证——第五部分的输入和摄像机工作，就是为了喂这条上传路径。</p>
@@ -1462,7 +1462,7 @@ vec3 dir = normalize(farW - cam);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章会碰到的 Spark 文件</a>
+                          <a href="#afire">本章会碰到的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

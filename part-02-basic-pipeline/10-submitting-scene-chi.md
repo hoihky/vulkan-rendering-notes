@@ -1,8 +1,8 @@
 # 从代码提交场景
 
-> **跟着做的里程碑：** 你能手工填写 `SceneRenderParams`，或通过 `world.Rendering().SubmitLit` 填写，并在 Spark 演示里看到受光的三维场景。
+> **跟着做的里程碑：** 你能手工填写 `SceneRenderParams`，或通过 `world.Rendering().SubmitLit` 填写，并在 Afire 演示里看到受光的三维场景。
 
-**Spark API 说明（主分支）：** 正式演示使用 **`world.Rendering().SubmitLit`** 和 **`LitSceneSubmitOptions`**，而不是更早的自由函数 `FillStandardLitSceneFromWorld`。本章讲快照契约；[第 11 章](11-world-rendering-lit-submit-chi.md) 记录当前推荐的 API。遗留辅助函数仍委托给同一条 `LitSceneSubmitter` 管线。
+**Afire API 说明（主分支）：** 正式演示使用 **`world.Rendering().SubmitLit`** 和 **`LitSceneSubmitOptions`**，而不是更早的自由函数 `FillStandardLitSceneFromWorld`。本章讲快照契约；[第 11 章](11-world-rendering-lit-submit-chi.md) 记录当前推荐的 API。遗留辅助函数仍委托给同一条 `LitSceneSubmitter` 管线。
 
 **你将学会：**
 
@@ -14,10 +14,10 @@
 
 第 8 章手工写了地板和立方体。真实演示有**几十个实体**，带着网格、材质和相机。每个演示复制那套逻辑维护不了。
 
-Spark 把 ECS 到快照的翻译集中在 **`LitSceneSubmitter`**，经 **`world.Rendering().SubmitLit`** / **`FillLit`** 到达（见第 11 章）。旧名字 `FillStandardLitSceneFromWorld` 和 `SceneSubmit::*` 是同一份代码的兼容包装。本章用两条路径收束第 2 部分：
+Afire 把 ECS 到快照的翻译集中在 **`LitSceneSubmitter`**，经 **`world.Rendering().SubmitLit`** / **`FillLit`** 到达（见第 11 章）。旧名字 `FillStandardLitSceneFromWorld` 和 `SceneSubmit::*` 是同一份代码的兼容包装。本章用两条路径收束第 2 部分：
 
 1. **手工**——学会数据契约
-2. **提交辅助函数**——Spark 演示如何扩展
+2. **提交辅助函数**——Afire 演示如何扩展
 
 无论哪条，最后一行都是在 `PresentFrame` 之前调用 `context.SetSceneRenderParams(params)`。
 
@@ -82,7 +82,7 @@ params.draws.PushBack(item);
 
 ### 两条路径，一种结构类型
 
-无论手工填还是经 ECS 辅助函数，Spark 演示都汇到 `SceneRenderParams`。渲染器分不出快照是哪条路径建的：
+无论手工填还是经 ECS 辅助函数，Afire 演示都汇到 `SceneRenderParams`。渲染器分不出快照是哪条路径建的：
 
 ```text
 Manual path:
@@ -101,7 +101,7 @@ ECS path:
 这个便利包装分配参数，用相机和光照参数调用填充辅助函数，再转发给引擎上下文：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 603–633)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 603–633)
 void SubmitStandardLitSceneFromWorld(
         GameWorld& world,
         IEngineContext& context,
@@ -124,7 +124,7 @@ void SubmitStandardLitSceneFromWorld(
 对每个刚体网格实体，SceneSubmit 用世界矩阵建一个基础绘制项，多材质槽存在时再展开子网格：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 77–98)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 77–98)
 void PushRigidMeshDraws(
         Array<SceneDrawItem>& drawList,
         SceneDrawItem baseItem,
@@ -155,7 +155,7 @@ void PushRigidMeshDraws(
 收集之后，SceneSubmit 按材质/状态做稳定排序，再按不透明度划分进 `draws` 和 `transparentDraws`：
 
 ```cpp
-// src/spark/scene/submit/SceneSubmit.cpp (lines 466–467)
+// src/afire/scene/submit/SceneSubmit.cpp (lines 466–467)
     SceneSubmitDetail::StableSortDrawItems(drawList);
     PartitionSortedDrawItemsIntoSceneParams(drawList, params, cameraPositionWorld);
 ```
@@ -177,7 +177,7 @@ Engine::Run
     tonemap → vkQueuePresentKHR
 ```
 
-第 1 章的契约、第 2 到第 7 章的 Vulkan 对象，加上本章的 ECS 胶水——合在一起，在 SparkDemo 里产出一帧受光的三维画面。
+第 1 章的契约、第 2 到第 7 章的 Vulkan 对象，加上本章的 ECS 胶水——合在一起，在 AfireDemo 里产出一帧受光的三维画面。
 
 ## 2. 核心概念
 
@@ -234,7 +234,7 @@ Engine::Run
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 用在哪里。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 用在哪里。
 
 ### SceneSubmit 做成自由函数
 
@@ -244,7 +244,7 @@ Engine::Run
 
 **原因：** 避免 `Scene` 依赖渲染器；编辑器和演示都能调用提交逻辑。
 
-**在 Spark 中：** `include/spark/scene/SceneSubmit.hpp`。
+**在 Afire 中：** `include/afire/scene/SceneSubmit.hpp`。
 
 ### ApplyMaterialComponentToSceneDrawItem
 
@@ -254,7 +254,7 @@ Engine::Run
 
 **原因：** ECS 遍历和编辑器预览都用同一套 MaterialComponent 映射——一张映射表。
 
-**在 Spark 中：** `SceneSubmit.hpp` 里的 `ApplyMaterialComponentToSceneDrawItem`。
+**在 Afire 中：** `SceneSubmit.hpp` 里的 `ApplyMaterialComponentToSceneDrawItem`。
 
 ### 划分不透明与透明
 
@@ -264,7 +264,7 @@ Engine::Run
 
 **原因：** 不透明通道需要写深度；透明通道从远到近排序。
 
-**在 Spark 中：** `SceneSubmit.hpp`。
+**在 Afire 中：** `SceneSubmit.hpp`。
 
 ### 相机来自世界
 
@@ -274,23 +274,23 @@ Engine::Run
 
 **原因：** 演示不必手工算矩阵；投影规则一致。
 
-**在 Spark 中：** `SceneSubmit.cpp` 加上 `CameraComponent`。
+**在 Afire 中：** `SceneSubmit.cpp` 加上 `CameraComponent`。
 
 ## 4. 实现走读
 
-按顺序做。全书都在扩展同一套迷你引擎；Spark 是你可以编译、运行、对照差异的参考实现。
+按顺序做。全书都在扩展同一套迷你引擎；Afire 是你可以编译、运行、对照差异的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/scene/SceneSubmit.hpp`
-- `src/spark/scene/SceneSubmit.cpp`
-- `src/spark/demo/` — 任意三维演示的 `OnRender`
-- `include/spark/engine/IEngineContext.hpp`
+- `include/afire/scene/SceneSubmit.hpp`
+- `src/afire/scene/SceneSubmit.cpp`
+- `src/afire/demo/` — 任意三维演示的 `OnRender`
+- `include/afire/engine/IEngineContext.hpp`
 
 ### 步骤 1——阅读 SceneSubmit API
 
 ```cpp
-// include/spark/scene/SceneSubmit.hpp (abbreviated)
+// include/afire/scene/SceneSubmit.hpp (abbreviated)
 void FillStandardLitSceneFromWorld(
         GameWorld& world,
         IEngineContext& context,
@@ -351,7 +351,7 @@ void SomeDemo::OnRender(IRenderFrame&, IEngineContext& context) {
 
 ### 步骤 5——第 2 部分完整清单
 
-跑 SparkDemo 三维模式并核对：
+跑 AfireDemo 三维模式并核对：
 
 - [ ] 窗口打开（第 1 部分）
 - [ ] 没有校验错误（第 1–2 部分）
@@ -374,7 +374,7 @@ void SomeDemo::OnRender(IRenderFrame&, IEngineContext& context) {
 
 ## 7. 练习
 
-1. 选一个 SparkDemo，从 `OnRender` 追踪到 `vkCmdDrawIndexed`。
+1. 选一个 AfireDemo，从 `OnRender` 追踪到 `vkCmdDrawIndexed`。
 2. 用手工参数替换 `FillStandardLitSceneFromWorld`，只画一个立方体——画面一样吗？
 3. 列出 `SceneSubmit` 读取的五种组件类型（网格、材质……）。
 4. 如果在 `OnUpdate` 而不是 `OnRender` 里调用 `SetSceneRenderParams`，会发生什么？

@@ -18,7 +18,7 @@
 
 ### TerrainDemo 是不流式的回归基线
 
-Spark 只带一块 `TerrainMeshGenerator`，够第九到第十二篇做集成。内存和顶点成本随细分的平方增长；一张 2048² 的网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 **固定大小的块**，每块有自己的高度数组和绘制项：
+Afire 只带一块 `TerrainMeshGenerator`，够第九到第十二篇做集成。内存和顶点成本随细分的平方增长；一张 2048² 的网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 **固定大小的块**，每块有自己的高度数组和绘制项：
 
 ```text
 Per chunk (production extension):
@@ -42,7 +42,7 @@ Per chunk (production extension):
 
 ### 单块与开放世界
 
-Spark 的 **TerrainDemo** 是一块 **TerrainMeshGenerator**，够用来学第九到第十二篇的集成。要发布的开放世界没法把整片大陆的全分辨率高度场都放在内存里。**流式加载** 在内存预算内加载玩家附近的高度 **瓦片**，卸掉远处的。
+Afire 的 **TerrainDemo** 是一块 **TerrainMeshGenerator**，够用来学第九到第十二篇的集成。要发布的开放世界没法把整片大陆的全分辨率高度场都放在内存里。**流式加载** 在内存预算内加载玩家附近的高度 **瓦片**，卸掉远处的。
 
 单块的内存和顶点成本随细分的平方增长。一张 2048² 网格是一次绘制里的数百万三角形。开放世界把 XZ 划成 **固定大小的块**，每块有独立的高度数组和绘制项。第 1 章的生成器代码按块跑，设置共享，世界原点偏移不同。
 
@@ -73,7 +73,7 @@ LOD 切换时如果不做几何变形，会出现跳变。更进一步的实现�
 
 ### 异步 IO 与主线程
 
-在 **工作线程** 上解码高度瓦片（第十六篇的异步模式）；网格就绪后由主线程登记，**`PresentFrame` 里不卡**。`SceneManager::BeginLoadSceneAsync` 演示了异步场景加载，Spark 可以按这个模式扩展到地形瓦片。
+在 **工作线程** 上解码高度瓦片（第十六篇的异步模式）；网格就绪后由主线程登记，**`PresentFrame` 里不卡**。`SceneManager::BeginLoadSceneAsync` 演示了异步场景加载，Afire 可以按这个模式扩展到地形瓦片。
 
 工作线程返回字节缓冲；主线程解析并调用 `RegenerateMesh`，这样 Vulkan 提交保持线程安全。在途加载限制在队列深度 2–3，避免相机传送时内存尖峰。加载失败应留下挡住路的碰撞，或一块平坦的占位块。没有玩法处理时，不能出现能走过去的洞。
 
@@ -102,7 +102,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 ## 3. 设计决策
 
-下面每条决策都对应第 2 节的一个概念，并标出 Spark 里的落点。
+下面每条决策都对应第 2 节的一个概念，并标出 Afire 里的落点。
 
 ### 把 TerrainDemo 留成教学基线
 
@@ -112,7 +112,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 流式加载在开关后面开发时，不流式路径仍是回归目标。
 
-**在 Spark 里：** `include/spark/demo/TerrainDemo.hpp`。
+**在 Afire 里：** `include/afire/demo/TerrainDemo.hpp`。
 
 ### 固定的世界格子尺寸
 
@@ -122,7 +122,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 内存可预期：峰值加载量 = (2×loadRadius+1)² 个格子 × 每个高度的字节数。
 
-**在 Spark 里：** 路线图扩展，基线 Spark 不要求实现。
+**在 Afire 里：** 路线图扩展，基线 Afire 不要求实现。
 
 ### 业界 clipmap 参考
 
@@ -132,7 +132,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 同心网格以相机 XZ 为中心，是成熟的户外引擎模式。
 
-**在 Spark 里：** GPU Gems 地形 clipmap 一章（参考阅读）。
+**在 Afire 里：** GPU Gems 地形 clipmap 一章（参考阅读）。
 
 ### 第十六篇的工作线程解码
 
@@ -142,7 +142,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 地形瓦片加载配对现有的异步资源基础设施。
 
-**在 Spark 里：** `SceneManager` 的异步加载模式。
+**在 Afire 里：** `SceneManager` 的异步加载模式。
 
 ### 近场全分辨率碰撞体
 
@@ -152,7 +152,7 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 玩法真相只和最高 LOD 环对齐，远处简化可以接受。
 
-**在 Spark 里：** 第十四篇加上 PhysicsWorld3D 高度场时。
+**在 Afire 里：** 第十四篇加上 PhysicsWorld3D 高度场时。
 
 ### 用 GridVertexCount 辅助函数做预算
 
@@ -162,17 +162,17 @@ Opaque draw GPU ms with SSAO/shadows
 
 **原因：** 设计块尺寸之前，先量化顶点数和三角形数。
 
-**在 Spark 里：** `TerrainMeshGenerator.cpp` 第 58–70 行。
+**在 Afire 里：** `TerrainMeshGenerator.cpp` 第 58–70 行。
 
 ## 4. 实现走读
 
-按顺序做。整本书都在扩展同一套小引擎；Spark 是可以编译、运行、对照 diff 的参考实现。
+按顺序做。整本书都在扩展同一套小引擎；Afire 是可以编译、运行、对照 diff 的参考实现。
 
-### 本章涉及的 Spark 文件
+### 本章涉及的 Afire 文件
 
-- `include/spark/demo/TerrainDemo.hpp`
-- `src/spark/scene/TerrainMeshGenerator.cpp`
-- `include/spark/scene/TerrainGeneratorSettings.hpp`
+- `include/afire/demo/TerrainDemo.hpp`
+- `src/afire/scene/TerrainMeshGenerator.cpp`
+- `include/afire/scene/TerrainGeneratorSettings.hpp`
 
 ### 步骤 1 — 量当前地形成本
 
@@ -181,7 +181,7 @@ Opaque draw GPU ms with SSAO/shadows
 *预算辅助函数*
 
 ```cpp
-// src/spark/scene/TerrainMeshGenerator.cpp (lines 58–70)
+// src/afire/scene/TerrainMeshGenerator.cpp (lines 58–70)
 std::int32_t TerrainMeshGenerator::GridVertexCountX(const TerrainGeneratorSettings& settings) noexcept {
     return (std::max)(std::int32_t{2}, settings.subdivX) + 1;
 }
@@ -241,7 +241,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 - **在主线程上加载** — `PresentFrame` 卡顿；解码放到线程外。
 - **卸载半径等于加载半径** — 边界抖动；必须留滞回间隔。
 
-**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Spark 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
+**调试流程：** 画面不对时，用 RenderDoc 抓一帧，列出 (1) 通道名、(2) 附件格式、(3) 绑定的管线、(4) 一次失败绘制的 push / SSBO 字节。拿同一份 Demo 的 Afire 抓帧对照。校验错误带 VUID，去 Khronos 规范里搜。CPU 侧先打快照数组长度（`sprites`、`tilemaps`、`draws`），经常能在进 GPU 调试之前发现提交是空的。
 
 ## 7. 练习
 
@@ -253,7 +253,7 @@ std::size_t TerrainMeshGenerator::HeightSampleCount(const TerrainGeneratorSettin
 
 ## 小结
 
-Spark 的单块 TerrainDemo 是教学基线。正式开放世界再加上分块流式、LOD 环、异步 IO 和物理对齐。先在纸上规划，再动手实现。
+Afire 的单块 TerrainDemo 是教学基线。正式开放世界再加上分块流式、LOD 环、异步 IO 和物理对齐。先在纸上规划，再动手实现。
 
 ---
 

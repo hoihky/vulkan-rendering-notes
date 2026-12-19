@@ -5,13 +5,13 @@
 **You will learn:**
 
 - Parse OBJ v/vn/vt/f lines into Mesh vertices and indices.
-- Explain Spark's per-corner expansion vs welding strategies.
+- Explain Afire's per-corner expansion vs welding strategies.
 - Load OBJ through GameWorldAssetCache::LoadMesh.
 
 ## 1. The Problem We Are Solving
 
 ASCII OBJ remains useful for quick props and debugging importers. Before glTF, you need a loader that turns
-`f` corners into Spark's interleaved `Mesh::Vertex` stream suitable for indexed draw and the custom mesh pool.
+`f` corners into Afire's interleaved `Mesh::Vertex` stream suitable for indexed draw and the custom mesh pool.
 
 Build along: load one `.obj` through the cache, assign `SceneMeshSlot::Custom`, and see it on the ground plane.
 
@@ -28,10 +28,10 @@ Build along: load one `.obj` through the cache, assign `SceneMeshSlot::Custom`, 
 
 Example face: `f 1/1/1 2/2/2 3/3/3` means three corners, each referencing position/texcoord/normal index.
 
-**Why expansion happens:** one OBJ position can appear in multiple faces with **different UVs** — Spark expands each unique `(v, vt, vn)` triple into one GPU vertex (same strategy as many engines).
+**Why expansion happens:** one OBJ position can appear in multiple faces with **different UVs** — Afire expands each unique `(v, vt, vn)` triple into one GPU vertex (same strategy as many engines).
 
 ```text
-OBJ file (indexed pools)     Spark Mesh (interleaved)
+OBJ file (indexed pools)     Afire Mesh (interleaved)
   v[0], v[1], v[2]      →    Vertex { pos, normal, uv }
   vt[0], vt[1]               one row per corner
   f 1/1 2/2 3/1
@@ -41,14 +41,14 @@ OBJ file (indexed pools)     Spark Mesh (interleaved)
 
 OBJ lacks materials/PBR — use for graybox props; glTF (Chapter 3) for production assets.
 
-## 1b. Concept Deep Dive — How Spark Parses OBJ
+## 1b. Concept Deep Dive — How Afire Parses OBJ
 
 ### Three separate pools, one interleaved output
 
-Wavefront OBJ was designed for exporters, not GPUs. A single corner on a cube face might reference `position 5`, `texcoord 12`, `normal 3` — three different indices into three different arrays. Spark's loader reads each pool independently, then **expands** every face corner into one `Mesh::Vertex`:
+Wavefront OBJ was designed for exporters, not GPUs. A single corner on a cube face might reference `position 5`, `texcoord 12`, `normal 3` — three different indices into three different arrays. Afire's loader reads each pool independently, then **expands** every face corner into one `Mesh::Vertex`:
 
 ```text
-File pools (1-based indices):          Spark output (interleaved):
+File pools (1-based indices):          Afire output (interleaved):
   positions[1..N]                        vertices[0] = { pos[5], normal[3], uv[12] }
   texCoords[1..M]                        vertices[1] = { pos[6], normal[3], uv[13] }
   normals[1..K]                          indices = [0, 1, 2, 0, 2, 3, ...]
@@ -58,10 +58,10 @@ This is why a cube with per-face UVs has 24 vertices, not 8 — each face corner
 
 ### ParseFaceCorner handles all slash formats
 
-Spark's helper parses `1`, `1/2`, `1//3`, and `1/2/3` corners, including **negative indices** (relative to end of pool — Blender sometimes exports these):
+Afire's helper parses `1`, `1/2`, `1//3`, and `1/2/3` corners, including **negative indices** (relative to end of pool — Blender sometimes exports these):
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp — ParseFaceCorner (concept)
+// src/afire/scene/mesh/Mesh.cpp — ParseFaceCorner (concept)
 // "12/5/8"  → vi=12, ti=5, ni=8
 // "12//8"   → vi=12, ti=0 (no UV), ni=8
 // "-1"      → last position in pool
@@ -69,10 +69,10 @@ Spark's helper parses `1`, `1/2`, `1//3`, and `1/2/3` corners, including **negat
 
 ### Fan triangulation for n-gons
 
-Quads and n-gons are not GPU-native. Spark fans from corner 0:
+Quads and n-gons are not GPU-native. Afire fans from corner 0:
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 477–523)
+// src/afire/scene/mesh/Mesh.cpp (lines 477–523)
         } else if (tag == "f") {
             // ... collect faceV, faceT, faceN per corner ...
             const std::size_t n = faceV.GetSize();
@@ -94,7 +94,7 @@ A quad `f 1 2 3 4` becomes triangles `(1,2,3)` and `(1,3,4)` — winding follows
 After parse, `GameWorldAssetCache::LoadMesh` stores the result by path key:
 
 ```cpp
-// src/spark/scene/assets/GameWorldAssetCache.cpp (lines 154–171)
+// src/afire/scene/assets/GameWorldAssetCache.cpp (lines 154–171)
 SharedPtr<Mesh> GameWorldAssetCache::LoadMesh(const char* path) {
     if (IsGltfPath(path)) {
         return LoadGltf(path).mesh;  // .gltf/.glb routes to glTF loader
@@ -123,12 +123,12 @@ Wavefront OBJ stores **positions**, **normals**, and **UVs** in independent arra
 
 ### Face formats and triangulation
 
-Spark's `TryLoadFromObj` accepts `v`, `v/vt`, `v//vn`, and `v/vt/vn` corners. n-gons fan-triangulate from corner 0: triangles `(0,1,2)`, `(0,2,3)`, … preserving winding from the face loop.
+Afire's `TryLoadFromObj` accepts `v`, `v/vt`, `v//vn`, and `v/vt/vn` corners. n-gons fan-triangulate from corner 0: triangles `(0,1,2)`, `(0,2,3)`, … preserving winding from the face loop.
 
 
-### No welding in Spark OBJ path
+### No welding in Afire OBJ path
 
-Unlike textbook welders, Spark **appends one vertex per face corner** during OBJ parse — simpler code, more vertices, correct hard edges when normals differ per corner. Acceptable for classroom props.
+Unlike textbook welders, Afire **appends one vertex per face corner** during OBJ parse — simpler code, more vertices, correct hard edges when normals differ per corner. Acceptable for classroom props.
 
 
 ### Fallback attributes
@@ -137,7 +137,7 @@ Missing normals default to `UnitZ`; missing UVs stay zero. Malformed face corner
 
 ## 3. Design Decisions
 
-Each decision below references a concept from Section 2 and shows where Spark applies it.
+Each decision below references a concept from Section 2 and shows where Afire applies it.
 
 ### TryLoadFromObj static method on Mesh
 
@@ -147,7 +147,7 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Pure function: path → Mesh. No ECS or Vulkan. GameWorldAssetCache calls it for .obj paths.
 
-**In Spark:** `Mesh::TryLoadFromObj` — Mesh.hpp lines 68–72
+**In Afire:** `Mesh::TryLoadFromObj` — Mesh.hpp lines 68–72
 
 ### ParseFaceCorner helper
 
@@ -157,17 +157,17 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Handles slash-separated indices and negative indices (relative to end of pool).
 
-**In Spark:** `src/spark/scene/mesh/Mesh.cpp` — face loop inside TryLoadFromObj
+**In Afire:** `src/afire/scene/mesh/Mesh.cpp` — face loop inside TryLoadFromObj
 
 ### PushBack per corner, not hash map
 
-**Concept:** No welding in Spark OBJ path
+**Concept:** No welding in Afire OBJ path
 
 **Decision:** PushBack per corner, not hash map
 
 **Why:** Trade memory for implementation clarity; glTF is the shipping path for production assets.
 
-**In Spark:** `TryLoadFromObj` — cornerIndices.PushBack per face corner
+**In Afire:** `TryLoadFromObj` — cornerIndices.PushBack per face corner
 
 ### UnitZ normal when vn missing
 
@@ -177,25 +177,25 @@ Each decision below references a concept from Section 2 and shows where Spark ap
 
 **Why:** Loader succeeds on position-only OBJ; artist fixes normals in DCC or recomputes later.
 
-**In Spark:** `TryLoadFromObj` — vert.normal = Vector3::UnitZ branch
+**In Afire:** `TryLoadFromObj` — vert.normal = Vector3::UnitZ branch
 
 ## 4. Implementation Walkthrough
 
 Follow these steps in order. You are extending the same mini-engine throughout the book;
-Spark is the reference implementation you can build, run, and diff against.
+Afire is the reference implementation you can build, run, and diff against.
 
-### Spark Files We Touch This Chapter
+### Afire Files We Touch This Chapter
 
-- `include/spark/scene/mesh/Mesh.hpp`
-- `src/spark/scene/mesh/Mesh.cpp`
-- `src/spark/scene/GameWorldAssetCache.cpp`
+- `include/afire/scene/mesh/Mesh.hpp`
+- `src/afire/scene/mesh/Mesh.cpp`
+- `src/afire/scene/GameWorldAssetCache.cpp`
 
 ### Step 1 — Read the public OBJ API
 
 *Minimal OBJ subset — v, vn, vt, f.*
 
 ```cpp
-// include/spark/scene/mesh/Mesh.hpp (lines 68–72)
+// include/afire/scene/mesh/Mesh.hpp (lines 68–72)
     /**
      * Loads positions, normals, UVs and triangulated faces from a minimal OBJ subset.
      * Supports `v`, `vn`, `vt`, `f` (v, v/vt, v//vn, v/vt/vn). Returns false on I/O or parse failure.
@@ -208,7 +208,7 @@ Spark is the reference implementation you can build, run, and diff against.
 *Stream lines — fill position/normal/UV pools, begin face expansion.*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 359–413)
+// src/afire/scene/mesh/Mesh.cpp (lines 359–413)
 bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
     if (path == nullptr) {
         return false;
@@ -271,7 +271,7 @@ bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
 *Each face corner becomes one Mesh::Vertex + index.*
 
 ```cpp
-// src/spark/scene/mesh/Mesh.cpp (lines 420–438)
+// src/afire/scene/mesh/Mesh.cpp (lines 420–438)
             for (std::size_t idx = 0; idx < n; ++idx) {
                 const int pi = faceV[idx] - 1;
                 const int ti = faceT[idx] - 1;
@@ -298,7 +298,7 @@ bool Mesh::TryLoadFromObj(const char* path, Mesh& outMesh) {
 *LoadMesh — cache miss calls TryLoadFromObj for non-glTF paths.*
 
 ```cpp
-// src/spark/scene/GameWorldAssetCache.cpp (lines 47–63)
+// src/afire/scene/GameWorldAssetCache.cpp (lines 47–63)
 SharedPtr<Mesh> GameWorldAssetCache::LoadMesh(const char* path) {
     if (path == nullptr || path[0] == '\0') {
         return SharedPtr<Mesh>();
@@ -332,7 +332,7 @@ Custom slot triggers VulkanCustomMeshPool pack on submit.
 
 ### Step 6 — Validate winding and culling
 
-If the mesh renders inside-out, compare triangle order to Spark's glTF winding flip logic — OBJ files from Blender may need a reverse-Z or cull-mode check in your mini-engine.
+If the mesh renders inside-out, compare triangle order to Afire's glTF winding flip logic — OBJ files from Blender may need a reverse-Z or cull-mode check in your mini-engine.
 
 ### Step 7 — Milestone check — textured OBJ on ground
 
@@ -345,7 +345,7 @@ by path. **Custom Mesh Pool** uploads the result when submit marks `customMesh` 
 
 ## 6. Pitfalls and Debugging
 
-- **Forgetting 1-based OBJ indices** — off-by-one corrupts geometry; Spark subtracts 1 when indexing pools.
+- **Forgetting 1-based OBJ indices** — off-by-one corrupts geometry; Afire subtracts 1 when indexing pools.
 - **Expecting welding** — vertex count may exceed unique positions; normal hard edges need separate corners.
 - **Huge ASCII files** — prefer glTF for production; OBJ is a teaching stepping stone.
 - **Missing file** — TryLoadFromObj returns false; check LoadMesh empty SharedPtr before spawning.

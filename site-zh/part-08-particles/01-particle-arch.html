@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>01 粒子架构 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1066,7 +1066,7 @@
 </ul>
 <h2 id="section">1. 我们要解决的问题</h2>
 <p>火、火花、雪和命中效果需要成百上千个<strong>短命四边形</strong>，并且面向摄像机。把每一个都当成带材质推送常量的完整网格绘制，会浪费 CPU、让排序变复杂，还会把 <code>SceneDrawItem</code> 数组撑大。</p>
-<p>专用的<strong>粒子管线</strong>在 CPU 上模拟，压成紧凑的实例数组，再在一次通道里用加法混合画出来。跟着做：顺着 Spark 的路径，从 <code>ParticleEmitterComponent</code> 经 <code>SceneRenderParams::particles</code> 到 <code>VulkanParticlePass::Record</code>。</p>
+<p>专用的<strong>粒子管线</strong>在 CPU 上模拟，压成紧凑的实例数组，再在一次通道里用加法混合画出来。跟着做：顺着 Afire 的路径，从 <code>ParticleEmitterComponent</code> 经 <code>SceneRenderParams::particles</code> 到 <code>VulkanParticlePass::Record</code>。</p>
 <h3 id="section-1">什么是粒子？（入门）</h3>
 <p><strong>粒子</strong>是由许多小<strong>公告板</strong>（始终面向摄像机的四边形）组成的廉价视觉效果：</p>
 <ul>
@@ -1090,7 +1090,7 @@ mesh drawing = cardboard cutout shapes
 <li>不必要地重绑管线状态</li>
 <li>浪费推送常量带宽</li>
 </ul>
-<p>Spark 改为：</p>
+<p>Afire 改为：</p>
 <ol>
 <li><code>ParticleEmitterComponent::OnUpdate</code>——在 CPU 上生成、移动、杀死粒子。</li>
 <li>提交把活着的粒子复制进 <code>SceneRenderParams::particles[]</code>。</li>
@@ -1098,10 +1098,10 @@ mesh drawing = cardboard cutout shapes
 <li>加法混合进 <strong>HDR 缓冲</strong>（亮火花会累加）。</li>
 </ol>
 <p>粒子在 HDR 通道里跑在不透明场景几何<strong>之后</strong>，所以它们对世界做深度测试，但辉光叠在上面。</p>
-<h2 id="b.spark">1b. 概念深挖——Spark 粒子管线从头到尾</h2>
+<h2 id="b.afire">1b. 概念深挖——Afire 粒子管线从头到尾</h2>
 <h3 id="section-3">正式代码里的三层分离</h3>
-<p>Spark 把模拟、快照和 GPU 绘制放在三种不同的类型里：</p>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+<p>Afire 把模拟、快照和 GPU 绘制放在三种不同的类型里：</p>
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 class ParticleEmitterComponent final : public GameComponent {
     void OnUpdate(...) override;  // CPU sim: spawn, integrate, kill
     void CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const;
@@ -1110,7 +1110,7 @@ private:
     Array&lt;SimParticle&gt; slots{};
 };
 </code></pre>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp (lines 89–94, 456–461)
 struct SceneParticleInstance {
     Vector3 position{};
     float size = 0.1F;
@@ -1120,7 +1120,7 @@ Array&lt;SceneParticleInstance&gt; particles;
 Vector3 particleCameraRight{1.0F, 0.0F, 0.0F};
 Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
 </code></pre>
-<pre><code class="language-cpp">// include/spark/render/sprites2d/VulkanParticlePass.hpp
+<pre><code class="language-cpp">// include/afire/render/sprites2d/VulkanParticlePass.hpp
 void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
             const SceneRenderParams&amp; scene, bool sceneParamsValid) const;
 </code></pre>
@@ -1129,7 +1129,7 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 <p><code>SimParticle</code> 带着 <code>velocity</code> 做积分，但 <code>SceneParticleInstance</code> 只导出 <code>{ position, size, color }</code>。尺寸和颜色在 <code>CollectInstances</code> 里已经按年龄插值过。GPU 公告板通道用不到速度；快照小一点，上传字节更少，粒子着色器也不需要推送常量。</p>
 <h2 id="section-5">2. 核心概念</h2>
 <h3 id="section-6">模拟与渲染分开</h3>
-<p>Spark 在 <code>ParticleEmitterComponent::OnUpdate</code> 里于 CPU 上模拟粒子。渲染从不读活的 ECS 状态。提交每帧把扁平的 <code>Array&lt;SceneParticleInstance&gt;</code> 复制进 <code>SceneRenderParams</code>，对 GPU 槽位来说是不可变的。</p>
+<p>Afire 在 <code>ParticleEmitterComponent::OnUpdate</code> 里于 CPU 上模拟粒子。渲染从不读活的 ECS 状态。提交每帧把扁平的 <code>Array&lt;SceneParticleInstance&gt;</code> 复制进 <code>SceneRenderParams</code>，对 GPU 槽位来说是不可变的。</p>
 <pre><code class="language-text">┌─────────────────────┐     OnUpdate      ┌──────────────────┐
 │ ParticleEmitter     │ ────────────────► │ SimParticle[]    │
 │ + Transform         │                   │ (velocity, age)  │
@@ -1180,33 +1180,33 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 <h3 id="scene.frag">为什么不用 scene.frag？</h3>
 <p>粒子完全跳过受光网格管线：没有 BRDF，没有纹理，没有蒙皮，也不会把推送常量撑大。单独的 <code>particle.vert</code> / <code>particle.frag</code> 让 <code>scene.frag</code> 还能维护。</p>
 <h2 id="section-8">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="particleemittercomponent">ParticleEmitterComponent 拥有模拟</h3>
 <p><strong>概念：</strong> 模拟与渲染分开</p>
 <p><strong>决定：</strong> <code>GameObject</code> 上的 <code>ComponentKind::ParticleEmitter</code></p>
 <p><strong>原因：</strong> 玩法把发射器挂到实体上；渲染器保持无关。模式和 <code>MeshComponent</code> → 提交一样。</p>
-<p><strong>Spark 中：</strong> <code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></p>
+<p><strong>Afire 中：</strong> <code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></p>
 <h3 id="section-9">最小快照结构</h3>
 <p><strong>概念：</strong> <code>SceneParticleInstance</code> 记录</p>
 <p><strong>决定：</strong> 快照上只有三个字段</p>
 <p><strong>原因：</strong> 在 <code>CollectInstances</code> 期间于 CPU 上插值尺寸和颜色；GPU 只做公告板和柔边圆盘 alpha。</p>
-<p><strong>Spark 中：</strong> <code>SceneRenderParams.hpp</code> 里的 <code>SceneParticleInstance</code></p>
+<p><strong>Afire 中：</strong> <code>SceneRenderParams.hpp</code> 里的 <code>SceneParticleInstance</code></p>
 <h3 id="scenerenderparams">基向量放在 SceneRenderParams</h3>
 <p><strong>概念：</strong> 面向摄像机的公告板</p>
 <p><strong>决定：</strong> 每帧的 <code>particleCameraRight</code>、<code>particleCameraUp</code></p>
 <p><strong>原因：</strong> 一套归一化基向量给所有粒子共用，不必每个实例存旋转。</p>
-<p><strong>Spark 中：</strong> 在提交或演示里从活动摄像机填入</p>
+<p><strong>Afire 中：</strong> 在提交或演示里从活动摄像机填入</p>
 <h3 id="vulkanparticlepass">专用的 VulkanParticlePass</h3>
 <p><strong>概念：</strong> 加法 HDR 通道</p>
 <p><strong>决定：</strong> 单独的管线、混合和顶点布局</p>
 <p><strong>原因：</strong> <code>scene.frag</code> 和不透明通道的录制循环里不必写特例。</p>
-<p><strong>Spark 中：</strong> <code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></p>
+<p><strong>Afire 中：</strong> <code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></p>
 <h2 id="section-10">4. 实现走读</h2>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
-<li><code>include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
-<li><code>include/spark/render/sprites2d/VulkanParticlePass.hpp</code></li>
+<li><code>include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/render/sprites2d/VulkanParticlePass.hpp</code></li>
 </ul>
 <h3 id="section-11">步骤 1——读数据流图</h3>
 <pre><code class="language-text">GameObject + TransformComponent + ParticleEmitterComponent
@@ -1215,7 +1215,7 @@ void Record(VkCommandBuffer, std::uint32_t frameIndex, VkExtent2D extent,
 → VulkanParticlePass::Record → HDR framebuffer
 </code></pre>
 <h3 id="sceneparticleinstance-1">步骤 2——查看 SceneParticleInstance</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 /** One billboard particle instance (CPU sim → Vulkan particle pass). */
 struct SceneParticleInstance {
     Vector3 position{};
@@ -1224,7 +1224,7 @@ struct SceneParticleInstance {
 };
 </code></pre>
 <h3 id="section-12">步骤 3——读发射器组件头文件</h3>
-<pre><code class="language-cpp">// include/spark/ecs/components/rendering/ParticleEmitterComponent.hpp
+<pre><code class="language-cpp">// include/afire/ecs/components/rendering/ParticleEmitterComponent.hpp
 /**
  * CPU particle emitter: spawns, simulates, and exposes instances for SceneRenderParams::particles.
  * Expects a TransformComponent on the same GameObject (emission origin = world translation).
@@ -1236,7 +1236,7 @@ public:
     void CollectInstances(Array&lt;SceneParticleInstance&gt;&amp; out) const;
 </code></pre>
 <h3 id="section-13">步骤 4——在场景参数里找到粒子数组</h3>
-<pre><code class="language-cpp">// include/spark/engine/SceneRenderParams.hpp
+<pre><code class="language-cpp">// include/afire/engine/SceneRenderParams.hpp
 /** Billboard particles (additive pass). Filled from ParticleEmitterComponent. */
 static constexpr std::uint32_t MaxParticles = 8192;
 Array&lt;SceneParticleInstance&gt; particles;
@@ -1293,7 +1293,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
                         </li>
                         
                         <li class="toc-h2">
-                          <a href="#1b-spark">1b. 概念深挖——Spark 粒子管线从头到尾</a>
+                          <a href="#1b-afire">1b. 概念深挖——Afire 粒子管线从头到尾</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1353,7 +1353,7 @@ Vector3 particleCameraUp{0.0F, 1.0F, 0.0F};
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">

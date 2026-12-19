@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 偏移与瑕疵 · 用 Vulkan 构建实时渲染器</title>
-  <meta name="description" content="以 Spark 引擎为参照，一步步学习实时渲染编程">
+  <meta name="description" content="以 Afire 引擎为参照，一步步学习实时渲染编程">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -70,7 +70,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 SparkDemo 模式目录</a>
+                            <a href="../appendix/04-demo-catalog.html" class="nav-link">04 AfireDemo 模式目录</a>
                             
                         </li>
                         
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 编译参考工程</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 编译参考工程</a>
                             
                         </li>
                         
@@ -1109,7 +1109,7 @@ return pow(clamp(sh, 0.0, 1.0), 1.08);
 </code></pre>
 <p>太阳高度低（<code>g</code> 大）时 PCF 核变大。黎明 / 黄昏的终结线更软。最后的 <code>pow(..., 1.08)</code> 略微压暗半影，增加视觉对比。</p>
 <h3 id="section-3">彼得潘与痤疮的取舍</h3>
-<p>加大 <code>shadowParams.x/y</code> 能减少痤疮，但会把阴影从接触点抬起来（彼得潘）。Spark 把级联投影吸附到纹素网格（<code>ComputeWorldToShadowClip</code>），减少另一处闪烁来源。先在 RenderDoc 里确认级联包围稳定，<strong>然后再</strong>调偏移。</p>
+<p>加大 <code>shadowParams.x/y</code> 能减少痤疮，但会把阴影从接触点抬起来（彼得潘）。Afire 把级联投影吸附到纹素网格（<code>ComputeWorldToShadowClip</code>），减少另一处闪烁来源。先在 RenderDoc 里确认级联包围稳定，<strong>然后再</strong>调偏移。</p>
 <h3 id="section-4">远裁剪处的距离淡出</h3>
 <pre><code class="language-glsl">// scene.frag (lines 521–524)
 float fadeStart = shadowFadeEnd * clamp(ubo.timeGlobal.y, 0.5, 0.98);
@@ -1158,16 +1158,16 @@ float fade = smoothstep(fadeStart, shadowFadeEnd, distCam);
 </tr>
 </tbody>
 </table>
-<p>输出和 Spark 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
+<p>输出和 Afire 不一致时，对 <strong>数据路径</strong>（结构字段、矩阵乘法顺序、绑定下标），不要只对 Vulkan 对象名。校验层的 VUID 字符串指向规范里被违反的那条契约。</p>
 <h3 id="section-11">矩阵与空间约定</h3>
-<p>Spark 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
+<p>Afire 的 GLSL <code>mat4</code> 是<strong>列主序</strong>，对齐 C++ 的 <code>Matrix4</code> 存储。世界到阴影的变换这样用：</p>
 <pre><code class="language-text">clip = worldToShadowClip * vec4(P_world, 1)
 </code></pre>
-<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Spark 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
-<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Spark 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
+<p>偏移用的法线是世界空间的 <strong>N</strong> 和光方向 <strong>L</strong> 点积，不是切线空间。Afire 的级联选择用 <code>length(vWorldPos - cameraPos)</code> 的<strong>摄像机距离</strong>，不用裁剪空间 Z。摄像机倾斜时，分割阈值仍然直观。</p>
+<p>移植级联数学时，把你引擎的手性（Y 朝上、Z 朝前）写在 Afire 旁边。转置乘法会表现为阴影朝摄像机运动的反方向滑。</p>
 <h3 id="section-12">痤疮与彼得潘的取舍</h3>
 <p><strong>痤疮</strong>：接收体的 <code>refZ</code> 比贴图纹素上的真实表面深度略大，出现假阴影。修法：加大偏移。<strong>彼得潘</strong>：偏移大到比较总是通过，阴影脱离接触。在平地（痤疮）和角色的脚（彼得潘）上同时调。</p>
-<p>Spark 的方向光偏移：</p>
+<p>Afire 的方向光偏移：</p>
 <pre><code class="language-glsl">depthBias = max(shadowParams.x, 1e-5) * (1.0 + 6.25 * gracing)
 depthBias += shadowParams.y * 0.22 * gracing
 </code></pre>
@@ -1184,12 +1184,12 @@ depthBias += shadowParams.y * 0.22 * gracing
 <p>2048² D32 的方向光 CSM 图集，每个飞行目标大约 16 MB。四块 512² 的聚光瓦片再加上两张点光立方体面，点状光内存叠在上面。预算：</p>
 <pre><code class="language-text">bytes ≈ width * height * 4 (D32) * cascades_or_faces * framesInFlight
 </code></pre>
-<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Spark 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
+<p>PCF 采样开销随场景分辨率 × 核抽头 × 级联混合带增长。Afire 的 5×5 方向光 PCF 加级联混合，最坏情况每个像素大约多 25–50 次深度取样。上移动端之前先剖析。</p>
 <p>降成本：只降低远级联的图集分辨率（需要拆开图集尺寸）、减少点状光阴影槽，或在远处 LOD 材质上用更小的 PCF 核。</p>
 <h3 id="imgui">ImGui 调节流程</h3>
 <p>开发期间把 <code>shadowParams.x</code>（常数）、<code>.y</code>（斜率）、<code>.z</code>（纹素尺寸）、<code>.w</code>（开关）露给 ImGui。在 <strong>TerrainDemo</strong> 平地和 <strong>ThreeDDemo</strong> 角色的脚上同时调。按配置（室外 / 室内）把值存进配置 JSON，QA 才能复现。</p>
 <h3 id="section-16">16 位与 32 位阴影深度</h3>
-<p>D16_UNORM 阴影贴图的深度台阶会成带。调偏移时平地上出现阶梯。Spark 的方向光和点状光用 D32。移植到内存紧张的目标时，预期偏移调节会更久，PCF 噪声更多。</p>
+<p>D16_UNORM 阴影贴图的深度台阶会成带。调偏移时平地上出现阶梯。Afire 的方向光和点状光用 D32。移植到内存紧张的目标时，预期偏移调节会更久，PCF 噪声更多。</p>
 <p>在同一地板法线上比较 D16 和 D32 抓帧。为你的平台矩阵记下质量取舍。</p>
 <h3 id="section-17">内容侧修法</h3>
 <p>数学到了限度：把接触几何抬高 1–2 毫米，提高近级联分辨率，用混合比例加一点分割重叠，只在主角资源上用接触硬阴影。偏移单独修不了远级联上 0.5 米的纹素脚印。必须改分辨率或级联数量。</p>
@@ -1230,7 +1230,7 @@ depthBias += shadowParams.y * 0.22 * gracing
 <h3 id="section-20">截图文档包</h3>
 <p>出货三张标好的截图和最终偏移：(1) 零偏移时地板上的痤疮，(2) 调好的中性结果，(3) 偏移过大时脚上的彼得潘。附上 <code>shadowParams</code> 的 vec4 值。以后美术在新地形上报告回归，工程师回退坏调节会比从头再推快。</p>
 <h3 id="section-21">法线偏移的替代</h3>
-<p>有些引擎在光空间里沿<strong>表面法线</strong>偏移，而不是深度斜率：<code>posOffset = N * normalOffsetScale</code>。Spark 在比较里用深度偏移（<code>refZ - depthBias</code>），掠射来自 <code>N·L</code>。如果斜率偏移很高时平地上彼得潘仍在，试着减小斜率项，并在光变换之前于世界空间加一点法线偏移。若采用混合做法，写下来。</p>
+<p>有些引擎在光空间里沿<strong>表面法线</strong>偏移，而不是深度斜率：<code>posOffset = N * normalOffsetScale</code>。Afire 在比较里用深度偏移（<code>refZ - depthBias</code>），掠射来自 <code>N·L</code>。如果斜率偏移很高时平地上彼得潘仍在，试着减小斜率项，并在光变换之前于世界空间加一点法线偏移。若采用混合做法，写下来。</p>
 <h3 id="csm">CSM 分割重叠调节</h3>
 <p>把偏移拉满之前，先在光照配置里加大 <code>cascadeBlendFraction</code>。重叠藏住分辨率不连续，这是偏移单独修不了的。在 TerrainDemo 上向前走时，用米记下分割距离和混合宽度。按场景尺度，目标大约 0.5–2 米的混合带。</p>
 <h3 id="section-22">校验层同步</h3>
@@ -1277,48 +1277,48 @@ depthBias += shadowParams.y * 0.22 * gracing
 <h3 id="section-27">收尾说明</h3>
 <p>关掉阴影调节工单时，往引擎 wiki 加一对前后截图。以后的回归对照已知良好的画面。</p>
 <h2 id="section-28">3. 设计决策</h2>
-<p>下面每条决策都回指第 2 节的一个概念，并标出 Spark 在哪里用它。</p>
+<p>下面每条决策都回指第 2 节的一个概念，并标出 Afire 在哪里用它。</p>
 <h3 id="section-29">斜率缩放的着色器偏移</h3>
 <p><strong>概念：</strong> 阴影痤疮</p>
 <p><strong>决定：</strong> 斜率缩放的着色器偏移</p>
 <p><strong>原因：</strong> 按 <code>1 - dot(N,L)</code> 缩放偏移，掠射表面偏移更多，平地又不会过度。</p>
-<p><strong>Spark 中：</strong> <code>sampleSpotShadowAtSlot</code> 和方向光辅助函数里的 <code>gracing</code> 项。</p>
+<p><strong>Afire 中：</strong> <code>sampleSpotShadowAtSlot</code> 和方向光辅助函数里的 <code>gracing</code> 项。</p>
 <h3 id="imgui-shadowparams">可用 ImGui 调节的 shadowParams</h3>
 <p><strong>概念：</strong> 彼得潘</p>
 <p><strong>决定：</strong> 可用 ImGui 调节的 shadowParams</p>
 <p><strong>原因：</strong> 把常数和斜率放进 UBO，开发期间现场调节。</p>
-<p><strong>Spark 中：</strong> 场景和点状光 include 里的 <code>ubo.shadowParams</code>。</p>
+<p><strong>Afire 中：</strong> 场景和点状光 include 里的 <code>ubo.shadowParams</code>。</p>
 <h3 id="section-30">逐级联偏移缩放</h3>
 <p><strong>概念：</strong> 级联接缝</p>
 <p><strong>决定：</strong> 逐级联偏移缩放</p>
 <p><strong>原因：</strong> 远级联每个纹素盖更多世界空间。按级联下标混合去乘偏移。</p>
-<p><strong>Spark 中：</strong> 选定级联之后，scene.frag 里的可选乘数。</p>
+<p><strong>Afire 中：</strong> 选定级联之后，scene.frag 里的可选乘数。</p>
 <h3 id="section-31">选一个主旋钮</h3>
 <p><strong>概念：</strong> 管线偏移与着色器偏移</p>
 <p><strong>决定：</strong> 选一个主旋钮</p>
-<p><strong>原因：</strong> Spark 倾向对接收体用着色器偏移；阴影通道管线偏移对投射体是可选的。</p>
-<p><strong>Spark 中：</strong> 写下你的引擎用哪条路径，并坚持。</p>
+<p><strong>原因：</strong> Afire 倾向对接收体用着色器偏移；阴影通道管线偏移对投射体是可选的。</p>
+<p><strong>Afire 中：</strong> 写下你的引擎用哪条路径，并坚持。</p>
 <h3 id="renderdoc-1">调试先上 RenderDoc</h3>
 <p><strong>概念：</strong> 跟着做的核对清单</p>
 <p><strong>决定：</strong> 调试先上 RenderDoc</p>
 <p><strong>原因：</strong> 改分割、偏移或 HDR 顺序之前，先从 ThreeDDemo 抓一帧已知良好的画面。每个里程碑对照通道列表和绑定的描述符做回归。</p>
-<p><strong>Spark 中：</strong> 演示 README 的抓帧说明；对照 Spark 的参考抓帧。</p>
+<p><strong>Afire 中：</strong> 演示 README 的抓帧说明；对照 Afire 的参考抓帧。</p>
 <h3 id="section-32">级联数学里的跟踪注释</h3>
 <p><strong>概念：</strong> 矩阵与空间约定</p>
 <p><strong>决定：</strong> 级联数学里的跟踪注释</p>
-<p><strong>原因：</strong> Spark 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
-<p><strong>Spark 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
+<p><strong>原因：</strong> Afire 在源码注释里记录 CPU→GPU 的阴影路径。约定变了，移植里对应的注释也要更新。</p>
+<p><strong>Afire 中：</strong> <code>VulkanDirectionalShadowCascadeMath.cpp</code> 第 13–20 行的管线跟踪。</p>
 <h2 id="section-33">4. 实现走读</h2>
-<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Spark 是你可以构建、运行、对照差异的参考实现。</p>
-<h3 id="spark">本章涉及的 Spark 文件</h3>
+<p>按顺序做这些步骤。全书都在扩展同一套小引擎；Afire 是你可以构建、运行、对照差异的参考实现。</p>
+<h3 id="afire">本章涉及的 Afire 文件</h3>
 <ul>
 <li><code>shaders/punctual_shadows.glsl</code></li>
 <li><code>shaders/scene.frag</code></li>
-<li><code>include/spark/engine/SceneRenderParams.hpp</code></li>
+<li><code>include/afire/engine/SceneRenderParams.hpp</code></li>
 </ul>
 <h3 id="section-34">步骤 1——零偏移基线</h3>
 <p>把偏移设为 0。观察掠射太阳下地板上的痤疮。截图做前后对比。</p>
-<h3 id="spark-1">步骤 2——读 Spark 的聚光偏移公式</h3>
+<h3 id="afire-1">步骤 2——读 Afire 的聚光偏移公式</h3>
 <p>注意常数下限、掠射乘数，以及第二项斜率。</p>
 <p><em>斜率缩放的点状光偏移</em></p>
 <pre><code class="language-glsl">// shaders/punctual_shadows.glsl (lines 66–72)
@@ -1371,7 +1371,7 @@ return pow(clamp(sh, 0.0, 1.0), 1.08);
 <li>在 TerrainDemo 里找级联接缝；试 5% 的分割重叠。</li>
 <li>在表格里画出你的斜率公式：偏移相对 dot(N,L)。</li>
 <li>若有 TimeOfDayDemo，现场调 <code>shadowParams.x</code> / <code>.y</code>。</li>
-<li>写下管线深度偏移和着色器偏移。Spark 的方向光用哪一种。</li>
+<li>写下管线深度偏移和着色器偏移。Afire 的方向光用哪一种。</li>
 </ol>
 <h2 id="section-43">小结</h2>
 <p>阴影瑕疵来自深度精度和级联离散。把常数偏移和斜率偏移、可选的管线深度偏移，以及逐级联调节合在一起。色调映射之前在 HDR 里验证。</p>
@@ -1557,7 +1557,7 @@ return pow(clamp(sh, 0.0, 1.0), 1.08);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark">本章涉及的 Spark 文件</a>
+                          <a href="#afire">本章涉及的 Afire 文件</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1565,7 +1565,7 @@ return pow(clamp(sh, 0.0, 1.0), 1.08);
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#2-spark">步骤 2——读 Spark 的聚光偏移公式</a>
+                          <a href="#2-afire">步骤 2——读 Afire 的聚光偏移公式</a>
                         </li>
                         
                         <li class="toc-h3">

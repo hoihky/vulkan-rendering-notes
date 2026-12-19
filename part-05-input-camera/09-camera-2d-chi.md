@@ -11,7 +11,7 @@
 
 ## 1. 要解决的问题
 
-二维游戏仍然需要 **摄像机**——位置、可选旋转、缩放（`halfExtentY`）和跟随行为。Spark 不用单独的渲染器；同一条 Vulkan 路径用 `Camera2D` 或 `Camera2DComponent` 的正交 `viewProj` 绘制精灵。
+二维游戏仍然需要 **摄像机**——位置、可选旋转、缩放（`halfExtentY`）和跟随行为。Afire 不用单独的渲染器；同一条 Vulkan 路径用 `Camera2D` 或 `Camera2DComponent` 的正交 `viewProj` 绘制精灵。
 
 本章覆盖独立的 `Camera2D` 数学、ECS 包装，以及 `Camera2DRigComponent` 的模式——三维第 5–8 章在二维上的平行篇。
 
@@ -33,14 +33,14 @@ Camera at (90, 50)  → player appears right of center (camera lag behind)
 
 **带边界的跟随装置：** `Camera2DRigComponent` 钳住摄像机，让你永远看不到关卡外的虚空——`minX/maxX` 把视图留在设计好的瓦片地图边缘内。
 
-**Y 翻转说明：** Vulkan 裁剪空间的 Y 可能向下；Spark 的 `OrthographicVulkan` 对齐精灵合批——如果精灵上下颠倒，核对投影符号与纹理 V 坐标（第十一部分）。
+**Y 翻转说明：** Vulkan 裁剪空间的 Y 可能向下；Afire 的 `OrthographicVulkan` 对齐精灵合批——如果精灵上下颠倒，核对投影符号与纹理 V 坐标（第十一部分）。
 
 ## 1b. 概念深入 — Camera2D 的正交路径
 
 ### 给二维数学用的独立结构体
 
 ```cpp
-// include/spark/scene/camera/Camera2D.hpp
+// include/afire/scene/camera/Camera2D.hpp
 struct Camera2D {
     Vector3 position{};
     float rotationRad = 0.0F;
@@ -109,7 +109,7 @@ Matrix4 Camera2D::ViewProjection(float fbW, float fbH) const {
 
 ### 世界 +Y 向上，帧缓冲 Y 向下
 
-Spark 写明：世界 **+Y 向上**，帧缓冲 **Y 向下增长**。`OrthographicVulkan` 把世界 +Y 映射到递增的帧缓冲 Y——拾取和 `gl_FragCoord` 对齐，二维精灵着色器不必额外翻转 NDC。
+Afire 写明：世界 **+Y 向上**，帧缓冲 **Y 向下增长**。`OrthographicVulkan` 把世界 +Y 映射到递增的帧缓冲 Y——拾取和 `gl_FragCoord` 对齐，二维精灵着色器不必额外翻转 NDC。
 
 从 Y 相反的工具移植美术时，在导入处修——不要临时把投影取负。
 
@@ -167,7 +167,7 @@ cameraRig->SetBoundsMax({...});
 
 ## 3. 设计决策
 
-下面每条决策都回指第 2 节的一个概念，并标出 Spark 落在哪里。
+下面每条决策都回指第 2 节的一个概念，并标出 Afire 落在哪里。
 
 ### halfExtentY 作为缩放隐喻
 
@@ -177,7 +177,7 @@ cameraRig->SetBoundsMax({...});
 
 **原因：** 直接对应正交的顶 / 底平面；宽度跟着宽高比。
 
-**Spark 中：** `Camera2D.hpp`。
+**Afire 中：** `Camera2D.hpp`。
 
 ### 只绕 Z 旋转
 
@@ -187,7 +187,7 @@ cameraRig->SetBoundsMax({...});
 
 **原因：** 横版卷轴很少需要 X/Y 倾斜；数学留在 XY 平面。
 
-**Spark 中：** `ViewMatrix` 的轴角。
+**Afire 中：** `ViewMatrix` 的轴角。
 
 ### 二维用 OrthographicVulkan
 
@@ -197,7 +197,7 @@ cameraRig->SetBoundsMax({...});
 
 **原因：** 一条视口 / 裁剪管线；精灵尊重翻转。
 
-**Spark 中：** `Camera2D.cpp`。
+**Afire 中：** `Camera2D.cpp`。
 
 ### 瓦片地图用带边界的跟随
 
@@ -207,7 +207,7 @@ cameraRig->SetBoundsMax({...});
 
 **原因：** 瓦片地图范围有限；避免黑边。
 
-**Spark 中：** `Platformer2DDemo`。
+**Afire 中：** `Platformer2DDemo`。
 
 ### 共享 SceneRenderParams 路径
 
@@ -217,17 +217,17 @@ cameraRig->SetBoundsMax({...});
 
 **原因：** 一个渲染器；变的只是矩阵。
 
-**Spark 中：** `SubmitStandardLitSceneFromWorldWithCamera`。
+**Afire 中：** `SubmitStandardLitSceneFromWorldWithCamera`。
 
 ## 4. 实现走读
 
-### 本章会碰到的 Spark 文件
+### 本章会碰到的 Afire 文件
 
-- `include/spark/scene/Camera2D.hpp`
-- `src/spark/scene/Camera2D.cpp`
-- `include/spark/ecs/components/camera/Camera2DComponent.hpp`
-- `include/spark/ecs/components/camera/Camera2DRigComponent.hpp`
-- `src/spark/demo/Platformer2DDemo.cpp`
+- `include/afire/scene/Camera2D.hpp`
+- `src/afire/scene/Camera2D.cpp`
+- `include/afire/ecs/components/camera/Camera2DComponent.hpp`
+- `include/afire/ecs/components/camera/Camera2DRigComponent.hpp`
+- `src/afire/demo/Platformer2DDemo.cpp`
 
 ### 步骤 1 — 固定摄像机
 

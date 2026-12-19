@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>08 blending · Building a Real-Time Renderer with Vulkan</title>
-  <meta name="description" content="Learn real-time rendering programming step by step using the Spark engine as a reference implementation">
+  <meta name="description" content="Learn real-time rendering programming step by step using the Afire engine as a reference implementation">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -106,7 +106,7 @@
                         
                         <li class="nav-item depth-1">
                           
-                            <a href="../part-01-vulkan-setup/03-building-spark.html" class="nav-link">03 building spark</a>
+                            <a href="../part-01-vulkan-setup/03-building-afire.html" class="nav-link">03 building afire</a>
                             
                         </li>
                         
@@ -1057,7 +1057,7 @@
           </header>
           <div class="doc-body"><h1 id="blending-and-transparency">Blending and Transparency</h1>
 <blockquote class="blockquote">
-<p><strong>Build-Along Milestone:</strong> You understand <code>pipelineLitTransparent</code> blend factors and why Spark sorts transparent draws separately from opaque.</p>
+<p><strong>Build-Along Milestone:</strong> You understand <code>pipelineLitTransparent</code> blend factors and why Afire sorts transparent draws separately from opaque.</p>
 </blockquote>
 <p><strong>You will learn:</strong></p>
 <ul>
@@ -1082,10 +1082,10 @@
 <ol>
 <li><strong>Order matters</strong> — blend with wrong background if you draw far glass before near wall.</li>
 <li><strong>Depth write</strong> — if transparent pixels write depth, they block objects behind incorrectly.</li>
-<li><strong>Separate pipeline</strong> — Spark uses <code>pipelineLitTransparent</code> with blend ON, depth write OFF.</li>
+<li><strong>Separate pipeline</strong> — Afire uses <code>pipelineLitTransparent</code> with blend ON, depth write OFF.</li>
 </ol>
-<p>Spark sorts <code>transparentDraws</code> <strong>back-to-front</strong> before recording when <code>SceneRenderParams::transparentSortMode</code> is <code>BackToFrontByDepth</code> (default). <strong><code>SceneDrawListSorter</code></strong> partitions draws from the merged rigid+skinned list using opacity, <code>alphaBlend</code>, and glTF transmission — not only <code>opacity &lt; 1</code>. Opaque draws use separate stable sort including <code>renderQueue</code> and <code>drawableSort</code> (Part II Ch. 11 / Part XI).</p>
-<p><strong>HDR resume pass (Part X):</strong> when any transparent mesh exists, Spark copies opaque HDR color first so transmission shaders can refract — advanced case, but the blend rules above still apply.</p>
+<p>Afire sorts <code>transparentDraws</code> <strong>back-to-front</strong> before recording when <code>SceneRenderParams::transparentSortMode</code> is <code>BackToFrontByDepth</code> (default). <strong><code>SceneDrawListSorter</code></strong> partitions draws from the merged rigid+skinned list using opacity, <code>alphaBlend</code>, and glTF transmission — not only <code>opacity &lt; 1</code>. Opaque draws use separate stable sort including <code>renderQueue</code> and <code>drawableSort</code> (Part II Ch. 11 / Part XI).</p>
+<p><strong>HDR resume pass (Part X):</strong> when any transparent mesh exists, Afire copies opaque HDR color first so transmission shaders can refract — advanced case, but the blend rules above still apply.</p>
 <h2 id="b.concept-deep-dive-alpha-in-scene.frag-and-transparent-pipeline-pair">1b. Concept Deep Dive — Alpha in scene.frag and Transparent Pipeline Pair</h2>
 <h3 id="fragment-alpha-comes-from-push-tint-vertex-color-and-texture">Fragment alpha comes from push tint, vertex color, and texture</h3>
 <p>Transparent blending uses the alpha channel computed in <code>scene.frag</code> before lighting:</p>
@@ -1093,8 +1093,8 @@
 vec3 base = vAlbedo * vVertexColor.rgb;
 float alpha = push.albedoTint.a * vVertexColor.a;
 if (vTextureLayer &gt;= 0) {
-    vec4 tex = texture(sceneTextures, vec3(sparkMapUv(0), float(layer)));
-    base *= sparkSrgbToLinear(tex.rgb);
+    vec4 tex = texture(sceneTextures, vec3(afireMapUv(0), float(layer)));
+    base *= afireSrgbToLinear(tex.rgb);
     alpha *= tex.a;
 }
 if (push.alphaCutoff &gt; 0.0) {
@@ -1117,17 +1117,17 @@ outColor = vec4(color, alpha);
 <h3 id="same-spir-v-different-fixed-function-state">Same SPIR-V, different fixed-function state</h3>
 <p><code>pipelineLitTransparent</code> shares <code>scene.vert.spv</code> and <code>scene.frag.spv</code> with the opaque pipeline. Only <code>VkPipelineColorBlendAttachmentState</code> and <code>depthWriteEnable</code> differ. Push constants and descriptors are identical — transparent draws are collected separately, sorted back-to-front from the camera, and recorded in <code>RecordTransparent</code> after opaque work completes.</p>
 <h3 id="transmission-and-advanced-alpha-preview">Transmission and advanced alpha (preview)</h3>
-<p><code>sparkApplyTransmission</code> at the end of <code>main()</code> can modify both <code>color</code> and <code>alpha</code> for glTF transmission extension. That path expects opaque geometry already present in the HDR buffer (Part X resume pass). The blend rules above still apply — transmission is an extension of the same alpha contract, not a separate shader module.</p>
+<p><code>afireApplyTransmission</code> at the end of <code>main()</code> can modify both <code>color</code> and <code>alpha</code> for glTF transmission extension. That path expects opaque geometry already present in the HDR buffer (Part X resume pass). The blend rules above still apply — transmission is an extension of the same alpha contract, not a separate shader module.</p>
 <h2 id="core-concepts">2. Core Concepts</h2>
 <p>Vulkan does not sort fragments for you. The <strong>blend unit</strong> runs after the fragment shader (and depth test) with factors you configure in the pipeline. Wrong factors produce dark halos, invisible glass, or premultiplied alpha bugs.</p>
-<p>Spark uses a dedicated <strong>lit transparent pipeline</strong> sharing the same shaders as opaque but with blend enabled and depth write disabled. Transparent <code>SceneDrawItem</code>s are collected and recorded in <code>RecordTransparent</code> after opaque work.</p>
+<p>Afire uses a dedicated <strong>lit transparent pipeline</strong> sharing the same shaders as opaque but with blend enabled and depth write disabled. Transparent <code>SceneDrawItem</code>s are collected and recorded in <code>RecordTransparent</code> after opaque work.</p>
 <h2 id="core-concepts-1">2. Core Concepts</h2>
 <h3 id="fixed-function-blend-equation">Fixed-function blend equation</h3>
 <p>For each color attachment, Vulkan applies:</p>
 <pre><code class="language-text">color = (srcColor * srcColorFactor) OP (dstColor * dstColorFactor)
 alpha = (srcAlpha * srcAlphaFactor) OP (dstAlpha * dstAlphaFactor)
 </code></pre>
-<p>Spark's transparent attachment:</p>
+<p>Afire's transparent attachment:</p>
 <pre><code class="language-cpp">transparentBlendAttachment.blendEnable = VK_TRUE;
 transparentBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
 transparentBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -1158,11 +1158,11 @@ transparentBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 <h3 id="color-write-mask">Color write mask</h3>
 <pre><code class="language-cpp">colorWriteMask = R | G | B | A;
 </code></pre>
-<p>Blend only affects enabled channels. Disabling alpha write while blending RGB is valid when destination alpha is unused (Spark HDR color format may still store alpha for compositing).</p>
+<p>Blend only affects enabled channels. Disabling alpha write while blending RGB is valid when destination alpha is unused (Afire HDR color format may still store alpha for compositing).</p>
 <h3 id="blend-state-lives-in-the-pipeline">Blend state lives in the pipeline</h3>
-<p>Unlike dynamic depth bias on some paths, <strong>blend enable and factors are fixed at pipeline creation</strong> in Vulkan 1.0 core. Spark needs <code>pipelineLit</code> vs <code>pipelineLitTransparent</code> — cannot toggle <code>blendEnable</code> with a single dynamic call (Vulkan 1.3+ has limited extensions; Spark stays portable).</p>
+<p>Unlike dynamic depth bias on some paths, <strong>blend enable and factors are fixed at pipeline creation</strong> in Vulkan 1.0 core. Afire needs <code>pipelineLit</code> vs <code>pipelineLitTransparent</code> — cannot toggle <code>blendEnable</code> with a single dynamic call (Vulkan 1.3+ has limited extensions; Afire stays portable).</p>
 <h3 id="interaction-with-depth">Interaction with depth</h3>
-<p>Transparent pipeline in Spark:</p>
+<p>Transparent pipeline in Afire:</p>
 <table class="table">
 <thead>
 <tr>
@@ -1188,8 +1188,8 @@ transparentBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 <pre><code class="language-text">Opaque pass:     depth write ON,  blend OFF
 Transparent pass: depth write OFF, blend ON
 </code></pre>
-<p>Draw order for transparent: <strong>back to front</strong> approximates correct compositing when depth write is off. Spark packs transparent slices and sorts by depth heuristic in <code>RecordTransparent</code> — imperfect for intersecting alpha meshes, acceptable for foliage and glass panels.</p>
-<h3 id="alpha-source-in-spark">Alpha source in Spark</h3>
+<p>Draw order for transparent: <strong>back to front</strong> approximates correct compositing when depth write is off. Afire packs transparent slices and sorts by depth heuristic in <code>RecordTransparent</code> — imperfect for intersecting alpha meshes, acceptable for foliage and glass panels.</p>
+<h3 id="alpha-source-in-afire">Alpha source in Afire</h3>
 <p>Per-draw opacity flows through push constants:</p>
 <pre><code class="language-cpp">push.albedo[3] = d.opacity &gt; 0.0F ? d.opacity : 1.0F;
 </code></pre>
@@ -1216,7 +1216,7 @@ Transparent pass: depth write OFF, blend ON
 </tr>
 </tbody>
 </table>
-<p>Mixing conventions produces dark fringes on cutout textures. Spark textures are straight alpha in the standard material path; cutout leaves may use alpha test style <code>discard</code> in shader (hard edge) vs true transparency.</p>
+<p>Mixing conventions produces dark fringes on cutout textures. Afire textures are straight alpha in the standard material path; cutout leaves may use alpha test style <code>discard</code> in shader (hard edge) vs true transparency.</p>
 <h3 id="hdr-and-blending">HDR and blending</h3>
 <p>Scene pass targets <strong>linear HDR</strong> float buffer. Blending happens in linear space — correct for physically based transparency. Tonemapping runs later; do not blend in display gamma space.</p>
 <h3 id="separate-blend-attachment-for-opaque">Separate blend attachment for opaque</h3>
@@ -1225,37 +1225,37 @@ Transparent pass: depth write OFF, blend ON
 </code></pre>
 <p>Fragment output replaces destination color entirely (after depth pass). No need for <code>ONE, ZERO</code> factors when blend is disabled.</p>
 <h2 id="design-decisions">3. Design Decisions</h2>
-<p>Each decision below references a concept from Section 2 and shows where Spark applies it.</p>
+<p>Each decision below references a concept from Section 2 and shows where Afire applies it.</p>
 <h3 id="second-pipeline-same-shaders">Second pipeline, same shaders</h3>
 <p><strong>Concept:</strong> Blend state in pipeline</p>
 <p><strong>Decision:</strong> <code>pipelineLitTransparent</code> duplicates create info with different blend attachment</p>
 <p><strong>Why:</strong> Vulkan 1.0 requires separate pipelines; avoids maintaining two SPIR-V modules.</p>
-<p><strong>In Spark:</strong> Third <code>vkCreateGraphicsPipelines</code> call after sky variant.</p>
+<p><strong>In Afire:</strong> Third <code>vkCreateGraphicsPipelines</code> call after sky variant.</p>
 <h3 id="src_alpha-over-blend">SRC_ALPHA over blend</h3>
 <p><strong>Concept:</strong> Straight alpha</p>
 <p><strong>Decision:</strong> Standard Porter-Duff "over" for RGB</p>
 <p><strong>Why:</strong> Matches art authored in straight alpha PNG; artist-friendly.</p>
-<p><strong>In Spark:</strong> <code>transparentBlendAttachment</code> factors in <code>VulkanScenePipeline.cpp</code>.</p>
+<p><strong>In Afire:</strong> <code>transparentBlendAttachment</code> factors in <code>VulkanScenePipeline.cpp</code>.</p>
 <h3 id="recordtransparent-split">RecordTransparent split</h3>
 <p><strong>Concept:</strong> Draw order</p>
 <p><strong>Decision:</strong> Opaque <code>Record</code> then transparent <code>RecordTransparent</code> with packed draw list</p>
 <p><strong>Why:</strong> Ensures depth buffer filled by opaque before transparent reads it; enables sort pass on transparent subset only.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass::RecordTransparent</code>.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass::RecordTransparent</code>.</p>
 <h3 id="depth-write-off-for-transparent">Depth write off for transparent</h3>
 <p><strong>Concept:</strong> Interaction with depth</p>
 <p><strong>Decision:</strong> Keep depth test, disable write</p>
 <p><strong>Why:</strong> Standard forward transparency; multiple layers can contribute color.</p>
-<p><strong>In Spark:</strong> <code>depthStencilTransparent</code>.</p>
+<p><strong>In Afire:</strong> <code>depthStencilTransparent</code>.</p>
 <h3 id="alpha-in-albedo-push-vec4">Alpha in albedo push vec4</h3>
 <p><strong>Concept:</strong> Alpha source</p>
 <p><strong>Decision:</strong> Store opacity in <code>push.albedo[3]</code> / <code>albedoTint.a</code></p>
 <p><strong>Why:</strong> Reuses vec4 already pushed for tint RGB; fragment shader has one tint source.</p>
-<p><strong>In Spark:</strong> <code>VulkanSceneOpaquePass.cpp</code> lines 97–100.</p>
+<p><strong>In Afire:</strong> <code>VulkanSceneOpaquePass.cpp</code> lines 97–100.</p>
 <h2 id="implementation-walkthrough">4. Implementation Walkthrough</h2>
-<h3 id="spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</h3>
+<h3 id="afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</h3>
 <ul>
-<li><code>src/spark/render/scene/VulkanScenePipeline.cpp</code> (blend attachments)</li>
-<li><code>src/spark/render/scene/VulkanSceneOpaquePass.cpp</code> (<code>RecordTransparent</code>)</li>
+<li><code>src/afire/render/scene/VulkanScenePipeline.cpp</code> (blend attachments)</li>
+<li><code>src/afire/render/scene/VulkanSceneOpaquePass.cpp</code> (<code>RecordTransparent</code>)</li>
 <li><code>shaders/scene.frag</code> (alpha in <code>outColor</code>)</li>
 </ul>
 <h3 id="step-1-opaque-baseline">Step 1 — Opaque baseline</h3>
@@ -1290,7 +1290,7 @@ Transparent pass: depth write OFF, blend ON
 <li>Implement <code>discard</code> for alpha &lt; 0.5 cutout — does it need transparent pipeline?</li>
 </ol>
 <h2 id="summary">Summary</h2>
-<p>Spark enables standard straight-alpha blending on <code>pipelineLitTransparent</code> with <code>SRC_ALPHA</code> and <code>ONE_MINUS_SRC_ALPHA</code>, while opaque geometry uses blend disabled. Transparent draws disable depth write but keep depth test, and are recorded after opaque passes with approximate back-to-front sorting. Match alpha convention across art, shader output, and blend factors.</p>
+<p>Afire enables standard straight-alpha blending on <code>pipelineLitTransparent</code> with <code>SRC_ALPHA</code> and <code>ONE_MINUS_SRC_ALPHA</code>, while opaque geometry uses blend disabled. Transparent draws disable depth write but keep depth test, and are recorded after opaque passes with approximate back-to-front sorting. Match alpha convention across art, shader output, and blend factors.</p>
 <hr>
 <p>Next: <a href="09-shader-debug.html">Debugging Shaders</a>.</p>
 </div>
@@ -1361,7 +1361,7 @@ Transparent pass: depth write OFF, blend ON
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#alpha-source-in-spark">Alpha source in Spark</a>
+                          <a href="#alpha-source-in-afire">Alpha source in Afire</a>
                         </li>
                         
                         <li class="toc-h3">
@@ -1405,7 +1405,7 @@ Transparent pass: depth write OFF, blend ON
                         </li>
                         
                         <li class="toc-h3">
-                          <a href="#spark-files-we-touch-this-chapter">Spark Files We Touch This Chapter</a>
+                          <a href="#afire-files-we-touch-this-chapter">Afire Files We Touch This Chapter</a>
                         </li>
                         
                         <li class="toc-h3">
